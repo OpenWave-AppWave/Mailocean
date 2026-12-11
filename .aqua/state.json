@@ -131,7 +131,7 @@
     "init": "done",
     "toolkit": "done",
     "agents": "done",
-    "finalize": "pending"
+    "finalize": "done"
   },
   "decisions": [
     { "stage": "discover", "question": "AQUA skills install location", "answer": "project-local .claude/skills", "date": "2026-12-11" },

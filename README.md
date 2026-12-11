@@ -29,6 +29,18 @@ Further members are invited from the Team page with one-time links (valid 48 hou
 
 `compose.yaml` alone is the production stack (web + worker). It needs `DATABASE_URL` pointing at an existing Postgres, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public URL, used for invite links and secure cookies). The reference deployment runs on Coolify with the Docker Compose build pack (`/compose.yaml`) and a Coolify-managed Postgres; create the first member from the web container's terminal.
 
+## Environment variables
+
+| Name | Meaning |
+|---|---|
+| `DATABASE_URL` | Postgres connection string for web and worker |
+| `POSTGRES_PASSWORD` | Local compose only: password of the bundled Postgres (hex, embedded in `DATABASE_URL`) |
+| `BETTER_AUTH_SECRET` | Session signing secret, at least 32 random characters |
+| `BETTER_AUTH_URL` | Public URL of the app; invite links and secure cookies derive from it |
+| `OPENAI_API_KEY` | OpenAI key for reply classification and personalization (upcoming features) |
+
+`.env.example` lists them; keep real values in the gitignored `.env`.
+
 ## Develop on the host
 
 ```sh

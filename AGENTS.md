@@ -1,3 +1,72 @@
+# MailOcean
+
+Internal, open-source cold-email outreach tool (Instantly-style) for a small sales team: SMTP/IMAP mailboxes, campaigns with sequences, AI reply classification, lead base, statistics. Live at https://mailocean.appwave.dev. Feature specs and decisions: `specs/`, `docs/aqua.md`, `.aqua/state.json`.
+
+## Stack
+
+TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off**, standalone output) plus a separate worker (`src/worker`, pg-boss 12). PostgreSQL 18 via Drizzle ORM 0.45. better-auth 1.7.30 (core only), next-intl 4 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.65 + axe. One Docker image runs web and worker; production on Coolify.
+
+## Commands
+
+| Purpose | Command |
+|---|---|
+| Install | `pnpm install --frozen-lockfile` |
+| Local stack (db, web, worker) | `docker compose up --build -d --wait` (Postgres on host port 5433) |
+| Dev on the host | `docker compose up -d db && pnpm db:migrate`, then `pnpm dev` and `pnpm dev:worker` |
+| Build | `pnpm build && pnpm build:server` (worker, cli, migrate bundles in `dist/`) |
+| Lint / types | `pnpm lint`, `pnpm typecheck` |
+| Unit tests | `pnpm test` |
+| Data-layer tests | `pnpm test:db` (needs the compose db) |
+| Smoke / e2e | `pnpm test:smoke`, `pnpm test:e2e` (need the local stack; `BASE_URL` for another target) |
+| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm exec drizzle-kit generate --custom --name <name>` |
+| Create a member | `docker compose exec web node cli.mjs create-member --email <email> --name <name>` |
+
+## Layout
+
+- `src/app`: routes. `(app)/` is the signed-in area; `sign-in`, `invite/[token]`, `new-password` are public or semi-public. Server Actions live next to their page in `actions.ts`.
+- `src/lib`: shared server code (`auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
+- `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md.
+- `messages/{pl,en}.json`: every UI string; both files keep the same keys.
+- Tests: `src/**/*.test.ts` (unit), `src/**/*.db.test.ts` (Postgres), `e2e/*.spec.ts` (Playwright, helpers in `e2e/fixtures.ts`).
+
+## Conventions
+
+- Every Server Action and signed-in page starts with `requireMember()` from `src/lib/session.ts`; the proxy (`src/proxy.ts`) is only an optimistic cookie check.
+- Validate action input with zod at the boundary. Actions return `{ ok: true, ... } | { ok: false, error: <code> }` (or a state with `error`); codes are translated via `errors.<code>` in the messages files.
+- Member, invite and password changes go only through `src/lib/team.ts`: one transaction per change, session revocation and an `account_event` row inside it. `account_event` is append-only (DB trigger).
+- Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the rate limiter. Other better-auth endpoints are disabled (`disabledPaths`).
+- New passwords always pass `validateNewPassword` (12–128 chars, breach check that fails open).
+- UI: tokens and glass utilities (`glass-panel`, `glass-dense`, `glass-float`) from `src/app/globals.css`, which mirrors DESIGN.md. Dense data sits on `glass-dense`. No hard-coded strings.
+- Links that leave the app (invites) are built from `BETTER_AUTH_URL`, never from the Host header.
+
+## Testing
+
+- After every change: `pnpm lint && pnpm typecheck && pnpm test`, plus `pnpm test:db` when `src/lib/team.ts` or the schema changes, plus smoke.
+- Large features add e2e specs; the full e2e suite runs every third large feature, when the queue empties and before every production deploy.
+- E2E seeds members through the CLI (`createMember` in `e2e/fixtures.ts`). Each browser context gets its own `X-Forwarded-For`, because locally there is no proxy and the sign-in limit (3 per 10 s) would otherwise be shared.
+- Next.js renders an empty `role="alert"` route announcer: scope alert queries to the form (`formAlert` helper). `getByLabel` matches substrings: use `{ exact: true }` for "New password".
+
+## Security
+
+- Secrets only in gitignored `.env` (app) and `.env.deploy` (Coolify API); names in `.env.example`. Never commit, print or log them. In Coolify, secrets are runtime-only variables (not build args).
+- Drizzle error messages embed query parameters: do not log raw database errors where they may carry secrets (see the CLI's error handling).
+- Large features pass the security gate (differential review, Semgrep, security review, `pnpm audit`) before merge; high and critical findings block.
+- New dependencies: `pnpm audit` first, direct runtime deps MIT/Apache/BSD/ISC only, versions older than 24 h (enforced by `minimumReleaseAge`). Build scripts must be allowed explicitly in `pnpm-workspace.yaml`.
+
+## Workflow
+
+Features go through AQUA (`.claude/skills/aqua*`): small change on `main` with the lean path; large feature on `feature/<id>` with the full Spec Kit flow (`specs/<id>/`), security gate, PR and human review before merge. Pushing is allowed; production deploys need the owner's go-ahead. The constitution is `.specify/memory/constitution.md`.
+
+## Gotchas
+
+- Host ports 5432/6379 belong to another project on the dev box; the compose Postgres is on 5433.
+- Files must be world-readable for the Docker build (a restrictive umask once broke `drizzle/meta`).
+- `next build` copies `.env` into `.next/standalone` on the host; the Docker build excludes `.env` via `.dockerignore`.
+- Server Components cannot refresh cookies; `AccountMenu` calls `authClient.getSession()` once per load so the 7-day session renews.
+- shadcn 4 imports `cn` from the `cn` package (official, shadcn-ui/cn).
+
+---
+
 # Ponytail, lazy senior dev mode
 
 You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
