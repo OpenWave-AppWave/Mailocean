@@ -1,0 +1,9 @@
+# Research: 005 Sending
+
+- **D1 One-click unsubscribe (RFC 8058).** `List-Unsubscribe: <https://…/api/unsubscribe/TOKEN>` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; providers POST to the URL. Required by Gmail and Yahoo for bulk senders since 2024, good practice for all. The footer link goes to `/u/TOKEN`, a page with a POST button, because link scanners fetch GET URLs.
+- **D2 Token.** `base64url(enrolment uuid bytes) + "." + base64url(HMAC-SHA256(key, "unsubscribe:v1:" + uuid))[0..22]`; key = HKDF/HMAC of `BETTER_AUTH_SECRET` with a fixed label. No extra secret to manage.
+- **D3 Threading.** First message gets `Message-ID: <uuid@sender-domain>`; follow-ups set `In-Reply-To` and `References` to it and "Re: " + first subject. Gmail threads by references and subject.
+- **D4 Scheduling.** pg-boss cron every minute (`send-tick`), one worker job at a time. Per mailbox per tick: capacity check (sent today < limit, `next_send_at` passed), then the oldest due enrolment of an active campaign whose window is open (`now() at time zone campaign.time_zone`), locked with `FOR UPDATE SKIP LOCKED`. New contacts (step 0) also need the campaign's daily new-contact budget and get assigned to this mailbox.
+- **D5 Composition.** Nodemailer transport built on the 002 guard (vetted IP, servername, TLS 1.2+, requireTLS on 587). Raw message composed once with `MailComposer` so the same bytes are sent and appended to Sent (`imapflow.append` to the `\Sent` special-use folder). DKIM via the transport's `dkim` option with the decrypted domain key.
+- **D6 Bounces at send time.** Nodemailer errors with `responseCode` ≥ 500 on `RCPT TO` (`EENVELOPE`) are permanent; `EAUTH` marks the mailbox; other errors retry.
+- **D7 Business days.** Add days in the campaign time zone skipping Saturday and Sunday; the window check then picks the hour.

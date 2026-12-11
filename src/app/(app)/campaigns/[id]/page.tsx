@@ -1,10 +1,12 @@
 import { Check, CircleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { audienceOptions, getCampaign, getReadiness, knownVariables, listProducts } from "@/lib/campaigns";
+import { DEFAULT_UNSUBSCRIBE_TEXT } from "@/lib/compose-message";
+import { campaignStats } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
-import { AudienceForm, DeleteCampaign, ScheduleForm, SettingsForm } from "./campaign-forms";
+import { AudienceForm, DeleteCampaign, LaunchControls, ScheduleForm, SettingsForm } from "./campaign-forms";
 import { Preview } from "./preview";
 import { SequenceEditor } from "./sequence-editor";
 
@@ -22,18 +24,49 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
   if (!UUID.test(id)) notFound();
   const data = await getCampaign(id);
   if (!data) notFound();
-  const [products, options, known, readiness, t] = await Promise.all([
+  const [products, options, known, readiness, stats, t, locale] = await Promise.all([
     listProducts(),
     audienceOptions(),
     knownVariables(id),
     getReadiness(id),
+    campaignStats(id),
     getTranslations("campaigns"),
+    getLocale(),
   ]);
   const chosenMailboxes = options.mailboxes.filter((m) => data.mailboxIds.includes(m.id));
 
   return (
     <div className="grid max-w-4xl gap-5">
       <h2 className="truncate text-lg font-semibold">{data.name}</h2>
+
+      <section aria-labelledby="status" className="glass-dense grid gap-3 rounded-lg p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h3 id="status" className="text-base font-semibold">
+            {t("launch.title")}
+          </h3>
+          <span className={data.status === "active" ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>{t(`status.${data.status}`)}</span>
+        </div>
+        <LaunchControls campaignId={id} status={data.status} ready={readiness?.ready ?? false} />
+        {data.status !== "draft" && (
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(
+              [
+                ["enrolled", stats.enrolled],
+                ["active", stats.active],
+                ["finished", stats.finished],
+                ["sent", stats.sent],
+                ["today", stats.today],
+                ...Object.entries(stats.stopped).map(([reason, total]) => [`stopped.${reason}`, total] as const),
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key} className="rounded-md border border-border p-3">
+                <dt className="text-xs text-text-secondary">{t(`launch.stats.${key}`)}</dt>
+                <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
 
       <section aria-labelledby="readiness" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">
@@ -68,7 +101,8 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
         <SettingsForm
           campaignId={id}
           products={products.map((p) => ({ id: p.id, name: p.name }))}
-          initial={{ name: data.name, productId: data.productId ?? "", audience: data.audience ?? "" }}
+          initial={{ name: data.name, productId: data.productId ?? "", audience: data.audience ?? "", unsubscribeText: data.unsubscribeText ?? "" }}
+          defaultUnsubscribeText={DEFAULT_UNSUBSCRIBE_TEXT[locale === "en" ? "en" : "pl"]}
         />
       </section>
 

@@ -24,7 +24,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 ## Layout
 
 - `src/app`: routes. `(app)/` is the signed-in area; `sign-in`, `invite/[token]`, `new-password` are public or semi-public. Server Actions live next to their page in `actions.ts`.
-- `src/lib`: shared server code (campaigns: `campaigns.ts`, `template.ts`, `ai-draft.ts`; contacts: `contacts.ts` data layer, `contact-import.ts` pure CSV helpers, `email-check.ts`; `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`; mailboxes: `mailboxes.ts` data layer, `secrets.ts`, `net-guard.ts`, `mail-discovery.ts`, `mail-connection.ts`, `domain-auth.ts`, `rate-limit.ts`). `src/worker`: pg-boss schedules (`mailbox-health` every 6 h, `domain-dns` daily). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
+- `src/lib`: shared server code (sending: `sending.ts`, `compose-message.ts`, `unsubscribe-token.ts`, `time.ts`; campaigns: `campaigns.ts`, `template.ts`, `ai-draft.ts`; contacts: `contacts.ts` data layer, `contact-import.ts` pure CSV helpers, `email-check.ts`; `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`; mailboxes: `mailboxes.ts` data layer, `secrets.ts`, `net-guard.ts`, `mail-discovery.ts`, `mail-connection.ts`, `domain-auth.ts`, `rate-limit.ts`). `src/worker`: pg-boss schedules (`mailbox-health` every 6 h, `domain-dns` daily). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md.
 - `messages/{pl,en}.json`: every UI string; both files keep the same keys.
 - Tests: `src/**/*.test.ts` (unit), `src/**/*.db.test.ts` (Postgres), `e2e/*.spec.ts` (Playwright, helpers in `e2e/fixtures.ts`).
@@ -43,11 +43,13 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 - Expensive or outbound actions (connection tests, discovery, DNS checks) share `allow("mail-test:<member>", 10, 60 s)` from `rate-limit.ts`.
 - Contacts: imports are parsed in the browser and sent in chunks (≤ 500 rows, ≈ 512 KB; Server Actions accept 1 MB); the server re-validates every row. Free text passes `toStorable` (no NUL, well-formed UTF-16) before Postgres. Address checks go through `checkDomains` (`email-check.ts`), which shares ten DNS slots process-wide. "Blocked" is derived from `suppression` in queries, never stored on the contact.
 - Campaign templates go through `src/lib/template.ts` only (text substitution, no evaluation); rendered subjects through `toSubjectLine`. Step and variant ids are stable across saves (`saveSequence` diffs by id): sends and statistics will refer to them.
+- Sending (`src/lib/sending.ts`): only the worker's `send-tick` (or CLI `send-tick`) sends campaign mail. A step is reserved by a `sent_message` row with status `sending` before the SMTP call (unique per enrolment and step); never send outside that path. Unsubscribe tokens sign `unsubscribe_link` ids with keys derived from `ENCRYPTION_KEYS`.
 - Raw `sql` subqueries name outer columns literally (`"contact"."id"`): Drizzle renders `${table.column}` unqualified, and an inner table with the same column name captures it.
 
 ## Testing
 
 - After every change: `pnpm lint && pnpm typecheck && pnpm test`, plus `pnpm test:db` when `src/lib/team.ts`, `src/lib/mailboxes.ts` or the schema changes, plus smoke.
+- Sending e2e triggers ticks with `docker compose exec -T web node cli.mjs send-tick` and reads delivered mail over GreenMail IMAPS on `127.0.0.1:3993` (account = recipient address, password = address).
 - Mail e2e runs against GreenMail from `compose.override.yaml` (login `jan` / `greenmail-pass-123`, host `greenmail`, SMTPS 3465, IMAPS 3993); `INSECURE_MAIL_TEST_HOSTS=greenmail` lets only that host skip address, port and certificate checks. DB tests inject a fake tester instead of connecting.
 - Large features add e2e specs; the full e2e suite runs every third large feature, when the queue empties and before every production deploy.
 - E2E seeds members through the CLI (`createMember` in `e2e/fixtures.ts`). Each browser context gets its own `X-Forwarded-For`, because locally there is no proxy and the sign-in limit (3 per 10 s) would otherwise be shared.
@@ -73,6 +75,7 @@ Features go through AQUA (`.claude/skills/aqua*`): small change on `main` with t
 - shadcn 4 imports `cn` from the `cn` package (official, shadcn-ui/cn).
 - Native `<select>` inside a wrapping `<label>` gets its option texts in the accessible name: use `htmlFor`/`id`.
 - On the dev box the shell exports an empty `OPENAI_API_KEY`, and docker compose prefers shell variables over `.env`: start the stack with `env -u OPENAI_API_KEY docker compose up …` when testing AI drafts.
+- The local database accumulates e2e data; if the team page gets slow (hundreds of members), reset it: `docker compose down`, `docker volume rm mailocean_pgdata`, `docker compose up -d --wait`, `pnpm db:migrate`.
 - GreenMail disables authentication when `-Dgreenmail.auth.disabled` is present at all, even `=false`: leave the flag out or every password is accepted.
 - `node:net` `BlockList` matches IPv4 addresses against IPv4-mapped IPv6 rules: keep IPv4 and IPv6 ranges in separate lists.
 - `ENCRYPTION_KEYS` must be set for web and worker (compose fails fast without it); losing the key makes stored mailbox passwords and DKIM keys unreadable.

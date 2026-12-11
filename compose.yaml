@@ -26,7 +26,10 @@ services:
   worker:
     build: .
     command: ["node", "worker.mjs"]
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Unsubscribe links in sent mail are built from the public URL.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
     depends_on:
       web:
         condition: service_healthy
