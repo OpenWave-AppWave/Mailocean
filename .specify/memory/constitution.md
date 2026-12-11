@@ -1,11 +1,12 @@
 <!--
 Sync Impact Report
-- Version: template -> 1.0.0 (initial ratification)
+- Version: 1.0.0 -> 1.1.0 (dependency policy added to Technical Constraints)
 - Principles added: I. Smallest Complete Change, II. Security Is Part of the Work,
   III. Tested Before Done, IV. Respectful Sending, V. Design System for UI
 - Sections added: Technical Constraints, Development Workflow, Governance
 - Templates: plan/spec/tasks templates read this file at runtime; no edits required
 - Deferred: none
+- History: 1.0.0 initial ratification (2026-12-11)
 -->
 # MailOcean Constitution
 
@@ -54,6 +55,8 @@ they close.
   output is treated as untrusted input.
 - Commands for install, dev, build, lint, typecheck, unit, smoke and e2e are defined in
   `.aqua/state.json` and `package.json`; nothing else is the source of truth for how to run things.
+- Dependencies: permissive licences only (MIT, Apache-2.0, BSD, ISC); pnpm installs only versions
+  published at least 24 hours ago; every new dependency passes `pnpm audit` before it is added.
 
 ## Development Workflow
 
@@ -73,4 +76,4 @@ MINOR for added principles or sections, PATCH for wording) and reflected in depe
 plan and review checks compliance with these principles; any deviation is justified in the plan's
 complexity tracking.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11

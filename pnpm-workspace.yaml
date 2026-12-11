@@ -2,3 +2,5 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: true
+# Install only package versions published at least 24 hours ago (supply-chain protection).
+minimumReleaseAge: 1440
