@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
@@ -109,5 +109,94 @@ export const mailbox = pgTable(
     check("mailbox_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
     check("mailbox_limits_check", sql`${table.dailyLimit} between 1 and 2000 and ${table.minIntervalMinutes} between 1 and 120`),
     index("mailbox_domain_idx").on(table.domainId),
+  ],
+);
+
+export const contactList = pgTable(
+  "contact_list",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("contact_list_name_idx").on(sql`lower(${table.name})`)],
+);
+
+/** One CSV import run: who, when, which file, and counts (no row data). */
+export const contactImport = pgTable("contact_import", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  listId: uuid("list_id").references(() => contactList.id, { onDelete: "set null" }),
+  fileName: text("file_name").notNull(),
+  rows: integer("rows").notNull().default(0),
+  created: integer("created").notNull().default(0),
+  updated: integer("updated").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  invalid: integer("invalid").notNull().default(0),
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => user.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  finishedAt: timestamp("finished_at"),
+});
+
+export const EMAIL_STATUSES = ["valid", "invalid"] as const;
+
+export const contact = pgTable(
+  "contact",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull().unique(),
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    company: text("company"),
+    title: text("title"),
+    website: text("website"),
+    phone: text("phone"),
+    customFields: jsonb("custom_fields").$type<Record<string, string>>().notNull().default({}),
+    emailStatus: text("email_status", { enum: EMAIL_STATUSES }).notNull().default("valid"),
+    importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
+    index("contact_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const contactListMember = pgTable(
+  "contact_list_member",
+  {
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => contactList.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    addedAt: timestamp("added_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.listId, table.contactId] }), index("contact_list_member_contact_idx").on(table.contactId)],
+);
+
+/** Global "do not contact": exact addresses and whole domains. */
+export const suppression = pgTable(
+  "suppression",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["email", "domain"] }).notNull(),
+    value: text("value").notNull(),
+    // Null when added by the system (unsubscribe, feature 005).
+    createdById: text("created_by_id").references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("suppression_kind_value_idx").on(table.kind, table.value),
+    check("suppression_kind_check", sql`${table.kind} in ('email', 'domain')`),
   ],
 );
