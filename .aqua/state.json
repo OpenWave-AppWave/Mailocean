@@ -658,11 +658,6 @@
     },
     "queue": [
       {
-        "id": "003-contacts",
-        "title": "Contacts with CSV import",
-        "size": "large"
-      },
-      {
         "id": "004-campaigns",
         "title": "Campaigns and sequences",
         "size": "large"
@@ -715,13 +710,23 @@
         },
         "security": "1 high, 1 medium, 3 low, 4 info found; all fixed; recheck found SMTP socket leak, fixed and verified; Semgrep 0",
         "date": "2026-12-11"
+      },
+      {
+        "id": "003-contacts",
+        "title": "Contacts, lists, blocklist, CSV import and export",
+        "size": "large",
+        "spec": "specs/003-contacts",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/7",
+        "tracker": "",
+        "tests": {
+          "unit": "117/117",
+          "db": "25/25",
+          "smoke": "2/2 local and production",
+          "e2e": "contacts + mailboxes + smoke 9/9, a11y 4/4 (full suite deferred, 1 of 3)"
+        },
+        "security": "0 critical/high, 2 medium, 4 low; all fixed except 1 low accepted (export/search cost at scale); recheck pass; Semgrep 0",
+        "date": "2026-12-11"
       }
-    ],
-    "inProgress": {
-      "id": "003-contacts",
-      "branch": "feature/003-contacts",
-      "spec": "specs/003-contacts",
-      "status": "security gate passed, PR pending review"
-    }
+    ]
   }
 }
