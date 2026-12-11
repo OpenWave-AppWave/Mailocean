@@ -32,7 +32,9 @@
     "contacts": "Kontakty",
     "campaigns": "Kampanie",
     "inbox": "Odpowiedzi",
-    "unhandled": "{count, plural, one {# nowa odpowiedź} few {# nowe odpowiedzi} many {# nowych odpowiedzi} other {# nowe odpowiedzi}}"
+    "unhandled": "{count, plural, one {# nowa odpowiedź} few {# nowe odpowiedzi} many {# nowych odpowiedzi} other {# nowe odpowiedzi}}",
+    "crm": "CRM",
+    "dueTasks": "{count, plural, one {# zadanie na dziś} few {# zadania na dziś} many {# zadań na dziś} other {# zadania na dziś}}"
   },
   "theme": {
     "label": "Motyw",
@@ -751,11 +753,6 @@
   },
   "inbox": {
     "title": "Odpowiedzi",
-    "tabs": {
-      "label": "Sekcje odpowiedzi",
-      "replies": "Skrzynka",
-      "leads": "Leady"
-    },
     "empty": "Brak odpowiedzi spełniających kryteria.",
     "filters": {
       "kind": "Rodzaj",
@@ -792,25 +789,6 @@
     "markHandled": "Oznacz jako obsłużone",
     "markUnhandled": "Przywróć do nieobsłużonych",
     "error": "Nie udało się zapisać zmiany.",
-    "contactReplies": "Odpowiedzi od kontaktu",
-    "leads": {
-      "title": "{count, plural, one {# lead} few {# leady} many {# leadów} other {# leady}}",
-      "empty": "Nie ma jeszcze leadów. Kontakty trafiają tu po odpowiedziach z kategorią Zainteresowany, Spotkanie lub Pytanie.",
-      "filter": "Filtr statusu",
-      "all": "Wszystkie",
-      "none": "Nie jest leadem",
-      "contact": "Kontakt",
-      "campaign": "Kampania",
-      "lastReply": "Ostatnia odpowiedź",
-      "since": "Od",
-      "statusFor": "Status leada dla {name}",
-      "status": {
-        "new": "Nowy",
-        "in_progress": "W toku",
-        "won": "Wygrany",
-        "lost": "Przegrany"
-      }
-    },
     "otherSender": "inny adres niż kontakt",
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
@@ -882,5 +860,82 @@
     "emptyBody": "Podłącz skrzynkę, dodaj kontakty i uruchom kampanię. Tutaj zobaczysz wysyłki, odpowiedzi i wyniki testów A/B.",
     "emptyAction": "Przejdź do kampanii",
     "replyNote": "{rate} nowych kontaktów"
+  },
+  "crm": {
+    "title": "CRM",
+    "tabs": {
+      "label": "Sekcje CRM",
+      "board": "Lejek",
+      "tasks": "Zadania"
+    },
+    "filter": "Czyje",
+    "everyone": "Wszyscy",
+    "mine": "Moje",
+    "summary": "{open, plural, one {# otwarty lead} few {# otwarte leady} many {# otwartych leadów} other {# otwartego leada}} · w lejku {pipeline} · wygrane {won}",
+    "empty": "W lejku nie ma jeszcze leadów. Kontakty trafiają tu po pozytywnych odpowiedziach albo gdy ustawisz im etap na karcie kontaktu.",
+    "emptyStage": "Przeciągnij tu kartę.",
+    "stages": {
+      "new": "Nowy",
+      "in_progress": "W toku",
+      "meeting": "Spotkanie",
+      "proposal": "Oferta",
+      "won": "Wygrany",
+      "lost": "Przegrany"
+    },
+    "none": "Poza lejkiem",
+    "lead": "Lead",
+    "stage": "Etap",
+    "owner": "Opiekun",
+    "noOwner": "Bez opiekuna",
+    "value": "Wartość (PLN)",
+    "saveDetails": "Zapisz leada",
+    "saved": "Zapisano.",
+    "tasks": "Zadania",
+    "taskTitle": "Nowe zadanie",
+    "taskDue": "Termin",
+    "taskAssignee": "Dla",
+    "addTask": "Dodaj zadanie",
+    "taskDone": "Zrobione: {title}",
+    "noTasks": "Brak otwartych zadań. Dobra robota!",
+    "groups": {
+      "overdue": "Zaległe",
+      "today": "Na dziś",
+      "upcoming": "Później"
+    },
+    "notes": "Notatki",
+    "newNote": "Nowa notatka",
+    "addNote": "Dodaj notatkę",
+    "card": {
+      "stageFor": "Etap: {name}",
+      "due": "zadanie {date}",
+      "overdue": "zaległe od {date}"
+    },
+    "activity": {
+      "title": "Aktywność",
+      "noSubject": "(bez tematu)",
+      "stage": "Etap: {to}",
+      "task": "{title} (termin {date})",
+      "kinds": {
+        "sent": "Wysłano z kampanii",
+        "answer": "Odpowiedź z MailOcean",
+        "reply": "Odpowiedź kontaktu",
+        "auto_reply": "Autoodpowiedź",
+        "bounce": "Zwrot",
+        "note": "Notatka",
+        "task": "Zadanie",
+        "task_done": "Zadanie zrobione",
+        "stage": "Zmiana etapu"
+      }
+    },
+    "errors": {
+      "generic": "Nie udało się zapisać.",
+      "invalid_value": "Wartość musi być liczbą całkowitą od 0.",
+      "invalid_task": "Podaj tytuł (do 200 znaków) i datę.",
+      "invalid_note": "Notatka nie może być pusta (do 5000 znaków).",
+      "not_found": "Nie znaleziono kontaktu lub osoby z zespołu."
+    },
+    "moveFailed": "Nie udało się zmienić etapu.",
+    "formerOwner": "Dotychczasowy (nieaktywny)",
+    "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie."
   }
 }

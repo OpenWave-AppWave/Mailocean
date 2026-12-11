@@ -156,7 +156,8 @@ export const contactImport = pgTable("contact_import", {
 });
 
 export const EMAIL_STATUSES = ["valid", "invalid"] as const;
-export const LEAD_STATUSES = ["new", "in_progress", "won", "lost"] as const;
+// The sales pipeline (feature 010): open stages in order, then the two outcomes.
+export const LEAD_STATUSES = ["new", "in_progress", "meeting", "proposal", "won", "lost"] as const;
 
 export const contact = pgTable(
   "contact",
@@ -173,6 +174,9 @@ export const contact = pgTable(
     emailStatus: text("email_status", { enum: EMAIL_STATUSES }).notNull().default("valid"),
     leadStatus: text("lead_status", { enum: LEAD_STATUSES }),
     leadAt: timestamp("lead_at"),
+    // CRM (feature 010): who works the lead and what it is worth (whole PLN).
+    leadOwnerId: text("lead_owner_id").references(() => user.id, { onDelete: "set null" }),
+    leadValue: integer("lead_value"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
     createdById: text("created_by_id")
       .notNull()
@@ -182,7 +186,9 @@ export const contact = pgTable(
   },
   (table) => [
     check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
-    check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'won', 'lost')`),
+    check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
+    check("contact_lead_value_check", sql`${table.leadValue} is null or ${table.leadValue} between 0 and 1000000000`),
+    index("contact_lead_idx").on(table.leadStatus).where(sql`${table.leadStatus} is not null`),
     index("contact_created_at_idx").on(table.createdAt),
   ],
 );
@@ -505,5 +511,62 @@ export const warmupMessage = pgTable(
   (table) => [
     index("warmup_message_from_idx").on(table.fromMailboxId, table.sentAt),
     index("warmup_message_pending_idx").on(table.toMailboxId, table.sentAt).where(sql`${table.placement} is null and ${table.status} = 'sent'`),
+  ],
+);
+
+/** A member's note on a contact (feature 010). Personal data: removed with the contact. */
+export const contactNote = pgTable(
+  "contact_note",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("contact_note_contact_idx").on(table.contactId, table.createdAt)],
+);
+
+/** A follow-up task on a lead with a due day (feature 010). */
+export const leadTask = pgTable(
+  "lead_task",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    // A calendar day (YYYY-MM-DD), not an instant: "due on Friday" means Friday in Warsaw.
+    dueOn: text("due_on").notNull(),
+    doneAt: timestamp("done_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("lead_task_due_on_check", sql`${table.dueOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
+    index("lead_task_open_idx").on(table.assigneeId, table.dueOn).where(sql`${table.doneAt} is null`),
+    index("lead_task_contact_idx").on(table.contactId),
+  ],
+);
+
+/** Pipeline history: every stage change of a lead, by a member or automatically (actor null). */
+export const leadEvent = pgTable(
+  "lead_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    fromStage: text("from_stage", { enum: LEAD_STATUSES }),
+    toStage: text("to_stage", { enum: LEAD_STATUSES }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("lead_event_contact_idx").on(table.contactId, table.createdAt),
+    check("lead_event_stage_check", sql`coalesce(${table.fromStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost') and coalesce(${table.toStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
   ],
 );

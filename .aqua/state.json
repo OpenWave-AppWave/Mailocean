@@ -750,31 +750,21 @@
       "question": "Warm-up network and defaults",
       "answer": "Own mailboxes only, ownership probe before enabling; ramp +2/day to 20 (5-40), reply rate 30%, 07:00-20:00 Warsaw, phrase library, filed in 'MailOcean Warmup' (recommended options, owner away)",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:010-crm",
+      "question": "CRM scope",
+      "answer": "Built-in pipeline (fixed stages new/in progress/meeting/proposal/won/lost), owner, PLN value, tasks with due days, notes, activity; board replaces the Leads list; no external CRM sync (recommended options, owner away)",
+      "date": "2026-12-12"
     }
   ],
   "features": {
-    "largeSinceE2E": 2,
+    "largeSinceE2E": 0,
     "lastE2E": {
-      "date": "2026-12-11",
-      "result": "35/35 passed on feature/005-sending (clean database)"
+      "date": "2026-12-12",
+      "result": "38/38 passed on feature/010-crm (clean database)"
     },
-    "queue": [
-      {
-        "id": "008-reply-composer",
-        "title": "Replying from MailOcean (in-thread, same mailbox, optional AI draft)",
-        "size": "large"
-      },
-      {
-        "id": "009-warmup",
-        "title": "Mailbox warm-up",
-        "size": "large"
-      },
-      {
-        "id": "010-crm",
-        "title": "CRM",
-        "size": "large"
-      }
-    ],
+    "queue": [],
     "history": [
       {
         "id": "001-team-auth",
@@ -899,13 +889,50 @@
         "security": "UI only",
         "date": "2026-12-11",
         "deployed": "2026-12-11"
+      },
+      {
+        "id": "008-reply-composer",
+        "title": "Replying from MailOcean",
+        "size": "large",
+        "spec": "specs/008-reply-composer",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/13",
+        "tracker": "",
+        "tests": {
+          "summary": "unit 170, db 47, e2e replies round trip, a11y 4/4"
+        },
+        "security": "0 critical/high/medium; 6 low fixed",
+        "date": "2026-12-12",
+        "status": "PR open, awaiting owner review"
+      },
+      {
+        "id": "009-warmup",
+        "title": "Mailbox warm-up",
+        "size": "large",
+        "spec": "specs/009-warmup",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/14",
+        "tracker": "",
+        "tests": {
+          "summary": "db 52, e2e warm-up between two GreenMail accounts"
+        },
+        "security": "0 critical/high; 3 medium fixed; lows fixed or accepted",
+        "date": "2026-12-12",
+        "status": "PR open, awaiting owner review"
+      },
+      {
+        "id": "010-crm",
+        "title": "CRM: pipeline, owners, value, tasks, notes, activity",
+        "size": "large",
+        "spec": "specs/010-crm",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/15",
+        "tracker": "",
+        "tests": {
+          "summary": "db 58, full e2e 38/38 (clean DB)"
+        },
+        "security": "0 critical/high; 3 medium fixed; lows fixed, 1 accepted",
+        "date": "2026-12-12",
+        "status": "PR open, awaiting owner review"
       }
     ],
-    "inProgress": {
-      "id": "009-warmup",
-      "branch": "feature/009-warmup",
-      "spec": "specs/009-warmup",
-      "status": "PR open, awaiting owner review"
-    }
+    "inProgress": null
   }
 }

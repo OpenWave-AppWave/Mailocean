@@ -1,0 +1,65 @@
+import type { Metadata } from "next";
+import { getFormatter, getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { BOARD_LIMIT, leadBoard, stageTotals, todayIn } from "@/lib/crm";
+import { withoutQueryValues } from "@/lib/db";
+import { requireMember } from "@/lib/session";
+import { Board } from "./board";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("crm"))("tabs.board") };
+}
+
+export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) {
+  const [{ user }, query, t, format] = await Promise.all([requireMember(), searchParams, getTranslations("crm"), getFormatter()]);
+  const mine = query.owner === "me";
+  const [leads, totals] = await Promise.all([withoutQueryValues(leadBoard(mine ? user.id : undefined)), stageTotals(mine ? user.id : undefined)]);
+  const all = totals.reduce((sum, s) => sum + s.count, 0);
+  const open = totals.filter((s) => s.stage !== "won" && s.stage !== "lost");
+  const pipeline = open.reduce((sum, s) => sum + s.value, 0);
+  const won = totals.find((s) => s.stage === "won")?.value ?? 0;
+  const money = (value: number) => format.number(value, { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label={t("filter")} className="flex gap-2">
+          {[
+            { href: "/crm", label: t("everyone"), current: !mine },
+            { href: "/crm?owner=me", label: t("mine"), current: mine },
+          ].map((f) => (
+            <Link
+              key={f.href}
+              href={f.href}
+              aria-current={f.current ? "page" : undefined}
+              className="rounded-full border border-border px-3 py-1 text-sm transition-colors hover:bg-accent aria-[current=page]:border-brand-ink aria-[current=page]:bg-brand/15 aria-[current=page]:font-medium"
+            >
+              {f.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="text-sm text-text-secondary">
+          {t("summary", { open: open.reduce((sum, s) => sum + s.count, 0), pipeline: money(pipeline), won: money(won) })}
+        </p>
+      </div>
+      {all > BOARD_LIMIT && <p className="text-sm text-warning">{t("limited", { shown: BOARD_LIMIT, total: all })}</p>}
+      {leads.length === 0 ? (
+        <p className="glass-dense rounded-lg p-5 text-sm text-muted-foreground">{t("empty")}</p>
+      ) : (
+        <Board
+          today={todayIn()}
+          totals={Object.fromEntries(totals.map((s) => [s.stage, { count: s.count, value: s.value }]))}
+          leads={leads.map((l) => ({
+            id: l.id,
+            email: l.email,
+            name: [l.firstName, l.lastName].filter(Boolean).join(" ") || l.email,
+            company: l.company,
+            stage: l.stage ?? "new",
+            value: l.value,
+            owner: l.owner,
+            nextDue: l.nextDue,
+          }))}
+        />
+      )}
+    </div>
+  );
+}

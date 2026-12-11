@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { type ParsedMail, simpleParser } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
+import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
 import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -325,7 +326,7 @@ async function applyCategory(r: { id: string; contactId: string; fromEmail: stri
     if (other) await applyCategory({ ...other, contactId: r.contactId, verified: true }, "unsubscribe");
   }
   if (LEAD_CATEGORIES.includes(category)) {
-    await db.update(contact).set({ leadStatus: "new", leadAt: new Date() }).where(and(eq(contact.id, r.contactId), isNull(contact.leadStatus)));
+    await advanceLead(r.contactId, null, "new", null);
   }
 }
 
@@ -343,15 +344,6 @@ export async function setReplyCategory(id: string, category: ReplyCategory): Pro
 
 export async function setReplyHandled(id: string, handled: boolean): Promise<Result> {
   const [row] = await db.update(reply).set({ handled }).where(eq(reply.id, id)).returning({ id: reply.id });
-  return row ? { ok: true } : { ok: false, error: "not_found" };
-}
-
-export async function setLeadStatus(contactId: string, status: (typeof contact.$inferSelect)["leadStatus"]): Promise<Result> {
-  const [row] = await db
-    .update(contact)
-    .set({ leadStatus: status, leadAt: status ? sql`coalesce(${contact.leadAt}, now())` : null, updatedAt: new Date() })
-    .where(eq(contact.id, contactId))
-    .returning({ id: contact.id });
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
@@ -433,31 +425,4 @@ export async function getConversation(id: string) {
   return { ...r, thread };
 }
 
-export function listLeads(status?: (typeof contact.$inferSelect)["leadStatus"]) {
-  const lastReply = sql<string | null>`(select r.category from ${reply} r where r.contact_id = "contact"."id" and r.kind = 'reply' order by r.received_at desc limit 1)`;
-  const lastCampaign = sql<string | null>`(select c.name from ${reply} r join ${campaign} c on c.id = r.campaign_id where r.contact_id = "contact"."id" order by r.received_at desc limit 1)`;
-  return db
-    .select({
-      id: contact.id,
-      email: contact.email,
-      firstName: contact.firstName,
-      lastName: contact.lastName,
-      company: contact.company,
-      leadStatus: contact.leadStatus,
-      leadAt: contact.leadAt,
-      lastCategory: lastReply,
-      campaign: lastCampaign,
-    })
-    .from(contact)
-    .where(status ? eq(contact.leadStatus, status) : sql`${contact.leadStatus} is not null`)
-    .orderBy(desc(contact.leadAt))
-    .limit(500);
-}
 
-export function contactReplies(contactId: string) {
-  return db
-    .select({ id: reply.id, subject: reply.subject, kind: reply.kind, category: reply.category, summary: reply.summary, receivedAt: reply.receivedAt })
-    .from(reply)
-    .where(eq(reply.contactId, contactId))
-    .orderBy(desc(reply.receivedAt));
-}

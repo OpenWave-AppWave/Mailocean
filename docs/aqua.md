@@ -97,6 +97,9 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | Replies, AI classification and leads | [specs/006-replies-ai](../specs/006-replies-ai) | https://github.com/OpenWave-AppWave/Mailocean/pull/10 (merged, deployed) | unit 163, db 43, e2e replies + sending + smoke + a11y | 0 critical/high, 2 + 3 medium (incl. rechecks), lows; all fixed; Semgrep e2e TLS exception only | 2026-12-11 |
 | Statistics dashboard and A/B results | [specs/007-statistics](../specs/007-statistics) | https://github.com/OpenWave-AppWave/Mailocean/pull/11 (merged, deployed) | unit 163, db 45, e2e replies + sending | 0 critical/high/medium, 3 low (2 fixed, 1 accepted) | 2026-12-11 |
 | UI polish, micro-animations and the MailOcean logo | DESIGN.md | https://github.com/OpenWave-AppWave/Mailocean/pull/12 (merged, deployed) | unit 163, e2e 36/36 full suite incl. a11y 4/4 | UI only | 2026-12-11 |
+| Replying from MailOcean (in-thread answers, AI drafts) | [specs/008-reply-composer](../specs/008-reply-composer) | https://github.com/OpenWave-AppWave/Mailocean/pull/13 (open) | unit 170, db 47, e2e replies round trip, a11y 4/4 | 0 critical/high/medium; 6 low fixed | 2026-12-12 |
+| Mailbox warm-up | [specs/009-warmup](../specs/009-warmup) | https://github.com/OpenWave-AppWave/Mailocean/pull/14 (open, stacked on #13) | db 52, e2e warm-up (two GreenMail accounts) | 0 critical/high; 3 medium fixed | 2026-12-12 |
+| CRM: pipeline, owners, value, tasks, notes, activity | [specs/010-crm](../specs/010-crm) | https://github.com/OpenWave-AppWave/Mailocean/pull/15 (open, stacked on #14) | db 58, full e2e 38/38 on a clean DB | 0 critical/high; 3 medium fixed | 2026-12-12 |
 
 ## Decisions
 
@@ -172,3 +175,6 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | feature:006-replies-ai | Spoofed senders | Only replies in our own thread are verified; unverified ones never stop a company or block automatically | 2026-12-11 |
 | feature:007-statistics | Scope | Dashboard on the home page (7/30/90 days, campaign filter), A/B results on the campaign page; no CSV, no open/click tracking (owner away, recommended option) | 2026-12-11 |
 | finish:ui-polish | Polish and logo | Refinement of the Sea Glass system; new mark (envelope flap over the mint wave) | 2026-12-11 |
+| feature:008-reply-composer | Recipient, footer, limits | Answer to the address that wrote; no unsubscribe footer; counts toward the daily limit, hard ceiling 2x (owner away) | 2026-12-11 |
+| feature:009-warmup | Network and defaults | Own mailboxes only with an ownership probe; +2/day to 20, 30% replies, 07-20 Warsaw (owner away) | 2026-12-11 |
+| feature:010-crm | Scope | Built-in pipeline with fixed stages, owner, PLN value, tasks, notes, activity; replaces the Leads list (owner away) | 2026-12-12 |

@@ -29,7 +29,7 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/inbox", "/inbox/leads"]) await audit(page, path);
+    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/inbox", "/crm", "/crm/tasks"]) await audit(page, path);
     for (const prefix of ["/domains/", "/contacts/", "/campaigns/"]) {
       await page.goto(prefix.slice(0, -1));
       const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);

@@ -5,12 +5,13 @@ import { MobileNav } from "@/components/mobile-nav";
 import { NavLinks } from "@/components/nav-links";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wave-mark";
+import { dueTaskCount } from "@/lib/crm";
 import { attentionCount } from "@/lib/mailboxes";
 import { unhandledCount } from "@/lib/replies";
 
-export async function AppShell({ user, children }: { user: { name: string; email: string }; children: ReactNode }) {
-  const [t, attention, unhandled] = await Promise.all([getTranslations(), attentionCount(), unhandledCount()]);
-  const badges = { mailboxes: attention, inbox: unhandled };
+export async function AppShell({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
+  const [t, attention, unhandled, due] = await Promise.all([getTranslations(), attentionCount(), unhandledCount(), dueTaskCount(user.id)]);
+  const badges = { mailboxes: attention, inbox: unhandled, crm: due };
   return (
     <div className="flex min-h-dvh">
       <a

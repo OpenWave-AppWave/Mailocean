@@ -8,7 +8,8 @@ import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LEAD_STATUSES, REPLY_CATEGORIES } from "@/db/schema";
-import { setCategoryAction, setHandledAction, setLeadStatusAction } from "../actions";
+import { setStageAction } from "../../crm/actions";
+import { setCategoryAction, setHandledAction } from "../actions";
 
 export function ReplyControls(props: {
   replyId: string;
@@ -21,6 +22,7 @@ export function ReplyControls(props: {
   blockable: boolean;
 }) {
   const t = useTranslations("inbox");
+  const tCrm = useTranslations("crm");
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -49,11 +51,11 @@ export function ReplyControls(props: {
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="lead-status">{t("leadStatus")}</Label>
-          <NativeSelect id="lead-status" value={props.leadStatus} disabled={pending} onChange={(e) => run(() => setLeadStatusAction(props.contactId, e.target.value))}>
-            <option value="">{t("leads.none")}</option>
+          <NativeSelect id="lead-status" value={props.leadStatus} disabled={pending} onChange={(e) => run(() => setStageAction(props.contactId, e.target.value))}>
+            <option value="">{tCrm("none")}</option>
             {LEAD_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {t(`leads.status.${s}`)}
+                {tCrm(`stages.${s}`)}
               </option>
             ))}
           </NativeSelect>
