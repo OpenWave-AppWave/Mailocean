@@ -444,3 +444,31 @@ export const reply = pgTable(
     check("reply_kind_check", sql`${table.kind} in ('reply', 'auto_reply', 'bounce')`),
   ],
 );
+
+/**
+ * A message a member wrote by hand in answer to a reply (feature 008). The id comes from the browser, once
+ * per draft, and the row is written with status "sending" before the SMTP call: a retried request never
+ * sends twice.
+ */
+export const memberMessage = pgTable(
+  "member_message",
+  {
+    id: uuid("id").primaryKey(),
+    replyId: uuid("reply_id").references(() => reply.id, { onDelete: "set null" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    campaignId: uuid("campaign_id").references(() => campaign.id, { onDelete: "set null" }),
+    sentById: text("sent_by_id").references(() => user.id, { onDelete: "set null" }),
+    messageId: text("message_id").notNull().unique(),
+    inReplyTo: text("in_reply_to"),
+    toEmail: text("to_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
+    error: text("error"),
+    sentAt: timestamp("sent_at").defaultNow().notNull(),
+  },
+  (table) => [index("member_message_mailbox_idx").on(table.mailboxId, table.sentAt), index("member_message_contact_idx").on(table.contactId)],
+);

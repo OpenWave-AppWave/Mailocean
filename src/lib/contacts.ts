@@ -29,7 +29,8 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 /** True when the address or its domain is on the blocklist; computed, so removing an entry unblocks at once. */
 export const blockedSql = sql<boolean>`exists (select 1 from ${suppression} s where (s.kind = 'email' and s.value = "contact"."email") or (s.kind = 'domain' and s.value = split_part("contact"."email", '@', 2)))`;
 
-async function blockedAddresses(emails: string[]) {
+/** The addresses from `emails` that the blocklist covers (by address or by domain). */
+export async function blockedAddresses(emails: string[]) {
   if (emails.length === 0) return new Set<string>();
   const domains = [...new Set(emails.map(domainOf))];
   const rows = await db
