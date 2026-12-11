@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "description": "Internal email campaign tool"
+  },
+  "common": {
+    "appName": "MailOcean",
+    "email": "Email",
+    "password": "Password",
+    "name": "Full name",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "signOut": "Sign out",
+    "never": "never",
+    "you": "You",
+    "required": "required",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "team": "Team",
+    "account": "Account",
+    "openMenu": "Open menu",
+    "accountMenu": "Account menu"
+  },
+  "theme": {
+    "label": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "language": {
+    "label": "Language",
+    "pl": "Polski",
+    "en": "English"
+  },
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "invalid_email": "Enter a valid email address.",
+    "invalid_name": "Enter a name (up to 100 characters).",
+    "invalid_locale": "Unsupported language.",
+    "password_too_short": "The password needs at least 12 characters.",
+    "password_too_long": "The password can have at most 128 characters.",
+    "password_compromised": "This password appeared in known data breaches. Choose another one.",
+    "password_mismatch": "The passwords do not match.",
+    "wrong_password": "The current password is wrong.",
+    "same_as_temporary": "The new password must differ from the temporary one.",
+    "already_member": "This person already has an account.",
+    "invite_open": "There is already an open invite for this address.",
+    "invite_invalid": "This invite is no longer valid.",
+    "not_found": "Not found. Reload the page.",
+    "self": "You cannot do this to your own account.",
+    "inactive": "This account is deactivated.",
+    "unauthorized": "Your session has ended. Sign in again.",
+    "signed_in": "Sign out to accept the invite."
+  },
+  "signIn": {
+    "title": "Sign in",
+    "subtitle": "Accounts are created by the operator or through an invite from your team.",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "invalid": "Invalid email or password.",
+    "tooMany": "Too many attempts. Try again in {seconds} s."
+  },
+  "home": {
+    "title": "Hi, {name}",
+    "emptyTitle": "Start with your team",
+    "emptyBody": "Invite the people who will run campaigns. Mailboxes and campaigns will appear here in upcoming versions.",
+    "emptyAction": "Invite to the team"
+  },
+  "team": {
+    "title": "Team",
+    "invite": {
+      "title": "Invite someone",
+      "help": "The link works once and for 48 hours. Send it yourself.",
+      "submit": "Create link",
+      "created": "Invite link for {email}",
+      "shownOnce": "This link is shown only now. Valid until {date}."
+    },
+    "members": {
+      "title": "Members",
+      "name": "Person",
+      "status": "Status",
+      "lastSignIn": "Last sign-in",
+      "actions": "Actions",
+      "active": "Active",
+      "deactivated": "Deactivated",
+      "actionsFor": "Actions for {name}"
+    },
+    "temporaryPassword": {
+      "action": "Set temporary password",
+      "title": "Temporary password for {name}",
+      "body": "All of their sessions end. They must set a new password when they sign in.",
+      "confirm": "Set password",
+      "result": "Give this password to {name}. It is shown only now."
+    },
+    "deactivate": {
+      "action": "Deactivate",
+      "title": "Deactivate {name}?",
+      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites are revoked. Their data stays.",
+      "confirm": "Deactivate"
+    },
+    "reactivate": {
+      "action": "Reactivate"
+    },
+    "invites": {
+      "title": "Open invites",
+      "empty": "No open invites.",
+      "email": "Email",
+      "createdBy": "Invited by",
+      "expires": "Expires",
+      "revoke": "Revoke invite",
+      "revokeFor": "Revoke invite for {email}"
+    },
+    "events": {
+      "title": "History",
+      "empty": "No events yet.",
+      "event": "Event",
+      "actor": "By",
+      "target": "Concerns",
+      "when": "When",
+      "cli": "CLI",
+      "types": {
+        "member_created": "Account created",
+        "invite_created": "Invite created",
+        "invite_accepted": "Invite accepted",
+        "invite_revoked": "Invite revoked",
+        "temporary_password_set": "Temporary password set",
+        "member_deactivated": "Member deactivated",
+        "member_reactivated": "Member reactivated"
+      }
+    }
+  },
+  "account": {
+    "title": "Account",
+    "profile": "Profile",
+    "saved": "Saved.",
+    "passwordTitle": "Password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat new password",
+    "passwordHelp": "At least 12 characters. Your other sessions end.",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. Your other sessions have ended.",
+    "languageHelp": "Applies to the whole interface on all your devices."
+  },
+  "invite": {
+    "title": "Join MailOcean",
+    "subtitle": "Invite for {email}",
+    "submit": "Create account",
+    "submitting": "Creating account…",
+    "passwordHelp": "At least 12 characters.",
+    "invalidTitle": "Invite no longer valid",
+    "invalidBody": "The link was used, revoked or has expired. Ask your team for a new one.",
+    "signedInTitle": "You are signed in as {email}",
+    "signedInBody": "Sign out to accept the invite for another account.",
+    "toSignIn": "Go to sign-in"
+  },
+  "newPassword": {
+    "title": "Set a new password",
+    "body": "You signed in with a temporary password. Set your own to continue.",
+    "submit": "Set password"
+  }
+}
