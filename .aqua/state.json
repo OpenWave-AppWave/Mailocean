@@ -57,23 +57,25 @@
       "dns": "GoDaddy, A record mailocean.appwave.dev -> 51.38.113.169, set manually by the user",
       "tls": "Coolify proxy with Let's Encrypt",
       "localPorts": "Host ports 5432 and 6379 are taken by grantaiv2 on the dev box; local Compose must use other host ports",
-      "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "awaiting key in .env", "godaddy": "manual DNS by user, A record live" },
+      "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "connected (key in .env, models endpoint 200)", "godaddy": "manual DNS by user, A record live" },
       "firstDeploy": { "date": "2026-12-11", "commit": "43fa81b", "result": "https://mailocean.appwave.dev/api/health 200 db up; smoke 2/2 against production; worker ready" }
     },
     "secretsFile": ".env",
     "secretNames": ["POSTGRES_PASSWORD", "DATABASE_URL", "OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
     "autoDeploy": false
   },
-  "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": false },
+  "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": true },
   "commands": {
     "install": "pnpm install --frozen-lockfile",
-    "dev": "docker compose up -d db && pnpm dev (web) + pnpm dev:worker (worker)",
-    "build": "pnpm build && pnpm build:worker",
+    "dev": "docker compose up -d db && pnpm db:migrate, then pnpm dev (web) + pnpm dev:worker (worker)",
+    "build": "pnpm build && pnpm build:server",
     "lint": "pnpm lint",
     "typecheck": "pnpm typecheck",
     "unit": "pnpm test",
+    "db": "pnpm test:db (data-layer tests against the compose Postgres on 5433; run with unit tests)",
     "smoke": "pnpm test:smoke (needs the app running, e.g. docker compose up --build -d --wait)",
-    "e2e": "pnpm test:e2e (needs the app running)"
+    "e2e": "pnpm test:e2e (needs the app running; seeds members through docker compose exec web node cli.mjs)",
+    "createMember": "docker compose exec web node cli.mjs create-member --email <email> --name <name>"
   },
   "toolkit": {
     "packages": [
@@ -172,12 +174,28 @@
     { "stage": "agents", "question": "Default theme", "answer": "Follow system; dark is the reference theme", "date": "2026-12-11" },
     { "stage": "agents", "question": "Backdrop glow", "answer": "Mint + sky", "date": "2026-12-11" },
     { "stage": "agents", "question": "Unsubscribe classification colour", "answer": "Violet (coral reserved for errors)", "date": "2026-12-11" },
-    { "stage": "agents", "question": "AppWave logo in the app", "answer": "None; MailOcean wordmark only", "date": "2026-12-11" }
+    { "stage": "agents", "question": "AppWave logo in the app", "answer": "None; MailOcean wordmark only", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Account creation", "answer": "First member via CLI; then one-time invite links (48 h) created by any member", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Forgotten password", "answer": "Teammate sets a (generated) temporary password; sessions end; forced change at next sign-in; event logged", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Deactivation", "answer": "Any member except self; sessions end immediately; reactivation possible", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Two-factor authentication", "answer": "None (owner's decision)", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Password policy", "answer": "12-128 characters + Have I Been Pwned range check", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Session length", "answer": "7 days, renewed with activity", "date": "2026-12-11" },
+    { "stage": "feature:001-team-auth", "question": "Interface language", "answer": "Polish and English with a switcher (next-intl)", "date": "2026-12-11" }
   ],
   "features": {
     "largeSinceE2E": 0,
-    "lastE2E": { "date": "", "result": "" },
-    "queue": [],
+    "lastE2E": { "date": "2026-12-11", "result": "27/27 passed on feature/001-team-auth (bf1f1ae)" },
+    "inProgress": { "id": "001-team-auth", "branch": "feature/001-team-auth", "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/5", "status": "awaiting human review; then merge, deploy, T055 production rate-limit check, first member via CLI" },
+    "queue": [
+      { "id": "001-team-auth", "title": "Team login (invites, temporary passwords, deactivation, PL/EN, app shell)", "size": "large" },
+      { "id": "002-mailboxes", "title": "Mailboxes: SMTP/IMAP with DNS autodiscovery, encrypted credentials", "size": "large" },
+      { "id": "003-contacts", "title": "Contacts with CSV import", "size": "large" },
+      { "id": "004-campaigns", "title": "Campaigns and sequences", "size": "large" },
+      { "id": "005-sending", "title": "Sending with per-mailbox limits and unsubscribe", "size": "large" },
+      { "id": "006-replies-ai", "title": "Reply fetching and AI classification", "size": "large" },
+      { "id": "007-stats", "title": "Statistics", "size": "large" }
+    ],
     "history": []
   }
 }

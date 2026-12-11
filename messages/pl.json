@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "description": "Wewnętrzne narzędzie do kampanii e-mail"
+  },
+  "common": {
+    "appName": "MailOcean",
+    "email": "E-mail",
+    "password": "Hasło",
+    "name": "Imię i nazwisko",
+    "save": "Zapisz",
+    "saving": "Zapisywanie…",
+    "cancel": "Anuluj",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano",
+    "signOut": "Wyloguj",
+    "never": "nigdy",
+    "you": "Ty",
+    "required": "wymagane",
+    "skipToContent": "Przejdź do treści"
+  },
+  "nav": {
+    "label": "Nawigacja główna",
+    "home": "Start",
+    "team": "Zespół",
+    "account": "Konto",
+    "openMenu": "Otwórz menu",
+    "accountMenu": "Menu konta"
+  },
+  "theme": {
+    "label": "Motyw",
+    "system": "Systemowy",
+    "light": "Jasny",
+    "dark": "Ciemny"
+  },
+  "language": {
+    "label": "Język",
+    "pl": "Polski",
+    "en": "English"
+  },
+  "errors": {
+    "generic": "Coś poszło nie tak. Spróbuj ponownie.",
+    "invalid_email": "Podaj poprawny adres e-mail.",
+    "invalid_name": "Podaj imię i nazwisko (do 100 znaków).",
+    "invalid_locale": "Nieobsługiwany język.",
+    "password_too_short": "Hasło musi mieć co najmniej 12 znaków.",
+    "password_too_long": "Hasło może mieć najwyżej 128 znaków.",
+    "password_compromised": "To hasło wyciekło w znanych naruszeniach danych. Wybierz inne.",
+    "password_mismatch": "Hasła się różnią.",
+    "wrong_password": "Obecne hasło jest nieprawidłowe.",
+    "same_as_temporary": "Nowe hasło musi być inne niż tymczasowe.",
+    "already_member": "Ta osoba ma już konto.",
+    "invite_open": "Dla tego adresu istnieje już otwarte zaproszenie.",
+    "invite_invalid": "To zaproszenie jest już nieważne.",
+    "not_found": "Nie znaleziono. Odśwież stronę.",
+    "self": "Tej operacji nie można wykonać na własnym koncie.",
+    "inactive": "To konto jest dezaktywowane.",
+    "unauthorized": "Twoja sesja wygasła. Zaloguj się ponownie.",
+    "signed_in": "Wyloguj się, aby przyjąć zaproszenie."
+  },
+  "signIn": {
+    "title": "Zaloguj się",
+    "subtitle": "Konto zakłada administrator albo dostajesz zaproszenie od zespołu.",
+    "submit": "Zaloguj",
+    "submitting": "Logowanie…",
+    "invalid": "Nieprawidłowy e-mail lub hasło.",
+    "tooMany": "Za dużo prób. Spróbuj ponownie za {seconds} s."
+  },
+  "home": {
+    "title": "Cześć, {name}",
+    "emptyTitle": "Zacznij od zespołu",
+    "emptyBody": "Zaproś osoby, które będą prowadzić kampanie. Skrzynki i kampanie pojawią się tutaj w kolejnych wersjach.",
+    "emptyAction": "Zaproś do zespołu"
+  },
+  "team": {
+    "title": "Zespół",
+    "invite": {
+      "title": "Zaproś osobę",
+      "help": "Link jest jednorazowy i ważny 48 godzin. Wyślij go samodzielnie.",
+      "submit": "Utwórz link",
+      "created": "Link zaproszenia dla {email}",
+      "shownOnce": "Link widać tylko teraz. Ważny do {date}."
+    },
+    "members": {
+      "title": "Członkowie",
+      "name": "Osoba",
+      "status": "Status",
+      "lastSignIn": "Ostatnie logowanie",
+      "actions": "Akcje",
+      "active": "Aktywny",
+      "deactivated": "Dezaktywowany",
+      "actionsFor": "Akcje dla {name}"
+    },
+    "temporaryPassword": {
+      "action": "Ustaw hasło tymczasowe",
+      "title": "Hasło tymczasowe dla {name}",
+      "body": "Wszystkie sesje tej osoby zostaną zakończone. Przy logowaniu będzie musiała ustawić nowe hasło.",
+      "confirm": "Ustaw hasło",
+      "result": "Przekaż to hasło osobie {name}. Widać je tylko teraz."
+    },
+    "deactivate": {
+      "action": "Dezaktywuj",
+      "title": "Dezaktywować {name}?",
+      "body": "Ta osoba zostanie natychmiast wylogowana i nie zaloguje się, dopóki ktoś jej nie przywróci. Jej otwarte zaproszenia zostaną anulowane. Dane zostają.",
+      "confirm": "Dezaktywuj"
+    },
+    "reactivate": {
+      "action": "Przywróć"
+    },
+    "invites": {
+      "title": "Otwarte zaproszenia",
+      "empty": "Brak otwartych zaproszeń.",
+      "email": "E-mail",
+      "createdBy": "Zaprasza",
+      "expires": "Wygasa",
+      "revoke": "Anuluj zaproszenie",
+      "revokeFor": "Anuluj zaproszenie dla {email}"
+    },
+    "events": {
+      "title": "Historia",
+      "empty": "Brak zdarzeń.",
+      "event": "Zdarzenie",
+      "actor": "Kto",
+      "target": "Dotyczy",
+      "when": "Kiedy",
+      "cli": "CLI",
+      "types": {
+        "member_created": "Konto utworzone",
+        "invite_created": "Zaproszenie utworzone",
+        "invite_accepted": "Zaproszenie przyjęte",
+        "invite_revoked": "Zaproszenie anulowane",
+        "temporary_password_set": "Hasło tymczasowe ustawione",
+        "member_deactivated": "Członek dezaktywowany",
+        "member_reactivated": "Członek przywrócony"
+      }
+    }
+  },
+  "account": {
+    "title": "Konto",
+    "profile": "Profil",
+    "saved": "Zapisano.",
+    "passwordTitle": "Hasło",
+    "currentPassword": "Obecne hasło",
+    "newPassword": "Nowe hasło",
+    "repeatPassword": "Powtórz nowe hasło",
+    "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
+    "changePassword": "Zmień hasło",
+    "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
+    "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach."
+  },
+  "invite": {
+    "title": "Dołącz do MailOcean",
+    "subtitle": "Zaproszenie dla {email}",
+    "submit": "Utwórz konto",
+    "submitting": "Tworzenie konta…",
+    "passwordHelp": "Co najmniej 12 znaków.",
+    "invalidTitle": "Zaproszenie nieważne",
+    "invalidBody": "Link został już użyty, anulowany albo wygasł. Poproś zespół o nowy.",
+    "signedInTitle": "Jesteś zalogowany jako {email}",
+    "signedInBody": "Wyloguj się, aby przyjąć zaproszenie na inne konto.",
+    "toSignIn": "Przejdź do logowania"
+  },
+  "newPassword": {
+    "title": "Ustaw nowe hasło",
+    "body": "Zalogowałeś się hasłem tymczasowym. Ustaw własne, aby kontynuować.",
+    "submit": "Ustaw hasło"
+  }
+}
