@@ -1,0 +1,257 @@
+import { randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contact, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
+import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
+import { addToList, createContact, createList } from "@/lib/contacts";
+import { db } from "@/lib/db";
+import { connectMailbox } from "@/lib/mailboxes";
+import {
+  campaignStats,
+  describeUnsubscribe,
+  launchCampaign,
+  type OutgoingMail,
+  pauseCampaign,
+  runSendTick,
+  type Sender,
+  sentTodayByMailbox,
+  unsubscribe,
+} from "@/lib/sending";
+import { createMember } from "@/lib/team";
+import { unsubscribeToken } from "@/lib/unsubscribe-token";
+
+const tag = () => randomBytes(4).toString("hex");
+const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
+const works = async () => ({ smtp: null, imap: null });
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+let actor: string;
+
+beforeAll(async () => {
+  const created = await createMember(`sending-actor.${tag()}@db-test.example`, "Actor", "db-test-password-1234");
+  if (!created.ok) throw new Error(created.error);
+  actor = created.userId;
+});
+
+afterAll(async () => {
+  await db.$client.end();
+});
+
+/** Records outgoing mail; addresses in the rules fail the way an SMTP server would. */
+function fakeSender(rules: { bounce?: string[]; auth?: string[]; sender?: string[]; contact?: string[]; throws?: string[]; delayMs?: number } = {}) {
+  const sent: OutgoingMail[] = [];
+  const sender: Sender = async (mail) => {
+    if (rules.delayMs) await new Promise((r) => setTimeout(r, rules.delayMs));
+    if (rules.auth?.includes(mail.to.address)) return { ok: false, kind: "auth", code: "wrong_password" };
+    if (rules.throws?.includes(mail.to.address)) throw new Error("composer failed");
+    if (rules.sender?.includes(mail.to.address)) return { ok: false, kind: "sender", code: "smtp_550" };
+    if (rules.contact?.includes(mail.to.address)) return { ok: false, kind: "contact", code: "smtp_554" };
+    if (rules.bounce?.includes(mail.to.address)) return { ok: false, kind: "bounce", code: "smtp_550" };
+    sent.push(mail);
+    return { ok: true };
+  };
+  return { sent, sender };
+}
+
+async function newMailbox() {
+  const result = await connectMailbox(
+    actor,
+    {
+      email: `sender.${tag()}@${tag()}.example`,
+      provider: "generic",
+      password: "p",
+      displayName: "Ola Sprzedaż",
+      smtp: { host: "smtp.example.test", port: 465 },
+      imap: { host: "imap.example.test", port: 993 },
+      username: "ola",
+      dailyLimit: 30,
+      minIntervalMinutes: 5,
+      signature: "Ola",
+    },
+    works,
+  );
+  if (!result.ok) throw new Error(result.error);
+  return result.id;
+}
+
+/** A ready campaign: 2 steps (follow-up after 2 days), its own list and mailboxes, window always open. */
+async function setup(contacts: number, opts: { dailyNewLimit?: number; mailboxes?: number } = {}) {
+  const d = `${tag()}.example`;
+  const list = await createList(actor, `Send ${tag()}`);
+  if (!list.ok) throw new Error(list.error);
+  const emails: string[] = [];
+  for (let i = 0; i < contacts; i++) {
+    const created = await createContact(actor, { email: `c${i}@${d}`, firstName: `Osoba${i}`, listIds: [list.id] }, valid);
+    if (!created.ok) throw new Error("setup");
+    emails.push(`c${i}@${d}`);
+  }
+  const created = await createCampaign(actor, `Wysyłka ${tag()}`, null);
+  if (!created.ok) throw new Error(created.error);
+  const id = created.id;
+  const first = (await getCampaign(id))?.steps[0];
+  await saveSequence(id, [
+    { id: first?.id, delayDays: 0, variants: [{ id: first?.variants[0].id, subject: "Pytanie", body: "Dzień dobry {{firstName}}" }] },
+    { delayDays: 2, variants: [{ subject: "", body: "Follow-up" }] },
+  ]);
+  const boxes = [];
+  for (let i = 0; i < (opts.mailboxes ?? 2); i++) boxes.push(await newMailbox());
+  await saveAudience(id, [list.id], boxes);
+  await saveSchedule(id, { timeZone: "UTC", sendDays: [0, 1, 2, 3, 4, 5, 6], windowStart: 0, windowEnd: 1440, dailyNewLimit: opts.dailyNewLimit ?? 50, businessDays: false, stopOnCompanyReply: false });
+  return { id, listId: list.id, emails, boxes, domain: d };
+}
+
+const ours = (sent: OutgoingMail[], emails: string[]) => sent.filter((m) => emails.includes(m.to.address));
+
+describe("launch", () => {
+  it("refuses a campaign that is not ready and enrols the audience of a ready one", async () => {
+    const draft = await createCampaign(actor, `Pusta ${tag()}`, null);
+    if (!draft.ok) throw new Error("setup");
+    expect(await launchCampaign(draft.id, "pl")).toEqual({ ok: false, error: "not_ready" });
+    const { id } = await setup(3);
+    expect(await launchCampaign(id, "pl")).toEqual({ ok: true });
+    expect((await campaignStats(id)).enrolled).toBe(3);
+  });
+});
+
+// Each tick also serves campaigns left active by other test files in the same database.
+describe("runSendTick", { timeout: 30_000 }, () => {
+  it("rotates mailboxes, respects gaps and the daily new-contact limit, and threads follow-ups", async () => {
+    const { id, emails, boxes } = await setup(3, { dailyNewLimit: 2 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    const t0 = new Date(Date.now() + MIN);
+
+    await runSendTick(sender, t0);
+    const firstRound = ours(sent, emails);
+    expect(firstRound).toHaveLength(2);
+    expect(new Set(firstRound.map((m) => m.from.address)).size).toBe(2);
+    expect(firstRound[0].message.subject).toBe("Pytanie");
+    expect(firstRound[0].message.text).toMatch(/^Dzień dobry Osoba\d\n\nOla\n\nJeśli nie chcesz[\s\S]*kliknij:\nhttps?:[^\n]*\/u\/[\w-]+\.[\w-]+\n$/);
+    expect(firstRound[0].message.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+
+    await runSendTick(sender, new Date(t0.getTime() + MIN));
+    expect(ours(sent, emails)).toHaveLength(2);
+    await runSendTick(sender, new Date(t0.getTime() + 10 * MIN));
+    expect(ours(sent, emails)).toHaveLength(2);
+
+    // Two days later: follow-ups first, from the same mailbox, in the same thread.
+    await runSendTick(sender, new Date(t0.getTime() + 2 * DAY + MIN));
+    const followUps = ours(sent, emails).slice(2);
+    expect(followUps).toHaveLength(2);
+    for (const f of followUps) {
+      const original = firstRound.find((m) => m.to.address === f.to.address);
+      expect(f.from.address).toBe(original?.from.address);
+      expect(f.message.subject).toBe("Re: Pytanie");
+      expect(f.message.headers["In-Reply-To"]).toBe(original?.message.messageId);
+    }
+    await runSendTick(sender, new Date(t0.getTime() + 2 * DAY + 10 * MIN));
+    expect(ours(sent, emails).map((m) => m.to.address)).toContain(emails.find((e) => !firstRound.some((m) => m.to.address === e)));
+
+    const stats = await campaignStats(id, new Date(t0.getTime() + 2 * DAY + 10 * MIN));
+    expect(stats).toMatchObject({ enrolled: 3, finished: 2, active: 1, sent: 5 });
+    expect((await sentTodayByMailbox(new Date(t0.getTime() + 2 * DAY + 10 * MIN))).get(boxes[0])).toBeGreaterThan(0);
+  });
+
+  it("enrols contacts added later, and stops on unsubscribe, bounce and pause", async () => {
+    const { id, listId, emails, domain } = await setup(2, { mailboxes: 3 });
+    await launchCampaign(id, "pl");
+    const late = await createContact(actor, { email: `late@${domain}` }, valid);
+    if (!late.ok) throw new Error("setup");
+    await addToList(listId, [late.id]);
+    const { sent, sender } = fakeSender({ bounce: [emails[1]] });
+    const t0 = new Date(Date.now() + MIN);
+    await runSendTick(sender, t0);
+    const all = [...emails, `late@${domain}`];
+    expect(ours(sent, all).map((m) => m.to.address).sort()).toEqual([emails[0], `late@${domain}`].sort());
+
+    const [bounced] = await db.select().from(contact).where(eq(contact.email, emails[1]));
+    expect(bounced.emailStatus).toBe("invalid");
+    const [failedRecord] = await db.select().from(sentMessage).where(and(eq(sentMessage.contactId, bounced.id), eq(sentMessage.status, "failed")));
+    expect(failedRecord.error).toBe("smtp_550");
+
+    const [link] = await db.select().from(unsubscribeLink).where(eq(unsubscribeLink.contactId, late.id));
+    const token = unsubscribeToken(link.id);
+    expect(await describeUnsubscribe(token)).toEqual({ email: `l***@${domain}` });
+    expect(await unsubscribe(`${token}x`)).toEqual({ ok: false, error: "invalid_link" });
+    expect(await unsubscribe(token)).toEqual({ ok: true });
+    expect(await unsubscribe(token)).toEqual({ ok: true });
+    expect(await db.select().from(suppression).where(eq(suppression.value, `late@${domain}`))).toHaveLength(1);
+
+    await runSendTick(sender, new Date(t0.getTime() + 2 * DAY + MIN));
+    expect(ours(sent, all).filter((m) => m.message.subject === "Re: Pytanie").map((m) => m.to.address)).toEqual([emails[0]]);
+    expect((await campaignStats(id)).stopped).toEqual({ bounced: 1, unsubscribed: 1 });
+
+    await pauseCampaign(id);
+    const before = ours(sent, all).length;
+    await runSendTick(sender, new Date(t0.getTime() + 4 * DAY));
+    expect(ours(sent, all)).toHaveLength(before);
+  });
+
+  it("sends each step once even when two ticks run at the same time", async () => {
+    const { id, emails } = await setup(2, { mailboxes: 2 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender({ delayMs: 200 });
+    const t0 = new Date(Date.now() + MIN);
+    await Promise.all([runSendTick(sender, t0), runSendTick(sender, t0), runSendTick(sender, t0)]);
+    expect(ours(sent, emails).map((m) => m.to.address).sort()).toEqual([...emails].sort());
+  });
+
+  it("spends the daily new-contact budget across mailboxes within one tick", async () => {
+    const { id, emails } = await setup(3, { mailboxes: 3, dailyNewLimit: 1 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    expect(ours(sent, emails)).toHaveLength(1);
+  });
+
+  it("blames the mailbox, not the contact, when the server refuses the sender", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const { sender } = fakeSender({ sender: emails });
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxes[0]));
+    expect(box).toMatchObject({ status: "connection_failed", statusDetail: "smtp_sender_refused" });
+    const [person] = await db.select().from(contact).where(eq(contact.email, emails[0]));
+    expect(person.emailStatus).toBe("valid");
+    expect((await campaignStats(id)).active).toBe(1);
+  });
+
+  it("retries a message the server refused without disabling the mailbox", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    await runSendTick(fakeSender({ contact: emails }).sender, new Date(Date.now() + MIN));
+    const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxes[0]));
+    expect(box.status).toBe("ok");
+    const [person] = await db.select().from(contact).where(eq(contact.email, emails[0]));
+    const [failed] = await db.select().from(sentMessage).where(eq(sentMessage.contactId, person.id));
+    expect(failed).toMatchObject({ status: "failed", error: "smtp_554" });
+    expect((await campaignStats(id)).active).toBe(1);
+  });
+
+  it("does not count a step as sent when sending crashed before the server got it", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const t0 = new Date(Date.now() + MIN);
+    await runSendTick(fakeSender({ throws: emails }).sender, t0);
+    const { sent, sender } = fakeSender();
+    await db.update(mailbox).set({ nextSendAt: null }).where(eq(mailbox.id, boxes[0]));
+    await runSendTick(sender, new Date(t0.getTime() + MIN));
+    expect(ours(sent, emails).map((m) => m.message.subject)).toEqual(["Pytanie"]);
+    expect((await campaignStats(id)).sent).toBe(1);
+  });
+
+  it("marks a mailbox that fails to log in and sends nothing outside the window", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await saveSchedule(id, { timeZone: "UTC", sendDays: [1, 2, 3, 4, 5], windowStart: 540, windowEnd: 600, dailyNewLimit: 50, businessDays: false, stopOnCompanyReply: false });
+    await launchCampaign(id, "en");
+    const { sent, sender } = fakeSender({ auth: emails });
+    await runSendTick(sender, new Date("2030-01-05T09:30:00Z")); // Saturday
+    const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxes[0]));
+    expect(box.status).toBe("ok");
+    await runSendTick(sender, new Date("2030-01-07T09:30:00Z")); // Monday, inside the window
+    const [after] = await db.select().from(mailbox).where(eq(mailbox.id, boxes[0]));
+    expect(after).toMatchObject({ status: "auth_failed", statusDetail: "smtp_wrong_password" });
+    expect(ours(sent, emails)).toEqual([]);
+    expect((await campaignStats(id)).active).toBe(1);
+  });
+});

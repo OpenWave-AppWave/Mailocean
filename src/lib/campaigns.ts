@@ -87,7 +87,10 @@ export async function deleteCampaign(id: string): Promise<Result> {
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-export async function updateCampaignSettings(id: string, input: { name: string; productId: string | null; audience: string | null }): Promise<Result> {
+export async function updateCampaignSettings(
+  id: string,
+  input: { name: string; productId: string | null; audience: string | null; unsubscribeText: string | null },
+): Promise<Result> {
   if (input.productId && !(await getProduct(input.productId))) return { ok: false, error: "invalid_product" };
   const [row] = await db.update(campaign).set({ ...input, updatedAt: new Date() }).where(eq(campaign.id, id)).returning({ id: campaign.id });
   return row ? { ok: true } : { ok: false, error: "not_found" };
@@ -207,7 +210,7 @@ export async function getCampaign(id: string) {
 // ---- Audience
 
 /** Contacts on the campaign's lists that can be emailed: valid address, not blocked, counted once. */
-function audienceWhere(campaignId: string) {
+export function audienceWhere(campaignId: string) {
   return and(
     sql`exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = "contact"."id" and cl.campaign_id = ${campaignId})`,
     eq(contact.emailStatus, "valid"),
@@ -303,17 +306,10 @@ export async function getReadiness(campaignId: string) {
   return { ready: items.every((i) => i.ok || !i.required), items, audience: size };
 }
 
-/** Every step and variant as the contact would receive it from the mailbox. */
-export async function previewCampaign(campaignId: string, contactId: string, mailboxId: string | null) {
-  const data = await getCampaign(campaignId);
-  if (!data) return null;
-  const [person] = await db.select().from(contact).where(and(eq(contact.id, contactId), audienceWhere(campaignId)));
-  if (!person) return null;
-  const boxId = mailboxId && data.mailboxIds.includes(mailboxId) ? mailboxId : data.mailboxIds[0];
-  const [sender] = boxId
-    ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
-    : [];
-  // Standard fields win over custom keys with the same name.
+type ContactRow = typeof contact.$inferSelect;
+
+/** Template values for one recipient; standard fields win over custom keys with the same name. */
+export function valuesFor(person: ContactRow, senderName: string | null) {
   const values = new Map<string, string>(Object.entries(person.customFields));
   for (const [name, column] of Object.entries({
     firstName: person.firstName,
@@ -326,7 +322,21 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
   })) {
     if (column) values.set(name, column);
   }
-  if (sender) values.set("senderName", sender.displayName);
+  if (senderName) values.set("senderName", senderName);
+  return values;
+}
+
+/** Every step and variant as the contact would receive it from the mailbox. */
+export async function previewCampaign(campaignId: string, contactId: string, mailboxId: string | null) {
+  const data = await getCampaign(campaignId);
+  if (!data) return null;
+  const [person] = await db.select().from(contact).where(and(eq(contact.id, contactId), audienceWhere(campaignId)));
+  if (!person) return null;
+  const boxId = mailboxId && data.mailboxIds.includes(mailboxId) ? mailboxId : data.mailboxIds[0];
+  const [sender] = boxId
+    ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
+    : [];
+  const values = valuesFor(person, sender?.displayName ?? null);
   const firstSubjects = new Map<string, string>();
   const steps = data.steps.map((step, index) => ({
     id: step.id,

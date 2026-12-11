@@ -36,6 +36,20 @@
       "when": 1797003180389,
       "tag": "0004_careful_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797004767216,
+      "tag": "0005_misty_doctor_faustus",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797005905208,
+      "tag": "0006_lyrical_cloak",
+      "breakpoints": true
     }
   ]
 }

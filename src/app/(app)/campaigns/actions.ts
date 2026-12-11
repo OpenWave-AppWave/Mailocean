@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { draftSequence } from "@/lib/ai-draft";
 import {
@@ -21,6 +22,7 @@ import {
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
+import { launchCampaign, pauseCampaign, sendTest } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
 import { toTemplateText } from "@/lib/template";
 
@@ -72,9 +74,11 @@ export async function createCampaignAction(input: { name: string; productId: str
   return result;
 }
 
-export async function updateCampaignSettingsAction(campaignId: string, input: { name: string; productId: string; audience: string }) {
+export async function updateCampaignSettingsAction(campaignId: string, input: { name: string; productId: string; audience: string; unsubscribeText: string }) {
   await requireMember();
-  const parsed = z.object({ name: name(120), productId: id.or(z.literal("")), audience: optionalText(2000) }).safeParse(input);
+  const parsed = z
+    .object({ name: name(120), productId: id.or(z.literal("")), audience: optionalText(2000), unsubscribeText: optionalText(300).transform((s) => s && s.replace(/\s+/g, " ")) })
+    .safeParse(input);
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
   const result = await withoutQueryValues(updateCampaignSettings(campaignId, { ...parsed.data, productId: parsed.data.productId || null }));
@@ -177,4 +181,32 @@ export async function aiDraftAction(campaignId: string, input: { steps: number; 
     steps: parsed.data.steps,
     language: parsed.data.language,
   });
+}
+
+export async function launchCampaignAction(campaignId: string) {
+  await requireMember();
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  const result = await launchCampaign(campaignId, (await getLocale()) === "en" ? "en" : "pl");
+  refresh();
+  return result;
+}
+
+export async function pauseCampaignAction(campaignId: string) {
+  await requireMember();
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  const result = await pauseCampaign(campaignId);
+  refresh();
+  return result;
+}
+
+/** Sends one rendered step to the signed-in member's own address. */
+export async function sendTestAction(input: { campaignId: string; contactId: string; mailboxId: string; stepIndex: number; variantIndex: number }) {
+  const { user } = await requireMember();
+  const parsed = z
+    .object({ campaignId: id, contactId: id, mailboxId: id, stepIndex: z.number().int().min(0).max(9), variantIndex: z.number().int().min(0).max(4) })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  // Each test is a real SMTP send from a team mailbox.
+  if (!allow(`test-send:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  return withoutQueryValues(sendTest({ ...parsed.data, to: user.email }));
 }
