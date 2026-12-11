@@ -24,7 +24,10 @@
     "team": "Zespół",
     "account": "Konto",
     "openMenu": "Otwórz menu",
-    "accountMenu": "Menu konta"
+    "accountMenu": "Menu konta",
+    "mailboxes": "Skrzynki",
+    "domains": "Domeny",
+    "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}"
   },
   "theme": {
     "label": "Motyw",
@@ -163,5 +166,131 @@
     "title": "Ustaw nowe hasło",
     "body": "Zalogowałeś się hasłem tymczasowym. Ustaw własne, aby kontynuować.",
     "submit": "Ustaw hasło"
+  },
+  "mailboxes": {
+    "title": "Skrzynki",
+    "add": "Dodaj skrzynkę",
+    "empty": "Nie ma jeszcze skrzynek.",
+    "emptyBody": "Dodaj pierwszą skrzynkę, z której zespół będzie wysyłał kampanie.",
+    "columns": {
+      "mailbox": "Skrzynka",
+      "status": "Stan",
+      "usage": "Dziś wysłane",
+      "domain": "Domena",
+      "checked": "Ostatni test",
+      "addedBy": "Dodał(a)"
+    },
+    "status": {
+      "ok": "Działa",
+      "auth_failed": "Wymaga ponownego połączenia",
+      "connection_failed": "Problem z połączeniem",
+      "paused": "Wstrzymana",
+      "never": "jeszcze nie"
+    },
+    "new": {
+      "title": "Nowa skrzynka",
+      "emailStep": "Adres skrzynki",
+      "emailHelp": "Ustawienia serwerów spróbujemy odczytać z DNS domeny.",
+      "discover": "Dalej",
+      "discovering": "Sprawdzam DNS…",
+      "sourceMx": "Ustawienia wykryte z rekordu MX domeny. Sprawdź je przed zapisem.",
+      "sourceSrv": "Ustawienia wykryte z rekordów SRV domeny. Sprawdź je przed zapisem.",
+      "sourceManual": "Nie udało się wykryć serwerów. Wpisz dane od dostawcy poczty.",
+      "googleHelp": "Google wymaga hasła aplikacji (16 znaków), a nie zwykłego hasła. Utworzysz je na stronie myaccount.google.com/apppasswords po włączeniu weryfikacji dwuetapowej.",
+      "save": "Testuj i zapisz",
+      "saving": "Testuję logowanie…",
+      "back": "Zmień adres"
+    },
+    "fields": {
+      "displayName": "Nazwa nadawcy",
+      "displayNameHelp": "Widoczna u odbiorcy, np. „Ola z Firmy”.",
+      "username": "Login",
+      "password": "Hasło",
+      "passwordKeep": "Nowe hasło (zostaw puste, aby zachować obecne)",
+      "smtpHost": "Serwer SMTP",
+      "smtpPort": "Port SMTP",
+      "smtpPortHelp": "465 (SSL/TLS) albo 587 (STARTTLS)",
+      "imapHost": "Serwer IMAP",
+      "imapPort": "Port IMAP",
+      "imapPortHelp": "993 (SSL/TLS) albo 143 (STARTTLS)",
+      "dailyLimit": "Limit dzienny",
+      "dailyLimitHelp": "Maksymalnie {cap} dla tego dostawcy. Dla cold mailingu zalecane do 30–50.",
+      "minInterval": "Minimalny odstęp (min)",
+      "signature": "Podpis",
+      "signatureHelp": "Zwykły tekst dodawany pod wiadomościami."
+    },
+    "detail": {
+      "settings": "Ustawienia",
+      "health": "Stan",
+      "lastCheck": "Ostatni test: {date}",
+      "test": "Testuj teraz",
+      "testing": "Testuję…",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "delete": "Usuń skrzynkę",
+      "deleteTitle": "Usunąć {email}?",
+      "deleteBody": "Skrzynka i zapisane hasło zostaną usunięte. Domena i jej klucz DKIM zostają.",
+      "saved": "Zapisano.",
+      "tested": "Test zakończony.",
+      "domainLink": "Uwierzytelnianie domeny {domain}"
+    },
+    "connection": {
+      "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",
+      "host_not_found": "nie znaleziono serwera",
+      "connection_refused": "serwer odrzucił połączenie",
+      "tls_error": "błąd szyfrowania TLS lub certyfikatu",
+      "timeout": "serwer nie odpowiedział na czas",
+      "address_not_allowed": "ten adres serwera jest niedozwolony",
+      "port_not_allowed": "niedozwolony port",
+      "connection_failed": "nie udało się połączyć"
+    },
+    "errors": {
+      "microsoft_unsupported": "Skrzynki Microsoft 365 i Outlook.com wymagają logowania OAuth, którego MailOcean jeszcze nie obsługuje.",
+      "already_connected": "Ta skrzynka jest już podłączona.",
+      "rate_limited": "Za dużo testów w krótkim czasie. Spróbuj za minutę.",
+      "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
+      "invalid_settings": "Sprawdź pola formularza.",
+      "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP."
+    }
+  },
+  "domains": {
+    "title": "Domeny",
+    "empty": "Domeny pojawią się po dodaniu pierwszej skrzynki.",
+    "check": "Sprawdź DNS",
+    "checking": "Sprawdzam…",
+    "checkedAt": "Sprawdzono {date}",
+    "neverChecked": "Jeszcze nie sprawdzono",
+    "records": "Rekordy do dodania w DNS",
+    "recordsHelp": "Dodaj je u dostawcy DNS domeny. Długi rekord DKIM wklej w całości, panele DNS zwykle dzielą go automatycznie.",
+    "recordName": "Nazwa",
+    "recordValue": "Wartość",
+    "results": "Wyniki",
+    "dmarcEmail": "Adres raportów DMARC",
+    "dmarcEmailHelp": "Opcjonalnie. Raporty mogą być liczne, warto użyć osobnej skrzynki.",
+    "save": "Zapisz",
+    "checks": {
+      "spf": "SPF",
+      "dkim": "DKIM MailOcean",
+      "googleDkim": "DKIM Google",
+      "dmarc": "DMARC",
+      "surbl": "SURBL",
+      "spamhaus": "Spamhaus DBL"
+    },
+    "status": {
+      "ok": "OK",
+      "missing": "Brak",
+      "invalid": "Problem",
+      "unchecked": "Nie sprawdzono",
+      "clean": "Czysta",
+      "listed": "Na liście",
+      "not_configured": "Brak klucza DQS"
+    },
+    "detail": {
+      "multiple_records": "kilka rekordów, ma być jeden",
+      "provider_not_included": "brak include dostawcy",
+      "key_mismatch": "opublikowany klucz jest inny"
+    },
+    "policy": "polityka: {policy}",
+    "mailboxes": "Skrzynki w domenie"
   }
 }

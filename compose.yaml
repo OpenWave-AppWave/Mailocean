@@ -2,6 +2,8 @@
 # Local development adds Postgres and port mappings from compose.override.yaml.
 x-app-env: &app-env
   DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+  ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?ENCRYPTION_KEYS is required}
+  SPAMHAUS_DQS_KEY: ${SPAMHAUS_DQS_KEY:-}
 
 services:
   web:

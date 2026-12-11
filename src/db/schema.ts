@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -50,5 +51,63 @@ export const accountEvent = pgTable(
   (table) => [
     check("account_event_type_check", sql`${table.type} in (${sql.raw(ACCOUNT_EVENT_TYPES.map((t) => `'${t}'`).join(", "))})`),
     index("account_event_created_at_idx").on(table.createdAt),
+  ],
+);
+
+/** A domain mailboxes send from; owns the DKIM key MailOcean signs with. */
+export const sendingDomain = pgTable("sending_domain", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  dkimSelector: text("dkim_selector").notNull(),
+  dkimPublicKey: text("dkim_public_key").notNull(),
+  // Encrypted with AAD "domain:<id>:dkim".
+  dkimPrivateKey: text("dkim_private_key").notNull(),
+  dmarcReportEmail: text("dmarc_report_email"),
+  dnsCheck: jsonb("dns_check").$type<DnsCheck>(),
+  dnsCheckedAt: timestamp("dns_checked_at"),
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => user.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic"] as const;
+export const MAILBOX_STATUSES = ["ok", "auth_failed", "connection_failed"] as const;
+
+export const mailbox = pgTable(
+  "mailbox",
+  {
+    id: uuid("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    displayName: text("display_name").notNull(),
+    domainId: uuid("domain_id")
+      .notNull()
+      .references(() => sendingDomain.id),
+    provider: text("provider", { enum: MAILBOX_PROVIDERS }).notNull(),
+    smtpHost: text("smtp_host").notNull(),
+    smtpPort: integer("smtp_port").notNull(),
+    imapHost: text("imap_host").notNull(),
+    imapPort: integer("imap_port").notNull(),
+    username: text("username").notNull(),
+    // Encrypted with AAD "mailbox:<id>:password".
+    password: text("password").notNull(),
+    dailyLimit: integer("daily_limit").notNull().default(30),
+    minIntervalMinutes: integer("min_interval_minutes").notNull().default(5),
+    signature: text("signature"),
+    paused: boolean("paused").notNull().default(false),
+    status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
+    statusDetail: text("status_detail"),
+    checkedAt: timestamp("checked_at"),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("mailbox_provider_check", sql`${table.provider} in ('gmail', 'google_workspace', 'generic')`),
+    check("mailbox_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
+    check("mailbox_limits_check", sql`${table.dailyLimit} between 1 and 2000 and ${table.minIntervalMinutes} between 1 and 120`),
+    index("mailbox_domain_idx").on(table.domainId),
   ],
 );
