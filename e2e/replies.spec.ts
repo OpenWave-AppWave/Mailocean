@@ -12,6 +12,7 @@ test("a reply in the thread appears in the inbox and stops the sequence", async 
   await page.goto("/contacts/lists");
   await page.getByLabel("New list").fill(`Odp ${r}`);
   await page.getByRole("button", { name: "Create list" }).click();
+  await expect(page.getByRole("link", { name: `Odp ${r}` })).toBeVisible();
   await page.goto("/contacts/new");
   await page.getByLabel("Email").fill(recipient);
   await page.getByLabel("First name").fill(`Kamil${r}`);
@@ -87,4 +88,18 @@ test("a reply in the thread appears in the inbox and stops the sequence", async 
   await page.goto("/campaigns");
   await page.getByRole("link", { name: `Odp ${r}` }).click();
   await expect(page.getByRole("region", { name: "Sending" }).getByText("Replied").locator("..")).toContainText("1");
+
+  // Statistics: the variant that got the reply, and the dashboard filtered to this campaign.
+  const results = page.getByRole("region", { name: "Step and variant results" });
+  await expect(results.getByRole("row", { name: /Step 1, variant A/ })).toContainText("100%");
+  const campaignId = page.url().split("/").at(-1) ?? "";
+  await page.goto("/");
+  await page.getByLabel("Period", { exact: true }).selectOption("7");
+  await page.getByLabel("Campaign", { exact: true }).selectOption(campaignId);
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(new RegExp(`campaign=${campaignId}`));
+  const totals = page.getByRole("region", { name: "Period summary" });
+  await expect(totals.getByText("Replies", { exact: true }).locator("..")).toContainText("1");
+  await expect(totals.getByText("Positive", { exact: true }).locator("..")).toContainText("1");
+  await expect(page.getByRole("region", { name: "Campaigns" }).getByRole("row", { name: new RegExp(`Odp ${r}`) })).toContainText("100%");
 });
