@@ -29,7 +29,9 @@
     "domains": "Domains",
     "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}",
     "contacts": "Contacts",
-    "campaigns": "Campaigns"
+    "campaigns": "Campaigns",
+    "inbox": "Replies",
+    "unhandled": "{count, plural, one {# new reply} other {# new replies}}"
   },
   "theme": {
     "label": "Theme",
@@ -700,7 +702,8 @@
           "bounced": "Bounced",
           "blocked": "Blocked",
           "invalid": "Invalid addresses",
-          "failed": "Send errors"
+          "failed": "Send errors",
+          "replied": "Replied"
         }
       }
     }
@@ -711,5 +714,72 @@
     "button": "Unsubscribe me",
     "done": "Done. We will not send any more messages to this address.",
     "invalid": "This link is invalid or no longer valid."
+  },
+  "inbox": {
+    "title": "Replies",
+    "tabs": {
+      "label": "Reply sections",
+      "replies": "Inbox",
+      "leads": "Leads"
+    },
+    "empty": "No replies match these filters.",
+    "filters": {
+      "kind": "Kind",
+      "category": "Category",
+      "anyCategory": "Any",
+      "campaign": "Campaign",
+      "allCampaigns": "All campaigns",
+      "showHandled": "Show handled",
+      "apply": "Filter"
+    },
+    "kinds": {
+      "reply": "Replies",
+      "auto_reply": "Auto-replies",
+      "bounce": "Bounces"
+    },
+    "categories": {
+      "interested": "Interested",
+      "meeting": "Meeting",
+      "question": "Question",
+      "not_now": "Not now",
+      "not_interested": "Not interested",
+      "unsubscribe": "Unsubscribe",
+      "wrong_person": "Wrong person",
+      "other": "Other",
+      "unclassified": "Not classified"
+    },
+    "conversation": "Conversation",
+    "noSubject": "(no subject)",
+    "summary": "Summary",
+    "byAi": "by AI",
+    "fromUs": "Us",
+    "category": "Category",
+    "leadStatus": "Lead status",
+    "markHandled": "Mark as handled",
+    "markUnhandled": "Move back to unhandled",
+    "error": "Could not save the change.",
+    "contactReplies": "Replies from the contact",
+    "leads": {
+      "title": "{count, plural, one {# lead} other {# leads}}",
+      "empty": "No leads yet. Contacts appear here after replies classified as Interested, Meeting or Question.",
+      "filter": "Status filter",
+      "all": "All",
+      "none": "Not a lead",
+      "contact": "Contact",
+      "campaign": "Campaign",
+      "lastReply": "Last reply",
+      "since": "Since",
+      "statusFor": "Lead status for {name}",
+      "status": {
+        "new": "New",
+        "in_progress": "In progress",
+        "won": "Won",
+        "lost": "Lost"
+      }
+    },
+    "otherSender": "not the contact's address",
+    "unverified": "sender not verified (possible spoofing)",
+    "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
+    "block": "Block the address"
   }
 }

@@ -1,0 +1,90 @@
+import { randomBytes } from "node:crypto";
+import { createMember, expect, signIn, test } from "./fixtures";
+import { addGreenMailMailbox, deliver, header, inbox, replyPoll, sendTick } from "./mail";
+
+test("a reply in the thread appears in the inbox and stops the sequence", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, createMember("replies"));
+  const r = randomBytes(4).toString("hex");
+  const recipient = `klient.${r}@gmail.com`;
+  const sender = `ola.${r}@mo-${r}.example.test`;
+
+  await page.goto("/contacts/lists");
+  await page.getByLabel("New list").fill(`Odp ${r}`);
+  await page.getByRole("button", { name: "Create list" }).click();
+  await page.goto("/contacts/new");
+  await page.getByLabel("Email").fill(recipient);
+  await page.getByLabel("First name").fill(`Kamil${r}`);
+  await page.getByLabel("Company").fill("Klient sp. z o.o.");
+  await page.getByLabel(`Odp ${r}`).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: recipient })).toBeVisible();
+  await addGreenMailMailbox(page, sender);
+
+  await page.goto("/campaigns");
+  await page.getByLabel("Campaign name").fill(`Odp ${r}`);
+  await page.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page.getByRole("heading", { name: `Odp ${r}` })).toBeVisible();
+  await page.getByLabel("Subject — step 1, variant A").fill("Pytanie {{firstName}}");
+  await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry, czy rozmawiamy?");
+  await page.getByRole("button", { name: "Add step" }).click();
+  await page.getByLabel("Send after (days) — step 2").fill("0");
+  await page.getByLabel("Body — step 2, variant A").fill("Przypominam się.");
+  await page.getByRole("button", { name: "Save sequence" }).click();
+  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
+  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
+  await audience.getByLabel(`Odp ${r}`).check();
+  await audience.getByLabel(sender).check();
+  await audience.getByRole("button", { name: "Save" }).click();
+  await expect(audience.getByText("Saved.")).toBeVisible();
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await schedule.getByLabel("Saturday").check();
+  await schedule.getByLabel("Sunday").check();
+  await schedule.getByLabel("From", { exact: true }).fill("00:00");
+  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
+  await schedule.getByRole("button", { name: "Save" }).click();
+  await expect(schedule.getByText("Saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Launch campaign" }).click();
+  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+
+  sendTick();
+  await expect.poll(async () => (await inbox(recipient)).length).toBe(1);
+  const [first] = await inbox(recipient);
+  const firstId = header(first.source, "Message-ID") ?? "";
+
+  // The contact answers from their mail client; GreenMail delivers it to the mailbox's login account.
+  await deliver({
+    from: { name: `Kamil${r}`, address: recipient },
+    to: "jan@example.test",
+    subject: `Re: ${first.subject}`,
+    inReplyTo: firstId,
+    references: [firstId],
+    text: `Tak, zadzwońmy w czwartek o 10.\n\nW dniu 11.12.2026 Ola Sprzedaż <${sender}> pisze:\n> Dzień dobry, czy rozmawiamy?`,
+  });
+  // The local database also holds DB-test mailboxes with unresolvable hosts, which make each poll slow.
+  await expect.poll(() => replyPoll().stored, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+
+  await page.goto("/inbox");
+  const row = page.getByRole("link", { name: new RegExp(`Kamil${r}`) });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: /Replies/ })).toContainText(/\d/);
+  await row.click();
+  await expect(page.getByRole("region", { name: "Conversation" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Tak, zadzwońmy w czwartek o 10.")).toBeVisible();
+
+  await page.getByLabel("Category").selectOption("meeting");
+  await expect(page.getByLabel("Lead status")).toHaveValue("new");
+  await page.getByRole("button", { name: "Mark as handled" }).click();
+  await expect(page.getByRole("button", { name: "Move back to unhandled" })).toBeVisible();
+
+  await page.goto("/inbox/leads");
+  await expect(page.getByRole("link", { name: `Kamil${r}` })).toBeVisible();
+
+  // The sequence stopped: the follow-up never goes out.
+  sendTick();
+  sendTick();
+  expect(await inbox(recipient)).toHaveLength(1);
+  await page.goto("/campaigns");
+  await page.getByRole("link", { name: `Odp ${r}` }).click();
+  await expect(page.getByRole("region", { name: "Sending" }).getByText("Replied").locator("..")).toContainText("1");
+});

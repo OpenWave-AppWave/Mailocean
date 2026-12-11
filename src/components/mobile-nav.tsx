@@ -3,12 +3,12 @@
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { NavLinks } from "@/components/nav-links";
+import { type NavBadges, NavLinks } from "@/components/nav-links";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wave-mark";
 
-export function MobileNav({ attention }: { attention: number }) {
+export function MobileNav({ badges }: { badges: NavBadges }) {
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
   return (
@@ -25,7 +25,7 @@ export function MobileNav({ attention }: { attention: number }) {
           </div>
         </SheetTitle>
         <nav aria-label={t("label")}>
-          <NavLinks attention={attention} onNavigate={() => setOpen(false)} />
+          <NavLinks badges={badges} onNavigate={() => setOpen(false)} />
         </nav>
       </SheetContent>
     </Sheet>

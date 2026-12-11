@@ -177,6 +177,82 @@ export async function appendToSent(server: MailServer, credentials: Credentials,
   }
 }
 
+export type InboxCursor = { uidValidity: string | null; lastUid: number | null; since: Date };
+export type InboxHeaders = { from: string; messageIds: string[] };
+/** How many bytes of a message to download (0 = skip it). */
+export type InboxFilter = (h: InboxHeaders) => number;
+export type InboxHandlers = {
+  /** Handles one downloaded message (`source` may be cut at the filter's limit). */
+  message: (m: { uid: number; uidValidity: string; source: Buffer; receivedAt: Date | null; truncated: boolean }) => Promise<void>;
+  /** Persists the cursor; called after each handled message and once at the end. */
+  progress: (uidValidity: string, lastUid: number) => Promise<void>;
+};
+
+const POLL_DEADLINE_MS = 120_000;
+const MAX_SCANNED = 2_000;
+const MAX_PICKED = 200;
+const MAX_POLL_BYTES = 25 * 1024 * 1024;
+const HEADER_FIELDS = ["in-reply-to", "references"];
+
+/**
+ * Walks new INBOX messages since the cursor: headers for each, the source only for those the filter wants,
+ * one at a time, saving progress after each so a failure never loses or repeats finished work. A changed
+ * UIDVALIDITY (rebuilt folder) rescans from `since`. Bounded by count, bytes and a deadline.
+ */
+export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) {
+  const client = await imapClient(server, credentials, false);
+  try {
+    await withDeadline(
+      (async () => {
+        await client.connect();
+        const lock = await client.getMailboxLock("INBOX");
+        try {
+          const box = client.mailbox;
+          if (!box) throw new Error("no mailbox");
+          const uidValidity = String(box.uidValidity);
+          let from = cursor.uidValidity === uidValidity && cursor.lastUid !== null ? cursor.lastUid + 1 : null;
+          if (from === null) {
+            const found = (await client.search({ since: cursor.since }, { uid: true })) || [];
+            if (found.length === 0) return handlers.progress(uidValidity, Math.max(0, Number(box.uidNext) - 1));
+            from = found.reduce((a, b) => Math.min(a, b));
+          }
+          let scannedTo = from - 1;
+          let scanned = 0;
+          const picked: { uid: number; limit: number; receivedAt: Date | null }[] = [];
+          for await (const m of client.fetch(`${from}:*`, { uid: true, envelope: true, internalDate: true, headers: HEADER_FIELDS }, { uid: true })) {
+            // "N:*" also returns the newest message when N is past the end.
+            if (m.uid < from) continue;
+            if (++scanned > MAX_SCANNED || picked.length >= MAX_PICKED) break;
+            scannedTo = Math.max(scannedTo, m.uid);
+            const headerText = m.headers?.toString("utf8") ?? "";
+            const ids = [m.envelope?.inReplyTo ?? "", headerText].join(" ").match(/<[^<>\s@\u0000-\u001f]{1,200}@[^<>\s\u0000-\u001f]{1,200}>/g) ?? [];
+            const limit = filter({ from: (m.envelope?.from?.[0]?.address ?? "").toLowerCase(), messageIds: ids });
+            const date = m.internalDate ? new Date(m.internalDate) : null;
+            if (limit > 0) picked.push({ uid: m.uid, limit, receivedAt: date && !Number.isNaN(date.getTime()) ? date : null });
+          }
+          let bytes = 0;
+          for (const p of picked) {
+            if (bytes >= MAX_POLL_BYTES) return handlers.progress(uidValidity, p.uid - 1);
+            const one = await client.fetchOne(String(p.uid), { source: { start: 0, maxLength: p.limit } }, { uid: true });
+            // The server's own size claims are not trusted: cut again here.
+            const source = one && one.source ? one.source.subarray(0, p.limit) : Buffer.alloc(0);
+            bytes += source.length;
+            if (source.length) await handlers.message({ uid: p.uid, uidValidity, source, receivedAt: p.receivedAt, truncated: source.length >= p.limit });
+            await handlers.progress(uidValidity, p.uid);
+          }
+          await handlers.progress(uidValidity, scannedTo);
+        } finally {
+          lock.release();
+        }
+      })(),
+      POLL_DEADLINE_MS,
+      () => client.close(),
+    );
+  } finally {
+    client.close();
+  }
+}
+
 export async function testConnection(smtp: MailServer, imap: MailServer, credentials: Credentials): Promise<ConnectionResult> {
   const [smtpError, imapError] = await Promise.all([testSmtp(smtp, credentials), testImap(imap, credentials)]);
   return { smtp: smtpError, imap: imapError };
