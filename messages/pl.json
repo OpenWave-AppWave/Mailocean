@@ -244,7 +244,8 @@
       "timeout": "serwer nie odpowiedział na czas",
       "address_not_allowed": "ten adres serwera jest niedozwolony",
       "port_not_allowed": "niedozwolony port",
-      "connection_failed": "nie udało się połączyć"
+      "connection_failed": "nie udało się połączyć",
+      "sender_refused": "serwer odrzuca tę skrzynkę jako nadawcę (limit lub blokada konta)"
     },
     "errors": {
       "microsoft_unsupported": "Skrzynki Microsoft 365 i Outlook.com wymagają logowania OAuth, którego MailOcean jeszcze nie obsługuje.",
@@ -475,6 +476,13 @@
         "domain": "Domena"
       },
       "system": "System"
+    },
+    "history": {
+      "title": "Wysłane wiadomości",
+      "empty": "Do tego kontaktu nic jeszcze nie wysłano.",
+      "meta": "{campaign} · krok {step} · {mailbox} · {date}",
+      "failed": "nie wysłano ({error})",
+      "body": "Pokaż treść"
     }
   },
   "campaigns": {
@@ -498,7 +506,9 @@
       "readiness": "Gotowość"
     },
     "status": {
-      "draft": "Szkic"
+      "draft": "Szkic",
+      "active": "Aktywna",
+      "paused": "Wstrzymana"
     },
     "ready": "Gotowa",
     "notReady": "Do uzupełnienia",
@@ -519,7 +529,14 @@
       "rate_limited": "Limit szkiców AI na godzinę został wyczerpany. Spróbuj później.",
       "ai_failed": "Nie udało się wygenerować szkicu. Spróbuj ponownie.",
       "ai_not_configured": "Brak klucza OpenAI na serwerze.",
-      "generic": "Coś poszło nie tak. Spróbuj ponownie."
+      "generic": "Coś poszło nie tak. Spróbuj ponownie.",
+      "not_ready": "Kampania nie jest gotowa do uruchomienia.",
+      "send_bounce": "Serwer odrzucił adres odbiorcy.",
+      "send_auth": "Logowanie do skrzynki nie powiodło się. Połącz ją ponownie.",
+      "mailbox_unavailable": "Ta skrzynka jest wstrzymana, nie działa albo wyczerpała dzienny limit.",
+      "send_contact": "Serwer nie przyjął tej wiadomości dla tego odbiorcy. Spróbuj później lub zmień treść.",
+      "send_sender": "Serwer odrzuca tę skrzynkę jako nadawcę. Sprawdź jej stan u dostawcy.",
+      "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut."
     },
     "products": {
       "title": "Produkty i usługi",
@@ -542,7 +559,9 @@
       "product": "Produkt",
       "noProduct": "Bez produktu",
       "audience": "Do kogo piszemy",
-      "audienceHelp": "Krótki opis odbiorców, np. „właściciele sklepów internetowych w Polsce”. Używa go szkic z AI."
+      "audienceHelp": "Krótki opis odbiorców, np. „właściciele sklepów internetowych w Polsce”. Używa go szkic z AI.",
+      "unsubscribeText": "Tekst przed linkiem wypisu",
+      "unsubscribeHelp": "Dopisywany na końcu każdej wiadomości, zaraz pod nim osobisty link wypisu. Puste pole oznacza tekst domyślny."
     },
     "readiness": {
       "title": "Gotowość",
@@ -551,7 +570,7 @@
       "done": "Spełnione",
       "missing": "Brakuje",
       "warning": "Uwaga",
-      "launchLater": "Uruchamianie kampanii pojawi się razem z wysyłką.",
+      "launchLater": "Gdy wszystko jest gotowe, uruchom kampanię przyciskiem „Uruchom” powyżej.",
       "items": {
         "steps": "Sekwencja ma co najmniej jeden krok",
         "firstSubject": "Pierwszy krok ma temat w każdym wariancie",
@@ -659,7 +678,38 @@
       "variant": "Wariant {letter}",
       "subject": "Temat",
       "missing": "Brak wartości: {names}",
-      "unsubscribeNote": "Link do wypisu zostanie dodany automatycznie przy wysyłce."
+      "unsubscribeNote": "Link do wypisu zostanie dodany automatycznie przy wysyłce.",
+      "sendTest": "Wyślij test do mnie",
+      "sendTestLabel": "Wyślij test kroku {number}, wariant {letter}, na mój adres",
+      "testSent": "Wysłano test na Twój adres."
+    },
+    "launch": {
+      "title": "Wysyłka",
+      "launch": "Uruchom kampanię",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "notReady": "Uzupełnij braki z listy gotowości, aby uruchomić.",
+      "stats": {
+        "enrolled": "W kampanii",
+        "active": "W trakcie",
+        "finished": "Ukończyli sekwencję",
+        "sent": "Wysłane",
+        "today": "Wysłane dziś",
+        "stopped": {
+          "unsubscribed": "Wypisani",
+          "bounced": "Odbite",
+          "blocked": "Zablokowani",
+          "invalid": "Nieprawidłowe adresy",
+          "failed": "Błędy wysyłki"
+        }
+      }
     }
+  },
+  "unsubscribe": {
+    "title": "Wypisanie z wiadomości",
+    "confirm": "Czy wypisać adres {email} z kolejnych wiadomości?",
+    "button": "Wypisz mnie",
+    "done": "Gotowe. Nie wyślemy już wiadomości na ten adres.",
+    "invalid": "Ten link jest nieprawidłowy lub nieaktualny."
   }
 }

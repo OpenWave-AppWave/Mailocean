@@ -684,13 +684,31 @@
       "question": "AI",
       "answer": "Draft generator; model gpt-6-luna (newest cheapest available), OPENAI_MODEL override",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:005-sending",
+      "question": "Unsubscribe",
+      "answer": "Footer with editable text + personal link to a confirm page, RFC 8058 one-click header; unsubscribes go to the blocklist",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:005-sending",
+      "question": "Enrolment",
+      "answer": "New list members join active campaigns automatically",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:005-sending",
+      "question": "Sent copy, editing, extras",
+      "answer": "IMAP copy to Sent for non-Google mailboxes; active campaigns editable; test send, history, jitter, DKIM only when verified, real sent-today counter",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 2,
+    "largeSinceE2E": 0,
     "lastE2E": {
       "date": "2026-12-11",
-      "result": "30/30 passed on feature/002-mailboxes"
+      "result": "35/35 passed on feature/005-sending (clean database)"
     },
     "queue": [
       {
@@ -774,6 +792,12 @@
         "security": "0 critical/high, 1 medium, 2 low, 4 info; fixed (plus ReDoS and subject sanitising); recheck pass; Semgrep 0",
         "date": "2026-12-11"
       }
-    ]
+    ],
+    "inProgress": {
+      "id": "005-sending",
+      "branch": "feature/005-sending",
+      "spec": "specs/005-sending",
+      "status": "security gate passed, PR pending review"
+    }
   }
 }

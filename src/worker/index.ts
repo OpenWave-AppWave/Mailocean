@@ -1,7 +1,11 @@
 import { PgBoss } from "pg-boss";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
+import { withoutQueryValues } from "@/lib/db";
+import { runSendTick } from "@/lib/sending";
 
 const databaseUrl = process.env.DATABASE_URL;
+// Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
+for (const name of ["DATABASE_URL", "ENCRYPTION_KEYS", "BETTER_AUTH_URL"]) if (!process.env[name]) throw new Error(`${name} is not set`);
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 
 const boss = new PgBoss(databaseUrl);
@@ -9,18 +13,29 @@ boss.on("error", (error) => console.error("pg-boss error", error instanceof Erro
 
 await boss.start();
 
-// Mailbox logins every 6 hours, domain DNS and blocklists once a day (Europe/Warsaw).
-const schedules = [
-  { name: "mailbox-health", cron: "0 */6 * * *", run: checkAllMailboxes },
-  { name: "domain-dns", cron: "30 4 * * *", run: () => checkAllDomains() },
+/** Each run returns a log line, or null when there is nothing worth logging. */
+const schedules: { name: string; cron: string; expireInSeconds: number; run: (signal: AbortSignal) => Promise<string | null> }[] = [
+  // Mailbox logins every 6 hours, domain DNS and blocklists once a day (Europe/Warsaw). Each mailbox test is
+  // capped at 20 s per protocol and runs 5 at a time, so an hour covers hundreds of mailboxes.
+  { name: "mailbox-health", cron: "0 */6 * * *", expireInSeconds: 3600, run: async () => `checked ${await checkAllMailboxes()}` },
+  { name: "domain-dns", cron: "30 4 * * *", expireInSeconds: 3600, run: async () => `checked ${await checkAllDomains()}` },
+  // Every minute each mailbox may send one message; a tick is bounded by one 60 s send per mailbox.
+  {
+    name: "send-tick",
+    cron: "* * * * *",
+    expireInSeconds: 900,
+    run: async (signal) => {
+      const s = await withoutQueryValues(runSendTick(undefined, undefined, signal));
+      return s.sent + s.bounced + s.failed + s.stopped ? `sent ${s.sent}, bounced ${s.bounced}, failed ${s.failed}, stopped ${s.stopped}` : null;
+    },
+  },
 ];
-for (const { name, cron, run } of schedules) {
-  // Each mailbox test is capped at 20 s per protocol and runs 5 at a time, so an hour covers hundreds of mailboxes.
-  await boss.createQueue(name, { expireInSeconds: 3600 });
+for (const { name, cron, expireInSeconds, run } of schedules) {
+  await boss.createQueue(name, { expireInSeconds });
   await boss.schedule(name, cron, null, { tz: "Europe/Warsaw" });
-  await boss.work(name, async () => {
-    const count = await run();
-    console.log(`${name}: checked ${count}`);
+  await boss.work(name, async ([job]) => {
+    const line = await run(job.signal);
+    if (line) console.log(`${name}: ${line}`);
   });
 }
 console.log("worker ready");

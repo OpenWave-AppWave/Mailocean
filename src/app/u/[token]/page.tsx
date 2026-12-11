@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { Wordmark } from "@/components/wave-mark";
+import { withoutQueryValues } from "@/lib/db";
+import { describeUnsubscribe } from "@/lib/sending";
+import { UnsubscribeButton } from "./unsubscribe-button";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("unsubscribe"))("title"), robots: { index: false } };
+}
+
+/** Public confirmation page: opening the link changes nothing, so link scanners cannot unsubscribe anyone. */
+export default async function UnsubscribePage({ params }: PageProps<"/u/[token]">) {
+  const { token } = await params;
+  const [target, t] = await Promise.all([withoutQueryValues(describeUnsubscribe(token)), getTranslations("unsubscribe")]);
+  return (
+    <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-6 p-6">
+      <Wordmark className="justify-self-center" />
+      <section className="glass-panel grid gap-4 rounded-xl p-6 text-center">
+        <h1 className="text-lg font-semibold">{t("title")}</h1>
+        {target ? (
+          <>
+            <p className="text-sm text-text-secondary">{t("confirm", { email: target.email })}</p>
+            <UnsubscribeButton token={token} />
+          </>
+        ) : (
+          <p className="text-sm text-text-secondary">{t("invalid")}</p>
+        )}
+      </section>
+    </main>
+  );
+}

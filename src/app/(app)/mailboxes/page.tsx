@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { WaveMark } from "@/components/wave-mark";
 import { listMailboxes } from "@/lib/mailboxes";
+import { sentTodayByMailbox } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
 import { DnsSummary } from "../domains/dns-summary";
 import { MailboxStatusBadge } from "./status-badge";
@@ -14,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MailboxesPage() {
-  const [, mailboxes, t, format] = await Promise.all([requireMember(), listMailboxes(), getTranslations(), getFormatter()]);
+  await requireMember();
+  const [mailboxes, sentToday, t, format] = await Promise.all([listMailboxes(), sentTodayByMailbox(), getTranslations(), getFormatter()]);
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -55,8 +57,9 @@ export default async function MailboxesPage() {
                   <TableCell>
                     <MailboxStatusBadge status={m.status} paused={m.paused} />
                   </TableCell>
-                  {/* shortcut: always 0 until the sending feature records messages */}
-                  <TableCell className="text-right tabular-nums">0 / {m.dailyLimit}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {sentToday.get(m.id) ?? 0} / {m.dailyLimit}
+                  </TableCell>
                   <TableCell>
                     <Link href={`/domains/${m.domainId}`} className="grid gap-1 underline-offset-2 hover:underline">
                       <span className="text-sm">{m.domain}</span>

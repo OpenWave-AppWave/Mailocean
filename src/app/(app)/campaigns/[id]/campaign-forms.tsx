@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { deleteCampaignAction, saveAudienceAction, saveScheduleAction, type ScheduleFormInput, updateCampaignSettingsAction } from "../actions";
+import { deleteCampaignAction, launchCampaignAction, pauseCampaignAction, saveAudienceAction, saveScheduleAction, type ScheduleFormInput, updateCampaignSettingsAction } from "../actions";
 
 type Outcome = { ok: boolean; error?: string };
 
@@ -49,7 +49,17 @@ function useSave() {
   return { save, footer };
 }
 
-export function SettingsForm({ campaignId, products, initial }: { campaignId: string; products: { id: string; name: string }[]; initial: { name: string; productId: string; audience: string } }) {
+export function SettingsForm({
+  campaignId,
+  products,
+  initial,
+  defaultUnsubscribeText,
+}: {
+  campaignId: string;
+  products: { id: string; name: string }[];
+  initial: { name: string; productId: string; audience: string; unsubscribeText: string };
+  defaultUnsubscribeText: string;
+}) {
   const t = useTranslations("campaigns.settings");
   const [values, setValues] = useState(initial);
   const { save, footer } = useSave();
@@ -83,6 +93,16 @@ export function SettingsForm({ campaignId, products, initial }: { campaignId: st
         maxLength={2000}
         value={values.audience}
         onChange={(e) => setValues({ ...values, audience: e.target.value })}
+      />
+      <Textarea
+        id="settings-unsubscribe"
+        label={t("unsubscribeText")}
+        help={t("unsubscribeHelp")}
+        rows={2}
+        maxLength={300}
+        placeholder={defaultUnsubscribeText}
+        value={values.unsubscribeText}
+        onChange={(e) => setValues({ ...values, unsubscribeText: e.target.value })}
       />
       {footer}
     </form>
@@ -248,5 +268,34 @@ export function DeleteCampaign({ campaignId, name }: { campaignId: string; name:
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export function LaunchControls({ campaignId, status, ready }: { campaignId: string; status: "draft" | "active" | "paused"; ready: boolean }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  const run = (action: () => Promise<Outcome>) =>
+    startTransition(async () => {
+      setError(undefined);
+      const result = await action();
+      if (!result.ok) return setError(t(`campaigns.errors.${result.error ?? "generic"}`));
+      router.refresh();
+    });
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {status === "active" ? (
+        <Button variant="secondary" disabled={pending} onClick={() => run(() => pauseCampaignAction(campaignId))}>
+          {t("campaigns.launch.pause")}
+        </Button>
+      ) : (
+        <Button disabled={pending || !ready} onClick={() => run(() => launchCampaignAction(campaignId))}>
+          {status === "paused" ? t("campaigns.launch.resume") : t("campaigns.launch.launch")}
+        </Button>
+      )}
+      {!ready && status !== "active" && <span className="text-sm text-text-secondary">{t("campaigns.launch.notReady")}</span>}
+      {error && <FormMessage error={error} />}
+    </div>
   );
 }

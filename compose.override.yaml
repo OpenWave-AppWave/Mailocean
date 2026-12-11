@@ -28,6 +28,9 @@ services:
     image: greenmail/standalone:2.1.8@sha256:d556b8c7df01ba04a0e0f67dacab2c5f75a61207a51774e0654c179b83a671e1
     environment:
       GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=jan:greenmail-pass-123@example.test -Dgreenmail.verbose=false"
+    # IMAPS on the loopback only, so e2e can read what MailOcean delivered.
+    ports:
+      - "127.0.0.1:3993:3993"
 
   web:
     environment: *local-env
