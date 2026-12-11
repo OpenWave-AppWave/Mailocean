@@ -3,6 +3,7 @@ import { and, eq, like, not } from "drizzle-orm";
 import { campaign, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { blockedAddresses } from "@/lib/contacts";
+import { advanceLead } from "@/lib/crm";
 import { type ComposedMessage, toDisplayName } from "@/lib/compose-message";
 import { db } from "@/lib/db";
 import type { AiOptions } from "@/lib/openai";
@@ -18,7 +19,7 @@ const RE_PREFIX = /^(\s*(re|odp|aw|sv|wg|fwd?)\s*:\s*)+/i;
 /** The reply being answered, the mailbox it arrived in, and the first campaign message of the thread. */
 async function context(replyId: string) {
   const [row] = await db
-    .select({ reply, box: mailbox, leadStatus: contact.leadStatus })
+    .select({ reply, box: mailbox })
     .from(reply)
     .innerJoin(mailbox, eq(mailbox.id, reply.mailboxId))
     .innerJoin(contact, eq(contact.id, reply.contactId))
@@ -134,7 +135,7 @@ export async function sendMemberReply(input: { id: string; replyId: string; body
   }
   await db.update(memberMessage).set({ status: "sent", sentAt: new Date() }).where(eq(memberMessage.id, input.id));
   await db.update(reply).set({ handled: true }).where(eq(reply.id, ctx.reply.id));
-  if (ctx.leadStatus === "new") await db.update(contact).set({ leadStatus: "in_progress" }).where(and(eq(contact.id, ctx.reply.contactId), eq(contact.leadStatus, "new")));
+  await advanceLead(ctx.reply.contactId, "new", "in_progress", input.memberId);
   return { ok: true };
 }
 

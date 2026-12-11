@@ -66,19 +66,19 @@ test("contacts are added by hand, kept unique, moved between lists and erased wi
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("First name").fill("Ręczny");
   await page.getByLabel(`Alfa ${r}`).check();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: email })).toBeVisible();
   await page.getByRole("button", { name: "Add field" }).click();
   await page.getByLabel("Field name 1").fill("Branża");
   await page.getByLabel("Field value 1").fill("IT");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Field name 1")).toHaveValue("branza");
 
   await page.goto("/contacts/new");
   await page.getByLabel("Email").fill(email.toUpperCase());
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toHaveText("A contact with this address already exists.");
   await expect(page.getByRole("link", { name: "Open the existing contact" })).toBeVisible();
 
@@ -99,7 +99,7 @@ test("contacts are added by hand, kept unique, moved between lists and erased wi
   await page.goto("/contacts/lists");
   await page.getByRole("button", { name: `Rename list Beta ${r}` }).click();
   await page.getByRole("textbox", { name: `Rename list Beta ${r}` }).fill(`Gamma ${r}`);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("link", { name: `Gamma ${r}` })).toBeVisible();
   await page.getByRole("button", { name: `Delete list Gamma ${r}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
@@ -125,7 +125,7 @@ test("export downloads semicolon CSV with neutralised formulas", async ({ page }
   await page.getByLabel("Email").fill(`formula.${r}@gmail.com`);
   await page.getByLabel("First name").fill("=HYPERLINK(\"http://evil.example\")");
   await page.getByLabel(`Eksport ${r}`).check();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: `formula.${r}@gmail.com` })).toBeVisible();
 
   await page.goto("/contacts");

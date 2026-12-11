@@ -32,7 +32,9 @@
     "contacts": "Contacts",
     "campaigns": "Campaigns",
     "inbox": "Replies",
-    "unhandled": "{count, plural, one {# new reply} other {# new replies}}"
+    "unhandled": "{count, plural, one {# new reply} other {# new replies}}",
+    "crm": "CRM",
+    "dueTasks": "{count, plural, one {# task due} other {# tasks due}}"
   },
   "theme": {
     "label": "Theme",
@@ -751,11 +753,6 @@
   },
   "inbox": {
     "title": "Replies",
-    "tabs": {
-      "label": "Reply sections",
-      "replies": "Inbox",
-      "leads": "Leads"
-    },
     "empty": "No replies match these filters.",
     "filters": {
       "kind": "Kind",
@@ -792,25 +789,6 @@
     "markHandled": "Mark as handled",
     "markUnhandled": "Move back to unhandled",
     "error": "Could not save the change.",
-    "contactReplies": "Replies from the contact",
-    "leads": {
-      "title": "{count, plural, one {# lead} other {# leads}}",
-      "empty": "No leads yet. Contacts appear here after replies classified as Interested, Meeting or Question.",
-      "filter": "Status filter",
-      "all": "All",
-      "none": "Not a lead",
-      "contact": "Contact",
-      "campaign": "Campaign",
-      "lastReply": "Last reply",
-      "since": "Since",
-      "statusFor": "Lead status for {name}",
-      "status": {
-        "new": "New",
-        "in_progress": "In progress",
-        "won": "Won",
-        "lost": "Lost"
-      }
-    },
     "otherSender": "not the contact's address",
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
@@ -882,5 +860,82 @@
     "emptyBody": "Connect a mailbox, add contacts and launch a campaign. Sends, replies and A/B results will show up here.",
     "emptyAction": "Go to campaigns",
     "replyNote": "{rate} of new contacts"
+  },
+  "crm": {
+    "title": "CRM",
+    "tabs": {
+      "label": "CRM sections",
+      "board": "Pipeline",
+      "tasks": "Tasks"
+    },
+    "filter": "Whose",
+    "everyone": "Everyone",
+    "mine": "Mine",
+    "summary": "{open, plural, one {# open lead} other {# open leads}} · {pipeline} in the pipeline · {won} won",
+    "empty": "No leads in the pipeline yet. Contacts arrive after positive replies or when you set a stage on the contact page.",
+    "emptyStage": "Drag a card here.",
+    "stages": {
+      "new": "New",
+      "in_progress": "In progress",
+      "meeting": "Meeting",
+      "proposal": "Proposal",
+      "won": "Won",
+      "lost": "Lost"
+    },
+    "none": "Not in the pipeline",
+    "lead": "Lead",
+    "stage": "Stage",
+    "owner": "Owner",
+    "noOwner": "No owner",
+    "value": "Value (PLN)",
+    "saveDetails": "Save lead",
+    "saved": "Saved.",
+    "tasks": "Tasks",
+    "taskTitle": "New task",
+    "taskDue": "Due",
+    "taskAssignee": "For",
+    "addTask": "Add task",
+    "taskDone": "Done: {title}",
+    "noTasks": "No open tasks. Nice work!",
+    "groups": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Later"
+    },
+    "notes": "Notes",
+    "newNote": "New note",
+    "addNote": "Add note",
+    "card": {
+      "stageFor": "Stage: {name}",
+      "due": "task {date}",
+      "overdue": "overdue since {date}"
+    },
+    "activity": {
+      "title": "Activity",
+      "noSubject": "(no subject)",
+      "stage": "Stage: {to}",
+      "task": "{title} (due {date})",
+      "kinds": {
+        "sent": "Sent by a campaign",
+        "answer": "Answered from MailOcean",
+        "reply": "Contact replied",
+        "auto_reply": "Auto-reply",
+        "bounce": "Bounce",
+        "note": "Note",
+        "task": "Task",
+        "task_done": "Task done",
+        "stage": "Stage changed"
+      }
+    },
+    "errors": {
+      "generic": "Could not save.",
+      "invalid_value": "The value must be a whole number from 0.",
+      "invalid_task": "Enter a title (up to 200 characters) and a date.",
+      "invalid_note": "The note cannot be empty (up to 5,000 characters).",
+      "not_found": "Contact or team member not found."
+    },
+    "moveFailed": "Could not change the stage.",
+    "formerOwner": "Previous (deactivated)",
+    "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them."
   }
 }

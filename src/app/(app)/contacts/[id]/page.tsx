@@ -3,12 +3,12 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { getContact, listLists } from "@/lib/contacts";
 import { withoutQueryValues } from "@/lib/db";
-import { contactReplies } from "@/lib/replies";
 import { contactHistory } from "@/lib/sending";
 import Link from "next/link";
-import { CategoryBadge } from "@/components/category-badge";
-import { LeadStatusSelect } from "../../inbox/leads/lead-status-select";
+import { CheckSquare, Inbox, ListTodo, MessageSquareText, Reply, Send, Shuffle, StickyNote } from "lucide-react";
+import { activeMembers, leadDetails, todayIn } from "@/lib/crm";
 import { requireMember } from "@/lib/session";
+import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
 
@@ -20,20 +20,23 @@ export async function generateMetadata({ params }: PageProps<"/contacts/[id]">):
   return { title: UUID.test(id) ? ((await getContact(id))?.email ?? "") : "" };
 }
 
+const TIMELINE_ICONS = { sent: Send, answer: Reply, reply: MessageSquareText, auto_reply: Inbox, bounce: Inbox, note: StickyNote, task: ListTodo, task_done: CheckSquare, stage: Shuffle } as const;
+
 export default async function ContactPage({ params }: PageProps<"/contacts/[id]">) {
-  await requireMember();
+  const { user } = await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [contact, lists, history, replies, t, tInbox, format] = await Promise.all([
+  const [contact, lists, history, lead, members, t, tCrm, format] = await Promise.all([
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
-    withoutQueryValues(contactReplies(id)),
+    withoutQueryValues(leadDetails(id)),
+    activeMembers(),
     getTranslations("contacts"),
-    getTranslations("inbox"),
+    getTranslations("crm"),
     getFormatter(),
   ]);
-  if (!contact) notFound();
+  if (!contact || !lead) notFound();
   return (
     <div className="grid max-w-3xl gap-5">
     <section aria-labelledby="contact-title" className="glass-dense grid gap-4 rounded-lg p-5">
@@ -43,7 +46,6 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             {contact.email}
           </h2>
           <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} />
-          <LeadStatusSelect contactId={contact.id} status={contact.leadStatus ?? ""} label={tInbox("leadStatus")} />
         </div>
         <p className="text-sm text-text-secondary">
           {t(contact.importFile ? "addedFromImport" : "addedBy", {
@@ -70,22 +72,64 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       />
       <DeleteContact contactId={contact.id} email={contact.email} />
     </section>
-    {replies.length > 0 && (
-      <section aria-labelledby="contact-replies" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="contact-replies" className="text-base font-semibold">
-          {tInbox("contactReplies")}
+    <section aria-labelledby="contact-lead" className="glass-dense grid gap-4 rounded-lg p-5">
+      <h2 id="contact-lead" className="text-base font-semibold">
+        {tCrm("lead")}
+      </h2>
+      <LeadPanel
+        contactId={contact.id}
+        stage={lead.stage ?? ""}
+        ownerId={lead.ownerId ?? ""}
+        value={lead.value}
+        members={members}
+        me={user.id}
+        today={todayIn()}
+        tasks={lead.tasks}
+        notes={lead.notes}
+      />
+    </section>
+    {lead.timeline.length > 0 && (
+      <section aria-labelledby="contact-activity" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h2 id="contact-activity" className="text-base font-semibold">
+          {tCrm("activity.title")}
         </h2>
-        <ul className="grid gap-2">
-          {replies.map((r) => (
-            <li key={r.id}>
-              <Link href={`/inbox/${r.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border p-3 transition-colors hover:bg-accent/60">
-                {r.kind === "reply" ? <CategoryBadge category={r.category} /> : <span className="text-xs text-text-secondary">{tInbox(`kinds.${r.kind}`)}</span>}
-                <span className="min-w-0 flex-1 truncate text-sm">{r.summary ?? r.subject}</span>
-                <span className="text-xs text-text-secondary tabular-nums">{format.dateTime(r.receivedAt, { dateStyle: "short", timeStyle: "short" })}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ol className="grid gap-3">
+          {lead.timeline.map((entry) => {
+            const Icon = TIMELINE_ICONS[entry.kind];
+            const title =
+              entry.kind === "stage"
+                ? tCrm("activity.stage", { to: entry.title ? tCrm(`stages.${entry.title}`) : tCrm("none") })
+                : entry.kind === "task"
+                  ? tCrm("activity.task", { title: entry.title, date: format.dateTime(new Date(`${entry.detail}T12:00:00Z`), { day: "numeric", month: "short" }) })
+                  : entry.title || tCrm("activity.noSubject");
+            const body = (
+              <>
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-text-secondary">
+                  <Icon aria-hidden="true" className="size-3.5" />
+                </span>
+                <span className="grid min-w-0 gap-0.5">
+                  <span className="text-xs text-text-secondary">
+                    {tCrm(`activity.kinds.${entry.kind}`)}
+                    {entry.actor && ` · ${entry.actor}`} · <span className="tabular-nums">{format.dateTime(entry.at, { dateStyle: "medium", timeStyle: "short" })}</span>
+                  </span>
+                  <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{title}</span>
+                  {entry.detail && entry.kind !== "task" && entry.kind !== "stage" && <span className="truncate text-xs text-muted-foreground">{entry.detail}</span>}
+                </span>
+              </>
+            );
+            return (
+              <li key={`${entry.kind}-${entry.id}`}>
+                {["reply", "auto_reply", "bounce"].includes(entry.kind) ? (
+                  <Link href={`/inbox/${entry.id}`} className="flex gap-3 rounded-md p-1 transition-colors hover:bg-accent/60">
+                    {body}
+                  </Link>
+                ) : (
+                  <div className="flex gap-3 p-1">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </section>
     )}
     <section aria-labelledby="contact-history" className="glass-dense grid gap-3 rounded-lg p-5">

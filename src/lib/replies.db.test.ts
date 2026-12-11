@@ -5,10 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { campaignContact, contact, mailbox, memberMessage, reply, sentMessage, suppression } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
+import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
-import { type Classifier, classifyPending, type Fetcher, getConversation, listLeads, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
+import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
 import { sendMemberReply } from "@/lib/member-reply";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
 import { createMember } from "@/lib/team";
@@ -201,7 +202,7 @@ describe("classification", () => {
     };
     await classifyPending(fake);
     expect(seen).toEqual(expect.arrayContaining(["Zadzwońmy", "Proszę mnie usunąć"]));
-    expect((await listLeads()).map((l) => l.email)).toContain(hot);
+    expect((await leadBoard()).map((l) => l.email)).toContain(hot);
 
     const [coldReply] = await db.select().from(reply).where(eq(reply.fromEmail, cold));
     expect(coldReply).toMatchObject({ category: null, classifyAttempts: 1 });

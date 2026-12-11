@@ -4,5 +4,5 @@ import { requireMember } from "@/lib/session";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { user } = await requireMember();
-  return <AppShell user={{ name: user.name, email: user.email }}>{children}</AppShell>;
+  return <AppShell user={{ id: user.id, name: user.name, email: user.email }}>{children}</AppShell>;
 }
