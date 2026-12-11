@@ -726,6 +726,18 @@
       "question": "UI/UX polish and logo",
       "answer": "Refinement of the incumbent Sea Glass system (no redesign): MailOcean mark (envelope flap over the mint wave), motion thesis built on the wave, DESIGN.md classification badges, loading skeletons (owner away, owner asked for it)",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "deploy",
+      "question": "Merge and deploy 005-007 and the UI polish",
+      "answer": "Owner approved; PRs #9-#12 merged in order, deployed to production, smoke 2/2",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "queue",
+      "question": "Next features",
+      "answer": "008 replying from MailOcean (owner's choice), then 009 warm-up and 010 CRM (owner asked while away for a day)",
+      "date": "2026-12-11"
     }
   ],
   "features": {
@@ -736,18 +748,18 @@
     },
     "queue": [
       {
-        "id": "005-sending",
-        "title": "Sending with per-mailbox limits and unsubscribe",
+        "id": "008-reply-composer",
+        "title": "Replying from MailOcean (in-thread, same mailbox, optional AI draft)",
         "size": "large"
       },
       {
-        "id": "006-replies-ai",
-        "title": "Reply fetching and AI classification",
+        "id": "009-warmup",
+        "title": "Mailbox warm-up",
         "size": "large"
       },
       {
-        "id": "007-stats",
-        "title": "Statistics",
+        "id": "010-crm",
+        "title": "CRM",
         "size": "large"
       }
     ],
@@ -815,13 +827,73 @@
         },
         "security": "0 critical/high, 1 medium, 2 low, 4 info; fixed (plus ReDoS and subject sanitising); recheck pass; Semgrep 0",
         "date": "2026-12-11"
+      },
+      {
+        "id": "005-sending",
+        "title": "Sending with per-mailbox limits and unsubscribe",
+        "size": "large",
+        "spec": "specs/005-sending",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/9",
+        "tracker": "",
+        "tests": {
+          "summary": "unit 141, db 38, e2e 35/35 (clean DB)",
+          "smoke": "2/2 production"
+        },
+        "security": "0 critical/high, 3 medium, 6 low; all fixed",
+        "date": "2026-12-11",
+        "deployed": "2026-12-11"
+      },
+      {
+        "id": "006-replies-ai",
+        "title": "Replies, AI classification and leads",
+        "size": "large",
+        "spec": "specs/006-replies-ai",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/10",
+        "tracker": "",
+        "tests": {
+          "summary": "unit 163, db 43, e2e replies/sending/smoke/a11y",
+          "smoke": "2/2 production"
+        },
+        "security": "0 critical/high; mediums from review and rechecks fixed",
+        "date": "2026-12-11",
+        "deployed": "2026-12-11"
+      },
+      {
+        "id": "007-statistics",
+        "title": "Statistics dashboard and A/B results",
+        "size": "large",
+        "spec": "specs/007-statistics",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/11",
+        "tracker": "",
+        "tests": {
+          "summary": "unit 163, db 45, e2e replies/sending",
+          "smoke": "2/2 production"
+        },
+        "security": "0 critical/high/medium; 2 low fixed, 1 accepted",
+        "date": "2026-12-11",
+        "deployed": "2026-12-11"
+      },
+      {
+        "id": "ui-polish",
+        "title": "UI polish, micro-animations and the MailOcean logo",
+        "size": "large",
+        "spec": "DESIGN.md",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/12",
+        "tracker": "",
+        "tests": {
+          "summary": "e2e 36/36 full suite incl. a11y",
+          "smoke": "2/2 production"
+        },
+        "security": "UI only",
+        "date": "2026-12-11",
+        "deployed": "2026-12-11"
       }
     ],
     "inProgress": {
-      "id": "007-statistics",
-      "branch": "feature/007-statistics",
-      "spec": "specs/007-statistics",
-      "status": "PR open, awaiting owner review"
+      "id": "008-reply-composer",
+      "branch": "feature/008-reply-composer",
+      "spec": "specs/008-reply-composer",
+      "status": "specifying"
     }
   }
 }
