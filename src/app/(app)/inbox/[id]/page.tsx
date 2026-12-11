@@ -6,6 +6,7 @@ import { CategoryBadge } from "@/components/category-badge";
 import { withoutQueryValues } from "@/lib/db";
 import { getConversation } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
+import { ReplyComposer } from "./reply-composer";
 import { ReplyControls } from "./reply-controls";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,7 +24,7 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
   if (!data) notFound();
   const name = [data.contact.firstName, data.contact.lastName].filter(Boolean).join(" ");
   return (
-    <div className="grid max-w-3xl gap-5">
+    <div className="grid max-w-3xl min-w-0 grid-cols-1 gap-5">
       <section aria-labelledby="reply-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="reply-title" className="min-w-0 truncate text-base font-semibold">
@@ -66,7 +67,7 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
         <h2 id="thread-title" className="text-base font-semibold">
           {t("conversation")}
         </h2>
-        <ol className="grid gap-3">
+        <ol className="grid grid-cols-1 gap-3">
           {data.thread.map((m) => (
             <li
               key={`${m.from}-${m.id}`}
@@ -74,18 +75,20 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
             >
               <p className="flex flex-wrap justify-between gap-2 text-xs text-text-secondary">
                 <span className="font-medium">
-                  {m.from === "us" ? t("fromUs") : m.fromEmail}
+                  {m.from === "us" ? (m.sentBy ? t("fromMember", { name: m.sentBy }) : t("fromUs")) : m.fromEmail}
                   {m.from === "them" && m.fromEmail !== data.contact.email && <span className="text-warning"> · {t("otherSender")}</span>}
                   {m.from === "them" && !m.verified && <span className="text-warning"> · {t("unverified")}</span>}
                 </span>
                 <span className="tabular-nums">{format.dateTime(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>
               </p>
               <p className="text-sm font-medium">{m.subject}</p>
-              <div className="whitespace-pre-wrap break-words text-sm">{m.body}</div>
+              <div className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
             </li>
           ))}
         </ol>
       </section>
+
+      {data.reply.kind === "reply" && data.mailbox && <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={data.reply.fromEmail} contactEmail={data.contact.email} />}
     </div>
   );
 }

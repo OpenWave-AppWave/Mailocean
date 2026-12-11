@@ -479,7 +479,8 @@
       "empty": "Nothing has been sent to this contact yet.",
       "meta": "{campaign} · step {step} · {mailbox} · {date}",
       "failed": "not sent ({error})",
-      "body": "Show message"
+      "body": "Show message",
+      "handMeta": "Reply by {member} · {mailbox} · {date}"
     }
   },
   "campaigns": {
@@ -785,7 +786,39 @@
     "otherSender": "not the contact's address",
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
-    "block": "Block the address"
+    "block": "Block the address",
+    "fromMember": "Us · {name}",
+    "composer": {
+      "title": "Reply",
+      "route": "From {from} to {to}",
+      "body": "Your answer",
+      "help": "Plain text. The mailbox signature is added automatically and the message goes in the same thread.",
+      "send": "Send reply",
+      "sending": "Sending…",
+      "draft": "Draft with AI",
+      "drafting": "Drafting…",
+      "sent": "Sent. The answer is in the conversation and in the Sent folder.",
+      "errors": {
+        "generic": "Could not send. Please try again.",
+        "not_found": "This reply can no longer be answered.",
+        "invalid_body": "Write the answer (up to 10,000 characters).",
+        "blocked": "This address is on the blocklist, so nothing will be sent to it.",
+        "mailbox_unavailable": "The mailbox that received the reply is not working. Check it under Mailboxes.",
+        "in_progress": "This message is being sent right now. Refresh the page in a moment.",
+        "rate_limited": "Too many attempts at once. Wait a minute.",
+        "send_auth": "The mail server refused the mailbox login.",
+        "send_bounce": "The recipient's server refused this address.",
+        "send_contact": "The recipient's server did not accept the message.",
+        "send_sender": "The mail server does not allow sending from this mailbox.",
+        "send_transient": "A temporary mail server problem. Try again in a moment.",
+        "ai_not_configured": "AI drafts are not set up (no OpenAI key).",
+        "ai_failed": "The AI could not write a draft. Try again or write it yourself.",
+        "daily_cap": "This mailbox has already sent twice its daily limit today. Try again tomorrow.",
+        "send_uncertain": "The send could not be confirmed. The message may have arrived, though it will not appear in Sent or in the conversation. Send again only if you are sure it did not arrive."
+      },
+      "otherRecipient": "The answer goes to {to}, not to the contact's address ({contact}). Make sure this is the right person.",
+      "confirmRecipient": "Yes, send to {to}"
+    }
   },
   "dashboard": {
     "greeting": "Hi, {name}",
