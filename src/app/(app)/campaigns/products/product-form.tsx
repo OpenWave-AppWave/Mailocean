@@ -61,7 +61,7 @@ export function ProductForm({ productId, initial }: { productId: string | null; 
         />
         <Field id="product-url" type="url" label={t("campaigns.products.url")} maxLength={500} value={values.url ?? ""} onChange={(e) => setValues({ ...values, url: e.target.value })} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending}>
+          <Button pending={pending} type="submit">
             {pending ? t("common.saving") : t("common.save")}
           </Button>
           <FormMessage error={message.error} success={message.success} />

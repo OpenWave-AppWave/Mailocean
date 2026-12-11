@@ -16,7 +16,8 @@
     "never": "nigdy",
     "you": "Ty",
     "required": "wymagane",
-    "skipToContent": "Przejdź do treści"
+    "skipToContent": "Przejdź do treści",
+    "loading": "Ładowanie…"
   },
   "nav": {
     "label": "Nawigacja główna",

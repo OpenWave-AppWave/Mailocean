@@ -61,7 +61,7 @@ export function NewMailboxForm() {
       <form onSubmit={discover} className="grid gap-4">
         <Field id="mailbox-email" type="email" required maxLength={254} label={t("mailboxes.new.emailStep")} help={t("mailboxes.new.emailHelp")} value={email} onChange={(e) => setEmail(e.target.value)} />
         {error && <FormMessage error={error} />}
-        <Button type="submit" disabled={pending} className="justify-self-start">
+        <Button pending={pending} type="submit" className="justify-self-start">
           {pending ? t("mailboxes.new.discovering") : t("mailboxes.new.discover")}
         </Button>
       </form>
@@ -85,7 +85,7 @@ export function NewMailboxForm() {
       />
       {error && <FormMessage error={error} />}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("mailboxes.new.saving") : t("mailboxes.new.save")}
         </Button>
         <Button type="button" variant="secondary" disabled={pending} onClick={() => setFound(null)}>

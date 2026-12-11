@@ -17,7 +17,7 @@ export function InviteForm() {
         <div className="flex-1">
           <Field id="invite-email" name="email" type="email" required maxLength={254} label={t("common.email")} error={state.error && t(`errors.${state.error}`)} />
         </div>
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("team.invite.submit")}
         </Button>
       </form>

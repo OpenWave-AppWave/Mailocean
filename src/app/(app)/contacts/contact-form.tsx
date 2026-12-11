@@ -104,7 +104,7 @@ export function ContactForm({ contactId, initial, lists }: { contactId: string |
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("common.save")}
         </Button>
         <FormMessage error={message.error} success={message.success} />

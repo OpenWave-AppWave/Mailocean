@@ -15,7 +15,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
       <Field id="account-email" type="email" value={email} readOnly label={t("common.email")} />
       <Field id="account-name" name="name" defaultValue={name} required maxLength={100} autoComplete="name" label={t("common.name")} error={state.error && t(`errors.${state.error}`)} />
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("common.save")}
         </Button>
         <FormMessage success={state.ok ? t("account.saved") : null} />
@@ -34,7 +34,7 @@ export function PasswordForm() {
       <Field id="repeat-password" name="repeatPassword" type="password" autoComplete="new-password" required maxLength={128} label={t("account.repeatPassword")} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("account.changePassword")}
         </Button>
         <FormMessage success={state.ok ? t("account.passwordChanged") : null} />

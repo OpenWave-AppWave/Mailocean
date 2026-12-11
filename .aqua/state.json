@@ -720,10 +720,16 @@
       "question": "Statistics scope",
       "answer": "Dashboard on the home page (7/30/90 days, campaign filter), A/B results on the campaign page; no CSV, no open/click tracking (recommended options, owner away)",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "finish:ui-polish",
+      "question": "UI/UX polish and logo",
+      "answer": "Refinement of the incumbent Sea Glass system (no redesign): MailOcean mark (envelope flap over the mint wave), motion thesis built on the wave, DESIGN.md classification badges, loading skeletons (owner away, owner asked for it)",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 2,
+    "largeSinceE2E": 0,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "35/35 passed on feature/005-sending (clean database)"
