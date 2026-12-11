@@ -1,0 +1,59 @@
+import { execFileSync } from "node:child_process";
+import type { Page } from "@playwright/test";
+import { ImapFlow } from "imapflow";
+import nodemailer, { type SendMailOptions } from "nodemailer";
+import { expect } from "./fixtures";
+
+// Helpers for mail e2e against GreenMail (compose.override.yaml): IMAPS and SMTP on the loopback, self-signed.
+
+export const compose = (...args: string[]) => execFileSync("docker", ["compose", ...args], { encoding: "utf8" });
+export const sendTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "send-tick").trim().split("\n").at(-1) ?? "{}");
+export const sql = (statement: string) => compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-c", statement);
+
+/** Messages GreenMail delivered to an address (GreenMail creates the account with password = address). */
+export async function inbox(address: string) {
+  // GreenMail's self-signed test certificate on the loopback; never used outside e2e.
+  const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
+  await client.connect();
+  try {
+    await client.mailboxOpen("INBOX");
+    const messages: { subject: string; source: string }[] = [];
+    for await (const m of client.fetch("1:*", { envelope: true, source: true })) messages.push({ subject: m.envelope?.subject ?? "", source: m.source?.toString() ?? "" });
+    return messages;
+  } finally {
+    await client.logout();
+  }
+}
+/** Body text of a quoted-printable message (Polish characters arrive encoded). */
+export const decodedBody = (source: string) => {
+  const body = source.slice(source.indexOf("\r\n\r\n") + 4).replace(/=\r\n/g, "");
+  return Buffer.from(body.replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))), "latin1").toString("utf8");
+};
+export const header = (source: string, name: string) => source.match(new RegExp(`^${name}: ?(.*(?:\\r\\n[ \\t].*)*)`, "im"))?.[1].replace(/\r\n[ \t]+/g, " ").trim();
+
+export async function addGreenMailMailbox(page: Page, email: string) {
+  await page.goto("/mailboxes/new");
+  await page.getByLabel("Mailbox address").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Sender name").fill("Ola Sprzedaż");
+  await page.getByLabel("Login").fill("jan");
+  await page.getByLabel("Password").fill("greenmail-pass-123");
+  await page.getByLabel("SMTP server").fill("greenmail");
+  await page.getByLabel("SMTP port").fill("3465");
+  await page.getByLabel("IMAP server").fill("greenmail");
+  await page.getByLabel("IMAP port").fill("3993");
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page).toHaveURL(/\/mailboxes$/);
+}
+
+
+export const replyPoll = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "reply-poll").trim().split("\n").at(-1) ?? "{}");
+
+/** Sends a message into GreenMail as an outside sender would (plain SMTP on the loopback). */
+export async function deliver(message: SendMailOptions) {
+  const transport = nodemailer.createTransport({ host: "127.0.0.1", port: 3025, secure: false, ignoreTLS: true });
+  await transport.sendMail(message);
+  transport.close();
+}
+
+export { expect };

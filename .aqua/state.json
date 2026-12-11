@@ -702,10 +702,22 @@
       "question": "Sent copy, editing, extras",
       "answer": "IMAP copy to Sent for non-Google mailboxes; active campaigns editable; test send, history, jitter, DKIM only when verified, real sent-today counter",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:006-replies-ai",
+      "question": "Polling and stopping",
+      "answer": "Every 5 min, INBOX; replies stop, auto-replies don't; company stop skips free mail (decided with the recommended option, owner away)",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:006-replies-ai",
+      "question": "AI effects and leads",
+      "answer": "Unsubscribe category blocks; interested/meeting/question make a lead; lead = status on the contact (recommended option, owner away)",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 0,
+    "largeSinceE2E": 1,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "35/35 passed on feature/005-sending (clean database)"
@@ -794,10 +806,10 @@
       }
     ],
     "inProgress": {
-      "id": "005-sending",
-      "branch": "feature/005-sending",
-      "spec": "specs/005-sending",
-      "status": "security gate passed, PR pending review"
+      "id": "006-replies-ai",
+      "branch": "feature/006-replies-ai",
+      "spec": "specs/006-replies-ai",
+      "status": "PR open, awaiting owner review"
     }
   }
 }

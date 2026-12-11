@@ -1,48 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { ImapFlow } from "imapflow";
-import type { Page } from "@playwright/test";
 import { createMember, expect, signIn, test } from "./fixtures";
-
-const compose = (...args: string[]) => execFileSync("docker", ["compose", ...args], { encoding: "utf8" });
-const sendTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "send-tick").trim().split("\n").at(-1) ?? "{}");
-const sql = (statement: string) => compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-c", statement);
-
-/** Messages GreenMail delivered to an address (GreenMail creates the account with password = address). */
-async function inbox(address: string) {
-  // GreenMail's self-signed test certificate on the loopback; never used outside e2e.
-  const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
-  await client.connect();
-  try {
-    await client.mailboxOpen("INBOX");
-    const messages: { subject: string; source: string }[] = [];
-    for await (const m of client.fetch("1:*", { envelope: true, source: true })) messages.push({ subject: m.envelope?.subject ?? "", source: m.source?.toString() ?? "" });
-    return messages;
-  } finally {
-    await client.logout();
-  }
-}
-/** Body text of a quoted-printable message (Polish characters arrive encoded). */
-const decodedBody = (source: string) => {
-  const body = source.slice(source.indexOf("\r\n\r\n") + 4).replace(/=\r\n/g, "");
-  return Buffer.from(body.replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))), "latin1").toString("utf8");
-};
-const header = (source: string, name: string) => source.match(new RegExp(`^${name}: ?(.*(?:\\r\\n[ \\t].*)*)`, "im"))?.[1].replace(/\r\n[ \t]+/g, " ").trim();
-
-async function addGreenMailMailbox(page: Page, email: string) {
-  await page.goto("/mailboxes/new");
-  await page.getByLabel("Mailbox address").fill(email);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Sender name").fill("Ola Sprzedaż");
-  await page.getByLabel("Login").fill("jan");
-  await page.getByLabel("Password").fill("greenmail-pass-123");
-  await page.getByLabel("SMTP server").fill("greenmail");
-  await page.getByLabel("SMTP port").fill("3465");
-  await page.getByLabel("IMAP server").fill("greenmail");
-  await page.getByLabel("IMAP port").fill("3993");
-  await page.getByRole("button", { name: "Test and save" }).click();
-  await expect(page).toHaveURL(/\/mailboxes$/);
-}
+import { addGreenMailMailbox, decodedBody, header, inbox, sendTick, sql } from "./mail";
 
 test("a launched campaign sends in a thread with unsubscribe links that stop further mail", async ({ page }) => {
   test.setTimeout(120_000);

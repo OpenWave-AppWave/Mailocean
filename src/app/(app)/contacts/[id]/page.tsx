@@ -3,7 +3,11 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { getContact, listLists } from "@/lib/contacts";
 import { withoutQueryValues } from "@/lib/db";
+import { contactReplies } from "@/lib/replies";
 import { contactHistory } from "@/lib/sending";
+import Link from "next/link";
+import { CategoryBadge } from "@/components/category-badge";
+import { LeadStatusSelect } from "../../inbox/leads/lead-status-select";
 import { requireMember } from "@/lib/session";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
@@ -20,7 +24,15 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [contact, lists, history, t, format] = await Promise.all([getContact(id), listLists(), withoutQueryValues(contactHistory(id)), getTranslations("contacts"), getFormatter()]);
+  const [contact, lists, history, replies, t, tInbox, format] = await Promise.all([
+    getContact(id),
+    listLists(),
+    withoutQueryValues(contactHistory(id)),
+    withoutQueryValues(contactReplies(id)),
+    getTranslations("contacts"),
+    getTranslations("inbox"),
+    getFormatter(),
+  ]);
   if (!contact) notFound();
   return (
     <div className="grid max-w-3xl gap-5">
@@ -31,6 +43,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             {contact.email}
           </h2>
           <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} />
+          <LeadStatusSelect contactId={contact.id} status={contact.leadStatus ?? ""} label={tInbox("leadStatus")} />
         </div>
         <p className="text-sm text-text-secondary">
           {t(contact.importFile ? "addedFromImport" : "addedBy", {
@@ -57,6 +70,24 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       />
       <DeleteContact contactId={contact.id} email={contact.email} />
     </section>
+    {replies.length > 0 && (
+      <section aria-labelledby="contact-replies" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h2 id="contact-replies" className="text-base font-semibold">
+          {tInbox("contactReplies")}
+        </h2>
+        <ul className="grid gap-2">
+          {replies.map((r) => (
+            <li key={r.id}>
+              <Link href={`/inbox/${r.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border p-3 transition-colors hover:bg-accent/60">
+                {r.kind === "reply" ? <CategoryBadge category={r.category} /> : <span className="text-xs text-text-secondary">{tInbox(`kinds.${r.kind}`)}</span>}
+                <span className="min-w-0 flex-1 truncate text-sm">{r.summary ?? r.subject}</span>
+                <span className="text-xs text-text-secondary tabular-nums">{format.dateTime(r.receivedAt, { dateStyle: "short", timeStyle: "short" })}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
     <section aria-labelledby="contact-history" className="glass-dense grid gap-3 rounded-lg p-5">
       <h2 id="contact-history" className="text-base font-semibold">
         {t("history.title")}
