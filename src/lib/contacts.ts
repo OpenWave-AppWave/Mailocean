@@ -27,7 +27,7 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 // Subqueries name the outer table explicitly: Drizzle renders `${contact.id}` unqualified, which an inner
 // table with the same column name would capture.
 /** True when the address or its domain is on the blocklist; computed, so removing an entry unblocks at once. */
-const blockedSql = sql<boolean>`exists (select 1 from ${suppression} s where (s.kind = 'email' and s.value = "contact"."email") or (s.kind = 'domain' and s.value = split_part("contact"."email", '@', 2)))`;
+export const blockedSql = sql<boolean>`exists (select 1 from ${suppression} s where (s.kind = 'email' and s.value = "contact"."email") or (s.kind = 'domain' and s.value = split_part("contact"."email", '@', 2)))`;
 
 async function blockedAddresses(emails: string[]) {
   if (emails.length === 0) return new Set<string>();
