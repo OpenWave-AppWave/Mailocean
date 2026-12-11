@@ -714,10 +714,16 @@
       "question": "AI effects and leads",
       "answer": "Unsubscribe category blocks; interested/meeting/question make a lead; lead = status on the contact (recommended option, owner away)",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:007-statistics",
+      "question": "Statistics scope",
+      "answer": "Dashboard on the home page (7/30/90 days, campaign filter), A/B results on the campaign page; no CSV, no open/click tracking (recommended options, owner away)",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 1,
+    "largeSinceE2E": 2,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "35/35 passed on feature/005-sending (clean database)"
@@ -806,9 +812,9 @@
       }
     ],
     "inProgress": {
-      "id": "006-replies-ai",
-      "branch": "feature/006-replies-ai",
-      "spec": "specs/006-replies-ai",
+      "id": "007-statistics",
+      "branch": "feature/007-statistics",
+      "spec": "specs/007-statistics",
       "status": "PR open, awaiting owner review"
     }
   }

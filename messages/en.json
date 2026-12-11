@@ -72,12 +72,6 @@
     "invalid": "Invalid email or password.",
     "tooMany": "Too many attempts. Try again in {seconds} s."
   },
-  "home": {
-    "title": "Hi, {name}",
-    "emptyTitle": "Start with your team",
-    "emptyBody": "Invite the people who will run campaigns. Mailboxes and campaigns will appear here in upcoming versions.",
-    "emptyAction": "Invite to the team"
-  },
   "team": {
     "title": "Team",
     "invite": {
@@ -706,6 +700,16 @@
           "replied": "Replied"
         }
       }
+    },
+    "abResults": {
+      "title": "Step and variant results",
+      "empty": "Results appear after the first sends.",
+      "stepVariant": "Step and variant",
+      "sent": "Sent",
+      "replied": "Replies",
+      "rate": "Reply rate",
+      "label": "Step {step}, variant {letter}",
+      "best": "best"
     }
   },
   "unsubscribe": {
@@ -781,5 +785,40 @@
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
     "block": "Block the address"
+  },
+  "dashboard": {
+    "greeting": "Hi, {name}",
+    "filters": "Statistics filters",
+    "period": "Period",
+    "lastDays": "{count, plural, one {Last day} other {Last # days}}",
+    "campaign": "Campaign",
+    "allCampaigns": "All campaigns",
+    "show": "Show",
+    "totals": "Period summary",
+    "sent": "Sent",
+    "contacted": "New contacts",
+    "replied": "Replies",
+    "positive": "Positive",
+    "bounced": "Bounced",
+    "unsubscribed": "Unsubscribed",
+    "replyRate": "Reply rate",
+    "bounceRate": "Bounce rate",
+    "contactedNote": "{count, plural, one {# new contact} other {# new contacts}}",
+    "rateNote": "{rate} of sent",
+    "positiveNote": "{rate} of replies",
+    "unsubscribedNote": "link or reply",
+    "chartTitle": "Sent and replies by day",
+    "day": "Day",
+    "categories": "Reply categories",
+    "noReplies": "No replies in this period.",
+    "byCampaign": "Campaigns",
+    "byMailbox": "Mailboxes",
+    "mailbox": "Mailbox",
+    "noActivity": "Nothing sent in this period.",
+    "highBounce": "(too many bounces)",
+    "emptyTitle": "Start with your first campaign",
+    "emptyBody": "Connect a mailbox, add contacts and launch a campaign. Sends, replies and A/B results will show up here.",
+    "emptyAction": "Go to campaigns",
+    "replyNote": "{rate} of new contacts"
   }
 }
