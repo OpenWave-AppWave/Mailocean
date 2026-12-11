@@ -27,7 +27,8 @@
     "accountMenu": "Account menu",
     "mailboxes": "Mailboxes",
     "domains": "Domains",
-    "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}"
+    "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}",
+    "contacts": "Contacts"
   },
   "theme": {
     "label": "Theme",
@@ -292,5 +293,187 @@
     },
     "policy": "policy: {policy}",
     "mailboxes": "Mailboxes on this domain"
+  },
+  "contacts": {
+    "title": "Contacts",
+    "empty": "No contacts yet.",
+    "emptyBody": "Import a CSV file from Excel or your CRM, or add a contact by hand.",
+    "add": "Add contact",
+    "export": "Export CSV",
+    "count": "{count, plural, one {# contact} other {# contacts}}",
+    "noResults": "No contacts match these filters.",
+    "saved": "Saved.",
+    "delete": "Delete contact",
+    "deleteTitle": "Delete {email}?",
+    "deleteBody": "The contact's data and list memberships are deleted permanently.",
+    "alsoBlock": "Also add the address to the blocklist so a later import skips it",
+    "openExisting": "Open the existing contact",
+    "customFields": "Custom fields",
+    "customFieldsHelp": "Extra data such as city or industry. They become variables in campaign content.",
+    "customKey": "Field name {n}",
+    "customValue": "Field value {n}",
+    "removeField": "Remove",
+    "addField": "Add field",
+    "addedBy": "Added {date} by {name}",
+    "addedFromImport": "Added {date} by {name} from import {file}",
+    "tabs": {
+      "label": "Contact sections",
+      "contacts": "Contacts",
+      "lists": "Lists",
+      "import": "CSV import",
+      "blocklist": "Blocklist"
+    },
+    "filters": {
+      "search": "Search",
+      "list": "List",
+      "allLists": "All lists",
+      "status": "Address status",
+      "anyStatus": "Any",
+      "apply": "Filter"
+    },
+    "status": {
+      "valid": "Valid",
+      "invalid": "Invalid address",
+      "blocked": "Blocked"
+    },
+    "columns": {
+      "contact": "Contact",
+      "company": "Company",
+      "lists": "Lists",
+      "status": "Status",
+      "added": "Added"
+    },
+    "pagination": {
+      "label": "Result pages",
+      "previous": "← Previous",
+      "next": "Next →",
+      "page": "Page {page} of {pages}"
+    },
+    "bulk": {
+      "label": "Actions for selected contacts",
+      "selected": "Selected: {count}",
+      "targetList": "Target list",
+      "addToList": "Add to list",
+      "removeFromList": "Remove from this list",
+      "delete": "Delete contacts",
+      "deleteTitle": "Delete the selected contacts ({count})?",
+      "selectPage": "Select all on this page",
+      "select": "Select {email}",
+      "done": {
+        "add_to_list": "Added to the list: {count}.",
+        "remove_from_list": "Removed from the list: {count}.",
+        "delete": "Contacts deleted: {count}."
+      }
+    },
+    "fields": {
+      "email": "Email",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "company": "Company",
+      "title": "Job title",
+      "website": "Website",
+      "phone": "Phone"
+    },
+    "errors": {
+      "invalid_list": "Choose a list or enter a name for a new one.",
+      "list_exists": "A list with this name already exists.",
+      "invalid_list_name": "A list name must be 1 to 100 characters.",
+      "invalid_rows": "The file contains data in an unsupported format.",
+      "not_found": "Not found.",
+      "import_too_large": "The import exceeds the 50,000-row limit.",
+      "import_finished": "This import has already finished.",
+      "invalid_contact": "Check the form fields.",
+      "invalid_email": "Enter a valid email address.",
+      "already_exists": "A contact with this address already exists.",
+      "invalid_selection": "Select 1 to 500 contacts.",
+      "too_many_lines": "Too many lines at once.",
+      "generic": "Something went wrong. Try again.",
+      "unauthorized": "Not allowed."
+    },
+    "import": {
+      "title": "Import from a CSV file",
+      "help": "A CSV file from Excel, Google Sheets or a CRM (UTF-8 or Windows-1250; commas, semicolons or tabs), up to {max} rows. The file is read in your browser; only the mapped columns are sent to the server.",
+      "file": "CSV file",
+      "mapping": "Column mapping ({rows} rows)",
+      "column": "Column in the file",
+      "sample": "Sample values",
+      "field": "Field in MailOcean",
+      "unnamed": "Column {n}",
+      "fieldFor": "Field for column {column}",
+      "skip": "Skip",
+      "customField": "Custom field: {key}",
+      "target": "Add the contacts to",
+      "existingList": "Existing list",
+      "newList": "New list",
+      "progress": "Importing: {done} of {total} rows",
+      "keepOpen": "Keep this tab open until the import finishes.",
+      "start": "Import {rows} rows",
+      "summary": "Import summary",
+      "counts": {
+        "created": "Added",
+        "updated": "Updated",
+        "invalid": "Invalid address",
+        "skipped": "Skipped"
+      },
+      "skippedRows": "Skipped rows",
+      "row": "Row",
+      "reason": "Reason",
+      "reasons": {
+        "missing_email": "no email address",
+        "invalid_email": "not a valid email address",
+        "blocked": "address or domain is blocklisted"
+      },
+      "moreSkipped": "…and {count} more.",
+      "openList": "Show the list's contacts",
+      "another": "Import another file",
+      "errors": {
+        "file_too_large": "The file is larger than 20 MB.",
+        "empty_file": "The file has no data rows.",
+        "too_many_rows": "The file has more than {max} rows. Split it into smaller files.",
+        "no_email": "Choose the column with the email address.",
+        "duplicate_mapping": "Two columns are mapped to the same field.",
+        "too_many_custom": "At most {max} custom fields."
+      }
+    },
+    "lists": {
+      "name": "List name",
+      "newName": "New list",
+      "create": "Create list",
+      "empty": "No lists yet. Create one or import a file.",
+      "size": "Contacts",
+      "createdBy": "Created",
+      "actions": "Actions",
+      "rename": "Rename list {name}",
+      "renameShort": "Rename",
+      "delete": "Delete list {name}?",
+      "deleteShort": "Delete",
+      "deleteBody": "Its contacts stay in the base and on their other lists.",
+      "deleteLabel": "Delete list {name}"
+    },
+    "blocklist": {
+      "addTitle": "Add to the blocklist",
+      "help": "Addresses and domains MailOcean will never email. One entry per line: an address (jan@acme.com) or a whole domain (acme.com or @acme.com). Imports skip blocked addresses.",
+      "entries": "Blocked",
+      "search": "Search",
+      "searchButton": "Search",
+      "empty": "The blocklist is empty.",
+      "limited": "Showing the 500 newest entries. Search to find older ones.",
+      "lines": "Addresses and domains",
+      "file": "Or load from a file (first column)",
+      "add": "Block",
+      "error": "Could not add the entries.",
+      "result": "Added: {added}, already listed: {existing}.",
+      "invalidLines": "Unrecognised lines ({count}): {lines}",
+      "value": "Address or domain",
+      "kind": "Kind",
+      "addedBy": "Added by",
+      "remove": "Remove",
+      "removeEntry": "Remove {value} from the blocklist",
+      "kinds": {
+        "email": "Address",
+        "domain": "Domain"
+      },
+      "system": "System"
+    }
   }
 }
