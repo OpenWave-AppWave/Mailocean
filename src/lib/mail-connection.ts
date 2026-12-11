@@ -253,6 +253,66 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
   }
 }
 
+export type WarmupPlacement = "inbox" | "spam";
+export const WARMUP_FOLDER = "MailOcean Warmup";
+const JUNK_NAMES = /^(spam|junk|junk e-?mail|bulk mail|wiadomości-śmieci)$/i;
+
+/**
+ * Finds our warm-up messages in INBOX and the junk folder. The server's search is only a hint: a message
+ * is touched only when its own Message-ID equals ours. A message in junk is moved to INBOX first (the "not
+ * spam" signal); every found one is marked read and filed in the warm-up folder. Bounded to 50 ids, 5
+ * matches per id and a deadline.
+ */
+export async function inspectWarmup(server: MailServer, credentials: Credentials, messageIds: string[]): Promise<Map<string, WarmupPlacement>> {
+  const found = new Map<string, WarmupPlacement>();
+  const ids = messageIds.slice(0, 50);
+  if (ids.length === 0) return found;
+  const client = await imapClient(server, credentials, false);
+  try {
+    await withDeadline(
+      (async () => {
+        await client.connect();
+        const folders = await client.list();
+        // Compare the folder's own name, not the path: servers may nest everything under "INBOX.".
+        const junk = folders.find((f) => f.specialUse === "\\Junk") ?? folders.find((f) => JUNK_NAMES.test(f.name));
+        let filed: string | null = folders.find((f) => f.name === WARMUP_FOLDER)?.path ?? null;
+        if (!filed) {
+          try {
+            filed = (await client.mailboxCreate(WARMUP_FOLDER)).path;
+          } catch {
+            // Some servers refuse top-level folders: the messages are still marked read, just not filed.
+            filed = null;
+          }
+        }
+        for (const [path, placement] of [...(junk ? [[junk.path, "spam"] as const] : []), ["INBOX", "inbox"] as const]) {
+          const lock = await client.getMailboxLock(path);
+          try {
+            for (const id of ids) {
+              const hinted = ((await client.search({ header: { "message-id": id } }, { uid: true })) || []).slice(0, 5);
+              if (hinted.length === 0) continue;
+              const exact: number[] = [];
+              for await (const m of client.fetch(hinted.join(","), { uid: true, envelope: true }, { uid: true })) if (m.envelope?.messageId === id) exact.push(m.uid);
+              if (exact.length === 0) continue;
+              if (!found.has(id)) found.set(id, placement);
+              const range = exact.join(",");
+              await client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
+              if (placement === "spam") await client.messageMove(range, "INBOX", { uid: true });
+              else if (filed) await client.messageMove(range, filed, { uid: true });
+            }
+          } finally {
+            lock.release();
+          }
+        }
+      })(),
+      POLL_DEADLINE_MS,
+      () => client.close(),
+    );
+  } finally {
+    client.close();
+  }
+  return found;
+}
+
 export async function testConnection(smtp: MailServer, imap: MailServer, credentials: Credentials): Promise<ConnectionResult> {
   const [smtpError, imapError] = await Promise.all([testSmtp(smtp, credentials), testImap(imap, credentials)]);
   return { smtp: smtpError, imap: imapError };

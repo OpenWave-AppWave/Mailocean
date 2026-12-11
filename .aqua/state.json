@@ -744,10 +744,16 @@
       "question": "Recipient, footer, limits",
       "answer": "Answer goes to the address that wrote (Reply-To ignored), no unsubscribe footer, counts toward the daily limit but is not blocked by it (hard ceiling 2x), no attachments/HTML/CC (recommended options, owner away)",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:009-warmup",
+      "question": "Warm-up network and defaults",
+      "answer": "Own mailboxes only, ownership probe before enabling; ramp +2/day to 20 (5-40), reply rate 30%, 07:00-20:00 Warsaw, phrase library, filed in 'MailOcean Warmup' (recommended options, owner away)",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 1,
+    "largeSinceE2E": 2,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "35/35 passed on feature/005-sending (clean database)"
@@ -896,9 +902,9 @@
       }
     ],
     "inProgress": {
-      "id": "008-reply-composer",
-      "branch": "feature/008-reply-composer",
-      "spec": "specs/008-reply-composer",
+      "id": "009-warmup",
+      "branch": "feature/009-warmup",
+      "spec": "specs/009-warmup",
       "status": "PR open, awaiting owner review"
     }
   }

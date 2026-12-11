@@ -6,7 +6,9 @@ import { DAILY_CAP } from "@/lib/mail-discovery";
 import { getMailbox } from "@/lib/mailboxes";
 import { requireMember } from "@/lib/session";
 import { MailboxStatusBadge } from "../status-badge";
+import { warmupStatus } from "@/lib/warmup";
 import { EditMailboxForm, MailboxControls } from "./mailbox-forms";
+import { WarmupForm } from "./warmup-form";
 
 export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -19,8 +21,9 @@ export default async function MailboxPage({ params }: PageProps<"/mailboxes/[id]
   const { id } = await params;
   await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [mailbox, t, format] = await Promise.all([getMailbox(id), getTranslations(), getFormatter()]);
-  if (!mailbox) notFound();
+  const [mailbox, warmup, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), getTranslations(), getFormatter()]);
+  if (!mailbox || !warmup) notFound();
+  const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
   return (
     <div className="grid max-w-3xl gap-6">
@@ -48,6 +51,36 @@ export default async function MailboxPage({ params }: PageProps<"/mailboxes/[id]
           </span>
         </div>
         <MailboxControls id={mailbox.id} email={mailbox.email} paused={mailbox.paused} />
+      </section>
+      <section aria-labelledby="warmup-title" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1">
+          <h2 id="warmup-title" className="text-base font-semibold">
+            {t("mailboxes.warmup.title")}
+          </h2>
+          <p className="text-sm text-text-secondary">{t("mailboxes.warmup.intro")}</p>
+        </div>
+        {warmup.enabled && (
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(
+              [
+                ["day", String(warmup.day)],
+                ["today", `${warmup.sentToday} / ${warmup.quota}`],
+                ["inboxRate", placed ? `${Math.round((warmup.inbox / placed) * 100)}%` : "—"],
+                ["spam", String(warmup.spam + warmup.missing)],
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key} className="grid gap-0.5 rounded-md bg-muted/60 p-3">
+                <dt className="text-xs text-muted-foreground">{t(`mailboxes.warmup.stats.${key}`)}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {warmup.enabled && placed > 0 && (
+          <p className="text-xs text-text-secondary">{t("mailboxes.warmup.week", { inbox: warmup.inbox, spam: warmup.spam, missing: warmup.missing })}</p>
+        )}
+        {warmup.enabled && warmup.pool < 2 && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.pool")}</p>}
+        <WarmupForm id={mailbox.id} initial={{ enabled: warmup.enabled, dailyMax: warmup.dailyMax, replyRate: warmup.replyRate }} />
       </section>
       <section aria-labelledby="settings-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <h2 id="settings-title" className="text-base font-semibold">

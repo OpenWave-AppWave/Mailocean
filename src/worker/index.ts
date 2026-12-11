@@ -3,6 +3,7 @@ import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
+import { runWarmupTick } from "@/lib/warmup";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -38,6 +39,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async (signal) => {
       const s = await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal));
       return s.stored + s.failed + s.classified ? `stored ${s.stored}, classified ${s.classified}, failed mailboxes ${s.failed}` : null;
+    },
+  },
+  // Warm-up between our own mailboxes every 5 minutes: arrivals first (placement, filing, answers), then due sends.
+  {
+    name: "warmup-tick",
+    cron: "*/5 * * * *",
+    expireInSeconds: 1800,
+    run: async (signal) => {
+      const s = await withoutQueryValues(runWarmupTick({ signal }));
+      return s.sent + s.replied + s.inspected + s.failed ? `sent ${s.sent}, replied ${s.replied}, checked ${s.inspected}, failed ${s.failed}` : null;
     },
   },
 ];
