@@ -67,13 +67,15 @@
   "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": true },
   "commands": {
     "install": "pnpm install --frozen-lockfile",
-    "dev": "docker compose up -d db && pnpm dev (web) + pnpm dev:worker (worker)",
-    "build": "pnpm build && pnpm build:worker",
+    "dev": "docker compose up -d db && pnpm db:migrate, then pnpm dev (web) + pnpm dev:worker (worker)",
+    "build": "pnpm build && pnpm build:server",
     "lint": "pnpm lint",
     "typecheck": "pnpm typecheck",
     "unit": "pnpm test",
+    "db": "pnpm test:db (data-layer tests against the compose Postgres on 5433; run with unit tests)",
     "smoke": "pnpm test:smoke (needs the app running, e.g. docker compose up --build -d --wait)",
-    "e2e": "pnpm test:e2e (needs the app running)"
+    "e2e": "pnpm test:e2e (needs the app running; seeds members through docker compose exec web node cli.mjs)",
+    "createMember": "docker compose exec web node cli.mjs create-member --email <email> --name <name>"
   },
   "toolkit": {
     "packages": [

@@ -4,26 +4,37 @@ Open-source cold email outreach tool: connect SMTP/IMAP mailboxes, run campaigns
 
 ## Stack
 
-Next.js (App Router) and a separate Node worker, PostgreSQL with Drizzle ORM, pg-boss for jobs. One Docker image runs both the web app and the worker.
+Next.js (App Router) and a separate Node worker, PostgreSQL with Drizzle ORM, pg-boss for jobs, better-auth for sign-in, next-intl for Polish and English. One Docker image runs both the web app and the worker.
 
 ## Run with Docker
 
 ```sh
-cp .env.example .env   # set POSTGRES_PASSWORD (hex), fill DATABASE_URL with it
+cp .env.example .env   # set POSTGRES_PASSWORD (hex) and use it in DATABASE_URL; set BETTER_AUTH_SECRET (openssl rand -base64 32)
 docker compose up --build
 ```
 
-The app listens on http://localhost:3000 and reports its status at `/api/health`. Locally, `compose.override.yaml` adds Postgres and the port mappings.
+The app listens on http://localhost:3000 and reports its status at `/api/health`. Locally, `compose.override.yaml` adds Postgres and the port mappings. The web container applies database migrations before it starts.
+
+## First account
+
+There is no public sign-up. Create the first member inside the web container; the password is prompted twice and never passed as an argument:
+
+```sh
+docker compose exec web node cli.mjs create-member --email you@example.com --name "Your Name"
+```
+
+Further members are invited from the Team page with one-time links (valid 48 hours). A member who forgot their password gets a temporary one from a teammate on the same page.
 
 ## Deploy
 
-`compose.yaml` alone is the production stack (web + worker). It needs `DATABASE_URL` pointing at an existing Postgres. The reference deployment runs on Coolify with the Docker Compose build pack (`/compose.yaml`) and a Coolify-managed Postgres.
+`compose.yaml` alone is the production stack (web + worker). It needs `DATABASE_URL` pointing at an existing Postgres, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public URL, used for invite links and secure cookies). The reference deployment runs on Coolify with the Docker Compose build pack (`/compose.yaml`) and a Coolify-managed Postgres; create the first member from the web container's terminal.
 
 ## Develop on the host
 
 ```sh
 pnpm install
 docker compose up -d db
+pnpm db:migrate   # apply migrations to the compose database
 pnpm dev          # web app
 pnpm dev:worker   # worker
 ```

@@ -20,6 +20,12 @@ const isUniqueViolation = (error: unknown): boolean =>
   error !== null &&
   ((error as { code?: string }).code === "23505" || isUniqueViolation((error as { cause?: unknown }).cause));
 
+/** Locks the actor's row against a concurrent deactivation and confirms they are still active. */
+async function actorIsActive(tx: Tx, actorId: string) {
+  const [actor] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, actorId)).for("share");
+  return Boolean(actor && !actor.deactivatedAt);
+}
+
 async function insertMember(tx: Tx, email: string, name: string, password: string) {
   const id = randomUUID();
   const now = new Date();
@@ -55,6 +61,7 @@ export async function createMember(email: string, name: string, password: string
 export async function createInvite(actorId: string, email: string): Promise<Result<{ token: string; expiresAt: Date }>> {
   const normalized = normalizeEmail(email);
   return db.transaction(async (tx) => {
+    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [member] = await tx.select({ id: user.id }).from(user).where(eq(user.email, normalized));
     if (member) return { ok: false, error: "already_member" };
     const now = new Date();
@@ -77,6 +84,7 @@ export async function createInvite(actorId: string, email: string): Promise<Resu
 
 export async function revokeInvite(actorId: string, inviteId: string): Promise<Result> {
   return db.transaction(async (tx) => {
+    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [revoked] = await tx
       .update(invite)
       .set({ revokedAt: new Date(), revokedById: actorId })
@@ -146,6 +154,9 @@ export async function setTemporaryPassword(actorId: string, targetId: string): P
   if (actorId === targetId) return { ok: false, error: "self" };
   const password = createTemporaryPassword();
   return db.transaction(async (tx) => {
+    // Same lock as (de)activation: two members acting on each other would otherwise deadlock on their row locks.
+    await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
+    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [target] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, targetId));
     if (!target) return { ok: false, error: "not_found" };
     if (target.deactivatedAt) return { ok: false, error: "inactive" };
@@ -162,8 +173,7 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
     // The actor stays active and is not the target, so at least one active member always remains.
-    const [actor] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, actorId));
-    if (!actor || actor.deactivatedAt) return { ok: false, error: "unauthorized" };
+    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [target] = await tx
       .update(user)
       .set({ deactivatedAt: new Date() })
@@ -171,11 +181,15 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
       .returning({ id: user.id });
     if (!target) return { ok: false, error: "not_found" };
     await tx.delete(session).where(eq(session.userId, targetId));
-    await tx
+    const revoked = await tx
       .update(invite)
       .set({ revokedAt: new Date(), revokedById: actorId })
-      .where(and(eq(invite.createdById, targetId), isNull(invite.acceptedAt), isNull(invite.revokedAt)));
-    await tx.insert(accountEvent).values({ type: "member_deactivated", actorId, targetUserId: targetId });
+      .where(and(eq(invite.createdById, targetId), isNull(invite.acceptedAt), isNull(invite.revokedAt)))
+      .returning({ id: invite.id, email: invite.email });
+    await tx.insert(accountEvent).values([
+      { type: "member_deactivated", actorId, targetUserId: targetId },
+      ...revoked.map((r) => ({ type: "invite_revoked" as const, actorId, inviteId: r.id, email: r.email })),
+    ]);
     return { ok: true };
   });
 }
@@ -183,6 +197,7 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
 export async function reactivateMember(actorId: string, targetId: string): Promise<Result> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
+    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [target] = await tx
       .update(user)
       .set({ deactivatedAt: null })
@@ -254,7 +269,9 @@ export async function getTeam() {
         id: accountEvent.id,
         type: accountEvent.type,
         actor: actor.name,
+        actorEmail: actor.email,
         target: target.name,
+        targetEmail: target.email,
         email: accountEvent.email,
         createdAt: accountEvent.createdAt,
       })

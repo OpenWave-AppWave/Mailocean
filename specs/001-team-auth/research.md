@@ -62,7 +62,12 @@ All decisions below are for better-auth **1.7.30** (published 2026-12-07; includ
 
 ## D13. CLI and migrations in the image
 
-- **Decision**: `src/cli/index.ts` (`create-member --email --name [--password-stdin]`) and `src/db/migrate.ts` bundled by esbuild into `dist/cli.mjs` and `dist/migrate.mjs`, copied into the runtime image with the `drizzle/` folder. Compose gets a one-shot `migrate` service; `web` and `worker` depend on `service_completed_successfully`. Interactive password prompt hides input; `--password-stdin` reads one line from stdin for automation (tests). Never from argv.
+- **Decision**: `src/cli/index.ts` (`create-member --email --name [--password-stdin]`), `src/db/migrate.ts` and the worker are bundled by one esbuild call (`pnpm build:server`) into `dist/cli.mjs`, `dist/migrate.mjs`, `dist/worker.mjs` and copied into the runtime image with `drizzle/`. The web container runs `node migrate.mjs && exec node server.js`; the worker waits for web to be healthy. A separate one-shot `migrate` service was rejected: Coolify reports an exited service as degraded, and there is a single web container, so migrations cannot race. Interactive password prompt hides input; `--password-stdin` reads one line from stdin for automation. Never from argv.
+
+## D13a. Temporary passwords are generated
+
+- **Decision**: The server generates the temporary password (16 URL-safe characters, 96 bits) and shows it once to the member who set it, instead of asking them to type one.
+- **Rationale**: no weak or reused temporary passwords, no breach-check round trip, one less form field; the forced change at next sign-in still applies.
 
 ## D14. Schema generation
 

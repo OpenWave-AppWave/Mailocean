@@ -18,7 +18,7 @@ All Server Actions return `{ ok: true, ... } | { ok: false, error: <code> }`; er
 | `createInvite` | email | `invalid_email`, `already_member`, `invite_open` | inserts invite + event; returns `{ link, expiresAt }` once |
 | `revokeInvite` | inviteId | `not_found` | sets revokedAt/By + event |
 | `acceptInvite` | token, name, password | `invite_invalid`, `signed_in`, `password_too_short`, `password_too_long`, `password_compromised`, `invalid_name` | tx: consume invite, create user + credential account, event; then sign-in through the client with the new credentials |
-| `setTemporaryPassword` | userId, password | `not_found`, `self`, `inactive`, password errors | tx: new hash, mustChangePassword=true, delete target sessions, event |
+| `setTemporaryPassword` | userId | `not_found`, `self`, `inactive` | generates a 16-character password, returns it once; tx: new hash, mustChangePassword=true, delete target sessions, event |
 | `deactivateMember` | userId | `not_found`, `self`, `last_active` | tx (advisory lock): deactivatedAt=now(), delete sessions, revoke invites they created, event |
 | `reactivateMember` | userId | `not_found` | tx: deactivatedAt=null, event |
 | `updateProfile` | name | `invalid_name` | user.name |

@@ -84,7 +84,9 @@ async function main(): Promise<number> {
 try {
   process.exitCode = await main();
 } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  // Drizzle query errors embed the query parameters (password hashes); print only the database's own message.
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  console.error(cause instanceof Error ? cause.message : "unexpected error");
   process.exitCode = 1;
 } finally {
   await db.$client.end();

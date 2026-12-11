@@ -24,8 +24,10 @@ test("email is case-insensitive and surrounding spaces are ignored", async ({ pa
   await expect(page.getByRole("heading", { name: `Hi, ${member.name}` })).toBeVisible();
 });
 
-test("an external next parameter falls back to the home page", async ({ page }) => {
-  const member = createMember("redirect");
-  await signIn(page, member, { path: "/sign-in?next=https%3A%2F%2Fevil.example%2F" });
-  await expect(page).toHaveURL(/localhost:3000\/$/);
-});
+for (const next of ["https%3A%2F%2Fevil.example%2F", "%2F.%2F%2Fevil.example%2F"]) {
+  test(`an external next parameter (${decodeURIComponent(next)}) falls back to the home page`, async ({ page }) => {
+    const member = createMember("redirect");
+    await signIn(page, member, { path: `/sign-in?next=${next}` });
+    await expect(page).toHaveURL(/localhost:3000\/$/);
+  });
+}
