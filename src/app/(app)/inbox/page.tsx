@@ -77,7 +77,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
 
       <section aria-labelledby="replies-title" className="glass-dense grid gap-1 rounded-lg p-2 sm:p-3">
         <h2 id="replies-title" className="sr-only">
-          {t("tabs.replies")}
+          {t("title")}
         </h2>
         {replies.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">{t("empty")}</p>

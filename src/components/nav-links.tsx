@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, Globe, House, Inbox, Mail, Send, UserRound, Users } from "lucide-react";
+import { BookUser, Globe, House, Inbox, KanbanSquare, Mail, Send, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,6 +9,7 @@ import { cn } from "cn";
 const ITEMS = [
   { href: "/", key: "home", icon: House },
   { href: "/inbox", key: "inbox", icon: Inbox },
+  { href: "/crm", key: "crm", icon: KanbanSquare },
   { href: "/campaigns", key: "campaigns", icon: Send },
   { href: "/mailboxes", key: "mailboxes", icon: Mail },
   { href: "/domains", key: "domains", icon: Globe },
@@ -17,9 +18,9 @@ const ITEMS = [
   { href: "/account", key: "account", icon: UserRound },
 ] as const;
 
-export type NavBadges = { mailboxes: number; inbox: number };
-// Spoken text for each badge: how many need attention / are unread.
-const BADGE_LABEL = { mailboxes: "attention", inbox: "unhandled" } as const;
+export type NavBadges = { mailboxes: number; inbox: number; crm: number };
+// Spoken text for each badge: how many need attention / are unread / are due.
+const BADGE_LABEL = { mailboxes: "attention", inbox: "unhandled", crm: "dueTasks" } as const;
 
 export function NavLinks({ badges, onNavigate }: { badges: NavBadges; onNavigate?: () => void }) {
   const t = useTranslations("nav");
@@ -41,11 +42,11 @@ export function NavLinks({ badges, onNavigate }: { badges: NavBadges; onNavigate
             >
               <Icon className="size-4 transition-transform duration-[240ms] ease-glide group-hover/nav:translate-x-0.5" aria-hidden="true" />
               {t(key)}
-              {(key === "mailboxes" || key === "inbox") && badges[key] > 0 && (
+              {(key === "mailboxes" || key === "inbox" || key === "crm") && badges[key] > 0 && (
                 <span
                   className={cn(
                     "ml-auto animate-pop rounded-full px-1.5 text-xs font-semibold tabular-nums",
-                    key === "mailboxes" ? "bg-destructive text-destructive-foreground" : "bg-brand-ink text-background",
+                    key === "inbox" ? "bg-brand-ink text-background" : "bg-destructive text-destructive-foreground",
                   )}
                 >
                   <span aria-hidden="true">{badges[key]}</span>

@@ -1,0 +1,1 @@
+ALTER TABLE "lead_event" ADD CONSTRAINT "lead_event_stage_check" CHECK (coalesce("lead_event"."from_stage", 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost') and coalesce("lead_event"."to_stage", 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost'));
