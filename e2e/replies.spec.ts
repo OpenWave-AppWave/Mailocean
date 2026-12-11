@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createMember, expect, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, deliver, header, inbox, replyPoll, sendTick } from "./mail";
+import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, sendTick } from "./mail";
 
 test("a reply in the thread appears in the inbox, gets answered from MailOcean and stops the sequence", async ({ page }) => {
   test.setTimeout(240_000);
@@ -64,7 +64,7 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
     text: `Tak, zadzwońmy w czwartek o 10.\n\nW dniu 11.12.2026 Ola Sprzedaż <${sender}> pisze:\n> Dzień dobry, czy rozmawiamy?`,
   });
   // The local database also holds DB-test mailboxes with unresolvable hosts, which make each poll slow.
-  await expect.poll(() => replyPoll().stored, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => repliesFrom(recipient), { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
 
   await page.goto("/inbox");
   const row = page.getByRole("link", { name: new RegExp(`Kamil${r}`) });
@@ -102,7 +102,7 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
     references: [firstId, answerId],
     text: "Super, do usłyszenia.",
   });
-  await expect.poll(() => replyPoll().stored, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => repliesFrom(recipient), { timeout: 90_000 }).toBeGreaterThanOrEqual(2);
   await page.reload();
   await expect(conversation.getByRole("listitem")).toHaveCount(4);
   await expect(conversation.getByText("Super, do usłyszenia.")).toBeVisible();

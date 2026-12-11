@@ -251,6 +251,34 @@
       "limit_too_high": "The daily limit is above the provider's maximum.",
       "invalid_settings": "Check the form fields.",
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes."
+    },
+    "warmup": {
+      "title": "Warm-up",
+      "intro": "Team mailboxes exchange natural-looking messages in a growing volume: 2 a day at first, 2 more each day. The messages are marked read, rescued from spam and moved to a “MailOcean Warmup” folder. At least two mailboxes need warm-up on.",
+      "enable": "Turn warm-up on",
+      "dailyMax": "Daily maximum",
+      "dailyMaxHelp": "5–40 messages; reached gradually.",
+      "replyRate": "Reply rate (%)",
+      "replyRateHelp": "0–50; this share of received messages gets an answer in the thread.",
+      "save": "Save warm-up",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "pool": "Warm-up is waiting for a second working mailbox with warm-up on.",
+      "stats": {
+        "day": "Day",
+        "today": "Sent today / quota",
+        "inboxRate": "In inbox (7 days)",
+        "spam": "Spam or missing (7 days)"
+      },
+      "week": "Last 7 days: {inbox} in the inbox, {spam} in spam, {missing} did not arrive.",
+      "checking": "Checking the mailbox…",
+      "errors": {
+        "generic": "Could not save.",
+        "invalid_warmup": "Check the values: 5–40 a day, replies 0–50%.",
+        "warmup_unverified": "A test message sent from this mailbox to its own address did not show up over IMAP. Check that the address and the login belong to the same account.",
+        "mailbox_unavailable": "The mailbox is not working. Fix the connection first.",
+        "rate_limited": "Too many attempts at once. Wait a minute."
+      }
     }
   },
   "domains": {

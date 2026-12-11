@@ -14,8 +14,10 @@ import {
   setMailboxPaused,
   updateMailbox,
 } from "@/lib/mailboxes";
+import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
+import { setWarmup, WARMUP_LIMITS } from "@/lib/warmup";
 
 const hostname = z
   .string()
@@ -150,5 +152,24 @@ export async function updateDomainAction(domainId: string, reportEmail: string) 
   if (!parsedEmail.success) return { ok: false, error: "invalid_email" } as const;
   const result = await setDmarcReportEmail(parsedId.data, parsedEmail.data || null);
   revalidatePath(`/domains/${parsedId.data}`);
+  return result;
+}
+
+const warmupInput = z.object({
+  enabled: z.boolean(),
+  dailyMax: z.coerce.number().int().min(WARMUP_LIMITS.dailyMax.min).max(WARMUP_LIMITS.dailyMax.max),
+  replyRate: z.coerce.number().int().min(WARMUP_LIMITS.replyRate.min).max(WARMUP_LIMITS.replyRate.max),
+});
+
+export async function setWarmupAction(mailboxId: string, input: z.input<typeof warmupInput>) {
+  const { user } = await requireMember();
+  const parsedId = id.safeParse(mailboxId);
+  const parsed = warmupInput.safeParse(input);
+  if (!parsedId.success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_warmup" } as const;
+  // Turning warm-up on sends a probe through the mailbox: the same budget as connection tests.
+  if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const result = await withoutQueryValues(setWarmup(parsedId.data, parsed.data));
+  revalidatePath(`/mailboxes/${parsedId.data}`);
   return result;
 }

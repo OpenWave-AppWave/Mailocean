@@ -5,8 +5,9 @@ import { validateNewPassword } from "@/lib/passwords";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { createMember } from "@/lib/team";
+import { runWarmupTick } from "@/lib/warmup";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll\n       warmup-tick [--any-time]";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,7 +46,7 @@ async function readPasswordFromStdin() {
 async function main(): Promise<number> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" } },
+    options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" }, "any-time": { type: "boolean" } },
   });
   if (positionals[0] === "send-tick") {
     // The worker runs this every minute; on demand it helps operations and tests.
@@ -64,6 +65,15 @@ async function main(): Promise<number> {
       return 1;
     }
     console.log(JSON.stringify(await pollAllMailboxes()));
+    return 0;
+  }
+  if (positionals[0] === "warmup-tick") {
+    // --any-time ignores the sending hours, spacing and arrival delay (tests, manual runs); quotas still apply.
+    if (!process.env.ENCRYPTION_KEYS) {
+      console.error("ENCRYPTION_KEYS is not set");
+      return 1;
+    }
+    console.log(JSON.stringify(await runWarmupTick({ anyTime: values["any-time"] === true })));
     return 0;
   }
   if (positionals[0] !== "create-member") {

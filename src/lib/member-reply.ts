@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import type { AiOptions } from "@/lib/openai";
 import { draftAnswerToReply, type ReplyCategory } from "@/lib/reply-ai";
 import { messageIds, textForAi } from "@/lib/reply-parse";
-import { credentialsOf, dkimFor, type Sender, smtpSender, usedToday } from "@/lib/sending";
+import { credentialsOf, dkimFor, type Sender, type SendOutcome, smtpSender, usedToday } from "@/lib/sending";
 import type { Result } from "@/lib/team";
 import { toSubjectLine } from "@/lib/template";
 
@@ -108,7 +108,7 @@ export async function sendMemberReply(input: { id: string; replyId: string; body
     }
   }
 
-  let outcome: Awaited<ReturnType<Sender>>;
+  let outcome: SendOutcome;
   try {
     outcome = await sender({
       smtp: { host: box.smtpHost, port: box.smtpPort },
