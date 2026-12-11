@@ -13,7 +13,11 @@ cp .env.example .env   # set POSTGRES_PASSWORD (hex), fill DATABASE_URL with it
 docker compose up --build
 ```
 
-The app listens on http://localhost:3000 and reports its status at `/api/health`.
+The app listens on http://localhost:3000 and reports its status at `/api/health`. Locally, `compose.override.yaml` adds Postgres and the port mappings.
+
+## Deploy
+
+`compose.yaml` alone is the production stack (web + worker). It needs `DATABASE_URL` pointing at an existing Postgres. The reference deployment runs on Coolify with the Docker Compose build pack (`/compose.yaml`) and a Coolify-managed Postgres.
 
 ## Develop on the host
 
