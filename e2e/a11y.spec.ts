@@ -27,6 +27,8 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account"]) await audit(page, path);
+    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/domains"]) await audit(page, path);
+    const firstDomain = page.locator('a[href^="/domains/"]').first();
+    if (await firstDomain.count()) await audit(page, (await firstDomain.getAttribute("href")) ?? "/domains");
   });
 }

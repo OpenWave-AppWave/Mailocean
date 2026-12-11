@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Wordmark } from "@/components/wave-mark";
 
-export function MobileNav() {
+export function MobileNav({ attention }: { attention: number }) {
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
   return (
@@ -25,7 +25,7 @@ export function MobileNav() {
           </div>
         </SheetTitle>
         <nav aria-label={t("label")}>
-          <NavLinks onNavigate={() => setOpen(false)} />
+          <NavLinks attention={attention} onNavigate={() => setOpen(false)} />
         </nav>
       </SheetContent>
     </Sheet>

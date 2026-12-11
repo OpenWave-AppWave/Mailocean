@@ -10,18 +10,18 @@ const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 // Serialises member status changes so two members cannot deactivate each other at the same moment.
 const MEMBER_STATUS_LOCK = 7_310_001;
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-const isUniqueViolation = (error: unknown): boolean =>
+export const isUniqueViolation = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
   ((error as { code?: string }).code === "23505" || isUniqueViolation((error as { cause?: unknown }).cause));
 
 /** Locks the actor's row against a concurrent deactivation and confirms they are still active. */
-async function actorIsActive(tx: Tx, actorId: string) {
+export async function actorIsActive(tx: Tx, actorId: string) {
   const [actor] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, actorId)).for("share");
   return Boolean(actor && !actor.deactivatedAt);
 }

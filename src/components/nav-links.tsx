@@ -1,6 +1,6 @@
 "use client";
 
-import { House, UserRound, Users } from "lucide-react";
+import { Globe, House, Mail, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,11 +8,13 @@ import { cn } from "cn";
 
 const ITEMS = [
   { href: "/", key: "home", icon: House },
+  { href: "/mailboxes", key: "mailboxes", icon: Mail },
+  { href: "/domains", key: "domains", icon: Globe },
   { href: "/team", key: "team", icon: Users },
   { href: "/account", key: "account", icon: UserRound },
 ] as const;
 
-export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+export function NavLinks({ attention = 0, onNavigate }: { attention?: number; onNavigate?: () => void }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   return (
@@ -32,6 +34,12 @@ export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Icon className="size-4" aria-hidden="true" />
               {t(key)}
+              {key === "mailboxes" && attention > 0 && (
+                <span className="ml-auto rounded-full bg-destructive px-1.5 text-xs font-semibold text-destructive-foreground tabular-nums">
+                  <span aria-hidden="true">{attention}</span>
+                  <span className="sr-only">{t("attention", { count: attention })}</span>
+                </span>
+              )}
             </Link>
           </li>
         );

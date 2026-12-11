@@ -1,12 +1,12 @@
 <!--
 Sync Impact Report
-- Version: 1.1.0 -> 1.1.1 (licence policy scoped to direct runtime dependencies)
+- Version: 1.1.1 -> 1.2.0 (MIT-0 and 0BSD added to the licence allowlist)
 - Principles added: I. Smallest Complete Change, II. Security Is Part of the Work,
   III. Tested Before Done, IV. Respectful Sending, V. Design System for UI
 - Sections added: Technical Constraints, Development Workflow, Governance
 - Templates: plan/spec/tasks templates read this file at runtime; no edits required
 - Deferred: none
-- History: 1.0.0 initial ratification; 1.1.0 dependency policy (2026-12-11)
+- History: 1.0.0 initial ratification; 1.1.0 dependency policy; 1.1.1 licence scope (2026-12-11)
 -->
 # MailOcean Constitution
 
@@ -55,7 +55,7 @@ they close.
   output is treated as untrusted input.
 - Commands for install, dev, build, lint, typecheck, unit, smoke and e2e are defined in
   `.aqua/state.json` and `package.json`; nothing else is the source of truth for how to run things.
-- Dependencies: direct runtime dependencies use permissive licences only (MIT, Apache-2.0, BSD, ISC);
+- Dependencies: direct runtime dependencies use permissive licences only (MIT, MIT-0, Apache-2.0, BSD, 0BSD, ISC);
   dev-only tools and transitive dependencies of the framework may use other open licences (for
   example MPL-2.0 axe-core, LGPL-3.0 libvips via sharp, CC-BY-4.0 caniuse-lite) and are listed when first added. pnpm installs
   only versions published at least 24 hours ago; every new dependency passes `pnpm audit` before it
@@ -79,4 +79,4 @@ MINOR for added principles or sections, PATCH for wording) and reflected in depe
 plan and review checks compliance with these principles; any deviation is justified in the plan's
 complexity tracking.
 
-**Version**: 1.1.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.2.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11

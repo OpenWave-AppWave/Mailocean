@@ -2,6 +2,8 @@
 # Ports are published on loopback; 5432 is taken on the dev box, so Postgres uses 5433.
 x-local-env: &local-env
   DATABASE_URL: postgres://mailocean:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/mailocean
+  # Test hook, local only: lets the app reach the GreenMail container (private address, self-signed TLS, ports 3465/3993).
+  INSECURE_MAIL_TEST_HOSTS: greenmail
 
 services:
   db:
@@ -20,6 +22,12 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+
+  # Local SMTP/IMAP server for e2e tests. Login "jan" with the password below; any recipient is accepted.
+  greenmail:
+    image: greenmail/standalone:2.1.8@sha256:d556b8c7df01ba04a0e0f67dacab2c5f75a61207a51774e0654c179b83a671e1
+    environment:
+      GREENMAIL_OPTS: "-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=jan:greenmail-pass-123@example.test -Dgreenmail.verbose=false"
 
   web:
     environment: *local-env
