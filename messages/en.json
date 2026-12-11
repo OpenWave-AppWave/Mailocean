@@ -28,7 +28,8 @@
     "mailboxes": "Mailboxes",
     "domains": "Domains",
     "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}",
-    "contacts": "Contacts"
+    "contacts": "Contacts",
+    "campaigns": "Campaigns"
   },
   "theme": {
     "label": "Theme",
@@ -474,6 +475,191 @@
         "domain": "Domain"
       },
       "system": "System"
+    }
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "tabs": {
+      "label": "Campaign sections",
+      "campaigns": "Campaigns",
+      "products": "Products"
+    },
+    "list": "All campaigns",
+    "empty": "No campaigns yet.",
+    "new": "New campaign",
+    "create": "Create campaign",
+    "columns": {
+      "name": "Campaign",
+      "product": "Product",
+      "status": "Status",
+      "audience": "Recipients",
+      "mailboxes": "Mailboxes",
+      "steps": "Steps",
+      "readiness": "Readiness"
+    },
+    "status": {
+      "draft": "Draft"
+    },
+    "ready": "Ready",
+    "notReady": "Incomplete",
+    "saved": "Saved.",
+    "delete": "Delete campaign",
+    "deleteTitle": "Delete campaign {name}?",
+    "deleteBody": "The campaign and its sequence are deleted. Lists, contacts, products and mailboxes stay.",
+    "errors": {
+      "invalid_product": "Check the product fields (name, a link starting with http:// or https://).",
+      "product_exists": "A product with this name already exists.",
+      "not_found": "Not found.",
+      "invalid_campaign": "Check the form fields.",
+      "invalid_sequence": "A sequence has 1 to 10 steps with 1 to 5 variants each; subjects up to 200 characters, bodies up to 10,000.",
+      "invalid_list": "The selected list does not exist.",
+      "invalid_mailbox": "The selected mailbox does not exist.",
+      "invalid_schedule": "Choose at least one day, a valid time zone and an end time later than the start.",
+      "no_product": "Choose a product in the settings and save first.",
+      "rate_limited": "The hourly limit of AI drafts is used up. Try again later.",
+      "ai_failed": "The draft could not be generated. Try again.",
+      "ai_not_configured": "No OpenAI key on the server.",
+      "generic": "Something went wrong. Try again."
+    },
+    "products": {
+      "title": "Products and services",
+      "add": "Add product",
+      "help": "The AI sequence draft, and later reply classification, use the product description.",
+      "empty": "No products yet.",
+      "name": "Name",
+      "description": "Description",
+      "descriptionHelp": "What it is, who it is for and which problem it solves. The AI uses only facts from the description.",
+      "benefits": "Key benefits",
+      "url": "Product page link",
+      "campaigns": "Campaigns",
+      "delete": "Delete product",
+      "deleteTitle": "Delete product {name}?",
+      "deleteBody": "Campaigns with this product stay, without a product."
+    },
+    "settings": {
+      "title": "Settings",
+      "name": "Campaign name",
+      "product": "Product",
+      "noProduct": "No product",
+      "audience": "Who we are writing to",
+      "audienceHelp": "A short description of the recipients, e.g. \"owners of online shops in Poland\". The AI draft uses it."
+    },
+    "readiness": {
+      "title": "Readiness",
+      "ready": "Ready to launch",
+      "notReady": "Incomplete",
+      "done": "Done",
+      "missing": "Missing",
+      "warning": "Note",
+      "launchLater": "Launching campaigns arrives with sending.",
+      "items": {
+        "steps": "The sequence has at least one step",
+        "firstSubject": "Every variant of the first step has a subject",
+        "bodies": "Every variant has a body",
+        "templates": "{count, plural, =0 {Templates have no errors} one {# template error} other {# template errors}}",
+        "audience": "Recipients: {count, plural, one {# contact} other {# contacts}} to email",
+        "mailboxes": "Working mailboxes: {count} of {total}",
+        "product": "A product is selected (helps the AI)",
+        "brokenMailboxes": "Paused or failing mailboxes: {count}",
+        "missingValues": "No value for {name} and no fallback: {count, plural, one {# contact} other {# contacts}}"
+      }
+    },
+    "sequence": {
+      "title": "Sequence",
+      "step": "Step {number}",
+      "moveUp": "Move step {number} up",
+      "moveDown": "Move step {number} down",
+      "removeStep": "Remove step {number}",
+      "remove": "Remove",
+      "atLaunch": "Sent when the campaign is launched.",
+      "delay": "Send after (days) — step {number}",
+      "delayBusiness": "Send after (business days) — step {number}",
+      "variants": "Variants of step {number}",
+      "variant": "Variant {letter}",
+      "addVariant": "Add variant",
+      "removeVariant": "Remove variant {letter}",
+      "subject": "Subject — step {number}, variant {letter}",
+      "subjectFollowUp": "Leave empty to reply in the same thread (\"Re: …\").",
+      "body": "Body — step {number}, variant {letter}",
+      "insert": "Insert variable",
+      "choose": "Choose…",
+      "contactFields": "Contact fields",
+      "customFields": "Custom fields",
+      "senderName": "Sender name",
+      "syntaxHelp": "Variables: '{{firstName}}' or with a fallback '{{firstName|there}}'. Spintax: '{Hi|Hello}' — each contact gets one version. The mailbox signature is added automatically.",
+      "addStep": "Add step",
+      "save": "Save sequence",
+      "issues": {
+        "unknown_variable": "Unknown variable {name}.",
+        "unbalanced_braces": "Unclosed curly brace."
+      },
+      "ai": {
+        "title": "AI draft",
+        "steps": "Number of steps",
+        "language": "Language",
+        "pl": "Polish",
+        "en": "English",
+        "write": "Write a draft with AI",
+        "writing": "Writing…",
+        "help": "The draft is written from the product and audience descriptions (no contact data). Review it and save.",
+        "needsProduct": "Choose a product in the settings to use AI.",
+        "inserted": "Draft inserted. Review it and save.",
+        "replaceTitle": "Replace the current sequence?",
+        "replaceBody": "The AI draft replaces the steps in the editor. The saved sequence changes only when you click \"Save sequence\".",
+        "replace": "Replace"
+      }
+    },
+    "audience": {
+      "title": "Recipients and mailboxes",
+      "lists": "Contact lists",
+      "noLists": "No lists yet. Create them in Contacts.",
+      "listSize": "{count, plural, one {# contact} other {# contacts}}",
+      "total": "Total to email (without duplicates, invalid and blocked addresses): {count}",
+      "mailboxes": "Sending mailboxes",
+      "mailboxesHelp": "Contacts are spread across the mailboxes; each contact gets the whole sequence from one mailbox.",
+      "noMailboxes": "No mailboxes yet.",
+      "perDay": "{count}/day",
+      "paused": "paused",
+      "broken": "not working"
+    },
+    "schedule": {
+      "title": "Schedule",
+      "days": "Sending days",
+      "day": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      },
+      "from": "From",
+      "to": "Until",
+      "timeZone": "Time zone",
+      "dailyNew": "New contacts per day",
+      "dailyNewHelp": "How many people get the first email each day. Mailbox limits still apply.",
+      "businessDays": "Count step delays in business days (Mon–Fri)",
+      "stopOnCompanyReply": "A reply from anyone at the same company (domain) stops the sequence for the whole company",
+      "stopOnReply": "A contact's reply always stops their sequence."
+    },
+    "preview": {
+      "title": "Preview",
+      "search": "Contact from the recipients",
+      "find": "Search",
+      "mailbox": "Mailbox",
+      "noContacts": "No matching recipients.",
+      "results": "Matching recipients",
+      "from": "From: {name} <{email}>",
+      "noSender": "No mailbox",
+      "to": "To: {email}",
+      "step": "Step {number}",
+      "atLaunch": "at launch",
+      "after": "{count, plural, one {# day} other {# days}} after the previous step",
+      "variant": "Variant {letter}",
+      "subject": "Subject",
+      "missing": "Missing values: {names}",
+      "unsubscribeNote": "An unsubscribe link is added automatically when sending."
     }
   }
 }

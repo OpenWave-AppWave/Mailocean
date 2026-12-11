@@ -1,0 +1,392 @@
+import { and, asc, count, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import {
+  campaign,
+  campaignList,
+  campaignMailbox,
+  campaignStep,
+  campaignVariant,
+  contact,
+  contactList,
+  contactListMember,
+  mailbox,
+  product,
+  user,
+} from "@/db/schema";
+import { blockedSql } from "@/lib/contacts";
+import { db } from "@/lib/db";
+import { CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
+import { isUniqueViolation, type Result } from "@/lib/team";
+
+export type ProductInput = { name: string; description: string; url: string | null; benefits: string | null };
+export type ScheduleInput = {
+  timeZone: string;
+  sendDays: number[];
+  windowStart: number;
+  windowEnd: number;
+  dailyNewLimit: number;
+  businessDays: boolean;
+  stopOnCompanyReply: boolean;
+};
+export type SequenceInput = { id?: string; delayDays: number; variants: { id?: string; subject: string; body: string }[] }[];
+
+// ---- Products
+
+export function listProducts() {
+  return db
+    .select({
+      id: product.id,
+      name: product.name,
+      description: product.description,
+      url: product.url,
+      campaigns: sql<number>`(select count(*)::int from ${campaign} c where c.product_id = "product"."id")`,
+    })
+    .from(product)
+    .orderBy(asc(sql`lower(${product.name})`));
+}
+
+export async function getProduct(id: string) {
+  const [row] = await db.select().from(product).where(eq(product.id, id));
+  return row ?? null;
+}
+
+export async function saveProduct(actorId: string, id: string | null, input: ProductInput): Promise<Result<{ id: string }>> {
+  try {
+    if (id === null) {
+      const [row] = await db.insert(product).values({ ...input, createdById: actorId }).returning({ id: product.id });
+      return { ok: true, id: row.id };
+    }
+    const [row] = await db.update(product).set({ ...input, updatedAt: new Date() }).where(eq(product.id, id)).returning({ id: product.id });
+    return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "product_exists" };
+    throw error;
+  }
+}
+
+/** Campaigns keep running without a product (the reference is set to null). */
+export async function deleteProduct(id: string): Promise<Result> {
+  const [row] = await db.delete(product).where(eq(product.id, id)).returning({ id: product.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+// ---- Campaigns
+
+export async function createCampaign(actorId: string, name: string, productId: string | null): Promise<Result<{ id: string }>> {
+  if (productId && !(await getProduct(productId))) return { ok: false, error: "invalid_product" };
+  return db.transaction(async (tx) => {
+    const [row] = await tx.insert(campaign).values({ name, productId, createdById: actorId }).returning({ id: campaign.id });
+    // Start with an empty first step so the editor has something to fill.
+    const [step] = await tx.insert(campaignStep).values({ campaignId: row.id, position: 0, delayDays: 0 }).returning({ id: campaignStep.id });
+    await tx.insert(campaignVariant).values({ stepId: step.id, position: 0 });
+    return { ok: true as const, id: row.id };
+  });
+}
+
+export async function deleteCampaign(id: string): Promise<Result> {
+  const [row] = await db.delete(campaign).where(eq(campaign.id, id)).returning({ id: campaign.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+export async function updateCampaignSettings(id: string, input: { name: string; productId: string | null; audience: string | null }): Promise<Result> {
+  if (input.productId && !(await getProduct(input.productId))) return { ok: false, error: "invalid_product" };
+  const [row] = await db.update(campaign).set({ ...input, updatedAt: new Date() }).where(eq(campaign.id, id)).returning({ id: campaign.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+export async function saveSchedule(id: string, input: ScheduleInput): Promise<Result> {
+  const [row] = await db
+    .update(campaign)
+    .set({ ...input, sendDays: [...new Set(input.sendDays)].sort(), updatedAt: new Date() })
+    .where(eq(campaign.id, id))
+    .returning({ id: campaign.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+export async function saveAudience(id: string, listIds: string[], mailboxIds: string[]): Promise<Result> {
+  const [found] = await db.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, id));
+  if (!found) return { ok: false, error: "not_found" };
+  const lists = listIds.length ? await db.select({ id: contactList.id }).from(contactList).where(inArray(contactList.id, listIds)) : [];
+  if (lists.length !== new Set(listIds).size) return { ok: false, error: "invalid_list" };
+  const boxes = mailboxIds.length ? await db.select({ id: mailbox.id }).from(mailbox).where(inArray(mailbox.id, mailboxIds)) : [];
+  if (boxes.length !== new Set(mailboxIds).size) return { ok: false, error: "invalid_mailbox" };
+  await db.transaction(async (tx) => {
+    await tx.delete(campaignList).where(eq(campaignList.campaignId, id));
+    await tx.delete(campaignMailbox).where(eq(campaignMailbox.campaignId, id));
+    if (lists.length) await tx.insert(campaignList).values(lists.map((l) => ({ campaignId: id, listId: l.id })));
+    if (boxes.length) await tx.insert(campaignMailbox).values(boxes.map((m) => ({ campaignId: id, mailboxId: m.id })));
+    await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, id));
+  });
+  return { ok: true };
+}
+
+/**
+ * Saves the whole sequence, keeping the ids of steps and variants that still exist (sends and statistics
+ * refer to them) and inserting or deleting the rest, in one transaction. Ids from another campaign are refused.
+ */
+export async function saveSequence(id: string, steps: SequenceInput): Promise<Result> {
+  return db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, id)).for("update");
+    if (!found) return { ok: false as const, error: "not_found" };
+    const existingSteps = await tx.select({ id: campaignStep.id }).from(campaignStep).where(eq(campaignStep.campaignId, id));
+    const stepIds = new Set(existingSteps.map((s) => s.id));
+    const existingVariants = stepIds.size
+      ? await tx.select({ id: campaignVariant.id, stepId: campaignVariant.stepId }).from(campaignVariant).where(inArray(campaignVariant.stepId, [...stepIds]))
+      : [];
+    const variantStep = new Map(existingVariants.map((v) => [v.id, v.stepId]));
+    const seen = new Set<string>();
+    for (const step of steps) {
+      if (step.id && (!stepIds.has(step.id) || seen.has(step.id))) return { ok: false as const, error: "invalid_sequence" };
+      if (step.id) seen.add(step.id);
+      for (const v of step.variants) {
+        if (!v.id) continue;
+        // A kept variant must stay on its own kept step: no moving, no borrowing from other campaigns.
+        if (!step.id || variantStep.get(v.id) !== step.id || seen.has(v.id)) return { ok: false as const, error: "invalid_sequence" };
+        seen.add(v.id);
+      }
+    }
+
+    const keptSteps = steps.flatMap((s) => (s.id ? [s.id] : []));
+    await tx.delete(campaignStep).where(and(eq(campaignStep.campaignId, id), keptSteps.length ? notInArray(campaignStep.id, keptSteps) : undefined));
+    for (const [position, step] of steps.entries()) {
+      const delayDays = position === 0 ? 0 : step.delayDays;
+      let stepId = step.id;
+      if (stepId) await tx.update(campaignStep).set({ position, delayDays }).where(eq(campaignStep.id, stepId));
+      else [{ id: stepId }] = await tx.insert(campaignStep).values({ campaignId: id, position, delayDays }).returning({ id: campaignStep.id });
+      const keptVariants = step.variants.flatMap((v) => (v.id ? [v.id] : []));
+      await tx
+        .delete(campaignVariant)
+        .where(and(eq(campaignVariant.stepId, stepId), keptVariants.length ? notInArray(campaignVariant.id, keptVariants) : undefined));
+      for (const [vPosition, v] of step.variants.entries()) {
+        if (v.id) {
+          await tx
+            .update(campaignVariant)
+            .set({ position: vPosition, subject: v.subject, body: v.body })
+            .where(and(eq(campaignVariant.id, v.id), eq(campaignVariant.stepId, stepId)));
+        }
+        else await tx.insert(campaignVariant).values({ stepId, position: vPosition, subject: v.subject, body: v.body });
+      }
+    }
+    await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, id));
+    return { ok: true as const };
+  });
+}
+
+export async function getSequence(id: string) {
+  const rows = await db
+    .select({
+      stepId: campaignStep.id,
+      delayDays: campaignStep.delayDays,
+      variantId: campaignVariant.id,
+      subject: campaignVariant.subject,
+      body: campaignVariant.body,
+    })
+    .from(campaignStep)
+    .leftJoin(campaignVariant, eq(campaignVariant.stepId, campaignStep.id))
+    .where(eq(campaignStep.campaignId, id))
+    .orderBy(asc(campaignStep.position), asc(campaignVariant.position));
+  const steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[] = [];
+  for (const r of rows) {
+    let step = steps.at(-1);
+    if (step?.id !== r.stepId) steps.push((step = { id: r.stepId, delayDays: r.delayDays, variants: [] }));
+    if (r.variantId) step.variants.push({ id: r.variantId, subject: r.subject ?? "", body: r.body ?? "" });
+  }
+  return steps;
+}
+
+export async function getCampaign(id: string) {
+  const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
+  if (!row) return null;
+  const [lists, mailboxes, steps] = await Promise.all([
+    db.select({ id: campaignList.listId }).from(campaignList).where(eq(campaignList.campaignId, id)),
+    db.select({ id: campaignMailbox.mailboxId }).from(campaignMailbox).where(eq(campaignMailbox.campaignId, id)),
+    getSequence(id),
+  ]);
+  return { ...row, listIds: lists.map((l) => l.id), mailboxIds: mailboxes.map((m) => m.id), steps };
+}
+
+// ---- Audience
+
+/** Contacts on the campaign's lists that can be emailed: valid address, not blocked, counted once. */
+function audienceWhere(campaignId: string) {
+  return and(
+    sql`exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = "contact"."id" and cl.campaign_id = ${campaignId})`,
+    eq(contact.emailStatus, "valid"),
+    sql`not ${blockedSql}`,
+  );
+}
+
+export async function audienceSize(campaignId: string) {
+  const [{ total }] = await db.select({ total: count() }).from(contact).where(audienceWhere(campaignId));
+  return total;
+}
+
+export async function searchAudience(campaignId: string, q: string) {
+  const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  return db
+    .select({ id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName, company: contact.company })
+    .from(contact)
+    .where(and(audienceWhere(campaignId), q ? or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern)) : undefined))
+    .orderBy(asc(contact.email))
+    .limit(20);
+}
+
+/** Variables a template may use: contact fields, the sender, and custom keys present on the campaign's lists. */
+export async function knownVariables(campaignId: string) {
+  const rows = await db.execute<{ key: string }>(
+    sql`select distinct jsonb_object_keys(c.custom_fields) as key from ${contact} c join ${contactListMember} m on m.contact_id = c.id join ${campaignList} cl on cl.list_id = m.list_id where cl.campaign_id = ${campaignId}`,
+  );
+  return new Set<string>([...CONTACT_FIELDS, ...SENDER_FIELDS, ...rows.rows.map((r) => r.key)]);
+}
+
+const FIELD_COLUMNS = {
+  firstName: contact.firstName,
+  lastName: contact.lastName,
+  company: contact.company,
+  title: contact.title,
+  website: contact.website,
+  phone: contact.phone,
+  email: contact.email,
+} as const;
+
+/** How many audience contacts have no value for each variable (variables with a fallback are not counted). */
+export async function missingValueCounts(campaignId: string, variables: string[]) {
+  const result: { name: string; missing: number }[] = [];
+  for (const name of variables) {
+    if (name === "senderName") continue;
+    const column = Object.hasOwn(FIELD_COLUMNS, name) ? FIELD_COLUMNS[name as keyof typeof FIELD_COLUMNS] : undefined;
+    const empty = column ? sql`coalesce(trim(${column}), '') = ''` : sql`coalesce(trim(${contact.customFields} ->> ${name}), '') = ''`;
+    const [{ total }] = await db.select({ total: count() }).from(contact).where(and(audienceWhere(campaignId), empty));
+    if (total > 0) result.push({ name, missing: total });
+  }
+  return result;
+}
+
+// ---- Readiness and preview
+
+export type ReadinessItem = { key: string; ok: boolean; required: boolean; params?: Record<string, string | number> };
+
+export async function getReadiness(campaignId: string) {
+  const data = await getCampaign(campaignId);
+  if (!data) return null;
+  const [known, size, boxes] = await Promise.all([
+    knownVariables(campaignId),
+    audienceSize(campaignId),
+    data.mailboxIds.length
+      ? db.select({ paused: mailbox.paused, status: mailbox.status }).from(mailbox).where(inArray(mailbox.id, data.mailboxIds))
+      : Promise.resolve([]),
+  ]);
+  const issues: TemplateIssue[] = [];
+  const withoutFallback = new Set<string>();
+  for (const step of data.steps) {
+    for (const v of step.variants) {
+      for (const text of [v.subject, v.body]) {
+        const checked = checkTemplate(text, known);
+        issues.push(...checked.issues);
+        for (const variable of checked.variables) if (!variable.fallback) withoutFallback.add(variable.name);
+      }
+    }
+  }
+  const working = boxes.filter((b) => !b.paused && b.status === "ok").length;
+  const items: ReadinessItem[] = [
+    { key: "steps", ok: data.steps.length > 0, required: true },
+    { key: "firstSubject", ok: Boolean(data.steps[0]?.variants.every((v) => v.subject.trim())), required: true },
+    { key: "bodies", ok: data.steps.every((s) => s.variants.length > 0 && s.variants.every((v) => v.body.trim())), required: true },
+    { key: "templates", ok: issues.length === 0, required: true, params: { count: issues.length } },
+    { key: "audience", ok: size > 0, required: true, params: { count: size } },
+    { key: "mailboxes", ok: working > 0, required: true, params: { count: working, total: boxes.length } },
+    { key: "product", ok: data.productId !== null, required: false },
+  ];
+  if (working < boxes.length) items.push({ key: "brokenMailboxes", ok: false, required: false, params: { count: boxes.length - working } });
+  for (const m of await missingValueCounts(campaignId, [...withoutFallback].filter((n) => known.has(n)))) {
+    items.push({ key: "missingValues", ok: false, required: false, params: { name: m.name, count: m.missing } });
+  }
+  return { ready: items.every((i) => i.ok || !i.required), items, audience: size };
+}
+
+/** Every step and variant as the contact would receive it from the mailbox. */
+export async function previewCampaign(campaignId: string, contactId: string, mailboxId: string | null) {
+  const data = await getCampaign(campaignId);
+  if (!data) return null;
+  const [person] = await db.select().from(contact).where(and(eq(contact.id, contactId), audienceWhere(campaignId)));
+  if (!person) return null;
+  const boxId = mailboxId && data.mailboxIds.includes(mailboxId) ? mailboxId : data.mailboxIds[0];
+  const [sender] = boxId
+    ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
+    : [];
+  // Standard fields win over custom keys with the same name.
+  const values = new Map<string, string>(Object.entries(person.customFields));
+  for (const [name, column] of Object.entries({
+    firstName: person.firstName,
+    lastName: person.lastName,
+    company: person.company,
+    title: person.title,
+    website: person.website,
+    phone: person.phone,
+    email: person.email,
+  })) {
+    if (column) values.set(name, column);
+  }
+  if (sender) values.set("senderName", sender.displayName);
+  const firstSubjects = new Map<string, string>();
+  const steps = data.steps.map((step, index) => ({
+    id: step.id,
+    delayDays: step.delayDays,
+    variants: step.variants.map((v, vIndex) => {
+      const seed = `${person.id}:${step.id}:${v.id}`;
+      const subject = renderTemplate(v.subject, values, `${seed}:subject`, { markMissing: true });
+      const body = renderTemplate(v.body, values, `${seed}:body`, { markMissing: true });
+      let subjectLine = toSubjectLine(subject.text);
+      if (index === 0) firstSubjects.set(String(vIndex), subjectLine);
+      // Follow-ups without their own subject reply in the thread started by step 1 (variant A in the preview).
+      if (index > 0 && !subjectLine) subjectLine = `Re: ${firstSubjects.get("0") ?? ""}`;
+      const signature = sender?.signature?.trim();
+      return {
+        id: v.id,
+        subject: subjectLine,
+        body: signature ? `${body.text}\n\n${signature}` : body.text,
+        missing: [...new Set([...subject.missing, ...body.missing])],
+      };
+    }),
+  }));
+  return { contact: { id: person.id, email: person.email }, sender: sender ? { email: sender.email, displayName: sender.displayName } : null, steps };
+}
+
+// ---- Listing
+
+export async function listCampaigns() {
+  const rows = await db
+    .select({
+      id: campaign.id,
+      name: campaign.name,
+      status: campaign.status,
+      product: product.name,
+      createdBy: user.name,
+      updatedAt: campaign.updatedAt,
+      mailboxes: sql<number>`(select count(*)::int from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id")`,
+      steps: sql<number>`(select count(*)::int from ${campaignStep} cs where cs.campaign_id = "campaign"."id")`,
+    })
+    .from(campaign)
+    .innerJoin(user, eq(user.id, campaign.createdById))
+    .leftJoin(product, eq(product.id, campaign.productId))
+    .orderBy(asc(sql`lower(${campaign.name})`));
+  return Promise.all(rows.map(async (r) => ({ ...r, readiness: await getReadiness(r.id) })));
+}
+
+/** Lists with their sendable sizes and every mailbox with its state, for the audience section. */
+export async function audienceOptions() {
+  const [lists, boxes] = await Promise.all([
+    db
+      .select({
+        id: contactList.id,
+        name: contactList.name,
+        size: sql<number>`(select count(*)::int from ${contactListMember} m join ${contact} on "contact"."id" = m.contact_id where m.list_id = "contact_list"."id" and "contact"."email_status" = 'valid' and not ${blockedSql})`,
+      })
+      .from(contactList)
+      .orderBy(asc(sql`lower(${contactList.name})`)),
+    db
+      .select({ id: mailbox.id, email: mailbox.email, displayName: mailbox.displayName, paused: mailbox.paused, status: mailbox.status, dailyLimit: mailbox.dailyLimit })
+      .from(mailbox)
+      .orderBy(asc(mailbox.email)),
+  ]);
+  return { lists, mailboxes: boxes };
+}

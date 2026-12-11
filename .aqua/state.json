@@ -648,10 +648,46 @@
       "question": "Erasure",
       "answer": "Hard delete with optional block; export, manual add/edit and bulk actions in scope; 50,000 rows per import",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "Split with sending",
+      "answer": "004 builds and validates (draft); launch and sending in 005",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "Products",
+      "answer": "Catalogue chosen per campaign",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "Format and personalisation",
+      "answer": "Plain text with mailbox signature; variables with fallbacks, spintax, A/B variants",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "Follow-ups and stopping",
+      "answer": "Same thread by default; reply stops the contact; optional stop for the whole company domain",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "Schedule",
+      "answer": "Mailbox rotation (sticky per contact), sending window, daily new-contact limit, optional business-day delays",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:004-campaigns",
+      "question": "AI",
+      "answer": "Draft generator; model gpt-6-luna (newest cheapest available), OPENAI_MODEL override",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 1,
+    "largeSinceE2E": 2,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "30/30 passed on feature/002-mailboxes"
@@ -727,6 +763,12 @@
         "security": "0 critical/high, 2 medium, 4 low; all fixed except 1 low accepted (export/search cost at scale); recheck pass; Semgrep 0",
         "date": "2026-12-11"
       }
-    ]
+    ],
+    "inProgress": {
+      "id": "004-campaigns",
+      "branch": "feature/004-campaigns",
+      "spec": "specs/004-campaigns",
+      "status": "security gate passed, PR pending review"
+    }
   }
 }
