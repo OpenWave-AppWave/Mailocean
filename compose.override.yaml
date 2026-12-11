@@ -1,8 +1,39 @@
-# Local development only: publish ports on loopback. 5432 is taken on the dev box, so Postgres uses 5433.
+# Local development only (docker compose merges this file automatically; Coolify uses compose.yaml alone).
+# Ports are published on loopback; 5432 is taken on the dev box, so Postgres uses 5433.
+x-local-env: &local-env
+  DATABASE_URL: postgres://mailocean:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/mailocean
+
 services:
   db:
+    image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    environment:
+      POSTGRES_USER: mailocean
+      POSTGRES_DB: mailocean
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
     ports:
       - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mailocean -d mailocean"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   web:
+    environment: *local-env
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:3000:3000"
+
+  worker:
+    environment: *local-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
