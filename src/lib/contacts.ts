@@ -1,0 +1,487 @@
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
+import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
+import { db } from "@/lib/db";
+import { type ImportRow, isValidEmail, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
+import { checkDomains } from "@/lib/email-check";
+import { isUniqueViolation, type Result } from "@/lib/team";
+
+export const PAGE_SIZE = 50;
+// Offsets beyond this are not useful and very large ones are invalid SQL.
+const MAX_PAGE = 10_000;
+export type ContactFields = {
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  company?: string;
+  title?: string;
+  website?: string;
+  phone?: string;
+  custom?: Record<string, string>;
+};
+export type SkipReason = "missing_email" | "invalid_email" | "blocked";
+type DomainCheck = typeof checkDomains;
+
+const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
+
+// Subqueries name the outer table explicitly: Drizzle renders `${contact.id}` unqualified, which an inner
+// table with the same column name would capture.
+/** True when the address or its domain is on the blocklist; computed, so removing an entry unblocks at once. */
+const blockedSql = sql<boolean>`exists (select 1 from ${suppression} s where (s.kind = 'email' and s.value = "contact"."email") or (s.kind = 'domain' and s.value = split_part("contact"."email", '@', 2)))`;
+
+async function blockedAddresses(emails: string[]) {
+  if (emails.length === 0) return new Set<string>();
+  const domains = [...new Set(emails.map(domainOf))];
+  const rows = await db
+    .select({ kind: suppression.kind, value: suppression.value })
+    .from(suppression)
+    .where(
+      or(
+        and(eq(suppression.kind, "email"), inArray(suppression.value, emails)),
+        and(eq(suppression.kind, "domain"), inArray(suppression.value, domains)),
+      ),
+    );
+  const blockedEmails = new Set(rows.filter((r) => r.kind === "email").map((r) => r.value));
+  const blockedDomains = new Set(rows.filter((r) => r.kind === "domain").map((r) => r.value));
+  return new Set(emails.filter((e) => blockedEmails.has(e) || blockedDomains.has(domainOf(e))));
+}
+
+// ---- Lists
+
+export function listLists() {
+  return db
+    .select({
+      id: contactList.id,
+      name: contactList.name,
+      createdAt: contactList.createdAt,
+      createdBy: user.name,
+      size: sql<number>`(select count(*)::int from ${contactListMember} m where m.list_id = ${contactList.id})`,
+    })
+    .from(contactList)
+    .innerJoin(user, eq(user.id, contactList.createdById))
+    .orderBy(asc(sql`lower(${contactList.name})`));
+}
+
+export async function createList(actorId: string, name: string): Promise<Result<{ id: string }>> {
+  try {
+    const [row] = await db.insert(contactList).values({ name, createdById: actorId }).returning({ id: contactList.id });
+    return { ok: true, id: row.id };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "list_exists" };
+    throw error;
+  }
+}
+
+export async function renameList(id: string, name: string): Promise<Result> {
+  try {
+    const [row] = await db.update(contactList).set({ name }).where(eq(contactList.id, id)).returning({ id: contactList.id });
+    return row ? { ok: true } : { ok: false, error: "not_found" };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "list_exists" };
+    throw error;
+  }
+}
+
+/** Contacts stay in the base and on their other lists. */
+export async function deleteList(id: string): Promise<Result> {
+  const [row] = await db.delete(contactList).where(eq(contactList.id, id)).returning({ id: contactList.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+// ---- Import
+
+export async function startImport(
+  actorId: string,
+  input: { fileName: string; listId?: string; newListName?: string },
+): Promise<Result<{ importId: string; listId: string }>> {
+  let listId = input.listId;
+  if (input.newListName) {
+    const created = await createList(actorId, input.newListName);
+    if (!created.ok) return created;
+    listId = created.id;
+  } else {
+    const [existing] = await db.select({ id: contactList.id }).from(contactList).where(eq(contactList.id, listId ?? ""));
+    if (!existing) return { ok: false, error: "invalid_list" };
+  }
+  const [row] = await db.insert(contactImport).values({ fileName: input.fileName, listId, createdById: actorId }).returning({ id: contactImport.id });
+  return { ok: true, importId: row.id, listId: listId as string };
+}
+
+/**
+ * Stores one chunk of an import. Known addresses only get their empty fields filled (existing values and
+ * custom keys win), every stored contact joins the import's list, blocked and malformed rows are skipped.
+ */
+export async function importChunk(
+  importId: string,
+  rows: ImportRow[],
+  actorId: string,
+  check: DomainCheck = checkDomains,
+): Promise<Result<{ created: number; updated: number; invalid: number; skipped: { line: number; email: string; reason: SkipReason }[] }>> {
+  // Reserve the rows first, so parallel or replayed chunks cannot push an import past the cap.
+  const [reserved] = await db
+    .update(contactImport)
+    .set({ rows: sql`${contactImport.rows} + ${rows.length}` })
+    .where(
+      and(
+        eq(contactImport.id, importId),
+        eq(contactImport.createdById, actorId),
+        isNull(contactImport.finishedAt),
+        sql`${contactImport.rows} + ${rows.length} <= ${MAX_IMPORT_ROWS}`,
+      ),
+    )
+    .returning({ listId: contactImport.listId });
+  if (!reserved) {
+    const [found] = await db
+      .select({ finishedAt: contactImport.finishedAt })
+      .from(contactImport)
+      .where(and(eq(contactImport.id, importId), eq(contactImport.createdById, actorId)));
+    return { ok: false, error: !found ? "not_found" : found.finishedAt ? "import_finished" : "import_too_large" };
+  }
+
+  const skipped: { line: number; email: string; reason: SkipReason }[] = [];
+  const candidates: ImportRow[] = [];
+  for (const row of rows) {
+    const email = normaliseEmail(row.email);
+    if (!email) skipped.push({ line: row.line, email: "", reason: "missing_email" });
+    else if (!isValidEmail(email)) skipped.push({ line: row.line, email: row.email.slice(0, 254), reason: "invalid_email" });
+    else candidates.push({ ...row, email });
+  }
+  const blocked = await blockedAddresses([...new Set(candidates.map((r) => r.email))]);
+  const accepted = mergeRows(
+    candidates.filter((r) => {
+      if (!blocked.has(r.email)) return true;
+      skipped.push({ line: r.line, email: r.email, reason: "blocked" });
+      return false;
+    }),
+    // One lock order for every chunk, so concurrent imports of overlapping addresses cannot deadlock.
+  ).sort((a, b) => (a.email < b.email ? -1 : 1));
+  const domainValid = await check(accepted.map((r) => domainOf(r.email)));
+
+  const fill = (column: PgColumn, name: string) => sql`coalesce(nullif(${column}, ''), excluded.${sql.identifier(name)})`;
+  let stored: { id: string; inserted: boolean; status: "valid" | "invalid" }[] = [];
+  try {
+    stored =
+      accepted.length === 0
+        ? []
+        : await db.transaction(async (tx) => {
+          const upserted = await tx
+            .insert(contact)
+            .values(
+              accepted.map((r) => ({
+                email: r.email,
+                firstName: r.firstName,
+                lastName: r.lastName,
+                company: r.company,
+                title: r.title,
+                website: r.website,
+                phone: r.phone,
+                customFields: r.custom ?? {},
+                emailStatus: domainValid.get(domainOf(r.email)) === false ? ("invalid" as const) : ("valid" as const),
+                importId,
+                createdById: actorId,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: contact.email,
+              set: {
+                firstName: fill(contact.firstName, "first_name"),
+                lastName: fill(contact.lastName, "last_name"),
+                company: fill(contact.company, "company"),
+                title: fill(contact.title, "title"),
+                website: fill(contact.website, "website"),
+                phone: fill(contact.phone, "phone"),
+                // Right side of || wins: keys the contact already has keep their values.
+                customFields: sql`excluded.custom_fields || ${contact.customFields}`,
+                emailStatus: sql`excluded.email_status`,
+                updatedAt: new Date(),
+              },
+            })
+            .returning({ id: contact.id, inserted: sql<boolean>`(xmax = 0)`, status: contact.emailStatus });
+          if (reserved.listId) {
+            await tx
+              .insert(contactListMember)
+              .values(upserted.map((c) => ({ listId: reserved.listId as string, contactId: c.id })))
+              .onConflictDoNothing();
+          }
+          return upserted;
+        });
+  } catch (error) {
+    // Drizzle errors carry every bound value: log the code only, never the chunk (SR-204).
+    const code = (error as { cause?: { code?: string } }).cause?.code ?? "unknown";
+    console.error(`contacts import ${importId}: chunk failed (${code})`);
+    await db.update(contactImport).set({ rows: sql`${contactImport.rows} - ${rows.length}` }).where(eq(contactImport.id, importId));
+    return { ok: false, error: "generic" };
+  }
+
+  const created = stored.filter((c) => c.inserted).length;
+  const invalid = stored.filter((c) => c.status === "invalid").length;
+  await db
+    .update(contactImport)
+    .set({
+      created: sql`${contactImport.created} + ${created}`,
+      updated: sql`${contactImport.updated} + ${stored.length - created}`,
+      skipped: sql`${contactImport.skipped} + ${skipped.length}`,
+      invalid: sql`${contactImport.invalid} + ${invalid}`,
+    })
+    .where(eq(contactImport.id, importId));
+  return { ok: true, created, updated: stored.length - created, invalid, skipped: skipped.sort((a, b) => a.line - b.line) };
+}
+
+export async function finishImport(importId: string, actorId: string): Promise<Result> {
+  const [row] = await db
+    .update(contactImport)
+    .set({ finishedAt: new Date() })
+    .where(and(eq(contactImport.id, importId), eq(contactImport.createdById, actorId), isNull(contactImport.finishedAt)))
+    .returning({ id: contactImport.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+// ---- Contacts
+
+export type ContactFilter = { q?: string; listId?: string; status?: "valid" | "invalid" | "blocked"; page?: number };
+
+function filterWhere({ q, listId, status }: ContactFilter) {
+  const conditions: SQL[] = [];
+  if (q) {
+    const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+    conditions.push(
+      or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern)) as SQL,
+    );
+  }
+  if (listId) conditions.push(sql`exists (select 1 from ${contactListMember} m where m.contact_id = "contact"."id" and m.list_id = ${listId})`);
+  if (status === "blocked") conditions.push(blockedSql);
+  else if (status) conditions.push(and(eq(contact.emailStatus, status), sql`not ${blockedSql}`) as SQL);
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+const listNames = sql<string[]>`coalesce((select array_agg(l.name order by lower(l.name)) from ${contactListMember} m join ${contactList} l on l.id = m.list_id where m.contact_id = "contact"."id"), '{}')`;
+
+export async function searchContacts(filter: ContactFilter) {
+  const where = filterWhere(filter);
+  const page = Math.min(Math.max(1, filter.page ?? 1), MAX_PAGE);
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: contact.id,
+        email: contact.email,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        company: contact.company,
+        emailStatus: contact.emailStatus,
+        blocked: blockedSql,
+        lists: listNames,
+        createdAt: contact.createdAt,
+      })
+      .from(contact)
+      .where(where)
+      .orderBy(desc(contact.createdAt), asc(contact.email))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
+    db.select({ total: count() }).from(contact).where(where),
+  ]);
+  return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+export async function getContact(id: string) {
+  const [row] = await db
+    .select({
+      id: contact.id,
+      email: contact.email,
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      company: contact.company,
+      title: contact.title,
+      website: contact.website,
+      phone: contact.phone,
+      customFields: contact.customFields,
+      emailStatus: contact.emailStatus,
+      blocked: blockedSql,
+      createdAt: contact.createdAt,
+      createdBy: user.name,
+      importFile: contactImport.fileName,
+    })
+    .from(contact)
+    .innerJoin(user, eq(user.id, contact.createdById))
+    .leftJoin(contactImport, eq(contactImport.id, contact.importId))
+    .where(eq(contact.id, id));
+  if (!row) return null;
+  const lists = await db.select({ listId: contactListMember.listId }).from(contactListMember).where(eq(contactListMember.contactId, id));
+  return { ...row, listIds: lists.map((l) => l.listId) };
+}
+
+const columns = (input: ContactFields) => ({
+  email: normaliseEmail(input.email),
+  firstName: input.firstName ?? null,
+  lastName: input.lastName ?? null,
+  company: input.company ?? null,
+  title: input.title ?? null,
+  website: input.website ?? null,
+  phone: input.phone ?? null,
+  customFields: input.custom ?? {},
+});
+
+async function statusFor(email: string, check: DomainCheck) {
+  const valid = (await check([domainOf(email)])).get(domainOf(email));
+  return valid === false ? ("invalid" as const) : ("valid" as const);
+}
+
+async function existingId(email: string) {
+  const [row] = await db.select({ id: contact.id }).from(contact).where(eq(contact.email, normaliseEmail(email)));
+  return row?.id;
+}
+
+export async function createContact(
+  actorId: string,
+  input: ContactFields & { listIds?: string[] },
+  check: DomainCheck = checkDomains,
+): Promise<Result<{ id: string }> | { ok: false; error: "already_exists"; existingId: string }> {
+  const duplicate = await existingId(input.email);
+  if (duplicate) return { ok: false, error: "already_exists", existingId: duplicate };
+  const values = columns(input);
+  try {
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(contact)
+        .values({ ...values, emailStatus: await statusFor(values.email, check), createdById: actorId })
+        .returning({ id: contact.id });
+      if (input.listIds?.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: row.id })));
+      return row.id;
+    });
+    return { ok: true, id };
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    return { ok: false, error: "already_exists", existingId: (await existingId(input.email)) ?? "" };
+  }
+}
+
+export async function updateContact(
+  id: string,
+  input: ContactFields & { listIds: string[] },
+  check: DomainCheck = checkDomains,
+): Promise<Result | { ok: false; error: "already_exists"; existingId: string }> {
+  const values = columns(input);
+  const duplicate = await existingId(values.email);
+  if (duplicate && duplicate !== id) return { ok: false, error: "already_exists", existingId: duplicate };
+  try {
+    const found = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(contact)
+        .set({ ...values, emailStatus: await statusFor(values.email, check), updatedAt: new Date() })
+        .where(eq(contact.id, id))
+        .returning({ id: contact.id });
+      if (!row) return false;
+      await tx.delete(contactListMember).where(eq(contactListMember.contactId, id));
+      if (input.listIds.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: id })));
+      return true;
+    });
+    return found ? { ok: true } : { ok: false, error: "not_found" };
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    return { ok: false, error: "already_exists", existingId: (await existingId(values.email)) ?? "" };
+  }
+}
+
+/** Permanent erasure; `block` also adds the addresses to the blocklist so a later import skips them. */
+export async function deleteContacts(actorId: string, ids: string[], block: boolean) {
+  if (ids.length === 0) return 0;
+  return db.transaction(async (tx) => {
+    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ email: contact.email });
+    if (block && deleted.length) {
+      await tx
+        .insert(suppression)
+        .values(deleted.map((d) => ({ kind: "email" as const, value: d.email, createdById: actorId })))
+        .onConflictDoNothing();
+    }
+    return deleted.length;
+  });
+}
+
+export async function addToList(listId: string, ids: string[]) {
+  if (ids.length === 0) return 0;
+  const rows = await db
+    .insert(contactListMember)
+    .select(
+      db
+        .select({ listId: sql`${listId}::uuid`.as("list_id"), contactId: contact.id, addedAt: sql`now()`.as("added_at") })
+        .from(contact)
+        .where(inArray(contact.id, ids)),
+    )
+    .onConflictDoNothing()
+    .returning({ id: contactListMember.contactId });
+  return rows.length;
+}
+
+export async function removeFromList(listId: string, ids: string[]) {
+  if (ids.length === 0) return 0;
+  const rows = await db
+    .delete(contactListMember)
+    .where(and(eq(contactListMember.listId, listId), inArray(contactListMember.contactId, ids)))
+    .returning({ id: contactListMember.contactId });
+  return rows.length;
+}
+
+// ---- Blocklist
+
+export async function addSuppressions(actorId: string, entries: { kind: "email" | "domain"; value: string }[]) {
+  if (entries.length === 0) return 0;
+  const added = await db
+    .insert(suppression)
+    .values(entries.map((e) => ({ ...e, createdById: actorId })))
+    .onConflictDoNothing()
+    .returning({ id: suppression.id });
+  return added.length;
+}
+
+export function listSuppressions(q?: string) {
+  const pattern = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+  return db
+    .select({ id: suppression.id, kind: suppression.kind, value: suppression.value, createdAt: suppression.createdAt, createdBy: user.name })
+    .from(suppression)
+    .leftJoin(user, eq(user.id, suppression.createdById))
+    .where(pattern ? ilike(suppression.value, pattern) : undefined)
+    .orderBy(desc(suppression.createdAt))
+    .limit(500);
+}
+
+export async function removeSuppression(id: string): Promise<Result> {
+  const [row] = await db.delete(suppression).where(eq(suppression.id, id)).returning({ id: suppression.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+// ---- Export
+
+/** Header + rows for CSV export; custom fields become extra columns. */
+export async function exportContacts(listId?: string) {
+  const rows = await db
+    .select({
+      email: contact.email,
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      company: contact.company,
+      title: contact.title,
+      website: contact.website,
+      phone: contact.phone,
+      customFields: contact.customFields,
+      emailStatus: contact.emailStatus,
+      blocked: blockedSql,
+      lists: listNames,
+    })
+    .from(contact)
+    .where(filterWhere({ listId }))
+    .orderBy(asc(contact.email));
+  const customKeys = [...new Set(rows.flatMap((r) => Object.keys(r.customFields)))].sort();
+  const header = ["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", ...customKeys];
+  const body = rows.map((r) => [
+    r.email,
+    r.firstName,
+    r.lastName,
+    r.company,
+    r.title,
+    r.website,
+    r.phone,
+    r.blocked ? "blocked" : r.emailStatus,
+    r.lists.join(", "),
+    ...customKeys.map((k) => r.customFields[k]),
+  ]);
+  return [header, ...body];
+}

@@ -1,0 +1,120 @@
+import { z } from "zod";
+
+export const STANDARD_FIELDS = ["email", "firstName", "lastName", "company", "title", "website", "phone"] as const;
+export type StandardField = (typeof STANDARD_FIELDS)[number];
+export const MAX_IMPORT_ROWS = 50_000;
+export const MAX_CHUNK_ROWS = 500;
+export const MAX_CUSTOM_FIELDS = 30;
+export const MAX_VALUE_LENGTH = 500;
+
+const folded = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/ł/g, "l");
+
+/** Custom field key from a CSV header: "Miasto / region" → "miasto_region". Empty when nothing usable is left. */
+export function normaliseKey(header: string): string {
+  return folded(header)
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+}
+
+const ALIASES: Record<StandardField, string[]> = {
+  email: ["email", "e_mail", "mail", "adres_email", "adres_e_mail", "email_address", "e_mail_address", "poczta"],
+  firstName: ["imie", "first_name", "firstname", "first", "given_name"],
+  lastName: ["nazwisko", "last_name", "lastname", "last", "surname", "family_name"],
+  company: ["firma", "company", "company_name", "organizacja", "organization", "organisation", "nazwa_firmy"],
+  title: ["stanowisko", "title", "job_title", "position", "role", "funkcja"],
+  website: ["www", "website", "strona", "strona_www", "url", "web", "domain", "domena"],
+  phone: ["telefon", "phone", "tel", "phone_number", "nr_telefonu", "mobile", "komorka"],
+};
+
+/** Proposed mapping for a header: a standard field, a custom key, or null (skip). */
+export function guessField(header: string): { kind: "standard"; field: StandardField } | { kind: "custom"; key: string } | null {
+  const key = normaliseKey(header);
+  if (!key) return null;
+  for (const field of STANDARD_FIELDS) if (ALIASES[field].includes(key)) return { kind: "standard", field };
+  return { kind: "custom", key };
+}
+
+/** UTF-8 when the bytes are valid UTF-8 (BOM dropped), otherwise Windows-1250 as saved by Polish Excel. */
+export function decodeCsv(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1250").decode(bytes);
+  }
+}
+
+export const normaliseEmail = (value: string) => value.trim().toLowerCase();
+/**
+ * Postgres rejects NUL in text and jsonb, and jsonb rejects lone UTF-16 surrogates (left when an emoji is cut in
+ * half); a failed bulk insert would also put the whole chunk in the error log.
+ */
+export const toStorable = (value: string) => value.replace(/\u0000/g, "").toWellFormed();
+
+const value = z
+  .string()
+  .max(MAX_VALUE_LENGTH)
+  .transform((s) => toStorable(s).trim() || undefined)
+  .optional();
+export const importRow = z.object({
+  line: z.number().int().min(1),
+  email: z.string().max(320).transform(toStorable),
+  firstName: value,
+  lastName: value,
+  company: value,
+  title: value,
+  website: value,
+  phone: value,
+  custom: z
+    // Same shape normaliseKey produces; a leading letter or digit also rules out "__proto__".
+    .record(z.string().regex(/^[a-z0-9][a-z0-9_]{0,39}$/), z.string().max(MAX_VALUE_LENGTH).transform(toStorable))
+    .refine((r) => Object.keys(r).length <= MAX_CUSTOM_FIELDS)
+    .optional(),
+});
+export type ImportRow = z.output<typeof importRow>;
+const emailSchema = z.email().max(254);
+export const isValidEmail = (email: string) => emailSchema.safeParse(email).success;
+
+/** Merges rows with the same address: first non-empty value per field wins, custom keys likewise. */
+export function mergeRows<T extends { email: string; custom?: Record<string, string> }>(rows: T[]): T[] {
+  const byEmail = new Map<string, T>();
+  for (const row of rows) {
+    const existing = byEmail.get(row.email);
+    if (!existing) {
+      byEmail.set(row.email, { ...row });
+      continue;
+    }
+    for (const [k, v] of Object.entries(row) as [keyof T, T[keyof T]][]) {
+      if (k !== "custom" && (existing[k] === undefined || existing[k] === "")) existing[k] = v;
+    }
+    if (row.custom) existing.custom = { ...row.custom, ...existing.custom };
+  }
+  return [...byEmail.values()];
+}
+
+/** Blocklist line: an address, or a domain written as `firma.pl` / `@firma.pl`. */
+export function parseSuppressionLine(line: string): { kind: "email" | "domain"; value: string } | null {
+  const v = line.trim().toLowerCase().replace(/^["']|["']$/g, "");
+  if (!v) return null;
+  if (v.startsWith("@")) return isDomain(v.slice(1)) ? { kind: "domain", value: v.slice(1) } : null;
+  if (v.includes("@")) return isValidEmail(v) ? { kind: "email", value: v } : null;
+  return isDomain(v) ? { kind: "domain", value: v } : null;
+}
+const isDomain = (v: string) => v.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(v);
+
+/** One CSV cell for Excel: quoted, and neutralised when Excel would read it as a formula (OWASP CSV injection). */
+export function csvCell(value: string | null | undefined): string {
+  const text = value ?? "";
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Semicolon-separated with a UTF-8 BOM, so Polish Excel opens it with the right columns and characters. */
+export function toCsv(rows: (string | null | undefined)[][]): string {
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}\r\n`;
+}

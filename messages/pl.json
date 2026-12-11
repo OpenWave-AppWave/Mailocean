@@ -27,7 +27,8 @@
     "accountMenu": "Menu konta",
     "mailboxes": "Skrzynki",
     "domains": "Domeny",
-    "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}"
+    "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}",
+    "contacts": "Kontakty"
   },
   "theme": {
     "label": "Motyw",
@@ -292,5 +293,187 @@
     },
     "policy": "polityka: {policy}",
     "mailboxes": "Skrzynki w domenie"
+  },
+  "contacts": {
+    "title": "Kontakty",
+    "empty": "Nie ma jeszcze kontaktów.",
+    "emptyBody": "Zaimportuj plik CSV z Excela lub CRM albo dodaj kontakt ręcznie.",
+    "add": "Dodaj kontakt",
+    "export": "Eksportuj CSV",
+    "count": "{count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}",
+    "noResults": "Brak kontaktów spełniających kryteria.",
+    "saved": "Zapisano.",
+    "delete": "Usuń kontakt",
+    "deleteTitle": "Usunąć {email}?",
+    "deleteBody": "Dane kontaktu i jego przypisania do list zostaną trwale usunięte.",
+    "alsoBlock": "Dodaj też adres do listy blokad, aby kolejny import go pominął",
+    "openExisting": "Otwórz istniejący kontakt",
+    "customFields": "Pola własne",
+    "customFieldsHelp": "Dodatkowe dane, np. miasto lub branża. Posłużą jako zmienne w treści kampanii.",
+    "customKey": "Nazwa pola {n}",
+    "customValue": "Wartość pola {n}",
+    "removeField": "Usuń",
+    "addField": "Dodaj pole",
+    "addedBy": "Dodany {date} przez {name}",
+    "addedFromImport": "Dodany {date} przez {name} z importu {file}",
+    "tabs": {
+      "label": "Sekcje kontaktów",
+      "contacts": "Kontakty",
+      "lists": "Listy",
+      "import": "Import CSV",
+      "blocklist": "Lista blokad"
+    },
+    "filters": {
+      "search": "Szukaj",
+      "list": "Lista",
+      "allLists": "Wszystkie listy",
+      "status": "Stan adresu",
+      "anyStatus": "Dowolny",
+      "apply": "Filtruj"
+    },
+    "status": {
+      "valid": "Poprawny",
+      "invalid": "Nieprawidłowy adres",
+      "blocked": "Zablokowany"
+    },
+    "columns": {
+      "contact": "Kontakt",
+      "company": "Firma",
+      "lists": "Listy",
+      "status": "Stan",
+      "added": "Dodany"
+    },
+    "pagination": {
+      "label": "Strony wyników",
+      "previous": "← Poprzednia",
+      "next": "Następna →",
+      "page": "Strona {page} z {pages}"
+    },
+    "bulk": {
+      "label": "Akcje dla zaznaczonych",
+      "selected": "Zaznaczone: {count}",
+      "targetList": "Lista docelowa",
+      "addToList": "Dodaj do listy",
+      "removeFromList": "Usuń z tej listy",
+      "delete": "Usuń kontakty",
+      "deleteTitle": "Usunąć zaznaczone kontakty ({count})?",
+      "selectPage": "Zaznacz wszystkie na stronie",
+      "select": "Zaznacz {email}",
+      "done": {
+        "add_to_list": "Dodano do listy: {count}.",
+        "remove_from_list": "Usunięto z listy: {count}.",
+        "delete": "Usunięto kontakty: {count}."
+      }
+    },
+    "fields": {
+      "email": "E-mail",
+      "firstName": "Imię",
+      "lastName": "Nazwisko",
+      "company": "Firma",
+      "title": "Stanowisko",
+      "website": "Strona WWW",
+      "phone": "Telefon"
+    },
+    "errors": {
+      "invalid_list": "Wybierz listę albo podaj nazwę nowej.",
+      "list_exists": "Lista o tej nazwie już istnieje.",
+      "invalid_list_name": "Nazwa listy musi mieć od 1 do 100 znaków.",
+      "invalid_rows": "Plik zawiera dane w nieobsługiwanym formacie.",
+      "not_found": "Nie znaleziono.",
+      "import_too_large": "Import przekracza limit 50 000 wierszy.",
+      "import_finished": "Ten import jest już zakończony.",
+      "invalid_contact": "Sprawdź pola formularza.",
+      "invalid_email": "Podaj poprawny adres e-mail.",
+      "already_exists": "Kontakt z tym adresem już istnieje.",
+      "invalid_selection": "Zaznacz od 1 do 500 kontaktów.",
+      "too_many_lines": "Za dużo wierszy naraz.",
+      "generic": "Coś poszło nie tak. Spróbuj ponownie.",
+      "unauthorized": "Brak uprawnień."
+    },
+    "import": {
+      "title": "Import z pliku CSV",
+      "help": "Plik CSV z Excela, Arkuszy Google lub CRM (UTF-8 lub Windows-1250, przecinki, średniki albo tabulatory), do {max} wierszy. Plik jest czytany w przeglądarce, na serwer trafiają tylko wybrane kolumny.",
+      "file": "Plik CSV",
+      "mapping": "Dopasowanie kolumn ({rows} wierszy)",
+      "column": "Kolumna w pliku",
+      "sample": "Przykładowe wartości",
+      "field": "Pole w MailOcean",
+      "unnamed": "Kolumna {n}",
+      "fieldFor": "Pole dla kolumny {column}",
+      "skip": "Pomiń",
+      "customField": "Pole własne: {key}",
+      "target": "Dodaj kontakty do listy",
+      "existingList": "Istniejąca lista",
+      "newList": "Nowa lista",
+      "progress": "Importowanie: {done} z {total} wierszy",
+      "keepOpen": "Nie zamykaj tej karty do końca importu.",
+      "start": "Importuj {rows} wierszy",
+      "summary": "Podsumowanie importu",
+      "counts": {
+        "created": "Dodane",
+        "updated": "Zaktualizowane",
+        "invalid": "Nieprawidłowy adres",
+        "skipped": "Pominięte"
+      },
+      "skippedRows": "Pominięte wiersze",
+      "row": "Wiersz",
+      "reason": "Powód",
+      "reasons": {
+        "missing_email": "brak adresu e-mail",
+        "invalid_email": "niepoprawny adres e-mail",
+        "blocked": "adres lub domena na liście blokad"
+      },
+      "moreSkipped": "…i {count} więcej.",
+      "openList": "Pokaż kontakty z listy",
+      "another": "Importuj kolejny plik",
+      "errors": {
+        "file_too_large": "Plik jest większy niż 20 MB.",
+        "empty_file": "Plik nie zawiera wierszy z danymi.",
+        "too_many_rows": "Plik ma więcej niż {max} wierszy. Podziel go na mniejsze.",
+        "no_email": "Wskaż kolumnę z adresem e-mail.",
+        "duplicate_mapping": "Dwie kolumny wskazują to samo pole.",
+        "too_many_custom": "Najwyżej {max} pól własnych."
+      }
+    },
+    "lists": {
+      "name": "Nazwa listy",
+      "newName": "Nowa lista",
+      "create": "Utwórz listę",
+      "empty": "Nie ma jeszcze list. Utwórz listę albo zaimportuj plik.",
+      "size": "Kontakty",
+      "createdBy": "Utworzona",
+      "actions": "Akcje",
+      "rename": "Zmień nazwę listy {name}",
+      "renameShort": "Zmień nazwę",
+      "delete": "Usunąć listę {name}?",
+      "deleteShort": "Usuń",
+      "deleteBody": "Kontakty zostaną w bazie i na pozostałych listach.",
+      "deleteLabel": "Usuń listę {name}"
+    },
+    "blocklist": {
+      "addTitle": "Dodaj do listy blokad",
+      "help": "Adresy i domeny, do których MailOcean nigdy nie wyśle wiadomości. Jeden wpis w wierszu: adres (jan@firma.pl) albo cała domena (firma.pl lub @firma.pl). Import pomija zablokowane adresy.",
+      "entries": "Zablokowane",
+      "search": "Szukaj",
+      "searchButton": "Szukaj",
+      "empty": "Lista blokad jest pusta.",
+      "limited": "Pokazano 500 najnowszych wpisów. Użyj wyszukiwania, aby znaleźć starsze.",
+      "lines": "Adresy i domeny",
+      "file": "Albo wczytaj z pliku (pierwsza kolumna)",
+      "add": "Zablokuj",
+      "error": "Nie udało się dodać wpisów.",
+      "result": "Dodano: {added}, już na liście: {existing}.",
+      "invalidLines": "Nierozpoznane wiersze ({count}): {lines}",
+      "value": "Adres lub domena",
+      "kind": "Rodzaj",
+      "addedBy": "Dodał(a)",
+      "remove": "Usuń",
+      "removeEntry": "Usuń {value} z listy blokad",
+      "kinds": {
+        "email": "Adres",
+        "domain": "Domena"
+      },
+      "system": "System"
+    }
   }
 }
