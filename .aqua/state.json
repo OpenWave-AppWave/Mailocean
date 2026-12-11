@@ -622,11 +622,6 @@
     },
     "queue": [
       {
-        "id": "002-mailboxes",
-        "title": "Mailboxes: SMTP/IMAP with DNS autodiscovery, encrypted credentials",
-        "size": "large"
-      },
-      {
         "id": "003-contacts",
         "title": "Contacts with CSV import",
         "size": "large"
@@ -668,13 +663,23 @@
         },
         "security": "1 high, 2 medium, 7 low found; all fixed except 2 low accepted with reasons (specs/001-team-auth/notes.md); recheck pass",
         "date": "2026-12-11"
+      },
+      {
+        "id": "002-mailboxes",
+        "title": "Mailboxes and sending domains (SMTP/IMAP, DNS discovery, encrypted credentials, DKIM, DNS/blocklist checks, health checks)",
+        "size": "large",
+        "spec": "specs/002-mailboxes",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/6",
+        "tracker": "",
+        "tests": {
+          "unit": "79/79",
+          "db": "17/17",
+          "smoke": "2/2 local and production",
+          "e2e": "30/30 (full suite, GreenMail)"
+        },
+        "security": "1 high, 1 medium, 3 low, 4 info found; all fixed; recheck found SMTP socket leak, fixed and verified; Semgrep 0",
+        "date": "2026-12-11"
       }
-    ],
-    "inProgress": {
-      "id": "002-mailboxes",
-      "branch": "feature/002-mailboxes",
-      "spec": "specs/002-mailboxes",
-      "status": "security gate passed, PR pending review"
-    }
+    ]
   }
 }

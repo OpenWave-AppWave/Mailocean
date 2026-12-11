@@ -90,6 +90,7 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | Feature | Spec | PR | Tests | Security | Date |
 |---|---|---|---|---|---|
 | Team login (invites, temporary passwords, deactivation, PL/EN, app shell) | [specs/001-team-auth](../specs/001-team-auth) | https://github.com/OpenWave-AppWave/Mailocean/pull/5 | unit 23/23, db 10/10, smoke 2/2 local and production, e2e 27/27 (full suite) | 1 high, 2 medium, 7 low found; all fixed except 2 low accepted with reasons (specs/001-team-auth/notes.md); recheck pass | 2026-12-11 |
+| Mailboxes and sending domains (SMTP/IMAP, DNS discovery, encrypted credentials, DKIM, DNS/blocklist checks, health checks) | [specs/002-mailboxes](../specs/002-mailboxes) | https://github.com/OpenWave-AppWave/Mailocean/pull/6 | unit 79/79, db 17/17, smoke 2/2 local and production, e2e 30/30 (full suite, GreenMail) | 1 high, 1 medium, 3 low, 4 info found; all fixed; recheck found SMTP socket leak, fixed and verified; Semgrep 0 | 2026-12-11 |
 
 ## Decisions
 
@@ -144,3 +145,7 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | feature:001-team-auth | Password policy | 12-128 characters + Have I Been Pwned range check | 2026-12-11 |
 | feature:001-team-auth | Session length | 7 days, renewed with activity | 2026-12-11 |
 | feature:001-team-auth | Interface language | Polish and English with a switcher (next-intl) | 2026-12-11 |
+| feature:002-mailboxes | Microsoft 365 / Outlook.com | Refuse with an explanation (IMAP basic auth is gone, no OAuth yet) | 2026-12-11 |
+| feature:002-mailboxes | Server discovery | DNS only (known MX providers, SRV); no ISPDB or autoconfig HTTP | 2026-12-11 |
+| feature:002-mailboxes | Scope | One feature: mailboxes, limits, signature, health checks, sending domains with own DKIM key and DNS/blocklist checks | 2026-12-11 |
+| feature:002-mailboxes | Mailbox ownership | Shared by the team, creator shown | 2026-12-11 |
