@@ -612,10 +612,46 @@
       "question": "Mailbox ownership",
       "answer": "Shared by the team, creator shown",
       "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Grouping",
+      "answer": "Named lists, many-to-many; campaigns will pick lists",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Known address on import",
+      "answer": "Fill empty fields only, add to the list",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Blocklist",
+      "answer": "Now, global addresses and domains, manual and from a file; unsubscribe (005) will feed it",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Fields",
+      "answer": "Standard fields plus custom fields from extra CSV columns",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Address verification",
+      "answer": "Syntax plus MX/A per domain; invalid stored and excluded from campaigns",
+      "date": "2026-12-11"
+    },
+    {
+      "stage": "feature:003-contacts",
+      "question": "Erasure",
+      "answer": "Hard delete with optional block; export, manual add/edit and bulk actions in scope; 50,000 rows per import",
+      "date": "2026-12-11"
     }
   ],
   "features": {
-    "largeSinceE2E": 0,
+    "largeSinceE2E": 1,
     "lastE2E": {
       "date": "2026-12-11",
       "result": "30/30 passed on feature/002-mailboxes"
@@ -680,6 +716,12 @@
         "security": "1 high, 1 medium, 3 low, 4 info found; all fixed; recheck found SMTP socket leak, fixed and verified; Semgrep 0",
         "date": "2026-12-11"
       }
-    ]
+    ],
+    "inProgress": {
+      "id": "003-contacts",
+      "branch": "feature/003-contacts",
+      "spec": "specs/003-contacts",
+      "status": "security gate passed, PR pending review"
+    }
   }
 }

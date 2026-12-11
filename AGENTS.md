@@ -24,7 +24,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 ## Layout
 
 - `src/app`: routes. `(app)/` is the signed-in area; `sign-in`, `invite/[token]`, `new-password` are public or semi-public. Server Actions live next to their page in `actions.ts`.
-- `src/lib`: shared server code (`auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`; mailboxes: `mailboxes.ts` data layer, `secrets.ts`, `net-guard.ts`, `mail-discovery.ts`, `mail-connection.ts`, `domain-auth.ts`, `rate-limit.ts`). `src/worker`: pg-boss schedules (`mailbox-health` every 6 h, `domain-dns` daily). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
+- `src/lib`: shared server code (contacts: `contacts.ts` data layer, `contact-import.ts` pure CSV helpers, `email-check.ts`; `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`; mailboxes: `mailboxes.ts` data layer, `secrets.ts`, `net-guard.ts`, `mail-discovery.ts`, `mail-connection.ts`, `domain-auth.ts`, `rate-limit.ts`). `src/worker`: pg-boss schedules (`mailbox-health` every 6 h, `domain-dns` daily). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md.
 - `messages/{pl,en}.json`: every UI string; both files keep the same keys.
 - Tests: `src/**/*.test.ts` (unit), `src/**/*.db.test.ts` (Postgres), `e2e/*.spec.ts` (Playwright, helpers in `e2e/fixtures.ts`).
@@ -41,6 +41,8 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 - Stored secrets (mailbox passwords, DKIM private keys) go through `encryptSecret`/`decryptSecret` with an AAD naming row and field (`mailbox:<id>:password`); ids are app-generated so the AAD exists before insert. Read queries never select secret columns.
 - Every outbound connection to a user-supplied host goes through `resolvePublicHost` + `assertMailPort` (`net-guard.ts`) and connects to the vetted IP with TLS servername = hostname. A stored password is only ever sent to the server it was saved for.
 - Expensive or outbound actions (connection tests, discovery, DNS checks) share `allow("mail-test:<member>", 10, 60 s)` from `rate-limit.ts`.
+- Contacts: imports are parsed in the browser and sent in chunks (≤ 500 rows, ≈ 512 KB; Server Actions accept 1 MB); the server re-validates every row. Free text passes `toStorable` (no NUL, well-formed UTF-16) before Postgres. Address checks go through `checkDomains` (`email-check.ts`), which shares ten DNS slots process-wide. "Blocked" is derived from `suppression` in queries, never stored on the contact.
+- Raw `sql` subqueries name outer columns literally (`"contact"."id"`): Drizzle renders `${table.column}` unqualified, and an inner table with the same column name captures it.
 
 ## Testing
 
@@ -53,7 +55,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 ## Security
 
 - Secrets only in gitignored `.env` (app) and `.env.deploy` (Coolify API); names in `.env.example`. Never commit, print or log them. In Coolify, secrets are runtime-only variables (not build args).
-- Drizzle error messages embed query parameters: do not log raw database errors where they may carry secrets (see the CLI's error handling).
+- Drizzle error messages embed every query parameter, and Next.js logs errors that escape an action or page: wrap data calls that bind personal data in `withoutQueryValues` (`src/lib/db.ts`), and never log raw database errors.
 - Large features pass the security gate (differential review, Semgrep, security review, `pnpm audit`) before merge; high and critical findings block.
 - New dependencies: `pnpm audit` first, direct runtime deps MIT/MIT-0/Apache/BSD/0BSD/ISC only, versions older than 24 h (enforced by `minimumReleaseAge`). Build scripts must be allowed explicitly in `pnpm-workspace.yaml`.
 
@@ -68,6 +70,7 @@ Features go through AQUA (`.claude/skills/aqua*`): small change on `main` with t
 - `next build` copies `.env` into `.next/standalone` on the host; the Docker build excludes `.env` via `.dockerignore`.
 - Server Components cannot refresh cookies; `AccountMenu` calls `authClient.getSession()` once per load so the 7-day session renews.
 - shadcn 4 imports `cn` from the `cn` package (official, shadcn-ui/cn).
+- Native `<select>` inside a wrapping `<label>` gets its option texts in the accessible name: use `htmlFor`/`id`.
 - GreenMail disables authentication when `-Dgreenmail.auth.disabled` is present at all, even `=false`: leave the flag out or every password is accepted.
 - `node:net` `BlockList` matches IPv4 addresses against IPv4-mapped IPv6 rules: keep IPv4 and IPv6 ranges in separate lists.
 - `ENCRYPTION_KEYS` must be set for web and worker (compose fails fast without it); losing the key makes stored mailbox passwords and DKIM keys unreadable.
