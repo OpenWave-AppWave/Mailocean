@@ -244,7 +244,8 @@
       "timeout": "the server did not answer in time",
       "address_not_allowed": "this server address is not allowed",
       "port_not_allowed": "port not allowed",
-      "connection_failed": "could not connect"
+      "connection_failed": "could not connect",
+      "sender_refused": "the server refuses this mailbox as a sender (limit or account block)"
     },
     "errors": {
       "microsoft_unsupported": "Microsoft 365 and Outlook.com mailboxes need OAuth sign-in, which MailOcean does not support yet.",
@@ -475,6 +476,13 @@
         "domain": "Domain"
       },
       "system": "System"
+    },
+    "history": {
+      "title": "Sent messages",
+      "empty": "Nothing has been sent to this contact yet.",
+      "meta": "{campaign} · step {step} · {mailbox} · {date}",
+      "failed": "not sent ({error})",
+      "body": "Show message"
     }
   },
   "campaigns": {
@@ -498,7 +506,9 @@
       "readiness": "Readiness"
     },
     "status": {
-      "draft": "Draft"
+      "draft": "Draft",
+      "active": "Active",
+      "paused": "Paused"
     },
     "ready": "Ready",
     "notReady": "Incomplete",
@@ -519,7 +529,14 @@
       "rate_limited": "The hourly limit of AI drafts is used up. Try again later.",
       "ai_failed": "The draft could not be generated. Try again.",
       "ai_not_configured": "No OpenAI key on the server.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "not_ready": "The campaign is not ready to launch.",
+      "send_bounce": "The server refused the recipient address.",
+      "send_auth": "Signing in to the mailbox failed. Reconnect it.",
+      "mailbox_unavailable": "This mailbox is paused, not working or out of its daily limit.",
+      "send_contact": "The server did not accept this message for this recipient. Try later or change the content.",
+      "send_sender": "The server refuses this mailbox as a sender. Check it with the provider.",
+      "send_transient": "A temporary mail server problem. Try again in a few minutes."
     },
     "products": {
       "title": "Products and services",
@@ -542,7 +559,9 @@
       "product": "Product",
       "noProduct": "No product",
       "audience": "Who we are writing to",
-      "audienceHelp": "A short description of the recipients, e.g. \"owners of online shops in Poland\". The AI draft uses it."
+      "audienceHelp": "A short description of the recipients, e.g. \"owners of online shops in Poland\". The AI draft uses it.",
+      "unsubscribeText": "Text before the unsubscribe link",
+      "unsubscribeHelp": "Added at the end of every message, with the personal unsubscribe link right below it. Leave empty for the default text."
     },
     "readiness": {
       "title": "Readiness",
@@ -551,7 +570,7 @@
       "done": "Done",
       "missing": "Missing",
       "warning": "Note",
-      "launchLater": "Launching campaigns arrives with sending.",
+      "launchLater": "When everything is ready, launch the campaign with the Launch button above.",
       "items": {
         "steps": "The sequence has at least one step",
         "firstSubject": "Every variant of the first step has a subject",
@@ -659,7 +678,38 @@
       "variant": "Variant {letter}",
       "subject": "Subject",
       "missing": "Missing values: {names}",
-      "unsubscribeNote": "An unsubscribe link is added automatically when sending."
+      "unsubscribeNote": "An unsubscribe link is added automatically when sending.",
+      "sendTest": "Send test to me",
+      "sendTestLabel": "Send a test of step {number}, variant {letter}, to my address",
+      "testSent": "Test sent to your address."
+    },
+    "launch": {
+      "title": "Sending",
+      "launch": "Launch campaign",
+      "pause": "Pause",
+      "resume": "Resume",
+      "notReady": "Complete the readiness list to launch.",
+      "stats": {
+        "enrolled": "In the campaign",
+        "active": "In progress",
+        "finished": "Finished the sequence",
+        "sent": "Sent",
+        "today": "Sent today",
+        "stopped": {
+          "unsubscribed": "Unsubscribed",
+          "bounced": "Bounced",
+          "blocked": "Blocked",
+          "invalid": "Invalid addresses",
+          "failed": "Send errors"
+        }
+      }
     }
+  },
+  "unsubscribe": {
+    "title": "Unsubscribe",
+    "confirm": "Stop further messages to {email}?",
+    "button": "Unsubscribe me",
+    "done": "Done. We will not send any more messages to this address.",
+    "invalid": "This link is invalid or no longer valid."
   }
 }

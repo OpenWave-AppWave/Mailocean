@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { ImapFlow } from "imapflow";
+import nodemailer from "nodemailer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
 import type { MailServer } from "@/lib/mail-discovery";
 import { assertMailPort, GuardError, isInsecureTestHost, resolvePublicHost, usesImplicitTls } from "@/lib/net-guard";
@@ -92,26 +93,32 @@ export async function testSmtp(server: MailServer, credentials: Credentials): Pr
   }
 }
 
+/** An IMAP client through the guard; `verifyOnly` logs in and out without opening a mailbox. */
+async function imapClient(server: MailServer, credentials: Credentials, verifyOnly: boolean) {
+  const target = await connectionTarget("imap", server);
+  const client = new ImapFlow({
+    host: target.address,
+    port: server.port,
+    secure: target.implicitTls,
+    doSTARTTLS: target.implicitTls ? undefined : true,
+    servername: target.servername,
+    tls: { rejectUnauthorized: target.rejectUnauthorized, minVersion: "TLSv1.2" },
+    auth: { user: credentials.username, pass: credentials.password },
+    verifyOnly,
+    logger: false,
+    disableAutoIdle: true,
+    ...TIMEOUTS,
+    // Bounds what a hostile server can make us buffer (imapflow GHSA-g78f mitigation).
+    maxLineLength: 64 * 1024,
+    maxResponseTokens: 10_000,
+  });
+  client.on("error", () => {});
+  return client;
+}
+
 export async function testImap(server: MailServer, credentials: Credentials): Promise<ConnectionError | null> {
   try {
-    const target = await connectionTarget("imap", server);
-    const client = new ImapFlow({
-      host: target.address,
-      port: server.port,
-      secure: target.implicitTls,
-      doSTARTTLS: target.implicitTls ? undefined : true,
-      servername: target.servername,
-      tls: { rejectUnauthorized: target.rejectUnauthorized, minVersion: "TLSv1.2" },
-      auth: { user: credentials.username, pass: credentials.password },
-      verifyOnly: true,
-      logger: false,
-      disableAutoIdle: true,
-      ...TIMEOUTS,
-      // Bounds what a hostile server can make us buffer (imapflow GHSA-g78f mitigation).
-      maxLineLength: 64 * 1024,
-      maxResponseTokens: 10_000,
-    });
-    client.on("error", () => {});
+    const client = await imapClient(server, credentials, true);
     try {
       await withDeadline(client.connect(), DEADLINE_MS, () => client.close());
     } finally {
@@ -120,6 +127,53 @@ export async function testImap(server: MailServer, credentials: Credentials): Pr
     return null;
   } catch (error) {
     return mapConnectionError(error);
+  }
+}
+
+export type Dkim = { domainName: string; keySelector: string; privateKey: string };
+
+/** A one-off SMTP transport through the guard, optionally DKIM-signing everything it sends. */
+export async function createSmtpTransport(server: MailServer, credentials: Credentials, dkim?: Dkim) {
+  const target = await connectionTarget("smtp", server);
+  return nodemailer.createTransport({
+    host: target.address,
+    port: server.port,
+    secure: target.implicitTls,
+    requireTLS: !target.implicitTls,
+    tls: { servername: target.servername, rejectUnauthorized: target.rejectUnauthorized, minVersion: "TLSv1.2" },
+    auth: { user: credentials.username, pass: credentials.password },
+    ...TIMEOUTS,
+    name: "mailocean",
+    logger: false,
+    debug: false,
+    dkim,
+  });
+}
+
+const SENT_NAMES = ["Sent", "Sent Items", "Sent Messages", "Wysłane", "INBOX.Sent"];
+
+/** Stores a copy in the mailbox's Sent folder. Returns false instead of throwing: the send already happened. */
+export async function appendToSent(server: MailServer, credentials: Credentials, raw: Buffer): Promise<boolean> {
+  try {
+    const client = await imapClient(server, credentials, false);
+    try {
+      return await withDeadline(
+        (async () => {
+          await client.connect();
+          const folders = await client.list();
+          const sent = folders.find((f) => f.specialUse === "\\Sent") ?? folders.find((f) => SENT_NAMES.includes(f.path));
+          if (!sent) return false;
+          await client.append(sent.path, raw, ["\\Seen"]);
+          return true;
+        })(),
+        DEADLINE_MS,
+        () => client.close(),
+      );
+    } finally {
+      client.close();
+    }
+  } catch {
+    return false;
   }
 }
 

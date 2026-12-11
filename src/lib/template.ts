@@ -26,6 +26,9 @@ function extractVariables(template: string): Extracted {
   return { text, variables };
 }
 
+/** Stable choice among `count` options for a seed: the A/B variant a contact gets for a step. */
+export const pickIndex = (seed: string, count: number) => hash(seed) % count;
+
 /** FNV-1a: a stable 32-bit seed from any string. */
 function hash(text: string) {
   let h = 0x811c9dc5;

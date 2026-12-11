@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 // Stored form: v1.<keyId>.<iv>.<ciphertext>.<tag>, base64url. The AAD binds a value to its row and field.
 const FORMAT = "v1";
@@ -24,6 +24,14 @@ function keys(): Key[] {
   if (cache && cache.raw === raw) return cache.keys;
   cache = { raw, keys: parseKeys(raw) };
   return cache.keys;
+}
+
+/**
+ * Purpose-bound signing keys derived from ENCRYPTION_KEYS, newest first: rotating keeps old ones listed,
+ * so signatures made with them still verify.
+ */
+export function derivedKeys(purpose: string): Buffer[] {
+  return keys().map(({ key }) => createHmac("sha256", key).update(`mailocean:${purpose}`).digest());
 }
 
 export function encryptSecret(plaintext: string, aad: string): string {

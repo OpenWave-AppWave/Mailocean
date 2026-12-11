@@ -2,9 +2,10 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
+import { runSendTick } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,6 +46,17 @@ async function main(): Promise<number> {
     allowPositionals: true,
     options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" } },
   });
+  if (positionals[0] === "send-tick") {
+    // The worker runs this every minute; on demand it helps operations and tests.
+    for (const name of ["ENCRYPTION_KEYS", "BETTER_AUTH_URL"]) {
+      if (!process.env[name]) {
+        console.error(`${name} is not set`);
+        return 1;
+      }
+    }
+    console.log(JSON.stringify(await runSendTick()));
+    return 0;
+  }
   if (positionals[0] !== "create-member") {
     console.error(USAGE);
     return 1;

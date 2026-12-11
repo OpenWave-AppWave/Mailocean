@@ -98,6 +98,8 @@ export const mailbox = pgTable(
     status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
     statusDetail: text("status_detail"),
     checkedAt: timestamp("checked_at"),
+    // Earliest next send: the minimum gap plus a random 0-50 %.
+    nextSendAt: timestamp("next_send_at"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -225,8 +227,10 @@ export const campaign = pgTable(
     name: text("name").notNull(),
     productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
     audience: text("audience"),
-    // Launch states arrive with sending (005).
-    status: text("status", { enum: ["draft"] }).notNull().default("draft"),
+    status: text("status", { enum: ["draft", "active", "paused"] }).notNull().default("draft"),
+    launchedAt: timestamp("launched_at"),
+    // Text before the unsubscribe link in every message; null means the default for the language.
+    unsubscribeText: text("unsubscribe_text"),
     timeZone: text("time_zone").notNull().default("Europe/Warsaw"),
     // 0 = Sunday … 6 = Saturday.
     sendDays: integer("send_days").array().notNull().default(sql`'{1,2,3,4,5}'`),
@@ -243,7 +247,7 @@ export const campaign = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
-    check("campaign_status_check", sql`${table.status} in ('draft')`),
+    check("campaign_status_check", sql`${table.status} in ('draft', 'active', 'paused')`),
     check("campaign_window_check", sql`${table.windowStart} >= 0 and ${table.windowEnd} <= 1440 and ${table.windowStart} < ${table.windowEnd}`),
     check("campaign_daily_limit_check", sql`${table.dailyNewLimit} between 1 and 1000`),
   ],
@@ -300,4 +304,89 @@ export const campaignVariant = pgTable(
     body: text("body").notNull().default(""),
   },
   (table) => [index("campaign_variant_step_idx").on(table.stepId, table.position)],
+);
+
+export const ENROLMENT_STATUSES = ["active", "finished", "stopped"] as const;
+export const STOP_REASONS = ["unsubscribed", "bounced", "blocked", "invalid", "failed"] as const;
+
+/** A contact's progress through one campaign. */
+export const campaignContact = pgTable(
+  "campaign_contact",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    status: text("status", { enum: ENROLMENT_STATUSES }).notNull().default("active"),
+    stopReason: text("stop_reason", { enum: STOP_REASONS }),
+    nextStep: integer("next_step").notNull().default(0),
+    nextSendAt: timestamp("next_send_at").defaultNow().notNull(),
+    threadMessageId: text("thread_message_id"),
+    threadSubject: text("thread_subject"),
+    attempts: integer("attempts").notNull().default(0),
+    enrolledAt: timestamp("enrolled_at").defaultNow().notNull(),
+    lastSentAt: timestamp("last_sent_at"),
+  },
+  (table) => [
+    uniqueIndex("campaign_contact_unique_idx").on(table.campaignId, table.contactId),
+    index("campaign_contact_due_idx").on(table.status, table.nextSendAt),
+    index("campaign_contact_contact_idx").on(table.contactId),
+    check("campaign_contact_status_check", sql`${table.status} in ('active', 'finished', 'stopped')`),
+  ],
+);
+
+export const sentMessage = pgTable(
+  "sent_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignContactId: uuid("campaign_contact_id")
+      .notNull()
+      .references(() => campaignContact.id, { onDelete: "cascade" }),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    stepId: uuid("step_id").references(() => campaignStep.id, { onDelete: "set null" }),
+    variantId: uuid("variant_id").references(() => campaignVariant.id, { onDelete: "set null" }),
+    stepIndex: integer("step_index").notNull(),
+    messageId: text("message_id").notNull().unique(),
+    inReplyTo: text("in_reply_to"),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    // "sending" is written before the SMTP call, so a step can never go out twice.
+    status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
+    error: text("error"),
+    sentAt: timestamp("sent_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("sent_message_mailbox_idx").on(table.mailboxId, table.sentAt),
+    index("sent_message_contact_idx").on(table.contactId),
+    index("sent_message_campaign_idx").on(table.campaignId, table.sentAt),
+    // One send (in progress or done) per enrolment and step: overlapping ticks cannot send a step twice.
+    uniqueIndex("sent_message_step_once_idx").on(table.campaignContactId, table.stepIndex).where(sql`${table.status} <> 'failed'`),
+  ],
+);
+
+/**
+ * What an unsubscribe link points at: the contact and the address that received the mail. Independent of
+ * campaigns, so links in delivered mail keep working; removed with the contact (erasure).
+ */
+export const unsubscribeLink = pgTable(
+  "unsubscribe_link",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("unsubscribe_link_contact_email_idx").on(table.contactId, table.email)],
 );
