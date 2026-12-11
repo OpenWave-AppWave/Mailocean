@@ -42,6 +42,18 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-chart-6: var(--chart-6);
+  --color-cls-interested-fg: var(--cls-interested-fg);
+  --color-cls-interested-bg: var(--cls-interested-bg);
+  --color-cls-not-interested-fg: var(--cls-not-interested-fg);
+  --color-cls-not-interested-bg: var(--cls-not-interested-bg);
+  --color-cls-ooo-fg: var(--cls-ooo-fg);
+  --color-cls-ooo-bg: var(--cls-ooo-bg);
+  --color-cls-unsubscribe-fg: var(--cls-unsubscribe-fg);
+  --color-cls-unsubscribe-bg: var(--cls-unsubscribe-bg);
+  --color-cls-other-fg: var(--cls-other-fg);
+  --color-cls-other-bg: var(--cls-other-bg);
+  --color-logo-tile: var(--logo-tile);
+  --color-logo-edge: var(--logo-edge);
   --color-sidebar: var(--glass-panel);
   --color-sidebar-foreground: var(--foreground);
   --color-sidebar-border: var(--border);
@@ -57,6 +69,56 @@
 @theme {
   --ease-glide: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --animate-wave-drift: wave-drift 1.6s linear infinite;
+  --animate-enter: enter 240ms var(--ease-glide) both;
+  --animate-pop: pop 240ms var(--ease-glide) both;
+  --animate-tide-in: tide-in 240ms var(--ease-glide) both;
+  --animate-tide-rise: tide-rise 480ms var(--ease-glide) both;
+  --animate-live: live 2.4s var(--ease-glide) infinite;
+
+  /* One wave period (8 units in wave-mark.tsx): the loop is seamless. */
+  @keyframes wave-drift {
+    to {
+      transform: translateX(-8px);
+    }
+  }
+  /* Content arriving after navigation: already legible at the first frame, it only settles. */
+  @keyframes enter {
+    from {
+      opacity: 0.4;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+  /* The active nav item's tide line grows from its centre. */
+  @keyframes tide-in {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* Chart bars rise from the baseline like a tide, one day after another. */
+  @keyframes tide-rise {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  /* A live campaign's dot sends out one soft ring at a time. */
+  @keyframes live {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    70%,
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
 }
 
 :root {
@@ -106,6 +168,18 @@
   --chart-4: #a16207;
   --chart-5: #d9480f;
   --chart-6: #64748b;
+  --logo-tile: #0b0b10;
+  --cls-interested-fg: #046c4e;
+  --cls-interested-bg: rgb(16 185 129 / 0.14);
+  --cls-not-interested-fg: #3f424b;
+  --cls-not-interested-bg: rgb(11 11 16 / 0.06);
+  --cls-ooo-fg: #8a3c0b;
+  --cls-ooo-bg: rgb(245 158 11 / 0.14);
+  --cls-unsubscribe-fg: #5b21b6;
+  --cls-unsubscribe-bg: rgb(139 92 246 / 0.14);
+  --cls-other-fg: #075985;
+  --cls-other-bg: rgb(14 165 233 / 0.14);
+  --logo-edge: transparent;
 }
 
 .dark {
@@ -148,6 +222,18 @@
   --chart-4: #fcd34d;
   --chart-5: #f2603c;
   --chart-6: #99a1af;
+  --logo-tile: #16161c;
+  --cls-interested-fg: #6ee7b7;
+  --cls-interested-bg: rgb(110 231 183 / 0.16);
+  --cls-not-interested-fg: #c5c2c2;
+  --cls-not-interested-bg: rgb(255 255 255 / 0.08);
+  --cls-ooo-fg: #fcd34d;
+  --cls-ooo-bg: rgb(245 158 11 / 0.16);
+  --cls-unsubscribe-fg: #c4b5fd;
+  --cls-unsubscribe-bg: rgb(167 139 250 / 0.16);
+  --cls-other-fg: #7dd3fc;
+  --cls-other-bg: rgb(56 189 248 / 0.16);
+  --logo-edge: rgb(255 255 255 / 0.14);
 }
 
 /* Opaque fallback: reduced transparency, no backdrop-filter support, or an explicit preference. */
@@ -218,6 +304,22 @@ html[data-surface="solid"].dark {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  html {
+    scrollbar-color: var(--text-decor) transparent;
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background-color: rgb(110 231 183 / 0.32);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--brand-ink);
+  }
+  a {
+    text-underline-offset: 2px;
+  }
   h1,
   h2,
   h3 {
@@ -230,6 +332,7 @@ html[data-surface="solid"].dark {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
