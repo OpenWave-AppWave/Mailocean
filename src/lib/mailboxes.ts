@@ -122,6 +122,8 @@ export async function updateMailbox(
       signature: input.signature,
       updatedAt: new Date(),
       ...(connectionChanged && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
+      // Another IMAP account or server: its UIDs mean nothing for the old cursor.
+      ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
     })
     .where(eq(mailbox.id, id));
   return { ok: true };

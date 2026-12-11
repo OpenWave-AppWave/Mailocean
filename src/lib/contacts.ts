@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -295,6 +295,7 @@ export async function getContact(id: string) {
       phone: contact.phone,
       customFields: contact.customFields,
       emailStatus: contact.emailStatus,
+      leadStatus: contact.leadStatus,
       blocked: blockedSql,
       createdAt: contact.createdAt,
       createdBy: user.name,
@@ -390,7 +391,8 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       await tx
         .insert(suppression)
         .values(deleted.map((d) => ({ kind: "email" as const, value: d.email, createdById: actorId })))
-        .onConflictDoNothing();
+        // A member's block must outlive a reply category change.
+        .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: actorId }, setWhere: isNotNull(suppression.replyId) });
     }
     return deleted.length;
   });
@@ -427,7 +429,7 @@ export async function addSuppressions(actorId: string, entries: { kind: "email" 
   const added = await db
     .insert(suppression)
     .values(entries.map((e) => ({ ...e, createdById: actorId })))
-    .onConflictDoNothing()
+    .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: actorId }, setWhere: isNotNull(suppression.replyId) })
     .returning({ id: suppression.id });
   return added.length;
 }
