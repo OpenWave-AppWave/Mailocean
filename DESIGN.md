@@ -276,8 +276,16 @@ Every level adds `--glass-highlight` to its box-shadow. Tailwind tokens are `--b
 | `--dur-long` | 360ms (brand) | Dialog and sheet enter, sidebar collapse |
 
 - Animate only `opacity`, `transform`, `color`, `background-color` and `border-color`. Never `transition: all`. Never animate `backdrop-filter`, blur or alpha levels.
-- Progress wave: an SVG sine stroke (the AppWave logo underline shape) translating 1.6s linear infinite, at most one per view.
-- `prefers-reduced-motion: reduce`: remove all transforms, cap fades at 120ms, show a static wave next to the text "Sending…" or "Syncing…", turn off skeleton shimmer and smooth scroll.
+- Progress wave: an SVG sine stroke (the AppWave logo underline shape) translating 1.6s linear infinite, at most one per view. `Button pending` shows it before the label and sets `aria-busy`.
+- Utilities in `globals.css`:
+  - `animate-enter`: page content and stat tiles settle in from `opacity .4` and `translateY(4px)` over 240ms.
+  - `animate-pop`: nav counts and unread dots.
+  - `animate-tide-in`: the active nav tide line grows from its centre.
+  - `animate-tide-rise`: chart bars rise from the baseline, 12ms apart, capped at 360ms.
+  - `animate-live`: one soft ring every 2.4s around the dot of a live campaign, on the campaign page only.
+  - `animate-wave-drift`.
+- Buttons press to `scale(.98)` and transition only colour, opacity and transform (120ms).
+- `prefers-reduced-motion: reduce`: remove all transforms, cap fades at 120ms, show a static wave next to the text "Sending…" or "Syncing…", turn off skeleton shimmer and smooth scroll. The global rule also drops animation delays, so staggered elements never wait hidden.
 
 ## Accessibility (glass-specific)
 
@@ -308,7 +316,8 @@ Rules:
 ### App shell
 - Backdrop layer, then sidebar (Panel, full height, sticky) and main column. The top bar (Float, 56px, sticky, bottom `--border`) holds the page title or breadcrumb, a search/command trigger (⌘K), the theme toggle and the account menu.
 - Nav item: 36px tall, `md` radius, 16px icon, 14/500 `--text-secondary`. Hover uses `--accent`. Active is `--accent` + `--foreground` + a 2px `--brand-ink` **tide line** on the inner left edge, plus `aria-current="page"`.
-- Wordmark: "mailocean" in lowercase Inter 600, echoing AppWave's lowercase wordmark. The AppWave logo does not appear in the app.
+- Wordmark: the MailOcean mark followed by "mailocean" in lowercase Inter 600, echoing AppWave's lowercase wordmark. The AppWave logo does not appear in the app.
+- Mark (`LogoMark` in `src/components/wave-mark.tsx`, static copies in `src/app/icon.svg`, `favicon.ico`, `apple-icon.png`): a 32-unit tile with radius 9 in `--logo-tile` (ink `#0b0b10`; `#16161c` with a `white/14` edge in dark). It holds a white envelope flap (`M8.5 10.5 16 16l7.5-5.5`, stroke 2.2) over two periods of the mint wave, clipped to a 16-unit window. While the wordmark is hovered, the wave drifts one period per 1.6s. `large` (40px mark, `text-2xl`) is used on the standalone pages.
 
 ### Data table
 - Container is Dense, `lg` radius, with toolbar (search, filters, column menu) inside its top padding. The header row is sticky Float with 12/500 `--muted-foreground` sentence case and sort icons.

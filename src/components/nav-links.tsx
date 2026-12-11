@@ -35,16 +35,16 @@ export function NavLinks({ badges, onNavigate }: { badges: NavBadges; onNavigate
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-accent",
-                active && "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-ink",
+                "group/nav relative flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium text-text-secondary transition-colors duration-[120ms] hover:bg-accent hover:text-foreground",
+                active && "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:animate-tide-in before:rounded-full before:bg-brand-ink",
               )}
             >
-              <Icon className="size-4" aria-hidden="true" />
+              <Icon className="size-4 transition-transform duration-[240ms] ease-glide group-hover/nav:translate-x-0.5" aria-hidden="true" />
               {t(key)}
               {(key === "mailboxes" || key === "inbox") && badges[key] > 0 && (
                 <span
                   className={cn(
-                    "ml-auto rounded-full px-1.5 text-xs font-semibold tabular-nums",
+                    "ml-auto animate-pop rounded-full px-1.5 text-xs font-semibold tabular-nums",
                     key === "mailboxes" ? "bg-destructive text-destructive-foreground" : "bg-brand-ink text-background",
                   )}
                 >

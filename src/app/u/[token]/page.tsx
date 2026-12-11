@@ -15,7 +15,7 @@ export default async function UnsubscribePage({ params }: PageProps<"/u/[token]"
   const [target, t] = await Promise.all([withoutQueryValues(describeUnsubscribe(token)), getTranslations("unsubscribe")]);
   return (
     <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-6 p-6">
-      <Wordmark className="justify-self-center" />
+      <Wordmark large className="justify-self-center" />
       <section className="glass-panel grid gap-4 rounded-xl p-6 text-center">
         <h1 className="text-lg font-semibold">{t("title")}</h1>
         {target ? (

@@ -22,7 +22,7 @@ export function DomainControls({ id, dmarcReportEmail }: { id: string; dmarcRepo
 
   return (
     <div className="grid gap-4">
-      <Button variant="secondary" className="justify-self-start" disabled={pending} onClick={() => run(() => checkDomainAction(id))}>
+      <Button pending={pending} variant="secondary" className="justify-self-start" onClick={() => run(() => checkDomainAction(id))}>
         {pending ? t("domains.checking") : t("domains.check")}
       </Button>
       <form

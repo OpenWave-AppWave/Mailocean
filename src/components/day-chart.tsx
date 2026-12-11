@@ -14,11 +14,11 @@ export async function DayChart({ series }: { series: Day[] }) {
     <figure className="grid gap-3">
       <figcaption className="flex flex-wrap items-center gap-4 text-xs text-text-secondary">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-2.5 rounded-sm bg-chart-1" />
+          <span aria-hidden className="size-2.5 rounded-sm bg-chart-2" />
           {t("sent")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-2.5 rounded-full bg-chart-2" />
+          <span aria-hidden className="size-2.5 rounded-full bg-chart-1" />
           {t("replied")}
         </span>
       </figcaption>
@@ -28,11 +28,14 @@ export async function DayChart({ series }: { series: Day[] }) {
           const sentH = (d.sent / max) * (height - 4);
           const repliedH = (d.replied / max) * (height - 4);
           return (
-            <g key={d.day} className="day-bar">
+            <g key={d.day} className="transition-opacity duration-[120ms] hover:opacity-80">
               <title>{`${label(d.day)}: ${t("sent")} ${d.sent}, ${t("replied")} ${d.replied}`}</title>
               <rect x={i * slot} y={0} width={slot} height={height} className="fill-transparent" />
-              <rect x={i * slot + 1.5} y={height - sentH} width={5} height={sentH} rx={1.5} className="fill-chart-1" />
-              <rect x={i * slot + 6.5} y={height - repliedH} width={4} height={repliedH} rx={1.5} className="fill-chart-2" />
+              {/* Bars rise from the baseline one day after another (capped, so 90 days still arrive quickly). */}
+              <g className="origin-bottom animate-tide-rise [transform-box:fill-box]" style={{ animationDelay: `${Math.min(i * 12, 360)}ms` }}>
+                <rect x={i * slot + 1.5} y={height - sentH} width={5} height={sentH} rx={1.5} className="fill-chart-2" />
+                <rect x={i * slot + 6.5} y={height - repliedH} width={4} height={repliedH} rx={1.5} className="fill-chart-1" />
+              </g>
             </g>
           );
         })}

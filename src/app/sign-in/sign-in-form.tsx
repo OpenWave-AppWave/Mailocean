@@ -41,7 +41,7 @@ export function SignInForm({ next }: { next: string }) {
       <Field id="email" name="email" type="email" autoComplete="username" required maxLength={254} label={t("common.email")} />
       <Field id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} label={t("common.password")} />
       {error && <FormMessage error={error} />}
-      <Button type="submit" disabled={pending}>
+      <Button pending={pending} type="submit">
         {pending ? t("signIn.submitting") : t("signIn.submit")}
       </Button>
     </form>
