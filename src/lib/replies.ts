@@ -15,7 +15,8 @@ export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter,
 export type Classifier = typeof classifyReply;
 
 const MAX_BODY = 20_000;
-const LEAD_CATEGORIES: ReplyCategory[] = ["interested", "meeting", "question"];
+/** Reply categories that make the contact a lead (and count as positive in statistics). */
+export const LEAD_CATEGORIES: ReplyCategory[] = ["interested", "meeting", "question"];
 const CLASSIFY_PER_RUN = 20;
 const MAX_CLASSIFY_ATTEMPTS = 5;
 

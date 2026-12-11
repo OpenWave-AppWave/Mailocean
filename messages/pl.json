@@ -72,12 +72,6 @@
     "invalid": "Nieprawidłowy e-mail lub hasło.",
     "tooMany": "Za dużo prób. Spróbuj ponownie za {seconds} s."
   },
-  "home": {
-    "title": "Cześć, {name}",
-    "emptyTitle": "Zacznij od zespołu",
-    "emptyBody": "Zaproś osoby, które będą prowadzić kampanie. Skrzynki i kampanie pojawią się tutaj w kolejnych wersjach.",
-    "emptyAction": "Zaproś do zespołu"
-  },
   "team": {
     "title": "Zespół",
     "invite": {
@@ -706,6 +700,16 @@
           "replied": "Odpowiedzieli"
         }
       }
+    },
+    "abResults": {
+      "title": "Wyniki kroków i wariantów",
+      "empty": "Wyniki pojawią się po pierwszych wysyłkach.",
+      "stepVariant": "Krok i wariant",
+      "sent": "Wysłane",
+      "replied": "Odpowiedzi",
+      "rate": "Odsetek odpowiedzi",
+      "label": "Krok {step}, wariant {letter}",
+      "best": "najlepszy"
     }
   },
   "unsubscribe": {
@@ -781,5 +785,40 @@
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres"
+  },
+  "dashboard": {
+    "greeting": "Cześć, {name}",
+    "filters": "Filtry statystyk",
+    "period": "Okres",
+    "lastDays": "{count, plural, one {Ostatni dzień} few {Ostatnie # dni} many {Ostatnie # dni} other {Ostatnie # dni}}",
+    "campaign": "Kampania",
+    "allCampaigns": "Wszystkie kampanie",
+    "show": "Pokaż",
+    "totals": "Podsumowanie okresu",
+    "sent": "Wysłane",
+    "contacted": "Nowe kontakty",
+    "replied": "Odpowiedzi",
+    "positive": "Pozytywne",
+    "bounced": "Odbite",
+    "unsubscribed": "Wypisani",
+    "replyRate": "Odsetek odpowiedzi",
+    "bounceRate": "Odsetek odbić",
+    "contactedNote": "{count, plural, one {# nowy kontakt} few {# nowe kontakty} many {# nowych kontaktów} other {# nowego kontaktu}}",
+    "rateNote": "{rate} wysłanych",
+    "positiveNote": "{rate} odpowiedzi",
+    "unsubscribedNote": "link lub odpowiedź",
+    "chartTitle": "Wysłane i odpowiedzi dzień po dniu",
+    "day": "Dzień",
+    "categories": "Kategorie odpowiedzi",
+    "noReplies": "Brak odpowiedzi w tym okresie.",
+    "byCampaign": "Kampanie",
+    "byMailbox": "Skrzynki",
+    "mailbox": "Skrzynka",
+    "noActivity": "Brak wysyłek w tym okresie.",
+    "highBounce": "(za dużo odbić)",
+    "emptyTitle": "Zacznij od pierwszej kampanii",
+    "emptyBody": "Podłącz skrzynkę, dodaj kontakty i uruchom kampanię. Tutaj zobaczysz wysyłki, odpowiedzi i wyniki testów A/B.",
+    "emptyAction": "Przejdź do kampanii",
+    "replyNote": "{rate} nowych kontaktów"
   }
 }

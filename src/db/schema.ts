@@ -436,6 +436,8 @@ export const reply = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
+    index("reply_campaign_idx").on(table.campaignId, table.receivedAt),
+    index("reply_received_idx").on(table.receivedAt),
     uniqueIndex("reply_mailbox_message_idx").on(table.mailboxId, table.messageId),
     index("reply_inbox_idx").on(table.kind, table.handled, table.receivedAt),
     index("reply_contact_idx").on(table.contactId),
