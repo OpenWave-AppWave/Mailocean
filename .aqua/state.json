@@ -49,17 +49,19 @@
     "target": "Coolify on a separate server (51.38.113.169)",
     "environments": ["local", "production"],
     "details": {
-      "containers": "One image for web and worker; Postgres in Compose locally and as a Coolify-managed container in production",
-      "build": "Coolify builds from the git repo (Dockerfile); lint, typecheck and tests run locally before push",
-      "database": "Postgres in a container; scheduled pg_dump kept on the same server (Coolify scheduled backups)",
+      "containers": "One image for web and worker. Locally compose.override.yaml adds Postgres; in production compose.yaml runs web + worker only",
+      "build": "Coolify builds from the git repo (dockercompose build pack, /compose.yaml); lint, typecheck and tests run locally before push; auto-deploy off",
+      "database": "Coolify-managed Postgres 18 (standalone resource, internal network only); daily pg_dump at 03:00 kept 14 days on the same server",
+      "coolify": { "project": "MailOcean (e5rptmlrlsgey1l9my9aed2h)", "application": "mailocean (ow19njumqq1bwlwpikctryxk)", "database": "mailocean-db (jrxpwkj0zmku2blwfdvpwtin)", "server": "localhost (jgsw8c8sgcswgcooscgswkk0)" },
       "domain": "mailocean.appwave.dev",
       "dns": "GoDaddy, A record mailocean.appwave.dev -> 51.38.113.169, set manually by the user",
       "tls": "Coolify proxy with Let's Encrypt",
       "localPorts": "Host ports 5432 and 6379 are taken by grantaiv2 on the dev box; local Compose must use other host ports",
-      "access": { "github": "connected (gh CLI)", "coolify": "awaiting token in .env.deploy", "openai": "awaiting key in .env", "godaddy": "manual DNS by user" }
+      "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "awaiting key in .env", "godaddy": "manual DNS by user, A record live" },
+      "firstDeploy": { "date": "2026-12-11", "commit": "43fa81b", "result": "https://mailocean.appwave.dev/api/health 200 db up; smoke 2/2 against production; worker ready" }
     },
     "secretsFile": ".env",
-    "secretNames": ["OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
+    "secretNames": ["POSTGRES_PASSWORD", "DATABASE_URL", "OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
     "autoDeploy": false
   },
   "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": false },
@@ -73,14 +75,44 @@
     "smoke": "pnpm test:smoke (needs the app running, e.g. docker compose up --build -d --wait)",
     "e2e": "pnpm test:e2e (needs the app running)"
   },
-  "toolkit": { "packages": [], "skills": [], "plugins": [], "mcp": [] },
+  "toolkit": {
+    "packages": [
+      { "name": "@axe-core/playwright", "status": "installed", "purpose": "WCAG 2.1 AA checks in e2e" },
+      { "name": "papaparse", "status": "with contacts import feature", "purpose": "CSV parsing client + server" },
+      { "name": "pino", "status": "with first feature that logs mail or credential data", "purpose": "JSON logs with redaction, read in Coolify" },
+      { "name": "zod, drizzle-kit, better-auth, nodemailer, imapflow, mailparser, ai, @ai-sdk/openai, shadcn/ui, @tanstack/react-table, recharts", "status": "with the feature that needs each" }
+    ],
+    "builtWithStdlib": [
+      "Template variables: own renderer for {{field}}, {{field|default}}, {spin|tax}, with tests",
+      "SMTP/IMAP autodiscovery: node:dns MX/SRV + Thunderbird autoconfig",
+      "Mailbox password encryption: node:crypto AES-256-GCM",
+      "List-Unsubscribe / List-Unsubscribe-Post headers (RFC 8058)"
+    ],
+    "emailEditor": "plain text with variable preview",
+    "devServices": [ { "name": "GreenMail (SMTP + IMAP test server)", "status": "added to compose.override.yaml with the sending feature" } ],
+    "skills": [
+      { "name": "accessibility-review", "source": "anthropics/knowledge-work-plugins@ac1fedc (Apache-2.0)", "scope": "project .claude/skills" },
+      { "name": "security stack (differential-review, semgrep, sharp-edges, security-and-hardening, security-requirement-extraction, owasp-top-10-testing, penetration-testing-with-strix, audit-prep-assistant)", "scope": "user, already installed" },
+      { "name": "design stack (impeccable, ui-ux-pro-max, frontend-design, web-design-guidelines)", "scope": "user, already installed" }
+    ],
+    "plugins": [ "ponytail, context7, typescript-lsp (Claude Code, user scope, already installed)" ],
+    "mcp": [
+      { "name": "next-devtools", "package": "next-devtools-mcp@0.4.2", "file": ".mcp.json" },
+      { "name": "playwright", "package": "@playwright/mcp@0.0.87 --headless --browser chromium", "file": ".mcp.json" },
+      { "name": "shadcn", "package": "shadcn@4.24.1 mcp", "file": ".mcp.json" }
+    ],
+    "cli": [ "semgrep 1.189.0 (uv tool)" ],
+    "security": { "everyLargeFeature": "differential-review + semgrep + /security-review + pnpm audit", "beforeFirstRelease": "Strix OWASP run against local stack only" },
+    "dependencyPolicy": { "updates": "Dependabot weekly grouped PRs (npm, actions, docker), 1-day cooldown", "minimumReleaseAge": "24h (pnpm-workspace.yaml)", "licences": "MIT, Apache-2.0, BSD, ISC only" },
+    "design": { "direction": "Glass effect based on the AppWave brand", "themes": ["light", "dark"], "file": "DESIGN.md" }
+  },
   "agents": [],
   "tracker": { "type": "none", "project": "", "autoSync": false, "map": {} },
   "stages": {
     "discover": "done",
     "deploy": "done",
     "init": "done",
-    "toolkit": "pending",
+    "toolkit": "done",
     "agents": "pending",
     "finalize": "pending"
   },
@@ -106,7 +138,17 @@
     { "stage": "init", "question": "Spec Kit", "answer": "Installed (specify CLI already present); initialised with the claude integration", "date": "2026-12-11" },
     { "stage": "init", "question": "Ponytail", "answer": "AGENTS.md copied from DietrichGebert/ponytail", "date": "2026-12-11" },
     { "stage": "init", "question": "Remote", "answer": "github.com/OpenWave-AppWave/Mailocean, public, open source (MIT)", "date": "2026-12-11" },
-    { "stage": "init", "question": "Secret scanning", "answer": "gitleaks as a GitHub Actions job (no local install)", "date": "2026-12-11" }
+    { "stage": "init", "question": "Secret scanning", "answer": "gitleaks as a GitHub Actions job (no local install)", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "CSV parser", "answer": "papaparse", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Template variables", "answer": "Own small renderer with tests (no liquidjs)", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Email editor", "answer": "Plain text with variable preview", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Local mail test server", "answer": "GreenMail (SMTP + IMAP) in compose.override", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Logs and errors", "answer": "pino JSON logs in Coolify, no external error tracker", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Agent tools", "answer": "next-devtools-mcp, Playwright MCP, shadcn MCP, @axe-core/playwright, accessibility-review skill; security-guidance plugin declined", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Security depth", "answer": "Semgrep CLI installed for the gate; Strix before the first production release", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Dependency policy", "answer": "Dependabot weekly grouped + pnpm minimumReleaseAge 24h + permissive licences only", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "Design direction", "answer": "Glass effect based on the AppWave brand, light + dark", "date": "2026-12-11" },
+    { "stage": "toolkit", "question": "First deploy", "answer": "Deployed empty app to Coolify; production DB is a Coolify-managed Postgres with daily backups", "date": "2026-12-11" }
   ],
   "features": {
     "largeSinceE2E": 0,
