@@ -694,11 +694,6 @@
     },
     "queue": [
       {
-        "id": "004-campaigns",
-        "title": "Campaigns and sequences",
-        "size": "large"
-      },
-      {
         "id": "005-sending",
         "title": "Sending with per-mailbox limits and unsubscribe",
         "size": "large"
@@ -762,13 +757,23 @@
         },
         "security": "0 critical/high, 2 medium, 4 low; all fixed except 1 low accepted (export/search cost at scale); recheck pass; Semgrep 0",
         "date": "2026-12-11"
+      },
+      {
+        "id": "004-campaigns",
+        "title": "Campaigns, sequences with A/B variants, products, preview and AI drafts",
+        "size": "large",
+        "spec": "specs/004-campaigns",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/8",
+        "tracker": "",
+        "tests": {
+          "unit": "130/130",
+          "db": "29/29",
+          "smoke": "2/2 local and production",
+          "e2e": "campaigns + contacts + smoke + live AI draft 7/7, a11y 4/4 (full suite deferred, 2 of 3)"
+        },
+        "security": "0 critical/high, 1 medium, 2 low, 4 info; fixed (plus ReDoS and subject sanitising); recheck pass; Semgrep 0",
+        "date": "2026-12-11"
       }
-    ],
-    "inProgress": {
-      "id": "004-campaigns",
-      "branch": "feature/004-campaigns",
-      "spec": "specs/004-campaigns",
-      "status": "security gate passed, PR pending review"
-    }
+    ]
   }
 }

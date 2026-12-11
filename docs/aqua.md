@@ -92,6 +92,7 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | Team login (invites, temporary passwords, deactivation, PL/EN, app shell) | [specs/001-team-auth](../specs/001-team-auth) | https://github.com/OpenWave-AppWave/Mailocean/pull/5 | unit 23/23, db 10/10, smoke 2/2 local and production, e2e 27/27 (full suite) | 1 high, 2 medium, 7 low found; all fixed except 2 low accepted with reasons (specs/001-team-auth/notes.md); recheck pass | 2026-12-11 |
 | Mailboxes and sending domains (SMTP/IMAP, DNS discovery, encrypted credentials, DKIM, DNS/blocklist checks, health checks) | [specs/002-mailboxes](../specs/002-mailboxes) | https://github.com/OpenWave-AppWave/Mailocean/pull/6 | unit 79/79, db 17/17, smoke 2/2 local and production, e2e 30/30 (full suite, GreenMail) | 1 high, 1 medium, 3 low, 4 info found; all fixed; recheck found SMTP socket leak, fixed and verified; Semgrep 0 | 2026-12-11 |
 | Contacts, lists, blocklist, CSV import and export | [specs/003-contacts](../specs/003-contacts) | https://github.com/OpenWave-AppWave/Mailocean/pull/7 | unit 117/117, db 25/25, smoke 2/2 local and production, e2e contacts + mailboxes + smoke 9/9, a11y 4/4 (full suite deferred, 1 of 3) | 0 critical/high, 2 medium, 4 low; all fixed except 1 low accepted (export/search cost at scale); recheck pass; Semgrep 0 | 2026-12-11 |
+| Campaigns, sequences with A/B variants, products, preview and AI drafts | [specs/004-campaigns](../specs/004-campaigns) | https://github.com/OpenWave-AppWave/Mailocean/pull/8 | unit 130/130, db 29/29, smoke 2/2 local and production, e2e campaigns + contacts + smoke + live AI draft 7/7, a11y 4/4 (full suite deferred, 2 of 3) | 0 critical/high, 1 medium, 2 low, 4 info; fixed (plus ReDoS and subject sanitising); recheck pass; Semgrep 0 | 2026-12-11 |
 
 ## Decisions
 
@@ -156,3 +157,9 @@ Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI ru
 | feature:003-contacts | Fields | Standard fields plus custom fields from extra CSV columns | 2026-12-11 |
 | feature:003-contacts | Address verification | Syntax plus MX/A per domain; invalid stored and excluded from campaigns | 2026-12-11 |
 | feature:003-contacts | Erasure | Hard delete with optional block; export, manual add/edit and bulk actions in scope; 50,000 rows per import | 2026-12-11 |
+| feature:004-campaigns | Split with sending | 004 builds and validates (draft); launch and sending in 005 | 2026-12-11 |
+| feature:004-campaigns | Products | Catalogue chosen per campaign | 2026-12-11 |
+| feature:004-campaigns | Format and personalisation | Plain text with mailbox signature; variables with fallbacks, spintax, A/B variants | 2026-12-11 |
+| feature:004-campaigns | Follow-ups and stopping | Same thread by default; reply stops the contact; optional stop for the whole company domain | 2026-12-11 |
+| feature:004-campaigns | Schedule | Mailbox rotation (sticky per contact), sending window, daily new-contact limit, optional business-day delays | 2026-12-11 |
+| feature:004-campaigns | AI | Draft generator; model gpt-6-luna (newest cheapest available), OPENAI_MODEL override | 2026-12-11 |
