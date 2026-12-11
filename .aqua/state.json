@@ -106,14 +106,28 @@
     "dependencyPolicy": { "updates": "Dependabot weekly grouped PRs (npm, actions, docker), 1-day cooldown", "minimumReleaseAge": "24h (pnpm-workspace.yaml)", "licences": "MIT, Apache-2.0, BSD, ISC only" },
     "design": { "direction": "Glass effect based on the AppWave brand", "themes": ["light", "dark"], "file": "DESIGN.md" }
   },
-  "agents": [],
+  "agents": [
+    { "name": "researcher", "file": ".claude/agents/researcher.md", "role": "Research approach, packages, pitfalls and sources before a large feature; read-only", "model": "sonnet", "skills": ["security-requirement-extraction", "sharp-edges", "find-skills", "context7 (plugin MCP)"] },
+    { "name": "architect", "file": ".claude/agents/architect.md", "role": "Spec to smallest plan that fits the codebase, [P] marks for parallel tasks; read-only", "model": "opus", "skills": ["sharp-edges", "security-requirement-extraction"] },
+    { "name": "implementer", "file": ".claude/agents/implementer.md", "role": "One task from tasks.md with tests; may install packages the plan names after pnpm audit; never commits", "model": "opus", "skills": ["ponytail", "security-and-hardening"] },
+    { "name": "security-reviewer", "file": ".claude/agents/security-reviewer.md", "role": "Security gate on the diff, pass/blocked verdict (high/critical block)", "model": "opus", "skills": ["differential-review", "semgrep", "security-review"] },
+    { "name": "test-runner", "file": ".claude/agents/test-runner.md", "role": "Lint, typecheck, unit, smoke, e2e and failure diagnosis; no code changes", "model": "sonnet", "skills": [] },
+    { "name": "designer", "file": ".claude/agents/designer.md", "role": "Build and review every UI change against DESIGN.md, a11y review, browser check", "model": "opus", "skills": ["impeccable", "frontend-design", "ui-ux-pro-max", "web-design-guidelines", "accessibility-review", "Playwright MCP", "shadcn MCP"] }
+  ],
+  "workflow": {
+    "largeFeature": "branch feature/<id> -> PR -> human review -> merge to main",
+    "smallChange": "directly on main",
+    "securityVerdict": "blocking for high and critical findings",
+    "parallelTasks": "independent [P] tasks of one feature may run as parallel implementers in separate git worktrees",
+    "designReview": "every UI change"
+  },
   "tracker": { "type": "none", "project": "", "autoSync": false, "map": {} },
   "stages": {
     "discover": "done",
     "deploy": "done",
     "init": "done",
     "toolkit": "done",
-    "agents": "pending",
+    "agents": "done",
     "finalize": "pending"
   },
   "decisions": [
@@ -148,7 +162,17 @@
     { "stage": "toolkit", "question": "Security depth", "answer": "Semgrep CLI installed for the gate; Strix before the first production release", "date": "2026-12-11" },
     { "stage": "toolkit", "question": "Dependency policy", "answer": "Dependabot weekly grouped + pnpm minimumReleaseAge 24h + permissive licences only", "date": "2026-12-11" },
     { "stage": "toolkit", "question": "Design direction", "answer": "Glass effect based on the AppWave brand, light + dark", "date": "2026-12-11" },
-    { "stage": "toolkit", "question": "First deploy", "answer": "Deployed empty app to Coolify; production DB is a Coolify-managed Postgres with daily backups", "date": "2026-12-11" }
+    { "stage": "toolkit", "question": "First deploy", "answer": "Deployed empty app to Coolify; production DB is a Coolify-managed Postgres with daily backups", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Which agents", "answer": "researcher, architect, implementer, security-reviewer, test-runner, designer (no deliverability-reviewer)", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Implementer autonomy", "answer": "May install packages named in the plan after pnpm audit; never commits", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Models", "answer": "opus for architect, implementer, security-reviewer, designer; sonnet for researcher, test-runner", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Change flow", "answer": "Large features on branches with PR and human review; small changes on main; security verdict blocks on high/critical", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Parallel implementers", "answer": "Allowed for [P] tasks in separate worktrees", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Designer review", "answer": "Every UI change", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Default theme", "answer": "Follow system; dark is the reference theme", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Backdrop glow", "answer": "Mint + sky", "date": "2026-12-11" },
+    { "stage": "agents", "question": "Unsubscribe classification colour", "answer": "Violet (coral reserved for errors)", "date": "2026-12-11" },
+    { "stage": "agents", "question": "AppWave logo in the app", "answer": "None; MailOcean wordmark only", "date": "2026-12-11" }
   ],
   "features": {
     "largeSinceE2E": 0,

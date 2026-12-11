@@ -308,7 +308,7 @@ Rules:
 ### App shell
 - Backdrop layer, then sidebar (Panel, full height, sticky) and main column. The top bar (Float, 56px, sticky, bottom `--border`) holds the page title or breadcrumb, a search/command trigger (⌘K), the theme toggle and the account menu.
 - Nav item: 36px tall, `md` radius, 16px icon, 14/500 `--text-secondary`. Hover uses `--accent`. Active is `--accent` + `--foreground` + a 2px `--brand-ink` **tide line** on the inner left edge, plus `aria-current="page"`.
-- Wordmark: "mailocean" in lowercase Inter 600, echoing AppWave's lowercase wordmark. Only the official white AppWave SVG may appear ("by AppWave"), on dark only, never recoloured.
+- Wordmark: "mailocean" in lowercase Inter 600, echoing AppWave's lowercase wordmark. The AppWave logo does not appear in the app.
 
 ### Data table
 - Container is Dense, `lg` radius, with toolbar (search, filters, column menu) inside its top padding. The header row is sticky Float with 12/500 `--muted-foreground` sentence case and sort icons.
