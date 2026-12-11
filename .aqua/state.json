@@ -57,14 +57,14 @@
       "dns": "GoDaddy, A record mailocean.appwave.dev -> 51.38.113.169, set manually by the user",
       "tls": "Coolify proxy with Let's Encrypt",
       "localPorts": "Host ports 5432 and 6379 are taken by grantaiv2 on the dev box; local Compose must use other host ports",
-      "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "awaiting key in .env", "godaddy": "manual DNS by user, A record live" },
+      "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "connected (key in .env, models endpoint 200)", "godaddy": "manual DNS by user, A record live" },
       "firstDeploy": { "date": "2026-12-11", "commit": "43fa81b", "result": "https://mailocean.appwave.dev/api/health 200 db up; smoke 2/2 against production; worker ready" }
     },
     "secretsFile": ".env",
     "secretNames": ["POSTGRES_PASSWORD", "DATABASE_URL", "OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
     "autoDeploy": false
   },
-  "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": false },
+  "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": true },
   "commands": {
     "install": "pnpm install --frozen-lockfile",
     "dev": "docker compose up -d db && pnpm dev (web) + pnpm dev:worker (worker)",
@@ -177,7 +177,15 @@
   "features": {
     "largeSinceE2E": 0,
     "lastE2E": { "date": "", "result": "" },
-    "queue": [],
+    "queue": [
+      { "id": "001-team-auth", "title": "Team login (invites, temporary passwords, deactivation, PL/EN, app shell)", "size": "large" },
+      { "id": "002-mailboxes", "title": "Mailboxes: SMTP/IMAP with DNS autodiscovery, encrypted credentials", "size": "large" },
+      { "id": "003-contacts", "title": "Contacts with CSV import", "size": "large" },
+      { "id": "004-campaigns", "title": "Campaigns and sequences", "size": "large" },
+      { "id": "005-sending", "title": "Sending with per-mailbox limits and unsubscribe", "size": "large" },
+      { "id": "006-replies-ai", "title": "Reply fetching and AI classification", "size": "large" },
+      { "id": "007-stats", "title": "Statistics", "size": "large" }
+    ],
     "history": []
   }
 }
