@@ -37,7 +37,8 @@ Further members are invited from the Team page with one-time links (valid 48 hou
 | `POSTGRES_PASSWORD` | Local compose only: password of the bundled Postgres (hex, embedded in `DATABASE_URL`) |
 | `BETTER_AUTH_SECRET` | Session signing secret, at least 32 random characters |
 | `BETTER_AUTH_URL` | Public URL of the app; invite links and secure cookies derive from it |
-| `OPENAI_API_KEY` | OpenAI key for reply classification and personalization (upcoming features) |
+| `OPENAI_API_KEY` | OpenAI key for AI sequence drafts and, later, reply classification; without it the AI draft button reports that AI is not configured |
+| `OPENAI_MODEL` | Optional model for AI drafts (default `gpt-6-luna`) |
 | `ENCRYPTION_KEYS` | Keys for mailbox passwords and DKIM private keys: `id:base64(32 bytes)`, comma-separated, first one encrypts (rotation: put the new key first, keep the old ones) |
 | `SPAMHAUS_DQS_KEY` | Optional free Spamhaus DQS key; without it the Spamhaus DBL check shows "No DQS key" |
 

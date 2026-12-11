@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, Globe, House, Mail, UserRound, Users } from "lucide-react";
+import { BookUser, Globe, House, Mail, Send, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,6 +8,7 @@ import { cn } from "cn";
 
 const ITEMS = [
   { href: "/", key: "home", icon: House },
+  { href: "/campaigns", key: "campaigns", icon: Send },
   { href: "/mailboxes", key: "mailboxes", icon: Mail },
   { href: "/domains", key: "domains", icon: Globe },
   { href: "/contacts", key: "contacts", icon: BookUser },

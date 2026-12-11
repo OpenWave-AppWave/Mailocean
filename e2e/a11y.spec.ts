@@ -19,8 +19,8 @@ async function audit(page: Page, path: string) {
 
 for (const variant of VARIANTS) {
   test(`pages have no WCAG 2.1 AA violations (${variant.colorScheme}, ${variant.locale})`, async ({ browser }) => {
-    // Thirteen pages per variant: more than the default 30 s.
-    test.setTimeout(120_000);
+    // Twenty pages per variant: far more than the default 30 s.
+    test.setTimeout(240_000);
     const visitor = await newUserPage(browser, variant);
     await audit(visitor, "/sign-in");
     await audit(visitor, "/invite/not-a-real-token");
@@ -29,10 +29,10 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist"]) await audit(page, path);
-    for (const prefix of ["/domains/", "/contacts/"]) {
-      await page.goto(prefix === "/domains/" ? "/domains" : "/contacts");
-      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
+    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new"]) await audit(page, path);
+    for (const prefix of ["/domains/", "/contacts/", "/campaigns/"]) {
+      await page.goto(prefix.slice(0, -1));
+      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
       if (href) await audit(page, href);
     }
   });

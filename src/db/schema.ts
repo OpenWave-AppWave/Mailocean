@@ -200,3 +200,104 @@ export const suppression = pgTable(
     check("suppression_kind_check", sql`${table.kind} in ('email', 'domain')`),
   ],
 );
+
+export const product = pgTable(
+  "product",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    url: text("url"),
+    benefits: text("benefits"),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("product_name_idx").on(sql`lower(${table.name})`)],
+);
+
+export const campaign = pgTable(
+  "campaign",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
+    audience: text("audience"),
+    // Launch states arrive with sending (005).
+    status: text("status", { enum: ["draft"] }).notNull().default("draft"),
+    timeZone: text("time_zone").notNull().default("Europe/Warsaw"),
+    // 0 = Sunday … 6 = Saturday.
+    sendDays: integer("send_days").array().notNull().default(sql`'{1,2,3,4,5}'`),
+    // Minutes after midnight in the campaign's time zone.
+    windowStart: integer("window_start").notNull().default(540),
+    windowEnd: integer("window_end").notNull().default(1020),
+    dailyNewLimit: integer("daily_new_limit").notNull().default(50),
+    businessDays: boolean("business_days").notNull().default(false),
+    stopOnCompanyReply: boolean("stop_on_company_reply").notNull().default(false),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("campaign_status_check", sql`${table.status} in ('draft')`),
+    check("campaign_window_check", sql`${table.windowStart} >= 0 and ${table.windowEnd} <= 1440 and ${table.windowStart} < ${table.windowEnd}`),
+    check("campaign_daily_limit_check", sql`${table.dailyNewLimit} between 1 and 1000`),
+  ],
+);
+
+export const campaignList = pgTable(
+  "campaign_list",
+  {
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => contactList.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.campaignId, table.listId] })],
+);
+
+export const campaignMailbox = pgTable(
+  "campaign_mailbox",
+  {
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id")
+      .notNull()
+      .references(() => mailbox.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.campaignId, table.mailboxId] })],
+);
+
+export const campaignStep = pgTable(
+  "campaign_step",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    delayDays: integer("delay_days").notNull().default(0),
+  },
+  (table) => [index("campaign_step_campaign_idx").on(table.campaignId, table.position)],
+);
+
+export const campaignVariant = pgTable(
+  "campaign_variant",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stepId: uuid("step_id")
+      .notNull()
+      .references(() => campaignStep.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    subject: text("subject").notNull().default(""),
+    body: text("body").notNull().default(""),
+  },
+  (table) => [index("campaign_variant_step_idx").on(table.stepId, table.position)],
+);
