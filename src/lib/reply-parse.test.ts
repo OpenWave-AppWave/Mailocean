@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, stripQuoted } from "./reply-parse";
+import { textForAi, bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, stripQuoted } from "./reply-parse";
 
 describe("isAutoReply", () => {
   it.each([
@@ -53,3 +53,8 @@ describe("free mail", () => {
 
 it("ignores Message-IDs with control characters", () => expect(messageIds("<a\u0000b@mo.example> <ok@mo.example>")).toEqual(["<ok@mo.example>"]));
 
+
+it("keeps only new text without contact details for the AI", () => {
+  expect(textForAi("Zadzwońcie: +48 600 100 200, jan@acme.pl, www.acme.pl\n\nW dniu 1.12 Ola <ola@x.pl> pisze:\n> stara treść")).toBe("Zadzwońcie: [phone], [email], [link]");
+  expect(textForAi("> tylko cytat")).toBe("");
+});

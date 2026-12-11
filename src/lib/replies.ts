@@ -2,11 +2,11 @@ import { and, count, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-
 import { type ParsedMail, simpleParser } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { toDisplayName } from "@/lib/compose-message";
-import { campaign, campaignContact, campaignVariant, contact, mailbox, product, reply, sentMessage, suppression } from "@/db/schema";
+import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
-import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, stripQuoted } from "@/lib/reply-parse";
+import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, textForAi } from "@/lib/reply-parse";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 
@@ -170,15 +170,16 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
 
   const ids = [parsed.inReplyTo ?? "", ...[parsed.references ?? []].flat()].flatMap((v) => messageIds(v));
   const sent = await sentFor(ids, box.id);
+  const answered = sent ? null : await memberThreadFor(ids, box.id);
   // Not in a thread we started: accept it from a contact this mailbox wrote to (newest enrolment).
   const enrolment = sent
     ? { contactId: sent.contactId, campaignId: sent.campaignId, campaignContactId: sent.campaignContactId, sentMessageId: sent.id as string | null }
-    : await enrolmentFor(fromEmail, box.id);
+    : (answered ?? (await enrolmentFor(fromEmail, box.id)));
   if (!enrolment) return false;
 
   const text = toStorable(parsed.text ?? "");
   // A thread we started proves itself (our Message-IDs are random); a From address alone can be forged.
-  const verified = Boolean(sent);
+  const verified = Boolean(sent || answered);
   const auto = isAutoReply(
     {
       autoSubmitted: String(parsed.headers.get("auto-submitted") ?? "") || undefined,
@@ -216,6 +217,19 @@ async function sentFor(ids: string[], mailboxId: string) {
     .from(sentMessage)
     .where(and(inArray(sentMessage.messageId, ids), eq(sentMessage.mailboxId, mailboxId)))
     .orderBy(desc(sentMessage.sentAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** A hand-written answer (feature 008) the message refers to: the thread continues the answered reply's. */
+async function memberThreadFor(ids: string[], mailboxId: string) {
+  if (ids.length === 0) return null;
+  const [row] = await db
+    .select({ contactId: reply.contactId, campaignId: reply.campaignId, campaignContactId: reply.campaignContactId, sentMessageId: reply.sentMessageId })
+    .from(memberMessage)
+    .innerJoin(reply, eq(reply.id, memberMessage.replyId))
+    .where(and(inArray(memberMessage.messageId, ids), eq(memberMessage.mailboxId, mailboxId), eq(memberMessage.status, "sent")))
+    .orderBy(desc(memberMessage.sentAt))
     .limit(1);
   return row ?? null;
 }
@@ -268,7 +282,7 @@ export async function classifyPending(classifier: Classifier = classifyReply) {
     const [prod] = r.campaignId
       ? await db.select({ name: product.name, description: product.description }).from(campaign).innerJoin(product, eq(product.id, campaign.productId)).where(eq(campaign.id, r.campaignId))
       : [];
-    const result = await classifier({ replyText: stripQuoted(r.body) || r.body.slice(0, 4000), ourText: ours?.body ?? "", product: prod ?? null });
+    const result = await classifier({ replyText: textForAi(r.body), ourText: ours?.body ?? "", product: prod ?? null });
     if (!result.ok) {
       await db.update(reply).set({ classifyAttempts: sql`${reply.classifyAttempts} + 1` }).where(eq(reply.id, r.id));
       if (result.error === "ai_not_configured") break;
@@ -379,26 +393,39 @@ export async function unhandledCount() {
 /** One reply with the conversation it belongs to: our messages and their replies in that campaign, oldest first. */
 export async function getConversation(id: string) {
   const [r] = await db
-    .select({ reply, contact: { id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName, company: contact.company, leadStatus: contact.leadStatus }, campaign: { id: campaign.id, name: campaign.name } })
+    .select({
+      reply,
+      contact: { id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName, company: contact.company, leadStatus: contact.leadStatus },
+      campaign: { id: campaign.id, name: campaign.name },
+      mailbox: mailbox.email,
+    })
     .from(reply)
     .innerJoin(contact, eq(contact.id, reply.contactId))
     .leftJoin(campaign, eq(campaign.id, reply.campaignId))
+    .leftJoin(mailbox, eq(mailbox.id, reply.mailboxId))
     .where(eq(reply.id, id));
   if (!r) return null;
   const sameCampaign = r.reply.campaignId ? eq(sentMessage.campaignId, r.reply.campaignId) : sql`false`;
-  const [ours, theirs] = await Promise.all([
+  const sameThread = r.reply.campaignId ? eq(memberMessage.campaignId, r.reply.campaignId) : eq(memberMessage.replyId, id);
+  const [ours, handWritten, theirs] = await Promise.all([
     db
       .select({ id: sentMessage.id, subject: sentMessage.subject, body: sentMessage.body, at: sentMessage.sentAt })
       .from(sentMessage)
       .where(and(eq(sentMessage.contactId, r.contact.id), sameCampaign, eq(sentMessage.status, "sent"))),
+    db
+      .select({ id: memberMessage.id, subject: memberMessage.subject, body: memberMessage.body, at: memberMessage.sentAt, sentBy: user.name })
+      .from(memberMessage)
+      .leftJoin(user, eq(user.id, memberMessage.sentById))
+      .where(and(eq(memberMessage.contactId, r.contact.id), sameThread, eq(memberMessage.status, "sent"))),
     db
       .select({ id: reply.id, subject: reply.subject, body: reply.body, at: reply.receivedAt, kind: reply.kind, fromEmail: reply.fromEmail, verified: reply.verified })
       .from(reply)
       .where(and(eq(reply.contactId, r.contact.id), r.reply.campaignId ? eq(reply.campaignId, r.reply.campaignId) : eq(reply.id, id))),
   ]);
   const thread = [
-    ...ours.map((m) => ({ ...m, from: "us" as const, fromEmail: null, verified: true })),
-    ...theirs.map((m) => ({ ...m, from: "them" as const })),
+    ...ours.map((m) => ({ ...m, from: "us" as const, fromEmail: null, verified: true, sentBy: null as string | null })),
+    ...handWritten.map((m) => ({ ...m, from: "us" as const, fromEmail: null, verified: true, sentBy: m.sentBy ?? "—" })),
+    ...theirs.map((m) => ({ ...m, from: "them" as const, sentBy: null as string | null })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
   return { ...r, thread };
 }

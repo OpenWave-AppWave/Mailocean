@@ -100,17 +100,19 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             <li key={m.id} className="grid gap-1 rounded-md border border-border p-3">
               <p className="text-sm font-medium">{m.subject}</p>
               <p className="text-xs text-text-secondary">
-                {t("history.meta", {
-                  campaign: m.campaign,
-                  step: m.stepIndex + 1,
-                  mailbox: m.mailbox ?? "—",
-                  date: format.dateTime(m.sentAt, { dateStyle: "medium", timeStyle: "short" }),
-                })}
+                {m.stepIndex === null
+                  ? t("history.handMeta", { member: m.sentBy ?? "—", mailbox: m.mailbox ?? "—", date: format.dateTime(m.sentAt, { dateStyle: "medium", timeStyle: "short" }) })
+                  : t("history.meta", {
+                      campaign: m.campaign ?? "—",
+                      step: m.stepIndex + 1,
+                      mailbox: m.mailbox ?? "—",
+                      date: format.dateTime(m.sentAt, { dateStyle: "medium", timeStyle: "short" }),
+                    })}
                 {m.status === "failed" && <span className="text-destructive"> · {t("history.failed", { error: m.error ?? "" })}</span>}
               </p>
               <details>
                 <summary className="cursor-pointer text-xs text-text-secondary">{t("history.body")}</summary>
-                <div className="mt-2 whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">{m.body}</div>
+                <div className="mt-2 rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
               </details>
             </li>
           ))}

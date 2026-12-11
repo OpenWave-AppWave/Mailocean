@@ -1,15 +1,16 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaignContact, contact, reply, sentMessage, suppression } from "@/db/schema";
+import { campaignContact, contact, mailbox, memberMessage, reply, sentMessage, suppression } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listLeads, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
-import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
+import { sendMemberReply } from "@/lib/member-reply";
+import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -216,5 +217,81 @@ describe("classification", () => {
     await classifyPending(async () => ({ ok: true, value: { category: "interested", summary: "x" } }));
     const [after] = await db.select().from(reply).where(eq(reply.id, coldReply.id));
     expect(after).toMatchObject({ category: "other", categorySetBy: "member" });
+  });
+});
+
+describe("member replies", () => {
+  /** A campaign message to one contact and their in-thread reply, stored by a poll. */
+  async function answeredThread() {
+    const email = `kamil@klient-${tag()}.example`;
+    const { boxId, sent } = await sentCampaign([email]);
+    const first = await raw({ from: email, to: "x@y", subject: "Re: Pytanie", inReplyTo: sent[0].messageId, text: "Chętnie porozmawiam." });
+    const inbox = [{ from: email, ids: [sent[0].messageId], source: first }];
+    await pollMailbox(boxId, fakeInbox(inbox).fetcher);
+    const [stored] = await db.select().from(reply).where(eq(reply.fromEmail, email));
+    return { email, boxId, sent, stored, inbox };
+  }
+  const outbox: OutgoingMail[] = [];
+  const delivered: Sender = async (mail) => {
+    outbox.push(mail);
+    return { ok: true };
+  };
+
+  it("answers in the thread once, marks the reply handled, moves a new lead on and threads the next reply", async () => {
+    const t = await answeredThread();
+    await setReplyCategory(t.stored.id, "interested");
+    const id = randomUUID();
+    const before = outbox.length;
+    const send = () => sendMemberReply({ id, replyId: t.stored.id, body: "Dziękuję, zadzwonię jutro.", memberId: actor }, delivered);
+    expect(await send()).toEqual({ ok: true });
+    expect(await send()).toEqual({ ok: true });
+    expect(outbox.length - before).toBe(1);
+    const mail = outbox.at(-1) as OutgoingMail;
+    expect(mail.to.address).toBe(t.email);
+    expect(mail.copyToSent).toBe(true);
+    expect(mail.message.subject).toBe("Re: Pytanie");
+    expect(mail.message.headers["In-Reply-To"]).toBe(t.stored.messageId);
+    expect(mail.message.headers.References).toContain(t.sent[0].messageId);
+    expect(mail.message.text).toContain("Dziękuję, zadzwonię jutro.");
+
+    const [after] = await db.select({ handled: reply.handled }).from(reply).where(eq(reply.id, t.stored.id));
+    expect(after.handled).toBe(true);
+    const [lead] = await db.select({ status: contact.leadStatus }).from(contact).where(eq(contact.id, t.stored.contactId));
+    expect(lead.status).toBe("in_progress");
+    expect(await usedToday(t.boxId, new Date())).toBe(2);
+
+    // The contact answers our hand-written message: matched to the thread and verified.
+    const next = await raw({ from: t.email, to: "x@y", subject: "Re: Pytanie", inReplyTo: mail.message.messageId, text: "Pasuje mi 10:00." });
+    await pollMailbox(t.boxId, fakeInbox([...t.inbox, { from: t.email, ids: [mail.message.messageId], source: next }]).fetcher);
+    const [second] = await db.select().from(reply).where(and(eq(reply.fromEmail, t.email), eq(reply.body, "Pasuje mi 10:00.\n")));
+    expect(second).toMatchObject({ verified: true, campaignId: t.stored.campaignId });
+    const conversation = await getConversation(second.id);
+    // The fake inbox dates replies an hour ahead, so only the content of the thread is compared.
+    expect(conversation?.thread.map((m) => m.sentBy ?? m.from).sort()).toEqual(["Actor", "them", "them", "us"]);
+  });
+
+  it("retries a failed send with the same draft and refuses blocked addresses and broken mailboxes", async () => {
+    const t = await answeredThread();
+    const id = randomUUID();
+    // A refusal delivered nothing: the same draft may be sent again.
+    const refused: Sender = async () => ({ ok: false, kind: "auth", code: "wrong_password" });
+    expect(await sendMemberReply({ id, replyId: t.stored.id, body: "Odpowiedź", memberId: actor }, refused)).toEqual({ ok: false, error: "send_auth" });
+    const [failed] = await db.select({ status: memberMessage.status, error: memberMessage.error }).from(memberMessage).where(eq(memberMessage.id, id));
+    expect(failed).toEqual({ status: "failed", error: "wrong_password" });
+    expect(await sendMemberReply({ id, replyId: t.stored.id, body: "Odpowiedź", memberId: actor }, delivered)).toEqual({ ok: true });
+
+    // A timeout may have delivered it: the same draft is never sent again automatically.
+    const unclear = randomUUID();
+    const timeout: Sender = async () => ({ ok: false, kind: "transient", code: "timeout" });
+    expect(await sendMemberReply({ id: unclear, replyId: t.stored.id, body: "Druga", memberId: actor }, timeout)).toEqual({ ok: false, error: "send_uncertain" });
+    const sentBefore = outbox.length;
+    expect(await sendMemberReply({ id: unclear, replyId: t.stored.id, body: "Druga", memberId: actor }, delivered)).toEqual({ ok: false, error: "send_uncertain" });
+    expect(outbox.length).toBe(sentBefore);
+
+    await addSuppressions(actor, [{ kind: "domain", value: t.email.split("@")[1] }]);
+    expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "Jeszcze raz", memberId: actor }, delivered)).toEqual({ ok: false, error: "blocked" });
+    await db.update(mailbox).set({ status: "auth_failed" }).where(eq(mailbox.id, t.boxId));
+    expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "Jeszcze raz", memberId: actor }, delivered)).toEqual({ ok: false, error: "mailbox_unavailable" });
+    expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "   ", memberId: actor }, delivered)).toEqual({ ok: false, error: "invalid_body" });
   });
 });

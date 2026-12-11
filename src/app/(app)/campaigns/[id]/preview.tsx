@@ -118,7 +118,7 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
                   <p className="text-sm">
                     <span className="font-medium">{t("subject")}:</span> <WithGaps text={v.subject} />
                   </p>
-                  <div className="whitespace-pre-wrap rounded-md bg-muted/50 p-3 text-sm">
+                  <div className="rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                     <WithGaps text={v.body} />
                   </div>
                   {v.missing.length > 0 && <p className="text-xs text-destructive">{t("missing", { names: v.missing.join(", ") })}</p>}

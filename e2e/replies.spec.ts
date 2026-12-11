@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { createMember, expect, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, deliver, header, inbox, replyPoll, sendTick } from "./mail";
 
-test("a reply in the thread appears in the inbox and stops the sequence", async ({ page }) => {
-  test.setTimeout(180_000);
-  await signIn(page, createMember("replies"));
+test("a reply in the thread appears in the inbox, gets answered from MailOcean and stops the sequence", async ({ page }) => {
+  test.setTimeout(240_000);
+  const member = createMember("replies");
+  await signIn(page, member);
   const r = randomBytes(4).toString("hex");
   const recipient = `klient.${r}@gmail.com`;
   const sender = `ola.${r}@mo-${r}.example.test`;
@@ -75,8 +76,36 @@ test("a reply in the thread appears in the inbox and stops the sequence", async 
 
   await page.getByLabel("Category").selectOption("meeting");
   await expect(page.getByLabel("Lead status")).toHaveValue("new");
-  await page.getByRole("button", { name: "Mark as handled" }).click();
+
+  // Answer from MailOcean: same mailbox, same thread; sending marks the reply handled.
+  await expect(page.getByRole("region", { name: "Reply" })).toContainText(`From ${sender} to ${recipient}`);
+  await page.getByLabel("Your answer").fill("Dziękuję! Zadzwonię w czwartek o 10.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByRole("region", { name: "Reply" }).getByRole("status")).toContainText("Sent.");
   await expect(page.getByRole("button", { name: "Move back to unhandled" })).toBeVisible();
+  await expect(page.getByLabel("Lead status")).toHaveValue("in_progress");
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  await expect(conversation.getByRole("listitem")).toHaveCount(3);
+  await expect(conversation.getByText(`Us · ${member.name}`)).toBeVisible();
+  await expect.poll(async () => (await inbox(recipient)).length).toBe(2);
+  const answer = (await inbox(recipient))[1];
+  expect(answer.subject).toBe(`Re: ${first.subject}`);
+  const answerId = header(answer.source, "Message-ID") ?? "";
+  expect(header(answer.source, "References")).toContain(firstId);
+
+  // The contact writes back to our answer: it joins the same conversation.
+  await deliver({
+    from: { name: `Kamil${r}`, address: recipient },
+    to: "jan@example.test",
+    subject: `Re: ${first.subject}`,
+    inReplyTo: answerId,
+    references: [firstId, answerId],
+    text: "Super, do usłyszenia.",
+  });
+  await expect.poll(() => replyPoll().stored, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  await page.reload();
+  await expect(conversation.getByRole("listitem")).toHaveCount(4);
+  await expect(conversation.getByText("Super, do usłyszenia.")).toBeVisible();
 
   await page.goto("/inbox/leads");
   await expect(page.getByRole("link", { name: `Kamil${r}` })).toBeVisible();
@@ -84,7 +113,7 @@ test("a reply in the thread appears in the inbox and stops the sequence", async 
   // The sequence stopped: the follow-up never goes out.
   sendTick();
   sendTick();
-  expect(await inbox(recipient)).toHaveLength(1);
+  expect(await inbox(recipient)).toHaveLength(2);
   await page.goto("/campaigns");
   await page.getByRole("link", { name: `Odp ${r}` }).click();
   await expect(page.getByRole("region", { name: "Sending" }).getByText("Replied").locator("..")).toContainText("1");

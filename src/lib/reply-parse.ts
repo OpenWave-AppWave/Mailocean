@@ -63,3 +63,19 @@ const FREE_MAIL = new Set([
 ]);
 export const isFreeMailDomain = (domain: string) => FREE_MAIL.has(domain.toLowerCase());
 
+
+/**
+ * What an AI request may see of a reply: the new text only (quotes cut), without addresses, links or
+ * phone numbers. Empty when nothing new is left, never the raw body.
+ */
+export function textForAi(body: string) {
+  return stripQuoted(body)
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith(">"))
+    .join("\n")
+    .trim()
+    .replace(/[^\s@<>,;:()]+@[a-z0-9.-]*[a-z0-9]/gi, "[email]")
+    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "[link]")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[phone]")
+    .slice(0, 4000);
+}
