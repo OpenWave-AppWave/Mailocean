@@ -126,7 +126,7 @@ describe("pollMailbox", () => {
     expect(conversation?.thread.map((m) => m.from)).toEqual(["us", "them"]);
   });
 
-  it("stops the whole company on request, but not for free mail domains", { timeout: 60_000 }, async () => {
+  it("stops the whole company on request, but not for free mail domains", async () => {
     const d = `corp-${tag()}.example`;
     const free = `${tag()}@gmail.com`;
     const { campaignId, boxId, sent } = await sentCampaign([`a@${d}`, `b@${d}`, free, `${tag()}x@gmail.com`], true);

@@ -105,6 +105,12 @@ export const mailbox = pgTable(
     // IMAP UIDs go up to 2^32 - 1.
     imapLastUid: bigint("imap_last_uid", { mode: "number" }),
     repliesCheckedAt: timestamp("replies_checked_at"),
+    // Warm-up (feature 009): the ramp restarts at warmupStartedAt; warmupNextAt spaces and reserves sends.
+    warmupEnabled: boolean("warmup_enabled").notNull().default(false),
+    warmupStartedAt: timestamp("warmup_started_at"),
+    warmupDailyMax: integer("warmup_daily_max").notNull().default(20),
+    warmupReplyRate: integer("warmup_reply_rate").notNull().default(30),
+    warmupNextAt: timestamp("warmup_next_at"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -471,4 +477,33 @@ export const memberMessage = pgTable(
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [index("member_message_mailbox_idx").on(table.mailboxId, table.sentAt), index("member_message_contact_idx").on(table.contactId)],
+);
+
+export const WARMUP_PLACEMENTS = ["inbox", "spam", "missing"] as const;
+
+/** A warm-up message between two MailOcean mailboxes (feature 009), recognised on arrival by its Message-ID. */
+export const warmupMessage = pgTable(
+  "warmup_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromMailboxId: uuid("from_mailbox_id")
+      .notNull()
+      .references(() => mailbox.id, { onDelete: "cascade" }),
+    toMailboxId: uuid("to_mailbox_id")
+      .notNull()
+      .references(() => mailbox.id, { onDelete: "cascade" }),
+    // The message this one answers; answers are never answered again.
+    parentId: uuid("parent_id").references((): AnyPgColumn => warmupMessage.id, { onDelete: "set null" }),
+    messageId: text("message_id").notNull().unique(),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
+    error: text("error"),
+    placement: text("placement", { enum: WARMUP_PLACEMENTS }),
+    sentAt: timestamp("sent_at").defaultNow().notNull(),
+    checkedAt: timestamp("checked_at"),
+  },
+  (table) => [
+    index("warmup_message_from_idx").on(table.fromMailboxId, table.sentAt),
+    index("warmup_message_pending_idx").on(table.toMailboxId, table.sentAt).where(sql`${table.placement} is null and ${table.status} = 'sent'`),
+  ],
 );

@@ -85,7 +85,10 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
     ).map((r) => r.email),
   );
   const ownIds = `@${box.email.split("@")[1]}>`;
-  const filter: MailFilter = (h) => (recipients.has(h.from) ? CONTACT_LIMIT : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds)) ? OTHER_LIMIT : 0);
+  // Mail between our own mailboxes is warm-up (feature 009), never a reply.
+  const ours = new Set((await db.select({ email: mailbox.email }).from(mailbox)).map((m) => m.email));
+  const filter: MailFilter = (h) =>
+    ours.has(h.from) ? 0 : recipients.has(h.from) ? CONTACT_LIMIT : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds)) ? OTHER_LIMIT : 0;
 
   let stored = 0;
   try {
