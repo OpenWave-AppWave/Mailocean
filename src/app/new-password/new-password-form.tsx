@@ -15,7 +15,7 @@ export function NewPasswordForm() {
       <Field id="password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} label={t("account.newPassword")} help={t("invite.passwordHelp")} />
       <Field id="repeat" name="repeat" type="password" autoComplete="new-password" required maxLength={128} label={t("account.repeatPassword")} />
       {state.error && <FormMessage error={t(`errors.${state.error}`)} />}
-      <Button type="submit" disabled={pending}>
+      <Button pending={pending} type="submit">
         {pending ? t("common.saving") : t("newPassword.submit")}
       </Button>
     </form>

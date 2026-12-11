@@ -90,7 +90,10 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
                   className="grid gap-1 rounded-md px-3 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
                 >
                   <span className="grid min-w-0">
-                    <span className={r.handled ? "truncate text-sm" : "truncate text-sm font-semibold"}>{r.fromName || r.fromEmail}</span>
+                    <span className={r.handled ? "truncate text-sm text-text-secondary" : "flex min-w-0 items-center gap-2 text-sm font-semibold"}>
+                      {!r.handled && <span aria-hidden="true" className="size-1.5 shrink-0 animate-pop rounded-full bg-brand" />}
+                      <span className="truncate">{r.fromName || r.fromEmail}</span>
+                    </span>
                     <span className="truncate text-xs text-muted-foreground">{[r.fromName && r.fromEmail, r.company, r.campaign].filter(Boolean).join(" · ")}</span>
                     {!r.verified && <span className="text-xs text-warning">{t("unverified")}</span>}
                   </span>

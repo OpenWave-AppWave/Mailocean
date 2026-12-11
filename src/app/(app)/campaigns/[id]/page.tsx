@@ -46,7 +46,15 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
           <h3 id="status" className="text-base font-semibold">
             {t("launch.title")}
           </h3>
-          <span className={data.status === "active" ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>{t(`status.${data.status}`)}</span>
+          <span className={data.status === "active" ? "inline-flex items-center gap-2 text-sm font-medium text-success" : "text-sm text-text-secondary"}>
+            {data.status === "active" && (
+              <span aria-hidden="true" className="relative inline-flex size-2">
+                <span className="absolute inset-0 animate-live rounded-full bg-brand" />
+                <span className="relative size-2 rounded-full bg-brand" />
+              </span>
+            )}
+            {t(`status.${data.status}`)}
+          </span>
         </div>
         <LaunchControls campaignId={id} status={data.status} ready={readiness?.ready ?? false} />
         {data.status !== "draft" && (

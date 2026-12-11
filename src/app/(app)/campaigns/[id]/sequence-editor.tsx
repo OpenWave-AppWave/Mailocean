@@ -133,7 +133,7 @@ export function SequenceEditor({
               <option value="en">{t("campaigns.sequence.ai.en")}</option>
             </NativeSelect>
           </div>
-          <Button type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
+          <Button pending={pending} type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
             {pending ? t("campaigns.sequence.ai.writing") : t("campaigns.sequence.ai.write")}
           </Button>
         </div>
@@ -273,7 +273,7 @@ export function SequenceEditor({
             {t("campaigns.sequence.addStep")}
           </Button>
         )}
-        <Button type="button" disabled={pending} onClick={save}>
+        <Button pending={pending} type="button" onClick={save}>
           {pending ? t("common.saving") : t("campaigns.sequence.save")}
         </Button>
         <FormMessage error={message.error} success={message.success} />

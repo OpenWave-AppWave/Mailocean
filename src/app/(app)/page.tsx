@@ -81,11 +81,11 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <h2 id="totals" className="sr-only">
               {t("totals")}
             </h2>
-            <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-              {tiles.map((tile) => (
-                <div key={tile.key} className="glass-panel grid gap-1 rounded-lg p-4">
-                  <dt className="text-xs font-medium text-text-secondary">{t(tile.key)}</dt>
-                  <dd className="text-2xl font-semibold tabular-nums tracking-tight">{tile.value}</dd>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] sm:gap-4">
+              {tiles.map((tile, i) => (
+                <div key={tile.key} className="glass-panel grid animate-enter gap-1 rounded-lg p-5" style={{ animationDelay: `${i * 40}ms` }}>
+                  <dt className="text-xs font-medium text-muted-foreground">{t(tile.key)}</dt>
+                  <dd className="text-3xl font-semibold tracking-tight tabular-nums">{tile.value}</dd>
                   <dd className={tile.warn ? "text-xs font-medium text-destructive" : "text-xs text-text-secondary"}>{tile.note}</dd>
                 </div>
               ))}

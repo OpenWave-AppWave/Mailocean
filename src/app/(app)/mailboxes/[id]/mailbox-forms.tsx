@@ -47,7 +47,7 @@ export function EditMailboxForm({ id, cap, initial }: { id: string; cap: number;
         passwordRequired={false}
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("common.save")}
         </Button>
         <FormMessage error={message.error} success={message.success} />
@@ -73,7 +73,7 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={pending} onClick={() => run(() => testMailboxAction(id), t("mailboxes.detail.tested"))}>
+        <Button pending={pending} variant="secondary" onClick={() => run(() => testMailboxAction(id), t("mailboxes.detail.tested"))}>
           {pending ? t("mailboxes.detail.testing") : t("mailboxes.detail.test")}
         </Button>
         <Button variant="secondary" disabled={pending} onClick={() => run(() => setMailboxPausedAction(id, !paused))}>

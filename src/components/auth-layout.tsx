@@ -8,8 +8,8 @@ export function AuthLayout({ title, description, children }: { title: string; de
   return (
     <main className="grid min-h-dvh place-items-center p-4">
       <div className="grid w-full max-w-sm gap-6">
-        <Wordmark className="justify-self-center" />
-        <section className="glass-dense grid gap-5 rounded-xl p-6">
+        <Wordmark large className="justify-self-center" />
+        <section className="glass-dense grid animate-enter gap-5 rounded-xl p-6">
           <div className="grid gap-1.5">
             <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
             {description && <p className="text-sm text-text-secondary">{description}</p>}
