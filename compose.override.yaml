@@ -1,0 +1,8 @@
+# Local development only: publish ports on loopback. 5432 is taken on the dev box, so Postgres uses 5433.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"
+  web:
+    ports:
+      - "127.0.0.1:3000:3000"
