@@ -12,6 +12,7 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   await page.goto("/contacts/lists");
   await page.getByLabel("New list").fill(`Wysyłka ${r}`);
   await page.getByRole("button", { name: "Create list" }).click();
+  await expect(page.getByRole("link", { name: `Wysyłka ${r}` })).toBeVisible();
   await page.goto("/contacts/new");
   await page.getByLabel("Email").fill(recipient);
   await page.getByLabel("First name").fill("Ewa");
