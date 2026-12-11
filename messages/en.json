@@ -24,7 +24,10 @@
     "team": "Team",
     "account": "Account",
     "openMenu": "Open menu",
-    "accountMenu": "Account menu"
+    "accountMenu": "Account menu",
+    "mailboxes": "Mailboxes",
+    "domains": "Domains",
+    "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}"
   },
   "theme": {
     "label": "Theme",
@@ -163,5 +166,131 @@
     "title": "Set a new password",
     "body": "You signed in with a temporary password. Set your own to continue.",
     "submit": "Set password"
+  },
+  "mailboxes": {
+    "title": "Mailboxes",
+    "add": "Add mailbox",
+    "empty": "No mailboxes yet.",
+    "emptyBody": "Add the first mailbox your team will send campaigns from.",
+    "columns": {
+      "mailbox": "Mailbox",
+      "status": "Status",
+      "usage": "Sent today",
+      "domain": "Domain",
+      "checked": "Last test",
+      "addedBy": "Added by"
+    },
+    "status": {
+      "ok": "Working",
+      "auth_failed": "Needs reconnecting",
+      "connection_failed": "Connection problem",
+      "paused": "Paused",
+      "never": "not yet"
+    },
+    "new": {
+      "title": "New mailbox",
+      "emailStep": "Mailbox address",
+      "emailHelp": "We will try to read the server settings from the domain's DNS.",
+      "discover": "Continue",
+      "discovering": "Checking DNS…",
+      "sourceMx": "Settings detected from the domain's MX record. Check them before saving.",
+      "sourceSrv": "Settings detected from the domain's SRV records. Check them before saving.",
+      "sourceManual": "No servers could be detected. Enter the details from your mail provider.",
+      "googleHelp": "Google needs an app password (16 characters), not your normal password. Create one at myaccount.google.com/apppasswords after turning on 2-Step Verification.",
+      "save": "Test and save",
+      "saving": "Testing the login…",
+      "back": "Change address"
+    },
+    "fields": {
+      "displayName": "Sender name",
+      "displayNameHelp": "Shown to recipients, e.g. \"Ola from Acme\".",
+      "username": "Login",
+      "password": "Password",
+      "passwordKeep": "New password (leave empty to keep the current one)",
+      "smtpHost": "SMTP server",
+      "smtpPort": "SMTP port",
+      "smtpPortHelp": "465 (SSL/TLS) or 587 (STARTTLS)",
+      "imapHost": "IMAP server",
+      "imapPort": "IMAP port",
+      "imapPortHelp": "993 (SSL/TLS) or 143 (STARTTLS)",
+      "dailyLimit": "Daily limit",
+      "dailyLimitHelp": "At most {cap} for this provider. 30–50 is recommended for cold outreach.",
+      "minInterval": "Minimum gap (min)",
+      "signature": "Signature",
+      "signatureHelp": "Plain text added below messages."
+    },
+    "detail": {
+      "settings": "Settings",
+      "health": "Status",
+      "lastCheck": "Last test: {date}",
+      "test": "Test now",
+      "testing": "Testing…",
+      "pause": "Pause",
+      "resume": "Resume",
+      "delete": "Remove mailbox",
+      "deleteTitle": "Remove {email}?",
+      "deleteBody": "The mailbox and its stored password are deleted. The domain and its DKIM key stay.",
+      "saved": "Saved.",
+      "tested": "Test finished.",
+      "domainLink": "Authentication of {domain}"
+    },
+    "connection": {
+      "wrong_password": "wrong login or password (for Google use an app password)",
+      "host_not_found": "server not found",
+      "connection_refused": "the server refused the connection",
+      "tls_error": "TLS or certificate error",
+      "timeout": "the server did not answer in time",
+      "address_not_allowed": "this server address is not allowed",
+      "port_not_allowed": "port not allowed",
+      "connection_failed": "could not connect"
+    },
+    "errors": {
+      "microsoft_unsupported": "Microsoft 365 and Outlook.com mailboxes need OAuth sign-in, which MailOcean does not support yet.",
+      "already_connected": "This mailbox is already connected.",
+      "rate_limited": "Too many tests in a short time. Try again in a minute.",
+      "limit_too_high": "The daily limit is above the provider's maximum.",
+      "invalid_settings": "Check the form fields.",
+      "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes."
+    }
+  },
+  "domains": {
+    "title": "Domains",
+    "empty": "Domains appear once the first mailbox is added.",
+    "check": "Check DNS",
+    "checking": "Checking…",
+    "checkedAt": "Checked {date}",
+    "neverChecked": "Not checked yet",
+    "records": "Records to add to DNS",
+    "recordsHelp": "Add them at the domain's DNS provider. Paste the long DKIM value in full; DNS panels usually split it automatically.",
+    "recordName": "Name",
+    "recordValue": "Value",
+    "results": "Results",
+    "dmarcEmail": "DMARC report address",
+    "dmarcEmailHelp": "Optional. Reports can be numerous; a separate mailbox is a good idea.",
+    "save": "Save",
+    "checks": {
+      "spf": "SPF",
+      "dkim": "MailOcean DKIM",
+      "googleDkim": "Google DKIM",
+      "dmarc": "DMARC",
+      "surbl": "SURBL",
+      "spamhaus": "Spamhaus DBL"
+    },
+    "status": {
+      "ok": "OK",
+      "missing": "Missing",
+      "invalid": "Problem",
+      "unchecked": "Not checked",
+      "clean": "Clean",
+      "listed": "Listed",
+      "not_configured": "No DQS key"
+    },
+    "detail": {
+      "multiple_records": "several records, there must be one",
+      "provider_not_included": "provider include missing",
+      "key_mismatch": "the published key differs"
+    },
+    "policy": "policy: {policy}",
+    "mailboxes": "Mailboxes on this domain"
   }
 }
