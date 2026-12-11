@@ -1,6 +1,7 @@
 import { PgBoss } from "pg-boss";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
+import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -27,6 +28,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async (signal) => {
       const s = await withoutQueryValues(runSendTick(undefined, undefined, signal));
       return s.sent + s.bounced + s.failed + s.stopped ? `sent ${s.sent}, bounced ${s.bounced}, failed ${s.failed}, stopped ${s.stopped}` : null;
+    },
+  },
+  // Replies, auto-replies and bounces every 5 minutes; each mailbox poll is capped at 120 s, three at a time.
+  {
+    name: "reply-poll",
+    cron: "*/5 * * * *",
+    expireInSeconds: 1800,
+    run: async (signal) => {
+      const s = await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal));
+      return s.stored + s.failed + s.classified ? `stored ${s.stored}, classified ${s.classified}, failed mailboxes ${s.failed}` : null;
     },
   },
 ];

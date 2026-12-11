@@ -29,7 +29,9 @@
     "domains": "Domeny",
     "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}",
     "contacts": "Kontakty",
-    "campaigns": "Kampanie"
+    "campaigns": "Kampanie",
+    "inbox": "Odpowiedzi",
+    "unhandled": "{count, plural, one {# nowa odpowiedź} few {# nowe odpowiedzi} many {# nowych odpowiedzi} other {# nowe odpowiedzi}}"
   },
   "theme": {
     "label": "Motyw",
@@ -700,7 +702,8 @@
           "bounced": "Odbite",
           "blocked": "Zablokowani",
           "invalid": "Nieprawidłowe adresy",
-          "failed": "Błędy wysyłki"
+          "failed": "Błędy wysyłki",
+          "replied": "Odpowiedzieli"
         }
       }
     }
@@ -711,5 +714,72 @@
     "button": "Wypisz mnie",
     "done": "Gotowe. Nie wyślemy już wiadomości na ten adres.",
     "invalid": "Ten link jest nieprawidłowy lub nieaktualny."
+  },
+  "inbox": {
+    "title": "Odpowiedzi",
+    "tabs": {
+      "label": "Sekcje odpowiedzi",
+      "replies": "Skrzynka",
+      "leads": "Leady"
+    },
+    "empty": "Brak odpowiedzi spełniających kryteria.",
+    "filters": {
+      "kind": "Rodzaj",
+      "category": "Kategoria",
+      "anyCategory": "Dowolna",
+      "campaign": "Kampania",
+      "allCampaigns": "Wszystkie kampanie",
+      "showHandled": "Pokaż obsłużone",
+      "apply": "Filtruj"
+    },
+    "kinds": {
+      "reply": "Odpowiedzi",
+      "auto_reply": "Autoodpowiedzi",
+      "bounce": "Zwroty (bounce)"
+    },
+    "categories": {
+      "interested": "Zainteresowany",
+      "meeting": "Spotkanie",
+      "question": "Pytanie",
+      "not_now": "Nie teraz",
+      "not_interested": "Niezainteresowany",
+      "unsubscribe": "Wypisz",
+      "wrong_person": "Nie ta osoba",
+      "other": "Inne",
+      "unclassified": "Bez kategorii"
+    },
+    "conversation": "Rozmowa",
+    "noSubject": "(bez tematu)",
+    "summary": "Podsumowanie",
+    "byAi": "według AI",
+    "fromUs": "My",
+    "category": "Kategoria",
+    "leadStatus": "Status leada",
+    "markHandled": "Oznacz jako obsłużone",
+    "markUnhandled": "Przywróć do nieobsłużonych",
+    "error": "Nie udało się zapisać zmiany.",
+    "contactReplies": "Odpowiedzi od kontaktu",
+    "leads": {
+      "title": "{count, plural, one {# lead} few {# leady} many {# leadów} other {# leady}}",
+      "empty": "Nie ma jeszcze leadów. Kontakty trafiają tu po odpowiedziach z kategorią Zainteresowany, Spotkanie lub Pytanie.",
+      "filter": "Filtr statusu",
+      "all": "Wszystkie",
+      "none": "Nie jest leadem",
+      "contact": "Kontakt",
+      "campaign": "Kampania",
+      "lastReply": "Ostatnia odpowiedź",
+      "since": "Od",
+      "statusFor": "Status leada dla {name}",
+      "status": {
+        "new": "Nowy",
+        "in_progress": "W toku",
+        "won": "Wygrany",
+        "lost": "Przegrany"
+      }
+    },
+    "otherSender": "inny adres niż kontakt",
+    "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
+    "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
+    "block": "Zablokuj adres"
   }
 }

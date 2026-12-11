@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, Globe, House, Mail, Send, UserRound, Users } from "lucide-react";
+import { BookUser, Globe, House, Inbox, Mail, Send, UserRound, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -8,6 +8,7 @@ import { cn } from "cn";
 
 const ITEMS = [
   { href: "/", key: "home", icon: House },
+  { href: "/inbox", key: "inbox", icon: Inbox },
   { href: "/campaigns", key: "campaigns", icon: Send },
   { href: "/mailboxes", key: "mailboxes", icon: Mail },
   { href: "/domains", key: "domains", icon: Globe },
@@ -16,7 +17,11 @@ const ITEMS = [
   { href: "/account", key: "account", icon: UserRound },
 ] as const;
 
-export function NavLinks({ attention = 0, onNavigate }: { attention?: number; onNavigate?: () => void }) {
+export type NavBadges = { mailboxes: number; inbox: number };
+// Spoken text for each badge: how many need attention / are unread.
+const BADGE_LABEL = { mailboxes: "attention", inbox: "unhandled" } as const;
+
+export function NavLinks({ badges, onNavigate }: { badges: NavBadges; onNavigate?: () => void }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   return (
@@ -36,10 +41,15 @@ export function NavLinks({ attention = 0, onNavigate }: { attention?: number; on
             >
               <Icon className="size-4" aria-hidden="true" />
               {t(key)}
-              {key === "mailboxes" && attention > 0 && (
-                <span className="ml-auto rounded-full bg-destructive px-1.5 text-xs font-semibold text-destructive-foreground tabular-nums">
-                  <span aria-hidden="true">{attention}</span>
-                  <span className="sr-only">{t("attention", { count: attention })}</span>
+              {(key === "mailboxes" || key === "inbox") && badges[key] > 0 && (
+                <span
+                  className={cn(
+                    "ml-auto rounded-full px-1.5 text-xs font-semibold tabular-nums",
+                    key === "mailboxes" ? "bg-destructive text-destructive-foreground" : "bg-brand-ink text-background",
+                  )}
+                >
+                  <span aria-hidden="true">{badges[key]}</span>
+                  <span className="sr-only">{t(BADGE_LABEL[key], { count: badges[key] })}</span>
                 </span>
               )}
             </Link>

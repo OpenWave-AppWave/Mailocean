@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
@@ -100,6 +100,11 @@ export const mailbox = pgTable(
     checkedAt: timestamp("checked_at"),
     // Earliest next send: the minimum gap plus a random 0-50 %.
     nextSendAt: timestamp("next_send_at"),
+    // Reply polling cursor (INBOX): UIDVALIDITY and the last UID seen.
+    imapUidValidity: text("imap_uid_validity"),
+    // IMAP UIDs go up to 2^32 - 1.
+    imapLastUid: bigint("imap_last_uid", { mode: "number" }),
+    repliesCheckedAt: timestamp("replies_checked_at"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -145,6 +150,7 @@ export const contactImport = pgTable("contact_import", {
 });
 
 export const EMAIL_STATUSES = ["valid", "invalid"] as const;
+export const LEAD_STATUSES = ["new", "in_progress", "won", "lost"] as const;
 
 export const contact = pgTable(
   "contact",
@@ -159,6 +165,8 @@ export const contact = pgTable(
     phone: text("phone"),
     customFields: jsonb("custom_fields").$type<Record<string, string>>().notNull().default({}),
     emailStatus: text("email_status", { enum: EMAIL_STATUSES }).notNull().default("valid"),
+    leadStatus: text("lead_status", { enum: LEAD_STATUSES }),
+    leadAt: timestamp("lead_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
     createdById: text("created_by_id")
       .notNull()
@@ -168,6 +176,7 @@ export const contact = pgTable(
   },
   (table) => [
     check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
+    check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'won', 'lost')`),
     index("contact_created_at_idx").on(table.createdAt),
   ],
 );
@@ -195,6 +204,8 @@ export const suppression = pgTable(
     value: text("value").notNull(),
     // Null when added by the system (unsubscribe, feature 005).
     createdById: text("created_by_id").references(() => user.id),
+    // Set when an "unsubscribe" reply category added it, so reclassifying the reply can lift it again.
+    replyId: uuid("reply_id").references((): AnyPgColumn => reply.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -307,7 +318,7 @@ export const campaignVariant = pgTable(
 );
 
 export const ENROLMENT_STATUSES = ["active", "finished", "stopped"] as const;
-export const STOP_REASONS = ["unsubscribed", "bounced", "blocked", "invalid", "failed"] as const;
+export const STOP_REASONS = ["replied", "unsubscribed", "bounced", "blocked", "invalid", "failed"] as const;
 
 /** A contact's progress through one campaign. */
 export const campaignContact = pgTable(
@@ -389,4 +400,45 @@ export const unsubscribeLink = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [uniqueIndex("unsubscribe_link_contact_email_idx").on(table.contactId, table.email)],
+);
+
+export const REPLY_KINDS = ["reply", "auto_reply", "bounce"] as const;
+export const REPLY_CATEGORIES = ["interested", "meeting", "question", "not_now", "not_interested", "unsubscribe", "wrong_person", "other"] as const;
+
+/** Incoming mail matched to a contact: replies, auto-replies and bounce reports. */
+export const reply = pgTable(
+  "reply",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    campaignId: uuid("campaign_id").references(() => campaign.id, { onDelete: "set null" }),
+    campaignContactId: uuid("campaign_contact_id").references(() => campaignContact.id, { onDelete: "set null" }),
+    sentMessageId: uuid("sent_message_id").references(() => sentMessage.id, { onDelete: "set null" }),
+    // Mailbox-local key: the Message-ID, or one made from the IMAP UID when the message has none.
+    messageId: text("message_id").notNull(),
+    fromEmail: text("from_email").notNull(),
+    fromName: text("from_name"),
+    subject: text("subject").notNull().default(""),
+    body: text("body").notNull().default(""),
+    kind: text("kind", { enum: REPLY_KINDS }).notNull(),
+    category: text("category", { enum: REPLY_CATEGORIES }),
+    summary: text("summary"),
+    categorySetBy: text("category_set_by", { enum: ["ai", "member"] }),
+    classifiedAt: timestamp("classified_at"),
+    classifyAttempts: integer("classify_attempts").notNull().default(0),
+    handled: boolean("handled").notNull().default(false),
+    // False when matched by the sender address alone and the provider did not authenticate that sender.
+    verified: boolean("verified").notNull().default(true),
+    receivedAt: timestamp("received_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("reply_mailbox_message_idx").on(table.mailboxId, table.messageId),
+    index("reply_inbox_idx").on(table.kind, table.handled, table.receivedAt),
+    index("reply_contact_idx").on(table.contactId),
+    check("reply_kind_check", sql`${table.kind} in ('reply', 'auto_reply', 'bounce')`),
+  ],
 );

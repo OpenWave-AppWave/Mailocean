@@ -1,23 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { createMember, expect, signIn, test } from "./fixtures";
+import { addGreenMailMailbox } from "./mail";
 
 const run = () => randomBytes(4).toString("hex");
-
-async function addGreenMailMailbox(page: Page, email: string) {
-  await page.goto("/mailboxes/new");
-  await page.getByLabel("Mailbox address").fill(email);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Sender name").fill("Ola Sprzedaż");
-  await page.getByLabel("Login").fill("jan");
-  await page.getByLabel("Password").fill("greenmail-pass-123");
-  await page.getByLabel("SMTP server").fill("greenmail");
-  await page.getByLabel("SMTP port").fill("3465");
-  await page.getByLabel("IMAP server").fill("greenmail");
-  await page.getByLabel("IMAP port").fill("3993");
-  await page.getByRole("button", { name: "Test and save" }).click();
-  await expect(page).toHaveURL(/\/mailboxes$/);
-}
 
 async function addContact(page: Page, email: string, list: string, fields: { firstName?: string; company?: string }) {
   await page.goto("/contacts/new");

@@ -2,10 +2,11 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
+import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -55,6 +56,14 @@ async function main(): Promise<number> {
       }
     }
     console.log(JSON.stringify(await runSendTick()));
+    return 0;
+  }
+  if (positionals[0] === "reply-poll") {
+    if (!process.env.ENCRYPTION_KEYS) {
+      console.error("ENCRYPTION_KEYS is not set");
+      return 1;
+    }
+    console.log(JSON.stringify(await pollAllMailboxes()));
     return 0;
   }
   if (positionals[0] !== "create-member") {

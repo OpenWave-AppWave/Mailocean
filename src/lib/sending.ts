@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import {
   campaign,
@@ -532,7 +532,8 @@ export async function unsubscribe(token: string): Promise<Result> {
   const row = await linkTarget(token);
   if (!row) return { ok: false, error: "invalid_link" };
   await db.transaction(async (tx) => {
-    await tx.insert(suppression).values({ kind: "email", value: row.email }).onConflictDoNothing();
+    // The contact's own opt-out must outlive a reply category change.
+    await tx.insert(suppression).values({ kind: "email", value: row.email }).onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
