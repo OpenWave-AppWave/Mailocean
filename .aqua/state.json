@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "language": "pl",
+  "aqua": { "source": "https://github.com/OpenWave-AppWave/AQUA", "commit": "6abf7d6d6d35191094e49e9f2928cfa454b5f14b", "skills": ".claude/skills" },
+  "project": {
+    "name": "MailOcean",
+    "goal": "Internal cold-email outreach tool in the style of Instantly: connect SMTP/IMAP mailboxes (including Google), run campaigns with multi-step sequences and follow-ups tied to offered products/services, auto-send with per-mailbox pacing, fetch replies and classify them with AI to build a lead base, with campaign statistics.",
+    "problem": "Outreach emails are sent by hand today; sending, follow-ups and reply triage should be automated.",
+    "users": "Internal team, a few people.",
+    "type": "web",
+    "constraints": [
+      "No hard deadline or budget constraint stated",
+      "Every message carries an unsubscribe link; global suppression list (GDPR/RODO, deliverability)",
+      "No open-tracking pixel; stats from sends, replies, classifications, bounces, unsubscribes",
+      "No mailbox warmup in the first version"
+    ],
+    "mvp": "Automatic sending of sequenced campaigns (with follow-ups that stop on reply), reply fetching and AI classification, and a lead base built from the classified replies.",
+    "features": [
+      "Mailboxes: SMTP send + IMAP reply fetch; Google via app password; SMTP/IMAP server autodiscovery from DNS (MX, SRV, autoconfig)",
+      "Campaigns linked to products/services, with sequences (steps + delays, stop on reply)",
+      "Contacts: CSV import with column mapping, manual add, dedupe by email, custom fields for personalization",
+      "AI: reply classification with an editable prompt per campaign/product; per-contact personalization of email content; draft replies for interested leads",
+      "Statistics: sent, replies, classification breakdown, bounces, unsubscribes",
+      "Team login with email + password, shared workspace, no roles"
+    ]
+  },
+  "stack": {
+    "status": "final",
+    "items": {
+      "language": "TypeScript",
+      "framework": "Next.js (App Router) + separate Node worker process",
+      "database": "PostgreSQL 18 + Drizzle ORM 0.45 (node-postgres driver)",
+      "runtime": "Node 24 LTS, pnpm 12, single Next.js 16.5 app with a worker entrypoint (src/worker) bundled by esbuild",
+      "other": [
+        "pg-boss 12 (job queue in Postgres)",
+        "nodemailer 10 (SMTP), added with the sending feature",
+        "imapflow 2 + mailparser 3 (IMAP replies), added with the reply feature",
+        "ai 7 + @ai-sdk/openai 4 + zod 4 (structured output), added with the AI features",
+        "better-auth 1.7 (email + password), added with the auth feature",
+        "Tailwind CSS 4 + shadcn/ui",
+        "Vitest 5 (unit) + Playwright 1.65 (smoke/e2e)",
+        "Mailbox passwords encrypted at rest (AES-256-GCM, key from env)"
+      ]
+    },
+    "rationale": "Next.js covers UI and API in one TypeScript app; sending, IMAP polling and AI run in a separate long-lived worker. pg-boss keeps the queue in Postgres (single datastore, jobs enqueued in the same transaction as the message row, per-key throttling) instead of adding Redis; per-mailbox pacing is app logic either way. Google mailboxes use app passwords over SMTP/IMAP so all mailboxes share one code path and no restricted Gmail API scopes (verification + CASA) are needed. AI SDK gives structured classification output and a one-line provider switch."
+  },
+  "deploy": {
+    "containerized": true,
+    "target": "Coolify on a separate server (51.38.113.169)",
+    "environments": ["local", "production"],
+    "details": {
+      "containers": "One image for web and worker; Postgres in Compose locally and as a Coolify-managed container in production",
+      "build": "Coolify builds from the git repo (Dockerfile); lint, typecheck and tests run locally before push",
+      "database": "Postgres in a container; scheduled pg_dump kept on the same server (Coolify scheduled backups)",
+      "domain": "mailocean.appwave.dev",
+      "dns": "GoDaddy, A record mailocean.appwave.dev -> 51.38.113.169, set manually by the user",
+      "tls": "Coolify proxy with Let's Encrypt",
+      "localPorts": "Host ports 5432 and 6379 are taken by grantaiv2 on the dev box; local Compose must use other host ports",
+      "access": { "github": "connected (gh CLI)", "coolify": "awaiting token in .env.deploy", "openai": "awaiting key in .env", "godaddy": "manual DNS by user" }
+    },
+    "secretsFile": ".env",
+    "secretNames": ["OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
+    "autoDeploy": false
+  },
+  "git": { "remote": "https://github.com/OpenWave-AppWave/Mailocean.git", "visibility": "public", "license": "MIT", "defaultBranch": "main", "autoPush": false },
+  "commands": {
+    "install": "pnpm install --frozen-lockfile",
+    "dev": "docker compose up -d db && pnpm dev (web) + pnpm dev:worker (worker)",
+    "build": "pnpm build && pnpm build:worker",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "unit": "pnpm test",
+    "smoke": "pnpm test:smoke (needs the app running, e.g. docker compose up --build -d --wait)",
+    "e2e": "pnpm test:e2e (needs the app running)"
+  },
+  "toolkit": { "packages": [], "skills": [], "plugins": [], "mcp": [] },
+  "agents": [],
+  "tracker": { "type": "none", "project": "", "autoSync": false, "map": {} },
+  "stages": {
+    "discover": "done",
+    "deploy": "done",
+    "init": "done",
+    "toolkit": "pending",
+    "agents": "pending",
+    "finalize": "pending"
+  },
+  "decisions": [
+    { "stage": "discover", "question": "AQUA skills install location", "answer": "project-local .claude/skills", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Project definition", "answer": "Instantly-style internal cold-email tool; sequences and follow-ups are required", "date": "2026-12-11" },
+    { "stage": "discover", "question": "How Google mailboxes connect", "answer": "App password over SMTP/IMAP; SMTP/IMAP servers discovered from DNS", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Sequences / follow-ups in MVP", "answer": "Yes, in MVP", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Tracking in statistics", "answer": "Sends, replies, classifications, bounces, unsubscribes; no open pixel, no click tracking", "date": "2026-12-11" },
+    { "stage": "discover", "question": "AI scope", "answer": "Reply classification with editable prompt per campaign/product; per-contact content personalization; draft replies", "date": "2026-12-11" },
+    { "stage": "discover", "question": "AI provider", "answer": "Vercel AI SDK with OpenAI", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Job queue", "answer": "pg-boss on Postgres (instead of BullMQ + Redis)", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Who logs in", "answer": "A few team members, email + password (Better Auth), shared data, no roles", "date": "2026-12-11" },
+    { "stage": "discover", "question": "Contact source", "answer": "CSV import with column mapping + manual add, dedupe by email, custom fields", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Containerize with Docker", "answer": "Yes", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Production target", "answer": "Coolify on a separate server (51.38.113.169)", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Build and release", "answer": "Coolify builds from git; lint/tests run locally", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Database and backups", "answer": "Postgres container, pg_dump backups on the same server", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Environments", "answer": "local + production", "date": "2026-12-11" },
+    { "stage": "deploy", "question": "Domain and DNS", "answer": "mailocean.appwave.dev, DNS at GoDaddy pointing to 51.38.113.169", "date": "2026-12-11" },
+    { "stage": "init", "question": "Package manager", "answer": "pnpm", "date": "2026-12-11" },
+    { "stage": "init", "question": "Repo layout", "answer": "Single Next.js app with a separate worker entrypoint, one image, two containers", "date": "2026-12-11" },
+    { "stage": "init", "question": "Spec Kit", "answer": "Installed (specify CLI already present); initialised with the claude integration", "date": "2026-12-11" },
+    { "stage": "init", "question": "Ponytail", "answer": "AGENTS.md copied from DietrichGebert/ponytail", "date": "2026-12-11" },
+    { "stage": "init", "question": "Remote", "answer": "github.com/OpenWave-AppWave/Mailocean, public, open source (MIT)", "date": "2026-12-11" },
+    { "stage": "init", "question": "Secret scanning", "answer": "gitleaks as a GitHub Actions job (no local install)", "date": "2026-12-11" }
+  ],
+  "features": {
+    "largeSinceE2E": 0,
+    "lastE2E": { "date": "", "result": "" },
+    "queue": [],
+    "history": []
+  }
+}
