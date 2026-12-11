@@ -1,0 +1,252 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useState, useTransition } from "react";
+import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
+import { Textarea } from "@/components/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { deleteCampaignAction, saveAudienceAction, saveScheduleAction, type ScheduleFormInput, updateCampaignSettingsAction } from "../actions";
+
+type Outcome = { ok: boolean; error?: string };
+
+/** Shared submit handling: pending state, translated error or "Saved.", and a refresh of server data. */
+function useSave() {
+  const t = useTranslations();
+  const router = useRouter();
+  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
+  const [pending, startTransition] = useTransition();
+  const save = (action: () => Promise<Outcome>) =>
+    startTransition(async () => {
+      setMessage({});
+      const result = await action();
+      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error ?? "generic"}`) });
+      setMessage({ success: t("campaigns.saved") });
+      router.refresh();
+    });
+  const footer = (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="submit" disabled={pending}>
+        {pending ? t("common.saving") : t("common.save")}
+      </Button>
+      <FormMessage error={message.error} success={message.success} />
+    </div>
+  );
+  return { save, footer };
+}
+
+export function SettingsForm({ campaignId, products, initial }: { campaignId: string; products: { id: string; name: string }[]; initial: { name: string; productId: string; audience: string } }) {
+  const t = useTranslations("campaigns.settings");
+  const [values, setValues] = useState(initial);
+  const { save, footer } = useSave();
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        save(() => updateCampaignSettingsAction(campaignId, values));
+      }}
+    >
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field id="settings-name" label={t("name")} required maxLength={120} value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="settings-product">{t("product")}</Label>
+          <NativeSelect id="settings-product" value={values.productId} onChange={(e) => setValues({ ...values, productId: e.target.value })}>
+            <option value="">{t("noProduct")}</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+      <Textarea
+        id="settings-audience"
+        label={t("audience")}
+        help={t("audienceHelp")}
+        rows={3}
+        maxLength={2000}
+        value={values.audience}
+        onChange={(e) => setValues({ ...values, audience: e.target.value })}
+      />
+      {footer}
+    </form>
+  );
+}
+
+type Options = {
+  lists: { id: string; name: string; size: number }[];
+  mailboxes: { id: string; email: string; displayName: string; paused: boolean; status: string; dailyLimit: number }[];
+};
+
+export function AudienceForm({ campaignId, options, initial, size }: { campaignId: string; options: Options; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
+  const t = useTranslations("campaigns.audience");
+  const [values, setValues] = useState(initial);
+  const { save, footer } = useSave();
+  const toggle = (key: "listIds" | "mailboxIds", id: string, on: boolean) =>
+    setValues({ ...values, [key]: on ? [...values[key], id] : values[key].filter((x) => x !== id) });
+  return (
+    <form
+      className="grid gap-5"
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        save(() => saveAudienceAction(campaignId, values));
+      }}
+    >
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("lists")}</legend>
+        {options.lists.length === 0 && <p className="text-sm text-muted-foreground">{t("noLists")}</p>}
+        {options.lists.map((l) => (
+          <label key={l.id} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={values.listIds.includes(l.id)} onChange={(e) => toggle("listIds", l.id, e.target.checked)} />
+            {l.name} <span className="text-text-secondary tabular-nums">({t("listSize", { count: l.size })})</span>
+          </label>
+        ))}
+        <p className="text-sm font-medium tabular-nums">{t("total", { count: size })}</p>
+      </fieldset>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("mailboxes")}</legend>
+        <p className="text-xs text-muted-foreground">{t("mailboxesHelp")}</p>
+        {options.mailboxes.length === 0 && <p className="text-sm text-muted-foreground">{t("noMailboxes")}</p>}
+        {options.mailboxes.map((m) => {
+          const state = m.paused ? "paused" : m.status === "ok" ? null : "broken";
+          return (
+            <label key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={values.mailboxIds.includes(m.id)} onChange={(e) => toggle("mailboxIds", m.id, e.target.checked)} />
+              {m.email}
+              <span className="text-text-secondary">· {t("perDay", { count: m.dailyLimit })}</span>
+              {state && <span className="text-destructive">· {t(state)}</span>}
+            </label>
+          );
+        })}
+      </fieldset>
+      {footer}
+    </form>
+  );
+}
+
+const DAYS = [1, 2, 3, 4, 5, 6, 0];
+const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const toMinutes = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+
+export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: string; timeZones: string[]; initial: ScheduleFormInput }) {
+  const t = useTranslations("campaigns.schedule");
+  const [values, setValues] = useState(initial);
+  const { save, footer } = useSave();
+  return (
+    <form
+      className="grid gap-5"
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        save(() => saveScheduleAction(campaignId, values));
+      }}
+    >
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("days")}</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {DAYS.map((day) => (
+            <label key={day} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--brand-ink)]"
+                checked={values.sendDays.includes(day)}
+                onChange={(e) => setValues({ ...values, sendDays: e.target.checked ? [...values.sendDays, day] : values.sendDays.filter((d) => d !== day) })}
+              />
+              {t(`day.${day}`)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid items-start gap-4 sm:grid-cols-3">
+        <Field id="window-start" type="time" label={t("from")} required value={toTime(values.windowStart)} onChange={(e) => setValues({ ...values, windowStart: toMinutes(e.target.value) })} />
+        <Field id="window-end" type="time" label={t("to")} required value={toTime(values.windowEnd === 1440 ? 1439 : values.windowEnd)} onChange={(e) => setValues({ ...values, windowEnd: toMinutes(e.target.value) })} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="time-zone">{t("timeZone")}</Label>
+          <NativeSelect id="time-zone" value={values.timeZone} onChange={(e) => setValues({ ...values, timeZone: e.target.value })}>
+            {timeZones.map((tz) => (
+              <option key={tz} value={tz}>
+                {tz}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+      <Field
+        id="daily-new"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={1000}
+        label={t("dailyNew")}
+        help={t("dailyNewHelp")}
+        required
+        value={String(values.dailyNewLimit)}
+        onChange={(e) => setValues({ ...values, dailyNewLimit: Number(e.target.value) })}
+        className="max-w-32"
+      />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand-ink)]" checked={values.businessDays} onChange={(e) => setValues({ ...values, businessDays: e.target.checked })} />
+        {t("businessDays")}
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand-ink)]" checked={values.stopOnCompanyReply} onChange={(e) => setValues({ ...values, stopOnCompanyReply: e.target.checked })} />
+        {t("stopOnCompanyReply")}
+      </label>
+      <p className="text-xs text-muted-foreground">{t("stopOnReply")}</p>
+      {footer}
+    </form>
+  );
+}
+
+export function DeleteCampaign({ campaignId, name }: { campaignId: string; name: string }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" className="justify-self-start text-destructive" disabled={pending}>
+          {t("campaigns.delete")}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("campaigns.deleteTitle", { name })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("campaigns.deleteBody")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() =>
+              startTransition(async () => {
+                await deleteCampaignAction(campaignId);
+                router.push("/campaigns");
+              })
+            }
+          >
+            {t("campaigns.delete")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

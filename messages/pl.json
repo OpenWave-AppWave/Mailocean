@@ -28,7 +28,8 @@
     "mailboxes": "Skrzynki",
     "domains": "Domeny",
     "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}",
-    "contacts": "Kontakty"
+    "contacts": "Kontakty",
+    "campaigns": "Kampanie"
   },
   "theme": {
     "label": "Motyw",
@@ -474,6 +475,191 @@
         "domain": "Domena"
       },
       "system": "System"
+    }
+  },
+  "campaigns": {
+    "title": "Kampanie",
+    "tabs": {
+      "label": "Sekcje kampanii",
+      "campaigns": "Kampanie",
+      "products": "Produkty"
+    },
+    "list": "Wszystkie kampanie",
+    "empty": "Nie ma jeszcze kampanii.",
+    "new": "Nowa kampania",
+    "create": "Utwórz kampanię",
+    "columns": {
+      "name": "Kampania",
+      "product": "Produkt",
+      "status": "Stan",
+      "audience": "Odbiorcy",
+      "mailboxes": "Skrzynki",
+      "steps": "Kroki",
+      "readiness": "Gotowość"
+    },
+    "status": {
+      "draft": "Szkic"
+    },
+    "ready": "Gotowa",
+    "notReady": "Do uzupełnienia",
+    "saved": "Zapisano.",
+    "delete": "Usuń kampanię",
+    "deleteTitle": "Usunąć kampanię {name}?",
+    "deleteBody": "Kampania i jej sekwencja zostaną usunięte. Listy, kontakty, produkty i skrzynki zostają.",
+    "errors": {
+      "invalid_product": "Sprawdź pola produktu (nazwa, link zaczynający się od http:// lub https://).",
+      "product_exists": "Produkt o tej nazwie już istnieje.",
+      "not_found": "Nie znaleziono.",
+      "invalid_campaign": "Sprawdź pola formularza.",
+      "invalid_sequence": "Sekwencja ma od 1 do 10 kroków, każdy od 1 do 5 wariantów; temat do 200 znaków, treść do 10 000.",
+      "invalid_list": "Wybrana lista nie istnieje.",
+      "invalid_mailbox": "Wybrana skrzynka nie istnieje.",
+      "invalid_schedule": "Wybierz co najmniej jeden dzień, poprawną strefę czasową i godzinę końca późniejszą niż początek.",
+      "no_product": "Najpierw wybierz produkt w ustawieniach i zapisz.",
+      "rate_limited": "Limit szkiców AI na godzinę został wyczerpany. Spróbuj później.",
+      "ai_failed": "Nie udało się wygenerować szkicu. Spróbuj ponownie.",
+      "ai_not_configured": "Brak klucza OpenAI na serwerze.",
+      "generic": "Coś poszło nie tak. Spróbuj ponownie."
+    },
+    "products": {
+      "title": "Produkty i usługi",
+      "add": "Dodaj produkt",
+      "help": "Opis produktu wykorzystuje szkic sekwencji z AI, a później klasyfikacja odpowiedzi.",
+      "empty": "Nie ma jeszcze produktów.",
+      "name": "Nazwa",
+      "description": "Opis",
+      "descriptionHelp": "Co to jest, dla kogo i jaki problem rozwiązuje. AI używa tylko faktów z opisu.",
+      "benefits": "Najważniejsze korzyści",
+      "url": "Link do strony produktu",
+      "campaigns": "Kampanie",
+      "delete": "Usuń produkt",
+      "deleteTitle": "Usunąć produkt {name}?",
+      "deleteBody": "Kampanie z tym produktem zostaną, ale bez przypisanego produktu."
+    },
+    "settings": {
+      "title": "Ustawienia",
+      "name": "Nazwa kampanii",
+      "product": "Produkt",
+      "noProduct": "Bez produktu",
+      "audience": "Do kogo piszemy",
+      "audienceHelp": "Krótki opis odbiorców, np. „właściciele sklepów internetowych w Polsce”. Używa go szkic z AI."
+    },
+    "readiness": {
+      "title": "Gotowość",
+      "ready": "Gotowa do uruchomienia",
+      "notReady": "Do uzupełnienia",
+      "done": "Spełnione",
+      "missing": "Brakuje",
+      "warning": "Uwaga",
+      "launchLater": "Uruchamianie kampanii pojawi się razem z wysyłką.",
+      "items": {
+        "steps": "Sekwencja ma co najmniej jeden krok",
+        "firstSubject": "Pierwszy krok ma temat w każdym wariancie",
+        "bodies": "Każdy wariant ma treść",
+        "templates": "{count, plural, =0 {Szablony bez błędów} one {# błąd w szablonach} few {# błędy w szablonach} other {# błędów w szablonach}}",
+        "audience": "Odbiorcy: {count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}} do wysłania",
+        "mailboxes": "Działające skrzynki: {count} z {total}",
+        "product": "Wybrano produkt (pomaga AI)",
+        "brokenMailboxes": "Wstrzymane lub niedziałające skrzynki: {count}",
+        "missingValues": "Brak wartości {name} bez wartości domyślnej: {count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}"
+      }
+    },
+    "sequence": {
+      "title": "Sekwencja",
+      "step": "Krok {number}",
+      "moveUp": "Przesuń krok {number} w górę",
+      "moveDown": "Przesuń krok {number} w dół",
+      "removeStep": "Usuń krok {number}",
+      "remove": "Usuń",
+      "atLaunch": "Wysyłany po uruchomieniu kampanii.",
+      "delay": "Wyślij po (dni) — krok {number}",
+      "delayBusiness": "Wyślij po (dni roboczych) — krok {number}",
+      "variants": "Warianty kroku {number}",
+      "variant": "Wariant {letter}",
+      "addVariant": "Dodaj wariant",
+      "removeVariant": "Usuń wariant {letter}",
+      "subject": "Temat — krok {number}, wariant {letter}",
+      "subjectFollowUp": "Zostaw puste, aby odpowiedzieć w tym samym wątku („Re: …”).",
+      "body": "Treść — krok {number}, wariant {letter}",
+      "insert": "Wstaw zmienną",
+      "choose": "Wybierz…",
+      "contactFields": "Pola kontaktu",
+      "customFields": "Pola własne",
+      "senderName": "Nazwa nadawcy",
+      "syntaxHelp": "Zmienne: '{{firstName}}' albo z wartością domyślną '{{firstName|Dzień dobry}}'. Spintax: '{Cześć|Dzień dobry}' — każdy kontakt dostaje jedną wersję. Podpis skrzynki dopisujemy automatycznie.",
+      "addStep": "Dodaj krok",
+      "save": "Zapisz sekwencję",
+      "issues": {
+        "unknown_variable": "Nieznana zmienna {name}.",
+        "unbalanced_braces": "Niedomknięty nawias klamrowy."
+      },
+      "ai": {
+        "title": "Szkic z AI",
+        "steps": "Liczba kroków",
+        "language": "Język",
+        "pl": "Polski",
+        "en": "Angielski",
+        "write": "Napisz szkic z AI",
+        "writing": "Piszę…",
+        "help": "Szkic powstaje z opisu produktu i odbiorców (bez danych kontaktów). Przejrzyj go i zapisz.",
+        "needsProduct": "Wybierz produkt w ustawieniach, aby użyć AI.",
+        "inserted": "Szkic wstawiony. Przejrzyj go i zapisz.",
+        "replaceTitle": "Zastąpić obecną sekwencję?",
+        "replaceBody": "Szkic z AI zastąpi kroki w edytorze. Zapisana sekwencja zmieni się dopiero po kliknięciu „Zapisz sekwencję”.",
+        "replace": "Zastąp"
+      }
+    },
+    "audience": {
+      "title": "Odbiorcy i skrzynki",
+      "lists": "Listy kontaktów",
+      "noLists": "Nie ma jeszcze list. Utwórz je w Kontaktach.",
+      "listSize": "{count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}",
+      "total": "Razem do wysłania (bez duplikatów, nieprawidłowych i zablokowanych): {count}",
+      "mailboxes": "Skrzynki nadawcze",
+      "mailboxesHelp": "Kontakty są rozdzielane między skrzynki; każdy kontakt dostaje całą sekwencję z jednej skrzynki.",
+      "noMailboxes": "Nie ma jeszcze skrzynek.",
+      "perDay": "{count}/dzień",
+      "paused": "wstrzymana",
+      "broken": "nie działa"
+    },
+    "schedule": {
+      "title": "Harmonogram",
+      "days": "Dni wysyłki",
+      "day": {
+        "0": "niedziela",
+        "1": "poniedziałek",
+        "2": "wtorek",
+        "3": "środa",
+        "4": "czwartek",
+        "5": "piątek",
+        "6": "sobota"
+      },
+      "from": "Od godziny",
+      "to": "Do godziny",
+      "timeZone": "Strefa czasowa",
+      "dailyNew": "Nowe kontakty dziennie",
+      "dailyNewHelp": "Ile osób dziennie dostaje pierwszy mail. Limity skrzynek nadal obowiązują.",
+      "businessDays": "Opóźnienia kroków liczone w dniach roboczych (pn–pt)",
+      "stopOnCompanyReply": "Odpowiedź kogokolwiek z tej samej firmy (domeny) zatrzymuje sekwencję dla całej firmy",
+      "stopOnReply": "Odpowiedź kontaktu zawsze zatrzymuje jego sekwencję."
+    },
+    "preview": {
+      "title": "Podgląd",
+      "search": "Kontakt z listy odbiorców",
+      "find": "Szukaj",
+      "mailbox": "Skrzynka",
+      "noContacts": "Brak pasujących odbiorców.",
+      "results": "Znalezieni odbiorcy",
+      "from": "Od: {name} <{email}>",
+      "noSender": "Brak skrzynki",
+      "to": "Do: {email}",
+      "step": "Krok {number}",
+      "atLaunch": "po uruchomieniu",
+      "after": "{count, plural, one {# dzień} other {# dni}} po poprzednim kroku",
+      "variant": "Wariant {letter}",
+      "subject": "Temat",
+      "missing": "Brak wartości: {names}",
+      "unsubscribeNote": "Link do wypisu zostanie dodany automatycznie przy wysyłce."
     }
   }
 }

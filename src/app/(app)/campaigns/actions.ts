@@ -1,0 +1,180 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { draftSequence } from "@/lib/ai-draft";
+import {
+  createCampaign,
+  deleteCampaign,
+  deleteProduct,
+  getCampaign,
+  getProduct,
+  getSequence,
+  previewCampaign,
+  saveAudience,
+  saveProduct,
+  saveSchedule,
+  saveSequence,
+  searchAudience,
+  updateCampaignSettings,
+} from "@/lib/campaigns";
+import { toStorable } from "@/lib/contact-import";
+import { withoutQueryValues } from "@/lib/db";
+import { allow } from "@/lib/rate-limit";
+import { requireMember } from "@/lib/session";
+import { toTemplateText } from "@/lib/template";
+
+const id = z.uuid();
+const text = (max: number) => z.string().max(max).transform((s) => toStorable(s).trim());
+const optionalText = (max: number) => text(max).transform((s) => s || null);
+const name = (max: number) => text(max).pipe(z.string().min(1));
+const templateText = (max: number) => z.string().max(max).transform((s) => toTemplateText(toStorable(s)));
+const refresh = () => revalidatePath("/campaigns", "layout");
+
+const productInput = z.object({
+  name: name(100),
+  description: text(4000),
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .transform((s) => s || null)
+    .pipe(z.url({ protocol: /^https?$/ }).nullable()),
+  benefits: optionalText(2000),
+});
+export type ProductFormInput = z.input<typeof productInput>;
+
+export async function saveProductAction(productId: string | null, input: ProductFormInput) {
+  const { user } = await requireMember();
+  const parsed = productInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid_product" } as const;
+  if (productId !== null && !id.safeParse(productId).success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(saveProduct(user.id, productId, parsed.data));
+  refresh();
+  return result;
+}
+
+export async function deleteProductAction(productId: string) {
+  await requireMember();
+  if (!id.safeParse(productId).success) return { ok: false, error: "not_found" } as const;
+  const result = await deleteProduct(productId);
+  refresh();
+  return result;
+}
+
+export async function createCampaignAction(input: { name: string; productId: string }) {
+  const { user } = await requireMember();
+  const campaignName = name(120).safeParse(input.name);
+  const productId = id.or(z.literal("")).safeParse(input.productId);
+  if (!campaignName.success || !productId.success) return { ok: false, error: "invalid_campaign" } as const;
+  const result = await withoutQueryValues(createCampaign(user.id, campaignName.data, productId.data || null));
+  refresh();
+  return result;
+}
+
+export async function updateCampaignSettingsAction(campaignId: string, input: { name: string; productId: string; audience: string }) {
+  await requireMember();
+  const parsed = z.object({ name: name(120), productId: id.or(z.literal("")), audience: optionalText(2000) }).safeParse(input);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+  const result = await withoutQueryValues(updateCampaignSettings(campaignId, { ...parsed.data, productId: parsed.data.productId || null }));
+  refresh();
+  return result;
+}
+
+const sequenceInput = z
+  .array(
+    z.object({
+      id: id.optional(),
+      delayDays: z.number().int().min(0).max(60),
+      variants: z.array(z.object({ id: id.optional(), subject: templateText(200), body: templateText(10_000) })).min(1).max(5),
+    }),
+  )
+  .min(1)
+  .max(10);
+export type SequenceFormInput = z.input<typeof sequenceInput>;
+
+export async function saveSequenceAction(campaignId: string, steps: SequenceFormInput) {
+  await requireMember();
+  const parsed = sequenceInput.safeParse(steps);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_sequence" } as const;
+  const result = await withoutQueryValues(saveSequence(campaignId, parsed.data));
+  if (!result.ok) return result;
+  refresh();
+  return { ok: true, steps: await getSequence(campaignId) } as const;
+}
+
+export async function saveAudienceAction(campaignId: string, input: { listIds: string[]; mailboxIds: string[] }) {
+  await requireMember();
+  const parsed = z.object({ listIds: z.array(id).max(100), mailboxIds: z.array(id).max(50) }).safeParse(input);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_list" } as const;
+  const result = await saveAudience(campaignId, parsed.data.listIds, parsed.data.mailboxIds);
+  refresh();
+  return result;
+}
+
+const TIME_ZONES = new Set(Intl.supportedValuesOf("timeZone"));
+const scheduleInput = z
+  .object({
+    timeZone: z.string().refine((tz) => TIME_ZONES.has(tz)),
+    sendDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    windowStart: z.number().int().min(0).max(1439),
+    windowEnd: z.number().int().min(1).max(1440),
+    dailyNewLimit: z.number().int().min(1).max(1000),
+    businessDays: z.boolean(),
+    stopOnCompanyReply: z.boolean(),
+  })
+  .refine((s) => s.windowStart < s.windowEnd);
+export type ScheduleFormInput = z.input<typeof scheduleInput>;
+
+export async function saveScheduleAction(campaignId: string, input: ScheduleFormInput) {
+  await requireMember();
+  const parsed = scheduleInput.safeParse(input);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_schedule" } as const;
+  const result = await saveSchedule(campaignId, parsed.data);
+  refresh();
+  return result;
+}
+
+export async function deleteCampaignAction(campaignId: string) {
+  await requireMember();
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  const result = await deleteCampaign(campaignId);
+  refresh();
+  return result;
+}
+
+export async function searchAudienceAction(campaignId: string, q: string) {
+  await requireMember();
+  if (!id.safeParse(campaignId).success) return [];
+  return withoutQueryValues(searchAudience(campaignId, String(q).trim().slice(0, 100)));
+}
+
+export async function previewAction(campaignId: string, contactId: string, mailboxId: string | null) {
+  const { user } = await requireMember();
+  // Rendering every step and variant is the most expensive read here.
+  if (!allow(`preview:${user.id}`, 60, 60_000)) return null;
+  if (!id.safeParse(campaignId).success || !id.safeParse(contactId).success || (mailboxId !== null && !id.safeParse(mailboxId).success)) return null;
+  return withoutQueryValues(previewCampaign(campaignId, contactId, mailboxId));
+}
+
+export async function aiDraftAction(campaignId: string, input: { steps: number; language: "pl" | "en" }) {
+  const { user } = await requireMember();
+  const parsed = z.object({ steps: z.number().int().min(1).max(5), language: z.enum(["pl", "en"]) }).safeParse(input);
+  if (!id.safeParse(campaignId).success || !parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+  const data = await getCampaign(campaignId);
+  if (!data) return { ok: false, error: "not_found" } as const;
+  const product = data.productId ? await getProduct(data.productId) : null;
+  if (!product) return { ok: false, error: "no_product" } as const;
+  // Each draft is a paid model call.
+  if (!allow(`ai-draft:${user.id}`, 10, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
+  return draftSequence({
+    product: { name: product.name, description: product.description, url: product.url, benefits: product.benefits },
+    audience: data.audience ?? "",
+    steps: parsed.data.steps,
+    language: parsed.data.language,
+  });
+}

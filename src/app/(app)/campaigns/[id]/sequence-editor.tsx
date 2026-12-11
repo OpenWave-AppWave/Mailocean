@@ -1,0 +1,296 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
+import { Textarea } from "@/components/textarea";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/field";
+import { Label } from "@/components/ui/label";
+import { checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
+import { aiDraftAction, saveSequenceAction } from "../actions";
+
+type Variant = { key: string; id?: string; subject: string; body: string };
+type Step = { key: string; id?: string; delayDays: number; active: number; variants: Variant[] };
+const LETTERS = "ABCDE";
+const MAX_STEPS = 10;
+const MAX_VARIANTS = 5;
+
+let counter = 0;
+const newKey = () => `k${++counter}`;
+const fromServer = (steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[]): Step[] =>
+  steps.map((s) => ({ key: s.id, id: s.id, delayDays: s.delayDays, active: 0, variants: s.variants.map((v) => ({ key: v.id, ...v })) }));
+
+export function SequenceEditor({
+  campaignId,
+  initialSteps,
+  known,
+  hasProduct,
+  businessDays,
+}: {
+  campaignId: string;
+  initialSteps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[];
+  known: string[];
+  hasProduct: boolean;
+  businessDays: boolean;
+}) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [steps, setSteps] = useState<Step[]>(() => fromServer(initialSteps));
+  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
+  const [pending, startTransition] = useTransition();
+  const [ai, setAi] = useState({ steps: 3, language: "pl" as "pl" | "en" });
+  const [draft, setDraft] = useState<Step[] | null>(null);
+  const knownSet = useMemo(() => new Set(known), [known]);
+  const customKeys = known.filter((k) => !(CONTACT_FIELDS as readonly string[]).includes(k) && !(SENDER_FIELDS as readonly string[]).includes(k));
+  const lastField = useRef(new Map<string, { field: "subject" | "body"; at: number }>());
+
+  const update = (index: number, patch: Partial<Step>) => setSteps(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  const updateVariant = (index: number, patch: Partial<Variant>) => {
+    const step = steps[index];
+    update(index, { variants: step.variants.map((v, i) => (i === step.active ? { ...v, ...patch } : v)) });
+  };
+  const move = (index: number, by: number) => {
+    const next = [...steps];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    setSteps(next);
+  };
+  const issueText = (issues: TemplateIssue[]) =>
+    issues.map((i) => (i.code === "unknown_variable" ? t("campaigns.sequence.issues.unknown_variable", { name: i.name }) : t("campaigns.sequence.issues.unbalanced_braces"))).join(" ");
+  const insertVariable = (index: number, name: string) => {
+    const step = steps[index];
+    const variant = step.variants[step.active];
+    const target = lastField.current.get(variant.key) ?? { field: "body" as const, at: variant.body.length };
+    const current = variant[target.field];
+    const token = `{{${name}}}`;
+    updateVariant(index, { [target.field]: current.slice(0, target.at) + token + current.slice(target.at) });
+    lastField.current.set(variant.key, { field: target.field, at: target.at + token.length });
+  };
+  const remember = (variantKey: string, field: "subject" | "body") => (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) =>
+    lastField.current.set(variantKey, { field, at: event.currentTarget.selectionStart ?? event.currentTarget.value.length });
+
+  function save() {
+    startTransition(async () => {
+      setMessage({});
+      const result = await saveSequenceAction(
+        campaignId,
+        steps.map((s) => ({ id: s.id, delayDays: s.delayDays, variants: s.variants.map((v) => ({ id: v.id, subject: v.subject, body: v.body })) })),
+      );
+      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
+      setSteps(fromServer(result.steps));
+      setMessage({ success: t("campaigns.saved") });
+      router.refresh();
+    });
+  }
+
+  function writeDraft() {
+    startTransition(async () => {
+      setMessage({});
+      const result = await aiDraftAction(campaignId, ai);
+      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
+      const drafted = result.steps.map((s) => ({ key: newKey(), delayDays: s.delayDays, active: 0, variants: [{ key: newKey(), subject: s.subject, body: s.body }] }));
+      if (steps.some((s) => s.variants.some((v) => v.body.trim() || v.subject.trim()))) setDraft(drafted);
+      else applyDraft(drafted);
+    });
+  }
+  const applyDraft = (drafted: Step[]) => {
+    setSteps(drafted);
+    setDraft(null);
+    setMessage({ success: t("campaigns.sequence.ai.inserted") });
+  };
+
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-3 rounded-md border border-border p-3">
+        <p className="text-sm font-medium">{t("campaigns.sequence.ai.title")}</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="ai-steps">{t("campaigns.sequence.ai.steps")}</Label>
+            <NativeSelect id="ai-steps" value={ai.steps} onChange={(e) => setAi({ ...ai, steps: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ai-language">{t("campaigns.sequence.ai.language")}</Label>
+            <NativeSelect id="ai-language" value={ai.language} onChange={(e) => setAi({ ...ai, language: e.target.value as "pl" | "en" })}>
+              <option value="pl">{t("campaigns.sequence.ai.pl")}</option>
+              <option value="en">{t("campaigns.sequence.ai.en")}</option>
+            </NativeSelect>
+          </div>
+          <Button type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
+            {pending ? t("campaigns.sequence.ai.writing") : t("campaigns.sequence.ai.write")}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">{hasProduct ? t("campaigns.sequence.ai.help") : t("campaigns.sequence.ai.needsProduct")}</p>
+      </div>
+
+      <ol className="grid gap-4">
+        {steps.map((step, index) => {
+          const variant = step.variants[step.active] ?? step.variants[0];
+          const number = index + 1;
+          const subjectIssues = checkTemplate(variant.subject, knownSet).issues;
+          const bodyIssues = checkTemplate(variant.body, knownSet).issues;
+          return (
+            <li key={step.key} className="grid gap-3 rounded-md border border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold">{t("campaigns.sequence.step", { number })}</h4>
+                <div className="flex gap-1">
+                  <Button type="button" size="sm" variant="ghost" disabled={index === 0} onClick={() => move(index, -1)} aria-label={t("campaigns.sequence.moveUp", { number })}>
+                    ↑
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={index === steps.length - 1} onClick={() => move(index, 1)} aria-label={t("campaigns.sequence.moveDown", { number })}>
+                    ↓
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    disabled={steps.length === 1}
+                    onClick={() => setSteps(steps.filter((_, i) => i !== index))}
+                    aria-label={t("campaigns.sequence.removeStep", { number })}
+                  >
+                    {t("campaigns.sequence.remove")}
+                  </Button>
+                </div>
+              </div>
+              {index === 0 ? (
+                <p className="text-sm text-text-secondary">{t("campaigns.sequence.atLaunch")}</p>
+              ) : (
+                <Field
+                  id={`delay-${step.key}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={60}
+                  label={t(businessDays ? "campaigns.sequence.delayBusiness" : "campaigns.sequence.delay", { number })}
+                  value={String(step.delayDays)}
+                  onChange={(e) => update(index, { delayDays: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
+                  className="max-w-28"
+                />
+              )}
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("campaigns.sequence.variants", { number })}>
+                {step.variants.map((v, vi) => (
+                  <Button key={v.key} type="button" size="sm" variant={vi === step.active ? "default" : "secondary"} aria-pressed={vi === step.active} onClick={() => update(index, { active: vi })}>
+                    {t("campaigns.sequence.variant", { letter: LETTERS[vi] })}
+                  </Button>
+                ))}
+                {step.variants.length < MAX_VARIANTS && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => update(index, { variants: [...step.variants, { key: newKey(), subject: variant.subject, body: variant.body }], active: step.variants.length })}
+                  >
+                    {t("campaigns.sequence.addVariant")}
+                  </Button>
+                )}
+                {step.variants.length > 1 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => update(index, { variants: step.variants.filter((_, vi) => vi !== step.active), active: 0 })}
+                  >
+                    {t("campaigns.sequence.removeVariant", { letter: LETTERS[step.active] })}
+                  </Button>
+                )}
+              </div>
+              <Field
+                id={`subject-${variant.key}`}
+                label={t("campaigns.sequence.subject", { number, letter: LETTERS[step.active] })}
+                help={index === 0 ? undefined : t("campaigns.sequence.subjectFollowUp")}
+                error={subjectIssues.length ? issueText(subjectIssues) : undefined}
+                maxLength={200}
+                value={variant.subject}
+                onChange={(e) => updateVariant(index, { subject: e.target.value })}
+                onSelect={remember(variant.key, "subject")}
+              />
+              <Textarea
+                id={`body-${variant.key}`}
+                label={t("campaigns.sequence.body", { number, letter: LETTERS[step.active] })}
+                error={bodyIssues.length ? issueText(bodyIssues) : undefined}
+                rows={8}
+                maxLength={10_000}
+                value={variant.body}
+                onChange={(e) => updateVariant(index, { body: e.target.value })}
+                onSelect={remember(variant.key, "body")}
+              />
+              <div className="grid gap-1.5 sm:max-w-72">
+                <Label htmlFor={`insert-${step.key}`}>{t("campaigns.sequence.insert")}</Label>
+                <NativeSelect
+                  id={`insert-${step.key}`}
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) insertVariable(index, e.target.value);
+                  }}
+                >
+                  <option value="">{t("campaigns.sequence.choose")}</option>
+                  <optgroup label={t("campaigns.sequence.contactFields")}>
+                    {CONTACT_FIELDS.map((f) => (
+                      <option key={f} value={f}>
+                        {t(`contacts.fields.${f}`)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {customKeys.length > 0 && (
+                    <optgroup label={t("campaigns.sequence.customFields")}>
+                      {customKeys.map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value="senderName">{t("campaigns.sequence.senderName")}</option>
+                </NativeSelect>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-xs text-muted-foreground">{t("campaigns.sequence.syntaxHelp")}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        {steps.length < MAX_STEPS && (
+          <Button type="button" variant="secondary" onClick={() => setSteps([...steps, { key: newKey(), delayDays: 3, active: 0, variants: [{ key: newKey(), subject: "", body: "" }] }])}>
+            {t("campaigns.sequence.addStep")}
+          </Button>
+        )}
+        <Button type="button" disabled={pending} onClick={save}>
+          {pending ? t("common.saving") : t("campaigns.sequence.save")}
+        </Button>
+        <FormMessage error={message.error} success={message.success} />
+      </div>
+
+      <AlertDialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("campaigns.sequence.ai.replaceTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("campaigns.sequence.ai.replaceBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => draft && applyDraft(draft)}>{t("campaigns.sequence.ai.replace")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

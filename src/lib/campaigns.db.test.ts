@@ -1,0 +1,186 @@
+import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { campaign, campaignStep } from "@/db/schema";
+import {
+  audienceSize,
+  createCampaign,
+  deleteProduct,
+  getCampaign,
+  getReadiness,
+  previewCampaign,
+  saveAudience,
+  saveProduct,
+  saveSequence,
+  searchAudience,
+} from "@/lib/campaigns";
+import { addSuppressions, createContact, createList, deleteList } from "@/lib/contacts";
+import { db } from "@/lib/db";
+import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
+import { createMember } from "@/lib/team";
+
+const tag = () => randomBytes(4).toString("hex");
+const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, !d.startsWith("nomx")]));
+const works = async () => ({ smtp: null, imap: null });
+let actor: string;
+
+beforeAll(async () => {
+  const created = await createMember(`campaign-actor.${tag()}@db-test.example`, "Actor", "db-test-password-1234");
+  if (!created.ok) throw new Error(created.error);
+  actor = created.userId;
+});
+
+afterAll(async () => {
+  await db.$client.end();
+});
+
+async function newMailbox(signature: string | null = null) {
+  const result = await connectMailbox(
+    actor,
+    {
+      email: `sender.${tag()}@${tag()}.example`,
+      provider: "generic",
+      password: "p",
+      displayName: "Ola Sprzedaż",
+      smtp: { host: "smtp.example.test", port: 465 },
+      imap: { host: "imap.example.test", port: 993 },
+      username: "ola",
+      dailyLimit: 30,
+      minIntervalMinutes: 5,
+      signature,
+    },
+    works,
+  );
+  if (!result.ok) throw new Error(result.error);
+  return result.id;
+}
+
+async function newCampaign() {
+  const created = await createCampaign(actor, `Kampania ${tag()}`, null);
+  if (!created.ok) throw new Error(created.error);
+  return created.id;
+}
+
+describe("products", () => {
+  it("keeps names unique and leaves campaigns without a product when deleted", async () => {
+    const name = `Audyt ${tag()}`;
+    const saved = await saveProduct(actor, null, { name, description: "Opis", url: null, benefits: null });
+    if (!saved.ok) throw new Error(saved.error);
+    expect(await saveProduct(actor, null, { name: name.toUpperCase(), description: "", url: null, benefits: null })).toEqual({ ok: false, error: "product_exists" });
+    const created = await createCampaign(actor, `Z produktem ${tag()}`, saved.id);
+    if (!created.ok) throw new Error(created.error);
+    await deleteProduct(saved.id);
+    const [row] = await db.select().from(campaign).where(eq(campaign.id, created.id));
+    expect(row.productId).toBeNull();
+  });
+});
+
+describe("saveSequence", () => {
+  it("keeps ids of surviving steps and variants, inserts new ones and deletes removed ones", async () => {
+    const id = await newCampaign();
+    const initial = (await getCampaign(id))?.steps ?? [];
+    expect(initial).toHaveLength(1);
+    const [first] = initial;
+    expect(
+      await saveSequence(id, [
+        { id: first.id, delayDays: 5, variants: [{ id: first.variants[0].id, subject: "A", body: "Body A" }, { subject: "B", body: "Body B" }] },
+        { delayDays: 3, variants: [{ subject: "", body: "Follow-up" }] },
+        { delayDays: 4, variants: [{ subject: "", body: "Last" }] },
+      ]),
+    ).toEqual({ ok: true });
+    const saved = (await getCampaign(id))?.steps ?? [];
+    expect(saved.map((s) => [s.delayDays, s.variants.map((v) => v.body)])).toEqual([
+      [0, ["Body A", "Body B"]],
+      [3, ["Follow-up"]],
+      [4, ["Last"]],
+    ]);
+    expect(saved[0].id).toBe(first.id);
+    expect(saved[0].variants[0].id).toBe(first.variants[0].id);
+
+    // Reorder: last becomes second, the middle one and variant B are dropped.
+    expect(
+      await saveSequence(id, [
+        { id: saved[0].id, delayDays: 0, variants: [{ id: saved[0].variants[0].id, subject: "A2", body: "Body A2" }] },
+        { id: saved[2].id, delayDays: 2, variants: [{ id: saved[2].variants[0].id, subject: "", body: "Last" }] },
+      ]),
+    ).toEqual({ ok: true });
+    const reordered = (await getCampaign(id))?.steps ?? [];
+    expect(reordered.map((s) => s.id)).toEqual([saved[0].id, saved[2].id]);
+    expect(await db.select().from(campaignStep).where(eq(campaignStep.id, saved[1].id))).toEqual([]);
+  });
+
+  it("refuses step or variant ids from another campaign", async () => {
+    const mine = await newCampaign();
+    const other = (await getCampaign(await newCampaign()))?.steps[0];
+    if (!other) throw new Error("setup");
+    expect(await saveSequence(mine, [{ id: other.id, delayDays: 0, variants: [{ subject: "x", body: "y" }] }])).toEqual({ ok: false, error: "invalid_sequence" });
+    expect(await saveSequence(mine, [{ delayDays: 0, variants: [{ id: other.variants[0].id, subject: "hijack", body: "hijack" }] }])).toEqual({
+      ok: false,
+      error: "invalid_sequence",
+    });
+    const own = (await getCampaign(mine))?.steps[0];
+    expect(
+      await saveSequence(mine, [
+        { id: own?.id, delayDays: 0, variants: [{ id: own?.variants[0].id, subject: "x", body: "y" }] },
+        { id: own?.id, delayDays: 1, variants: [{ subject: "x", body: "y" }] },
+      ]),
+    ).toEqual({ ok: false, error: "invalid_sequence" });
+    expect(await saveSequence(mine, [{ id: own?.id, delayDays: 0, variants: [{ id: other.variants[0].id, subject: "x", body: "y" }] }])).toEqual({
+      ok: false,
+      error: "invalid_sequence",
+    });
+  });
+});
+
+describe("audience, readiness and preview", () => {
+  it("counts sendable contacts once, reports readiness and renders the preview", async () => {
+    const d = `${tag()}.example`;
+    const listA = await createList(actor, `A ${tag()}`);
+    const listB = await createList(actor, `B ${tag()}`);
+    if (!listA.ok || !listB.ok) throw new Error("setup");
+    const ola = await createContact(actor, { email: `ola@${d}`, firstName: "Ola", company: "Acme", custom: { miasto: "Łódź" }, listIds: [listA.id, listB.id] }, valid);
+    await createContact(actor, { email: `bez@${d}`, listIds: [listA.id] }, valid);
+    await createContact(actor, { email: `x@nomx-${d}`, listIds: [listA.id] }, valid);
+    await createContact(actor, { email: `stop@${d}`, listIds: [listB.id] }, valid);
+    await addSuppressions(actor, [{ kind: "email", value: `stop@${d}` }]);
+    if (!ola.ok) throw new Error("setup");
+
+    const id = await newCampaign();
+    const box = await newMailbox("Ola\nMailOcean");
+    const paused = await newMailbox();
+    await setMailboxPaused(paused, true);
+    expect(await saveAudience(id, [listA.id, listB.id], [box, paused])).toEqual({ ok: true });
+    expect(await audienceSize(id)).toBe(2);
+    expect((await searchAudience(id, "ola")).map((c) => c.email)).toEqual([`ola@${d}`]);
+
+    let readiness = await getReadiness(id);
+    expect(readiness?.ready).toBe(false);
+    expect(readiness?.items.filter((i) => !i.ok).map((i) => i.key)).toEqual(["firstSubject", "bodies", "product", "brokenMailboxes"]);
+
+    const steps = (await getCampaign(id))?.steps ?? [];
+    await saveSequence(id, [
+      { id: steps[0].id, delayDays: 0, variants: [{ id: steps[0].variants[0].id, subject: "{{company}}: audyt\nBcc: x", body: "{Cześć|Cześć} {{firstName}} z {{miasto}}, {{senderName}}" }] },
+      { delayDays: 3, variants: [{ subject: "", body: "Follow-up {{firstName|tam}}" }] },
+    ]);
+    readiness = await getReadiness(id);
+    expect(readiness?.ready).toBe(true);
+    expect(readiness?.items.filter((i) => i.key === "missingValues").map((i) => i.params)).toEqual([
+      { name: "company", count: 1 },
+      { name: "firstName", count: 1 },
+      { name: "miasto", count: 1 },
+    ]);
+
+    const preview = await previewCampaign(id, ola.id, box);
+    expect(preview?.steps.map((s) => s.variants[0])).toEqual([
+      { id: expect.any(String), subject: "Acme: audyt Bcc: x", body: "Cześć Ola z Łódź, Ola Sprzedaż\n\nOla\nMailOcean", missing: [] },
+      { id: expect.any(String), subject: "Re: Acme: audyt Bcc: x", body: "Follow-up Ola\n\nOla\nMailOcean", missing: [] },
+    ]);
+
+    await saveSequence(id, [{ id: steps[0].id, delayDays: 0, variants: [{ id: steps[0].variants[0].id, subject: "Hi", body: "{{nieznane}} {Hi|" }] }]);
+    expect((await getReadiness(id))?.items.find((i) => i.key === "templates")).toMatchObject({ ok: false, params: { count: 2 } });
+
+    await deleteList(listB.id);
+    const row = await getCampaign(id);
+    expect(row?.listIds).toEqual([listA.id]);
+  });
+});
