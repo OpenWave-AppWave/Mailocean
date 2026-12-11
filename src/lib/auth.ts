@@ -45,6 +45,38 @@ export const auth = betterAuth({
       },
     },
   },
+  // Only sign-in, sign-out and session reads are served over HTTP. Password, profile and session changes go through
+  // the app's own actions, which apply the breach check, revoke sessions and write account events.
+  disabledPaths: [
+    "/sign-up/email",
+    "/change-password",
+    "/verify-password",
+    "/update-user",
+    "/update-session",
+    "/change-email",
+    "/delete-user",
+    "/delete-user/callback",
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/request-password-reset",
+    "/reset-password",
+    "/verify-email",
+    "/send-verification-email",
+    "/list-accounts",
+    "/account-info",
+    "/link-social",
+    "/unlink-account",
+    "/sign-in/social",
+    "/get-access-token",
+    "/refresh-token",
+  ],
+  advanced: {
+    // A non-empty list switches X-Forwarded-For parsing to right-to-left: the rightmost entry is the address the
+    // reverse proxy saw, so values a client prepends cannot pick or merge rate-limit buckets.
+    ipAddress: { trustedProxies: ["127.0.0.1/32"] },
+  },
   plugins: [nextCookies()],
 });
 

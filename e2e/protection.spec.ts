@@ -27,6 +27,18 @@ test("public routes stay reachable", async ({ request }) => {
   }
 });
 
+test("better-auth endpoints that bypass the app's rules are not served", async ({ request }) => {
+  for (const path of ["/api/auth/change-password", "/api/auth/update-user", "/api/auth/list-sessions", "/api/auth/request-password-reset"]) {
+    expect((await request.post(path, { data: {} })).status(), path).toBe(404);
+  }
+});
+
+test("pages cannot be framed", async ({ request }) => {
+  const response = await request.get("/sign-in");
+  expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(response.headers()["x-frame-options"]).toBe("DENY");
+});
+
 test("public sign-up is disabled", async ({ request }) => {
   const response = await request.post("/api/auth/sign-up/email", {
     data: { email: "intruder@example.com", password: "a-long-enough-password", name: "Intruder" },

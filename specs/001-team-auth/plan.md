@@ -41,7 +41,7 @@ Email + password sign-in for a small team, no public sign-up. better-auth 1.7.30
 | V. Design System for UI | Tokens from DESIGN.md mapped once in globals.css; designer review on every UI task | Pass |
 | Technical constraints | TypeScript, Next.js + worker, Postgres only, Drizzle, permissive licences, packages ≥ 24 h old | Pass |
 
-Post-design re-check: Pass (no new service, no new datastore; `migrate` is a one-shot container of the same image).
+Post-design re-check: Pass (no new service, no new datastore; migrations run in the web container before the server starts).
 
 ## Project Structure
 
@@ -104,7 +104,7 @@ e2e/
 
 ## Deployment changes
 
-- `compose.yaml`: `migrate` one-shot service (`node migrate.mjs`); `web`/`worker` depend on it completing; env `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` for `web` (and `migrate` not needed).
+- `compose.yaml`: web runs `node migrate.mjs && exec node server.js` (Dockerfile CMD); worker depends on web being healthy; env `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` for `web`.
 - `Dockerfile`: build `dist/cli.mjs`, `dist/migrate.mjs`; copy `drizzle/` into the runtime image.
 - Coolify: set `BETTER_AUTH_SECRET` (generated, never printed) and `BETTER_AUTH_URL=https://mailocean.appwave.dev`; after deploy create the first member through the container terminal (the owner types the password).
 

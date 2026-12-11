@@ -137,8 +137,14 @@ export default async function TeamPage() {
               {team.events.map((event) => (
                 <TableRow key={event.id}>
                   <TableCell>{t(`team.events.types.${event.type}`)}</TableCell>
-                  <TableCell className="text-text-secondary">{event.actor ?? t("team.events.cli")}</TableCell>
-                  <TableCell className="text-text-secondary">{event.target ?? event.email ?? ""}</TableCell>
+                  <TableCell className="text-text-secondary">
+                    {event.actor ?? t("team.events.cli")}
+                    {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
+                  </TableCell>
+                  <TableCell className="text-text-secondary">
+                    {event.target ?? event.email}
+                    {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
+                  </TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(event.createdAt)}</TableCell>
                 </TableRow>
               ))}

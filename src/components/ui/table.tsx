@@ -5,8 +5,10 @@ import { cn } from "cn"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
+    // Focusable so keyboard users can scroll a table that is wider than its panel (WCAG 2.1.1).
     <div
       data-slot="table-container"
+      tabIndex={0}
       className="relative w-full overflow-x-auto"
     >
       <table
