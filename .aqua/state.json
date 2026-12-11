@@ -58,7 +58,8 @@
       "tls": "Coolify proxy with Let's Encrypt",
       "localPorts": "Host ports 5432 and 6379 are taken by grantaiv2 on the dev box; local Compose must use other host ports",
       "access": { "github": "connected (gh CLI)", "coolify": "connected (API token in .env.deploy, v4.7.10)", "openai": "connected (key in .env, models endpoint 200)", "godaddy": "manual DNS by user, A record live" },
-      "firstDeploy": { "date": "2026-12-11", "commit": "43fa81b", "result": "https://mailocean.appwave.dev/api/health 200 db up; smoke 2/2 against production; worker ready" }
+      "firstDeploy": { "date": "2026-12-11", "commit": "43fa81b", "result": "https://mailocean.appwave.dev/api/health 200 db up; smoke 2/2 against production; worker ready" },
+      "lastDeploy": { "date": "2026-12-11", "commit": "6b52fa3", "result": "feature 001 live; smoke 2/2; rate limit holds with spoofed X-Forwarded-For; first production member still to be created by the owner" }
     },
     "secretsFile": ".env",
     "secretNames": ["POSTGRES_PASSWORD", "DATABASE_URL", "OPENAI_API_KEY", "COOLIFY_URL", "COOLIFY_API_TOKEN"],
@@ -186,9 +187,7 @@
   "features": {
     "largeSinceE2E": 0,
     "lastE2E": { "date": "2026-12-11", "result": "27/27 passed on feature/001-team-auth (bf1f1ae)" },
-    "inProgress": { "id": "001-team-auth", "branch": "feature/001-team-auth", "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/5", "status": "awaiting human review; then merge, deploy, T055 production rate-limit check, first member via CLI" },
     "queue": [
-      { "id": "001-team-auth", "title": "Team login (invites, temporary passwords, deactivation, PL/EN, app shell)", "size": "large" },
       { "id": "002-mailboxes", "title": "Mailboxes: SMTP/IMAP with DNS autodiscovery, encrypted credentials", "size": "large" },
       { "id": "003-contacts", "title": "Contacts with CSV import", "size": "large" },
       { "id": "004-campaigns", "title": "Campaigns and sequences", "size": "large" },
@@ -196,6 +195,18 @@
       { "id": "006-replies-ai", "title": "Reply fetching and AI classification", "size": "large" },
       { "id": "007-stats", "title": "Statistics", "size": "large" }
     ],
-    "history": []
+    "history": [
+      {
+        "id": "001-team-auth",
+        "title": "Team login (invites, temporary passwords, deactivation, PL/EN, app shell)",
+        "size": "large",
+        "spec": "specs/001-team-auth",
+        "pr": "https://github.com/OpenWave-AppWave/Mailocean/pull/5",
+        "tracker": "",
+        "tests": { "unit": "23/23", "db": "10/10", "smoke": "2/2 local and production", "e2e": "27/27 (full suite)" },
+        "security": "1 high, 2 medium, 7 low found; all fixed except 2 low accepted with reasons (specs/001-team-auth/notes.md); recheck pass",
+        "date": "2026-12-11"
+      }
+    ]
   }
 }

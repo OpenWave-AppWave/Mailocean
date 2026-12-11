@@ -25,3 +25,10 @@ Checked in a browser at 390 px and 1440 px, light and dark, Polish and English; 
 ## Tests
 
 Unit 23, data-layer (Postgres) 10, e2e 27 (smoke, protection, auth, invites, team actions, account, rate limit, axe in 4 theme/language variants).
+
+## Production verification (2026-12-11, commit 6b52fa3)
+
+- Deployed through Coolify; migrations applied at web start; worker started after web was healthy.
+- Smoke against https://mailocean.appwave.dev: 2/2. `/team` without a session → 307 to `/sign-in?next=%2Fteam`; security headers present; `/api/auth/change-password`, `/update-user`, `/list-sessions`, `/sign-up/email` → 404.
+- T055: four sign-in attempts within 10 s with spoofed single-value, multi-value and absent `X-Forwarded-For` → 401, 401, 401, 429 in every case; no "could not determine a client IP" warning in the web log, so each client has its own bucket.
+- SC-006: 12 sign-in requests spaced past the limit: median 0.16 s, max 0.20 s.

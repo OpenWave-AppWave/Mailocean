@@ -99,8 +99,8 @@ description: "Task list for feature 001 Team Login"
 - [x] T050 Security gate: differential-review, semgrep, security review, pnpm audit + licences; fix high/critical
 - [x] T051 Ponytail review of the diff; remove excess
 - [x] T052 Lint, typecheck, unit, smoke, full e2e (full suite is required before the production deploy)
-- [ ] T053 Coolify: set BETTER_AUTH_SECRET/URL, deploy from the merged main, verify `/sign-in` and health; measure sign-in latency over 20 attempts spaced past the rate limit (SC-006, p95 < 1 s)
-- [ ] T055 Production rate-limit check with spoofed `X-Forwarded-For`/`X-Real-Ip` (SC-004, SR-003)
+- [x] T053 Coolify: set BETTER_AUTH_SECRET/URL, deploy from the merged main, verify `/sign-in` and health; measure sign-in latency over 20 attempts spaced past the rate limit (SC-006, p95 < 1 s)
+- [x] T055 Production rate-limit check with spoofed `X-Forwarded-For`/`X-Real-Ip` (SC-004, SR-003)
 
 ## Dependencies & Execution Order
 
