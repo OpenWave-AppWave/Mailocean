@@ -1,0 +1,141 @@
+import { randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contact, contactNote, leadEvent, leadTask } from "@/db/schema";
+import { createContact } from "@/lib/contacts";
+import { addNote, addTask, advanceLead, dueTaskCount, leadBoard, leadDetails, setLeadDetails, setLeadStage, setTaskDone, stageTotals, todayIn, validDueDay } from "@/lib/crm";
+import { db } from "@/lib/db";
+import { createMember, deactivateMember } from "@/lib/team";
+
+const tag = () => randomBytes(4).toString("hex");
+// Due days relative to today: tasks accept days from last year to five years ahead.
+const inDays = (n: number) => todayIn(new Date(Date.now() + n * 86_400_000));
+const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
+let actor: string;
+let other: string;
+
+beforeAll(async () => {
+  const a = await createMember(`crm-actor.${tag()}@db-test.example`, "Ala CRM", "db-test-password-1234");
+  const b = await createMember(`crm-other.${tag()}@db-test.example`, "Bartek CRM", "db-test-password-1234");
+  if (!a.ok || !b.ok) throw new Error("setup");
+  actor = a.userId;
+  other = b.userId;
+});
+
+afterAll(async () => {
+  await db.$client.end();
+});
+
+async function person() {
+  const created = await createContact(actor, { email: `lead.${tag()}@firma-${tag()}.example`, firstName: "Kamil", listIds: [] }, valid);
+  if (!created.ok) throw new Error("setup");
+  return created.id;
+}
+
+describe("pipeline", () => {
+  it("moves leads through stages and records every change", async () => {
+    const id = await person();
+    expect(await setLeadStage(id, "new", actor)).toEqual({ ok: true });
+    expect(await setLeadStage(id, "new", actor)).toEqual({ ok: true });
+    expect(await setLeadStage(id, "meeting", actor)).toEqual({ ok: true });
+    // An automatic move only applies while the lead is where it expects: the member's "meeting" stays.
+    await advanceLead(id, "new", "in_progress", null);
+    const events = await db.select({ from: leadEvent.fromStage, to: leadEvent.toStage }).from(leadEvent).where(eq(leadEvent.contactId, id)).orderBy(leadEvent.createdAt);
+    expect(events).toEqual([
+      { from: null, to: "new" },
+      { from: "new", to: "meeting" },
+    ]);
+    expect(await setLeadStage(id, null, actor)).toEqual({ ok: true });
+    const [row] = await db.select({ stage: contact.leadStatus, at: contact.leadAt }).from(contact).where(eq(contact.id, id));
+    expect(row).toEqual({ stage: null, at: null });
+    expect(await setLeadStage("00000000-0000-4000-8000-000000000000", "new", actor)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("keeps owner and value, filters the board by owner and shows the next open task", async () => {
+    const id = await person();
+    await setLeadStage(id, "proposal", actor);
+    expect(await setLeadDetails(id, { ownerId: other, value: 12_000 })).toEqual({ ok: true });
+    expect(await setLeadDetails(id, { ownerId: "no-such-member" })).toEqual({ ok: false, error: "not_found" });
+    await addTask(id, actor, { title: "Później", dueOn: inDays(40), assigneeId: other });
+    await addTask(id, actor, { title: "Najpierw", dueOn: inDays(30), assigneeId: other });
+    const mine = await leadBoard(other);
+    expect(mine.find((l) => l.id === id)).toMatchObject({ stage: "proposal", value: 12_000, owner: "Bartek CRM", nextDue: inDays(30) });
+    expect((await leadBoard(actor)).some((l) => l.id === id)).toBe(false);
+  });
+});
+
+describe("tasks and notes", () => {
+  it("validates input, counts due tasks per member and builds the timeline", async () => {
+    const id = await person();
+    const today = todayIn();
+    expect(await addTask(id, actor, { title: " ", dueOn: today, assigneeId: actor })).toEqual({ ok: false, error: "invalid_task" });
+    expect(await addTask(id, actor, { title: "Zadzwonić", dueOn: "2026-13-45", assigneeId: actor })).toEqual({ ok: false, error: "invalid_task" });
+    expect(await addNote(id, actor, "\u0000 ")).toEqual({ ok: false, error: "invalid_note" });
+
+    const before = await dueTaskCount(actor);
+    await addTask(id, actor, { title: "Zadzwonić", dueOn: today, assigneeId: actor });
+    await addTask(id, actor, { title: "Zaległe", dueOn: inDays(-3), assigneeId: actor });
+    await addTask(id, actor, { title: "Kiedyś", dueOn: inDays(60), assigneeId: actor });
+    expect(await dueTaskCount(actor)).toBe(before + 2);
+    const [overdue] = await db.select({ id: leadTask.id }).from(leadTask).where(and(eq(leadTask.contactId, id), eq(leadTask.title, "Zaległe")));
+    expect(await setTaskDone(overdue.id, true)).toEqual({ ok: true });
+    expect(await dueTaskCount(actor)).toBe(before + 1);
+
+    expect(await addNote(id, actor, "Prosi o ofertę do piątku.")).toEqual({ ok: true });
+    await setLeadStage(id, "in_progress", actor);
+    const details = await leadDetails(id);
+    expect(details?.notes[0]).toMatchObject({ body: "Prosi o ofertę do piątku.", author: "Ala CRM" });
+    const kinds = details?.timeline.map((e) => e.kind) ?? [];
+    expect(kinds).toEqual(expect.arrayContaining(["note", "task", "task_done", "stage"]));
+    const times = details?.timeline.map((e) => e.at.getTime()) ?? [];
+    expect([...times].sort((a, b) => b - a)).toEqual(times);
+  });
+
+  it("refuses tasks for deactivated members and removes everything with the contact", async () => {
+    const id = await person();
+    const gone = await createMember(`crm-gone.${tag()}@db-test.example`, "Gone", "db-test-password-1234");
+    if (!gone.ok) throw new Error("setup");
+    await deactivateMember(actor, gone.userId);
+    expect(await addTask(id, actor, { title: "X", dueOn: todayIn(), assigneeId: gone.userId })).toEqual({ ok: false, error: "not_found" });
+
+    await addNote(id, actor, "Notatka");
+    await addTask(id, actor, { title: "Zadanie", dueOn: todayIn(), assigneeId: actor });
+    await setLeadStage(id, "new", actor);
+    await db.delete(contact).where(eq(contact.id, id));
+    for (const table of [contactNote, leadTask, leadEvent]) expect(await db.select().from(table).where(eq(table.contactId, id))).toEqual([]);
+  });
+});
+
+describe("edge cases", () => {
+  it("rejects impossible or far-off days", () => {
+    const now = new Date("2026-12-11T10:00:00Z");
+    expect(validDueDay("2026-12-31", now)).toBe(true);
+    expect(validDueDay("2026-02-31", now)).toBe(false);
+    expect(validDueDay("0001-01-01", now)).toBe(false);
+    expect(validDueDay("2026-1-01", now)).toBe(false);
+  });
+
+  it("never brings back a lead a member took out, keeps a deactivated owner editable and totals every lead", async () => {
+    const id = await person();
+    await advanceLead(id, null, "new", null);
+    expect(await setLeadStage(id, null, actor)).toEqual({ ok: true });
+    await advanceLead(id, null, "new", null);
+    const [row] = await db.select({ stage: contact.leadStatus }).from(contact).where(eq(contact.id, id));
+    expect(row.stage).toBeNull();
+    // The latest member decision wins: once a member puts it back, automation may move it again.
+    await setLeadStage(id, "new", actor);
+    await setLeadStage(id, null, null);
+    await advanceLead(id, null, "new", null);
+    const [back] = await db.select({ stage: contact.leadStatus }).from(contact).where(eq(contact.id, id));
+    expect(back.stage).toBe("new");
+
+    const owner = await createMember(`crm-owner.${tag()}@db-test.example`, "Owner", "db-test-password-1234");
+    if (!owner.ok) throw new Error("setup");
+    await setLeadStage(id, "won", actor);
+    await setLeadDetails(id, { ownerId: owner.userId, value: 500 });
+    await deactivateMember(actor, owner.userId);
+    expect(await setLeadDetails(id, { ownerId: owner.userId, value: 700 })).toEqual({ ok: true });
+    const won = (await stageTotals(owner.userId)).find((s) => s.stage === "won");
+    expect(won).toEqual({ stage: "won", count: 1, value: 700 });
+  });
+});

@@ -107,8 +107,9 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await expect(conversation.getByRole("listitem")).toHaveCount(4);
   await expect(conversation.getByText("Super, do usłyszenia.")).toBeVisible();
 
-  await page.goto("/inbox/leads");
-  await expect(page.getByRole("link", { name: `Kamil${r}` })).toBeVisible();
+  // The answer moved the lead on: it sits in "In progress" on the pipeline.
+  await page.goto("/crm");
+  await expect(page.getByRole("region", { name: /^In progress/ }).getByRole("link", { name: `Kamil${r}` })).toBeVisible();
 
   // The sequence stopped: the follow-up never goes out.
   sendTick();

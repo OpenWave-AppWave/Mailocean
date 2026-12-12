@@ -1,0 +1,170 @@
+"use client";
+
+import { cn } from "cn";
+import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useState, useTransition } from "react";
+import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
+import { Textarea } from "@/components/textarea";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { addNoteAction, addTaskAction, setLeadDetailsAction } from "./actions";
+import { LeadStageSelect } from "./lead-stage-select";
+import { TaskCheckbox } from "./task-checkbox";
+
+type Member = { id: string; name: string };
+type Task = { id: string; title: string; dueOn: string; doneAt: Date | null; assignee: string | null };
+type Note = { id: string; body: string; at: Date; author: string | null };
+
+/** Stage, owner, value, tasks and notes of a lead, on the contact page. */
+export function LeadPanel(props: {
+  contactId: string;
+  stage: string;
+  ownerId: string;
+  value: number | null;
+  members: Member[];
+  me: string;
+  today: string;
+  tasks: Task[];
+  notes: Note[];
+}) {
+  const t = useTranslations("crm");
+  const format = useFormatter();
+  const router = useRouter();
+  const [details, setDetails] = useState({ ownerId: props.ownerId, value: props.value === null ? "" : String(props.value) });
+  const [task, setTask] = useState({ title: "", dueOn: props.today, assigneeId: props.me });
+  const [note, setNote] = useState("");
+  const [message, setMessage] = useState<{ part: "details" | "task" | "note"; error?: string; success?: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const errorText = (code: string) => t(`errors.${["invalid_value", "invalid_task", "invalid_note", "not_found"].includes(code) ? code : "generic"}`);
+
+  const run = (part: "details" | "task" | "note", action: () => Promise<{ ok: boolean; error?: string }>, done: () => void) =>
+    startTransition(async () => {
+      setMessage(null);
+      const result = await action();
+      if (!result.ok) return setMessage({ part, error: errorText(result.error ?? "generic") });
+      done();
+      setMessage({ part, success: t("saved") });
+      router.refresh();
+    });
+
+  const saveDetails = (e: FormEvent) => {
+    e.preventDefault();
+    run("details", () => setLeadDetailsAction(props.contactId, details), () => {});
+  };
+  const saveTask = (e: FormEvent) => {
+    e.preventDefault();
+    run("task", () => addTaskAction(props.contactId, task), () => setTask({ ...task, title: "" }));
+  };
+  const saveNote = (e: FormEvent) => {
+    e.preventDefault();
+    run("note", () => addNoteAction(props.contactId, note), () => setNote(""));
+  };
+  const feedback = (part: "details" | "task" | "note") =>
+    message?.part === part && <FormMessage error={message.error} success={message.success} />;
+
+  return (
+    <div className="grid gap-6">
+      <form onSubmit={saveDetails} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <div className="grid gap-1.5">
+          <Label htmlFor="lead-stage">{t("stage")}</Label>
+          <LeadStageSelect id="lead-stage" contactId={props.contactId} stage={props.stage} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="lead-owner">{t("owner")}</Label>
+          <NativeSelect id="lead-owner" value={details.ownerId} onChange={(e) => setDetails({ ...details, ownerId: e.target.value })}>
+            <option value="">{t("noOwner")}</option>
+            {props.ownerId && !props.members.some((m) => m.id === props.ownerId) && <option value={props.ownerId}>{t("formerOwner")}</option>}
+            {props.members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <Field
+          id="lead-value"
+          label={t("value")}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step={1}
+          value={details.value}
+          onChange={(e) => setDetails({ ...details, value: e.target.value })}
+        />
+        <Button type="submit" variant="secondary" pending={pending && message === null}>
+          {t("saveDetails")}
+        </Button>
+      </form>
+      {feedback("details")}
+
+      <section aria-labelledby="lead-tasks" className="grid gap-3">
+        <h3 id="lead-tasks" className="text-sm font-semibold">
+          {t("tasks")}
+        </h3>
+        {props.tasks.length > 0 && (
+          <ul className="grid gap-2">
+            {props.tasks.map((task) => {
+              const overdue = !task.doneAt && task.dueOn < props.today;
+              return (
+                <li key={task.id} className="flex items-center gap-3 rounded-md bg-muted/60 px-3 py-2 text-sm">
+                  <TaskCheckbox taskId={task.id} done={task.doneAt !== null} label={t("taskDone", { title: task.title })} />
+                  <span className={cn("min-w-0 flex-1 truncate", task.doneAt && "text-muted-foreground line-through")}>{task.title}</span>
+                  <span className={cn("text-xs tabular-nums", overdue ? "font-medium text-destructive" : "text-text-secondary")}>
+                    {format.dateTime(new Date(`${task.dueOn}T12:00:00Z`), { day: "numeric", month: "short" })}
+                  </span>
+                  {task.assignee && <span className="hidden text-xs text-text-secondary sm:inline">{task.assignee}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <form onSubmit={saveTask} className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
+          <Field id="task-title" label={t("taskTitle")} maxLength={200} required value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} />
+          <Field id="task-due" label={t("taskDue")} type="date" required value={task.dueOn} onChange={(e) => setTask({ ...task, dueOn: e.target.value })} />
+          <div className="grid gap-1.5">
+            <Label htmlFor="task-assignee">{t("taskAssignee")}</Label>
+            <NativeSelect id="task-assignee" value={task.assigneeId} onChange={(e) => setTask({ ...task, assigneeId: e.target.value })}>
+              {props.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button type="submit" variant="secondary">
+            {t("addTask")}
+          </Button>
+        </form>
+        {feedback("task")}
+      </section>
+
+      <section aria-labelledby="lead-notes" className="grid gap-3">
+        <h3 id="lead-notes" className="text-sm font-semibold">
+          {t("notes")}
+        </h3>
+        <form onSubmit={saveNote} className="grid gap-3">
+          <Textarea id="note-body" label={t("newNote")} rows={3} maxLength={5000} required value={note} onChange={(e) => setNote(e.target.value)} />
+          <Button type="submit" variant="secondary" className="justify-self-start">
+            {t("addNote")}
+          </Button>
+        </form>
+        {feedback("note")}
+        {props.notes.length > 0 && (
+          <ul className="grid gap-2">
+            {props.notes.map((n) => (
+              <li key={n.id} className="grid gap-1 rounded-md bg-muted/60 p-3">
+                <p className="text-xs text-text-secondary">
+                  {n.author ?? "—"} · <span className="tabular-nums">{format.dateTime(n.at, { dateStyle: "medium", timeStyle: "short" })}</span>
+                </p>
+                <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
