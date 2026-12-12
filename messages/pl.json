@@ -479,7 +479,8 @@
       "empty": "Do tego kontaktu nic jeszcze nie wysłano.",
       "meta": "{campaign} · krok {step} · {mailbox} · {date}",
       "failed": "nie wysłano ({error})",
-      "body": "Pokaż treść"
+      "body": "Pokaż treść",
+      "handMeta": "Odpowiedź od {member} · {mailbox} · {date}"
     }
   },
   "campaigns": {
@@ -785,7 +786,39 @@
     "otherSender": "inny adres niż kontakt",
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
-    "block": "Zablokuj adres"
+    "block": "Zablokuj adres",
+    "fromMember": "My · {name}",
+    "composer": {
+      "title": "Odpowiedz",
+      "route": "Z {from} do {to}",
+      "body": "Twoja odpowiedź",
+      "help": "Zwykły tekst. Podpis skrzynki zostanie dodany automatycznie, wiadomość pójdzie w tym samym wątku.",
+      "send": "Wyślij odpowiedź",
+      "sending": "Wysyłanie…",
+      "draft": "Szkic od AI",
+      "drafting": "Piszę szkic…",
+      "sent": "Wysłano. Odpowiedź jest w rozmowie i w folderze Wysłane.",
+      "errors": {
+        "generic": "Nie udało się wysłać. Spróbuj ponownie.",
+        "not_found": "Tej odpowiedzi nie można już obsłużyć.",
+        "invalid_body": "Wpisz treść (do 10 000 znaków).",
+        "blocked": "Ten adres jest na liście blokad, więc nie wyślemy do niego wiadomości.",
+        "mailbox_unavailable": "Skrzynka, na którą przyszła odpowiedź, nie działa. Sprawdź ją w zakładce Skrzynki.",
+        "in_progress": "Ta wiadomość jest właśnie wysyłana. Odśwież stronę za chwilę.",
+        "rate_limited": "Za dużo prób naraz. Odczekaj minutę.",
+        "send_auth": "Serwer pocztowy odrzucił logowanie skrzynki.",
+        "send_bounce": "Serwer odbiorcy odrzucił ten adres.",
+        "send_contact": "Serwer odbiorcy nie przyjął wiadomości.",
+        "send_sender": "Serwer pocztowy nie pozwala wysyłać z tej skrzynki.",
+        "send_transient": "Chwilowy problem z serwerem pocztowym. Spróbuj ponownie za chwilę.",
+        "ai_not_configured": "Szkice AI nie są skonfigurowane (brak klucza OpenAI).",
+        "ai_failed": "AI nie przygotowało szkicu. Spróbuj ponownie albo napisz sam.",
+        "daily_cap": "Ta skrzynka wysłała dziś już dwa razy więcej wiadomości niż jej dzienny limit. Spróbuj jutro.",
+        "send_uncertain": "Nie udało się potwierdzić wysyłki. Wiadomość mogła dotrzeć, choć nie pojawi się w folderze Wysłane ani w rozmowie. Wyślij ponownie tylko, jeśli masz pewność, że nie doszła."
+      },
+      "otherRecipient": "Odpowiedź pójdzie do {to}, a nie do adresu kontaktu ({contact}). Upewnij się, że to właściwa osoba.",
+      "confirmRecipient": "Tak, wyślij do {to}"
+    }
   },
   "dashboard": {
     "greeting": "Cześć, {name}",

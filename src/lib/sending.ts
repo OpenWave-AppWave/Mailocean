@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import {
   campaign,
@@ -7,10 +7,12 @@ import {
   campaignMailbox,
   contact,
   mailbox,
+  memberMessage,
   sendingDomain,
   sentMessage,
   suppression,
   unsubscribeLink,
+  user,
 } from "@/db/schema";
 import { audienceWhere, getReadiness, getSequence, valuesFor } from "@/lib/campaigns";
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
@@ -150,9 +152,25 @@ export async function enrolAudience(campaignId: string) {
 
 type MailboxRow = typeof mailbox.$inferSelect;
 
-const credentialsOf = (box: MailboxRow): Credentials => ({ username: box.username, password: decryptSecret(box.password, `mailbox:${box.id}:password`) });
+export const credentialsOf = (box: MailboxRow): Credentials => ({ username: box.username, password: decryptSecret(box.password, `mailbox:${box.id}:password`) });
 
-async function dkimFor(domainId: string): Promise<Dkim | undefined> {
+/** Messages a mailbox sent (or is sending) since local midnight: campaign steps and hand-written replies. */
+export async function usedToday(boxId: string, at: Date) {
+  const since = startOfDay(MAILBOX_DAY_ZONE, at);
+  const [[campaignSends], [handWritten]] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(sentMessage)
+      .where(and(eq(sentMessage.mailboxId, boxId), inArray(sentMessage.status, ["sending", "sent"]), gte(sentMessage.sentAt, since))),
+    db
+      .select({ total: count() })
+      .from(memberMessage)
+      .where(and(eq(memberMessage.mailboxId, boxId), inArray(memberMessage.status, ["sending", "sent"]), gte(memberMessage.sentAt, since))),
+  ]);
+  return campaignSends.total + handWritten.total;
+}
+
+export async function dkimFor(domainId: string): Promise<Dkim | undefined> {
   const [domain] = await db.select().from(sendingDomain).where(eq(sendingDomain.id, domainId));
   if ((domain?.dnsCheck as DnsCheck | null)?.dkim.status !== "ok") return undefined;
   return { domainName: domain.name, keySelector: domain.dkimSelector, privateKey: decryptSecret(domain.dkimPrivateKey, `domain:${domain.id}:dkim`) };
@@ -243,11 +261,7 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
     .returning();
   if (!box) return null;
   const release = () => db.update(mailbox).set({ nextSendAt: previous[0]?.nextSendAt ?? null }).where(eq(mailbox.id, boxId));
-  const [{ used }] = await db
-    .select({ used: count() })
-    .from(sentMessage)
-    .where(and(eq(sentMessage.mailboxId, boxId), inArray(sentMessage.status, ["sending", "sent"]), gte(sentMessage.sentAt, startOfDay(MAILBOX_DAY_ZONE, at))));
-  if (used >= box.dailyLimit) {
+  if ((await usedToday(boxId, at)) >= box.dailyLimit) {
     await release();
     return null;
   }
@@ -478,11 +492,7 @@ export async function sendTest(
   if (!box || !c || !person) return { ok: false, error: "not_found" };
   // Tests come out of the same mailbox reputation: only from working mailboxes, within their daily limit.
   if (box.box.paused || box.box.status !== "ok") return { ok: false, error: "mailbox_unavailable" };
-  const [{ used }] = await db
-    .select({ used: count() })
-    .from(sentMessage)
-    .where(and(eq(sentMessage.mailboxId, box.box.id), inArray(sentMessage.status, ["sending", "sent"]), gte(sentMessage.sentAt, startOfDay(MAILBOX_DAY_ZONE, new Date()))));
-  if (used >= box.box.dailyLimit) return { ok: false, error: "mailbox_unavailable" };
+  if ((await usedToday(box.box.id, new Date())) >= box.box.dailyLimit) return { ok: false, error: "mailbox_unavailable" };
   const rendered = await renderStep(c.id, person, box.box.displayName, input.stepIndex, input.variantIndex);
   if (!rendered) return { ok: false, error: "not_found" };
   const message = composeMessage({
@@ -567,34 +577,63 @@ export async function campaignStats(campaignId: string, now = new Date()) {
   };
 }
 
-/** Messages sent (or attempted) to a contact, newest first. */
-export function contactHistory(contactId: string) {
-  return db
-    .select({
-      id: sentMessage.id,
-      campaignId: sentMessage.campaignId,
-      campaign: campaign.name,
-      stepIndex: sentMessage.stepIndex,
-      subject: sentMessage.subject,
-      body: sentMessage.body,
-      status: sentMessage.status,
-      error: sentMessage.error,
-      sentAt: sentMessage.sentAt,
-      mailbox: mailbox.email,
-    })
-    .from(sentMessage)
-    .innerJoin(campaign, eq(campaign.id, sentMessage.campaignId))
-    .leftJoin(mailbox, eq(mailbox.id, sentMessage.mailboxId))
-    .where(and(eq(sentMessage.contactId, contactId), inArray(sentMessage.status, ["sent", "failed"])))
-    .orderBy(desc(sentMessage.sentAt));
+/** Messages sent (or attempted) to a contact, newest first: campaign steps and hand-written replies. */
+export async function contactHistory(contactId: string) {
+  const [steps, handWritten] = await Promise.all([
+    db
+      .select({
+        id: sentMessage.id,
+        campaign: campaign.name,
+        stepIndex: sentMessage.stepIndex,
+        subject: sentMessage.subject,
+        body: sentMessage.body,
+        status: sentMessage.status,
+        error: sentMessage.error,
+        sentAt: sentMessage.sentAt,
+        mailbox: mailbox.email,
+      })
+      .from(sentMessage)
+      .innerJoin(campaign, eq(campaign.id, sentMessage.campaignId))
+      .leftJoin(mailbox, eq(mailbox.id, sentMessage.mailboxId))
+      .where(and(eq(sentMessage.contactId, contactId), inArray(sentMessage.status, ["sent", "failed"]))),
+    db
+      .select({
+        id: memberMessage.id,
+        subject: memberMessage.subject,
+        body: memberMessage.body,
+        status: memberMessage.status,
+        error: memberMessage.error,
+        sentAt: memberMessage.sentAt,
+        mailbox: mailbox.email,
+        sentBy: user.name,
+      })
+      .from(memberMessage)
+      .leftJoin(mailbox, eq(mailbox.id, memberMessage.mailboxId))
+      .leftJoin(user, eq(user.id, memberMessage.sentById))
+      .where(and(eq(memberMessage.contactId, contactId), inArray(memberMessage.status, ["sent", "failed"]))),
+  ]);
+  return [
+    ...steps.map((m) => ({ ...m, sentBy: null as string | null })),
+    ...handWritten.map((m) => ({ ...m, campaign: null as string | null, stepIndex: null as number | null, sentBy: m.sentBy ?? "—" })),
+  ].sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime());
 }
 
-/** Successful sends per mailbox since local midnight in Warsaw. */
+/** Successful sends per mailbox since local midnight in Warsaw, hand-written replies included. */
 export async function sentTodayByMailbox(now = new Date()) {
-  const rows = await db
-    .select({ mailboxId: sentMessage.mailboxId, total: count() })
-    .from(sentMessage)
-    .where(and(eq(sentMessage.status, "sent"), gte(sentMessage.sentAt, startOfDay(MAILBOX_DAY_ZONE, now))))
-    .groupBy(sentMessage.mailboxId);
-  return new Map(rows.map((r) => [r.mailboxId, r.total]));
+  const since = startOfDay(MAILBOX_DAY_ZONE, now);
+  const rows = await Promise.all([
+    db
+      .select({ mailboxId: sentMessage.mailboxId, total: count() })
+      .from(sentMessage)
+      .where(and(eq(sentMessage.status, "sent"), gte(sentMessage.sentAt, since)))
+      .groupBy(sentMessage.mailboxId),
+    db
+      .select({ mailboxId: memberMessage.mailboxId, total: count() })
+      .from(memberMessage)
+      .where(and(eq(memberMessage.status, "sent"), gte(memberMessage.sentAt, since)))
+      .groupBy(memberMessage.mailboxId),
+  ]);
+  const totals = new Map<string | null, number>();
+  for (const r of rows.flat()) totals.set(r.mailboxId, (totals.get(r.mailboxId) ?? 0) + r.total);
+  return totals;
 }
