@@ -11,6 +11,7 @@ import { requireMember } from "@/lib/session";
 import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,7 +43,8 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
     <section aria-labelledby="contact-title" className="glass-dense grid gap-4 rounded-lg p-5">
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="contact-title" className="truncate text-base font-semibold">
+          <BlobAvatar seed={contact.id} label={[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email} size={40} />
+          <h2 id="contact-title" className="min-w-0 max-w-full truncate text-base font-semibold">
             {contact.email}
           </h2>
           <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} />

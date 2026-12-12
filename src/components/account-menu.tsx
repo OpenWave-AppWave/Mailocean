@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 export function AccountMenu({ name, email }: { name: string; email: string }) {
   const t = useTranslations();
@@ -27,9 +28,7 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="gap-2 rounded-full px-2">
-          <span className="grid size-7 place-items-center rounded-full bg-secondary text-xs font-semibold" aria-hidden="true">
-            {name.slice(0, 1).toUpperCase()}
-          </span>
+          <BlobAvatar seed={email} label={name} size={28} />
           <span className="sr-only">{t("nav.accountMenu")}: </span>
           <span className="sr-only max-w-40 truncate text-sm sm:not-sr-only">{name}</span>
         </Button>

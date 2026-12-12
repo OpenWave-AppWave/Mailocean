@@ -8,6 +8,7 @@ import { getTeam } from "@/lib/team";
 import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
 import { MemberActions } from "./member-actions";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("team"))("title") };
@@ -50,11 +51,16 @@ export default async function TeamPage() {
             {team.members.map((member) => (
               <TableRow key={member.id}>
                 <TableCell className="max-w-64">
-                  <div className="truncate font-medium">
-                    {member.name}
-                    {member.id === user.id && <span className="ml-2 text-xs text-muted-foreground">({t("common.you")})</span>}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <BlobAvatar seed={member.email} label={member.name} />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">
+                        {member.name}
+                        {member.id === user.id && <span className="ml-2 text-xs text-muted-foreground">({t("common.you")})</span>}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">{member.email}</div>
+                    </div>
                   </div>
-                  <div className="truncate text-xs text-muted-foreground">{member.email}</div>
                 </TableCell>
                 <TableCell>
                   {member.deactivatedAt ? (

@@ -8,6 +8,7 @@ import { type DragEvent, useOptimistic, useState, useTransition } from "react";
 import { LEAD_STATUSES } from "@/db/schema";
 import { setStageAction } from "./actions";
 import { LeadStageSelect } from "./lead-stage-select";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 export type BoardLead = {
   id: string;
@@ -103,11 +104,14 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                       }}
                       className="grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color] duration-[120ms] hover:border-input active:cursor-grabbing"
                     >
-                      <div className="grid min-w-0 gap-0.5">
-                        <Link href={`/contacts/${lead.id}`} className="truncate text-sm font-medium hover:underline">
-                          {lead.name}
-                        </Link>
-                        {lead.company && <span className="truncate text-xs text-text-secondary">{lead.company}</span>}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <BlobAvatar seed={lead.id} label={lead.name} size={30} />
+                        <div className="grid min-w-0 gap-0.5">
+                          <Link href={`/contacts/${lead.id}`} className="truncate text-sm font-medium hover:underline">
+                            {lead.name}
+                          </Link>
+                          {lead.company && <span className="truncate text-xs text-text-secondary">{lead.company}</span>}
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
                         {lead.value !== null && <span className="font-medium text-foreground tabular-nums">{money(lead.value)}</span>}
