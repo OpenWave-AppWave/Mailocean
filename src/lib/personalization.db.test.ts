@@ -51,6 +51,7 @@ function fakeApify() {
     async getRun(id) {
       return { id, status: "SUCCEEDED", datasetId: id, costUsd: 0.01 };
     },
+    async deleteDataset() {},
     async datasetItems(id) {
       const run = runs.get(id);
       if (!run) return [];

@@ -11,7 +11,8 @@ export type ApifyRun = { id: string; status: string; datasetId: string; costUsd:
 export type ApifyClient = {
   startRun(actor: string, input: object, caps: { maxUsd: number; memoryMb: number; timeoutSecs: number }): Promise<ApifyRun>;
   getRun(id: string): Promise<ApifyRun>;
-  datasetItems(datasetId: string): Promise<unknown[]>;
+  datasetItems(datasetId: string, fields?: string[]): Promise<unknown[]>;
+  deleteDataset(datasetId: string): Promise<void>;
 };
 
 export class ApifyError extends Error {
@@ -26,10 +27,11 @@ async function call(path: string, init: RequestInit = {}, f: typeof fetch = fetc
   const response = await f(`${BASE}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${process.env.APIFY_TOKEN ?? ""}`, "Content-Type": "application/json" },
+    redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) throw new ApifyError(response.status);
-  return response.json() as Promise<unknown>;
+  return response.status === 204 ? null : (response.json() as Promise<unknown>);
 }
 
 const runPayload = z.object({
@@ -52,9 +54,14 @@ export function apifyClient(f: typeof fetch = fetch): ApifyClient {
     async getRun(id) {
       return toRun(await call(`/actor-runs/${encodeURIComponent(id)}`, {}, f));
     },
-    async datasetItems(datasetId) {
-      const items = await call(`/datasets/${encodeURIComponent(datasetId)}/items?clean=true&format=json&limit=1000`, {}, f);
+    async datasetItems(datasetId, fields) {
+      // Only the fields we keep are downloaded (data minimisation, bounded size).
+      const only = fields?.length ? `&fields=${encodeURIComponent(fields.join(","))}` : "";
+      const items = await call(`/datasets/${encodeURIComponent(datasetId)}/items?clean=true&format=json&limit=1000${only}`, {}, f);
       return Array.isArray(items) ? items : [];
+    },
+    async deleteDataset(datasetId) {
+      await call(`/datasets/${encodeURIComponent(datasetId)}`, { method: "DELETE" }, f);
     },
   };
 }

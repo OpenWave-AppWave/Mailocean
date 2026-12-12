@@ -691,3 +691,43 @@ export const hubspotLink = pgTable(
   },
   (table) => [primaryKey({ columns: [table.kind, table.localId] }), uniqueIndex("hubspot_link_remote_idx").on(table.kind, table.hubspotId)],
 );
+
+// ---- Lead finder (feature 014)
+
+export type MapsPlace = {
+  placeId: string;
+  name: string;
+  category?: string;
+  rating?: number;
+  reviews?: number;
+  address?: string;
+  city?: string;
+  website?: string;
+  phone?: string;
+  url?: string;
+  emails: string[];
+  linkedin?: string;
+};
+
+/** A Google Maps search run through Apify, with its compact results; deleted after 30 days. */
+export const mapsSearch = pgTable(
+  "maps_search",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    input: jsonb("input").$type<{ terms: string[]; location: string; perTerm: number; minStars: string; withWebsite: boolean; skipClosed: boolean; emails: boolean }>().notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull().default("running"),
+    apifyRunId: text("apify_run_id"),
+    datasetId: text("dataset_id"),
+    results: jsonb("results").$type<MapsPlace[]>().notNull().default([]),
+    maxUsd: doublePrecision("max_usd").notNull(),
+    costUsd: doublePrecision("cost_usd"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    finishedAt: timestamp("finished_at"),
+  },
+  (table) => [
+    index("maps_search_created_idx").on(table.createdAt),
+    // One running search per member: the row is reserved before Apify is paid.
+    uniqueIndex("maps_search_running_idx").on(table.createdById).where(sql`${table.status} = 'running'`),
+  ],
+);

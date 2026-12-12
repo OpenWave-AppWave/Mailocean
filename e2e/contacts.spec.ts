@@ -121,6 +121,8 @@ test("export downloads semicolon CSV with neutralised formulas", async ({ page }
   await page.goto("/contacts/lists");
   await page.getByLabel("New list").fill(`Eksport ${r}`);
   await page.getByRole("button", { name: "Create list" }).click();
+  // Navigating away before the action finishes would cancel it.
+  await expect(page.getByRole("link", { name: `Eksport ${r}` })).toBeVisible();
   await page.goto("/contacts/new");
   await page.getByLabel("Email").fill(`formula.${r}@gmail.com`);
   await page.getByLabel("First name").fill("=HYPERLINK(\"http://evil.example\")");

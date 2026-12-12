@@ -4,6 +4,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
+import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick } from "@/lib/warmup";
@@ -76,8 +77,23 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       return s && (s.pulled + s.pushed + s.created + s.notes || s.error) ? `pulled ${s.pulled}, pushed ${s.pushed}, created ${s.created}, notes ${s.notes}${s.error ? `, stopped: ${s.error}` : ""}` : null;
     },
   },
-  // What the sources said about contacts is kept 30 days.
-  { name: "enrichment-purge", cron: "15 3 * * *", expireInSeconds: 3600, run: async () => `deleted ${await withoutQueryValues(purgeEnrichment())}` },
+  // Lead-finder Maps runs nobody opened are collected, so results are kept and members are not blocked.
+  {
+    name: "maps-collect",
+    cron: "*/5 * * * *",
+    expireInSeconds: 1800,
+    run: async () => {
+      const checked = process.env.APIFY_TOKEN ? await withoutQueryValues(collectMapsSearches()) : 0;
+      return checked ? `checked ${checked}` : null;
+    },
+  },
+  // What the sources said about contacts, and lead-finder searches, are kept 30 days.
+  {
+    name: "enrichment-purge",
+    cron: "15 3 * * *",
+    expireInSeconds: 3600,
+    run: async () => `deleted ${await withoutQueryValues(purgeEnrichment())} source records, ${await withoutQueryValues(purgeMapsSearches())} map searches`,
+  },
 ];
 for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.createQueue(name, { expireInSeconds });

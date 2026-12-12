@@ -1,0 +1,219 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
+import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
+import { Textarea } from "@/components/textarea";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import type { MapsPlace } from "@/db/schema";
+import { mapsMaxUsd } from "@/lib/maps-cost";
+import { addMapsAction, type MapsFormInput, refreshMapsAction, startMapsAction } from "../actions";
+import { AddToList, type Summary, SummaryText } from "../add-to-list";
+
+type Search = { id: string; terms: string[]; location: string; status: "running" | "done" | "failed"; places: number; createdAt: string };
+const STARS = ["", "three", "threeAndHalf", "four", "fourAndHalf"] as const;
+const POLL_MS = 5000;
+
+export function MapsFinder({ lists, searches, first }: { lists: { id: string; name: string }[]; searches: Search[]; first: { status: string; results: MapsPlace[] } | null }) {
+  const t = useTranslations("prospects.maps");
+  const tp = useTranslations("prospects");
+  const format = useFormatter();
+  const router = useRouter();
+  const [form, setForm] = useState({ terms: "", location: "", perTerm: "50", minStars: "" as (typeof STARS)[number], withWebsite: true, skipClosed: true, emails: true });
+  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
+  const [starting, startRun] = useTransition();
+  const [activeId, setActiveId] = useState(searches[0]?.id ?? "");
+  const [active, setActive] = useState<{ status: string; results: MapsPlace[] } | null>(first);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [adding, startAdding] = useTransition();
+
+  const input = (): MapsFormInput => ({
+    terms: form.terms
+      .split("\n")
+      .map((v) => v.trim())
+      .filter(Boolean),
+    location: form.location.trim(),
+    perTerm: Math.min(200, Math.max(1, Math.round(Number(form.perTerm)) || 1)),
+    minStars: form.minStars,
+    withWebsite: form.withWebsite,
+    skipClosed: form.skipClosed,
+    emails: form.emails,
+  });
+  const estimate = mapsMaxUsd(input());
+
+  const load = useCallback(async (id: string) => {
+    const search = await refreshMapsAction(id);
+    if (search) setActive({ status: search.status, results: search.results });
+  }, []);
+
+  const running = active?.status === "running";
+  useEffect(() => {
+    if (!running || !activeId) return;
+    const timer = setInterval(() => void load(activeId).then(() => router.refresh()), POLL_MS);
+    return () => clearInterval(timer);
+  }, [running, activeId, load, router]);
+
+  const withEmail = active?.results.filter((p) => p.emails.length > 0) ?? [];
+
+  return (
+    <div className="grid gap-5">
+      <form
+        className="glass-dense grid gap-4 rounded-lg p-5"
+        aria-labelledby="maps-form"
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          startRun(async () => {
+            setMessage({});
+            const result = await startMapsAction(input());
+            if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
+            setMessage({ success: t("started") });
+            setActiveId(result.id);
+            setActive({ status: "running", results: [] });
+            router.refresh();
+          });
+        }}
+      >
+        <h2 id="maps-form" className="text-base font-semibold">
+          {t("title")}
+        </h2>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <Textarea id="maps-terms" label={t("terms")} help={t("termsHelp")} rows={3} maxLength={1100} required value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} />
+          <div className="grid gap-4">
+            <Field id="maps-location" label={t("location")} help={t("locationHelp")} required maxLength={100} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+            <Field id="maps-per-term" label={t("perTerm")} type="number" min={1} max={200} value={form.perTerm} onChange={(e) => setForm({ ...form, perTerm: e.target.value })} />
+          </div>
+        </div>
+        <div className="grid gap-1.5 sm:max-w-xs">
+          <Label htmlFor="maps-stars">{t("minStars")}</Label>
+          <NativeSelect id="maps-stars" value={form.minStars} onChange={(e) => setForm({ ...form, minStars: e.target.value as (typeof STARS)[number] })}>
+            {STARS.map((s) => (
+              <option key={s} value={s}>
+                {t(`stars.${s || "any"}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {(["withWebsite", "skipClosed", "emails"] as const).map((key) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
+              {t(key)}
+            </label>
+          ))}
+        </div>
+        <p className="text-sm tabular-nums">{t("estimate", { usd: estimate.toFixed(2) })}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" pending={starting}>
+            {t("run")}
+          </Button>
+          <FormMessage error={message.error} success={message.success} />
+        </div>
+      </form>
+
+      {searches.length > 0 && (
+        <section aria-labelledby="maps-results" className="glass-dense grid gap-4 rounded-lg p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="maps-results" className="text-base font-semibold">
+              {t("results")}
+            </h2>
+            <div className="grid gap-1.5">
+              <Label htmlFor="maps-search">{t("search")}</Label>
+              <NativeSelect
+                id="maps-search"
+                value={activeId}
+                onChange={(e) => {
+                  setActiveId(e.target.value);
+                  setActive(null);
+                  setSelected(new Set());
+                  setSummary(null);
+                  void load(e.target.value);
+                }}
+              >
+                {searches.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {`${s.terms.join(", ")} · ${s.location} · ${format.dateTime(new Date(s.createdAt), { dateStyle: "short", timeStyle: "short" })}`}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </div>
+          {!active ? null : active.status === "running" ? (
+            <p role="status" className="animate-pulse text-sm text-text-secondary">
+              {t("running")}
+            </p>
+          ) : active.status === "failed" ? (
+            <p className="text-sm text-destructive">{t("failed")}</p>
+          ) : active.results.length === 0 ? (
+            <p className="text-sm text-text-secondary">{t("empty")}</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <span className="tabular-nums">{t("found", { count: active.results.length, emails: withEmail.length })}</span>
+                {withEmail.length > 0 && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--brand-ink)]"
+                      checked={withEmail.slice(0, 100).every((p) => selected.has(p.placeId))}
+                      onChange={(e) => setSelected(e.target.checked ? new Set(withEmail.slice(0, 100).map((p) => p.placeId)) : new Set())}
+                    />
+                    {t("selectWithEmail")}
+                  </label>
+                )}
+              </div>
+              <ul className="divide-y divide-border">
+                {active.results.map((p) => (
+                  <li key={p.placeId} className="flex items-start gap-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label={t("select", { name: p.name })}
+                      className="mt-1 size-4 accent-[var(--brand-ink)]"
+                      disabled={p.emails.length === 0}
+                      checked={selected.has(p.placeId)}
+                      onChange={(e) => {
+                        const next = new Set(selected);
+                        if (e.target.checked) next.add(p.placeId);
+                        else next.delete(p.placeId);
+                        setSelected(next);
+                      }}
+                    />
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="truncate text-sm font-medium">{p.name}</span>
+                      <span className="truncate text-xs text-text-secondary">
+                        {[p.category, p.rating !== undefined ? `★ ${p.rating}${p.reviews !== undefined ? ` (${p.reviews})` : ""}` : null, p.city].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="truncate text-xs">{[p.website?.replace(/^https?:\/\//, "").replace(/\/$/, ""), p.phone, p.emails.join(", ") || t("noEmail")].filter(Boolean).join(" · ")}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <AddToList
+                id="maps"
+                lists={lists}
+                selected={selected.size}
+                pending={adding}
+                confirmTitle={t("confirmTitle", { count: selected.size })}
+                confirmBody={t("confirmBody")}
+                onAdd={(listId) =>
+                  startAdding(async () => {
+                    setMessage({});
+                    const result = await addMapsAction(activeId, [...selected], listId);
+                    if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
+                    setSummary(result.summary);
+                    setSelected(new Set());
+                  })
+                }
+              />
+              {summary && <SummaryText summary={summary} />}
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
