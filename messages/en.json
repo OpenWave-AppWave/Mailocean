@@ -34,7 +34,8 @@
     "inbox": "Replies",
     "unhandled": "{count, plural, one {# new reply} other {# new replies}}",
     "crm": "CRM",
-    "dueTasks": "{count, plural, one {# task due} other {# tasks due}}"
+    "dueTasks": "{count, plural, one {# task due} other {# tasks due}}",
+    "integrations": "Integrations"
   },
   "theme": {
     "label": "Theme",
@@ -1009,5 +1010,40 @@
     "moveFailed": "Could not change the stage.",
     "formerOwner": "Previous (deactivated)",
     "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them."
+  },
+  "integrations": {
+    "title": "Integrations",
+    "intro": "Leads from the CRM go to HubSpot as contacts with one deal each; stage, amount and owner changes come back every 5 minutes. Notes, replies and answers are added to the HubSpot contact. Cold prospects stay in MailOcean.",
+    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and set it as HUBSPOT_TOKEN on the server.",
+    "status": {
+      "missing": "Not connected",
+      "on": "Syncing",
+      "off": "Switched off"
+    },
+    "stats": {
+      "lastSync": "Last sync",
+      "contacts": "Linked contacts",
+      "deals": "Linked deals",
+      "notes": "Notes sent"
+    },
+    "lastError": "The last sync stopped with an error ({code}). It will try again in 5 minutes.",
+    "enabled": "Sync with HubSpot",
+    "pipeline": "Deal pipeline",
+    "mapping": "Stages",
+    "mappingHelp": "Each MailOcean stage becomes this HubSpot stage. HubSpot stages that are not listed leave the lead's stage as it is.",
+    "stageFor": "{stage} in HubSpot",
+    "saved": "Saved.",
+    "syncNow": "Sync now",
+    "synced": "Synced: {pulled} from HubSpot, {pushed} to HubSpot, {notes, plural, one {# note} other {# notes}}.",
+    "errors": {
+      "hubspot_not_configured": "HUBSPOT_TOKEN is not set on the server.",
+      "hubspot_unauthorized": "HubSpot refused the key: check it and its scopes.",
+      "hubspot_failed": "HubSpot did not answer. Try again later.",
+      "invalid_mapping": "Choose a pipeline and a stage for every MailOcean stage.",
+      "rate_limited": "Too many syncs in a minute. Wait a moment.",
+      "not_enabled": "Switch the sync on and save first.",
+      "sync_failed": "The sync stopped with an error; see the note above.",
+      "busy": "A sync is already running. Try again in a moment."
+    }
   }
 }

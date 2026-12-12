@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { hubspotClient, HubspotError, type Pipeline } from "@/lib/hubspot";
+import { suggestStageMap } from "@/lib/hubspot-stages";
+import { hubspotSettings } from "@/lib/hubspot-sync";
+import { requireMember } from "@/lib/session";
+import { HubspotForm } from "./hubspot-form";
+
+export async function generateMetadata(): Promise<Metadata> {
+  await requireMember();
+  return { title: (await getTranslations("integrations"))("title") };
+}
+
+export default async function IntegrationsPage() {
+  await requireMember();
+  const [settings, t, format] = await Promise.all([hubspotSettings(), getTranslations("integrations"), getFormatter()]);
+  let pipelines: Pipeline[] = [];
+  let problem: string | null = null;
+  if (settings.configured) {
+    try {
+      pipelines = await hubspotClient().pipelines();
+    } catch (error) {
+      problem = error instanceof HubspotError && (error.status === 401 || error.status === 403) ? "hubspot_unauthorized" : "hubspot_failed";
+    }
+  }
+  const config = settings.row?.config ?? {};
+  const pipeline = pipelines.find((p) => p.id === config.pipelineId) ?? pipelines[0];
+
+  return (
+    <div className="grid max-w-3xl gap-6">
+      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+      <section aria-labelledby="hubspot" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="hubspot" className="text-base font-semibold">
+            HubSpot
+          </h2>
+          <span className={settings.row?.enabled && settings.configured && !problem ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>
+            {!settings.configured ? t("status.missing") : problem ? t(`errors.${problem}`) : settings.row?.enabled ? t("status.on") : t("status.off")}
+          </span>
+        </div>
+        <p className="text-sm text-text-secondary">{t("intro")}</p>
+        {!settings.configured && <p className="text-sm">{t("setup")}</p>}
+        {settings.row && (
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            {(
+              [
+                ["lastSync", settings.row.lastSyncAt ? format.dateTime(settings.row.lastSyncAt, { dateStyle: "medium", timeStyle: "short" }) : "—"],
+                ["contacts", settings.links.contacts],
+                ["deals", settings.links.deals],
+                ["notes", settings.links.notes],
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key} className="rounded-md border border-border p-3">
+                <dt className="text-xs text-text-secondary">{t(`stats.${key}`)}</dt>
+                <dd className="font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {settings.row?.lastError && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("lastError", { code: settings.row.lastError })}
+          </p>
+        )}
+        {pipeline && (
+          <HubspotForm
+            pipelines={pipelines}
+            initial={{
+              enabled: settings.row?.enabled ?? false,
+              pipelineId: pipeline.id,
+              stageMap: config.pipelineId === pipeline.id && config.stageMap ? { ...suggestStageMap(pipeline), ...config.stageMap } : suggestStageMap(pipeline),
+            }}
+          />
+        )}
+      </section>
+    </div>
+  );
+}

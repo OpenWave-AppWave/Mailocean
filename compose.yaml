@@ -8,6 +8,7 @@ x-app-env: &app-env
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   OPENAI_MODEL: ${OPENAI_MODEL:-}
   APIFY_TOKEN: ${APIFY_TOKEN:-}
+  HUBSPOT_TOKEN: ${HUBSPOT_TOKEN:-}
 
 services:
   web:

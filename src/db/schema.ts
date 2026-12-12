@@ -649,3 +649,45 @@ export const personalization = pgTable(
     check("personalization_status_check", sql`${table.status} in ('pending', 'ready', 'failed')`),
   ],
 );
+
+// ---- Integrations (feature 012)
+
+export type HubspotConfig = { pipelineId?: string; stageMap?: Partial<Record<(typeof LEAD_STATUSES)[number], string>> };
+
+/** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in the environment. */
+export const integration = pgTable("integration", {
+  id: text("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  config: jsonb("config").$type<HubspotConfig>().notNull().default({}),
+  // Epoch milliseconds of the newest remote change already pulled, per object.
+  cursors: jsonb("cursors").$type<{ deals?: number }>().notNull().default({}),
+  // Contacts created from HubSpot deals are recorded as created by the member who set the integration up.
+  configuredById: text("configured_by_id").references(() => user.id, { onDelete: "set null" }),
+  lastSyncAt: timestamp("last_sync_at"),
+  // One sync at a time (worker, CLI, "Sync now"): a run holds this lease until it ends or it expires.
+  syncLockedUntil: timestamp("sync_locked_until"),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const HUBSPOT_LINK_KINDS = ["contact", "deal", "note"] as const;
+
+/**
+ * A MailOcean record and its HubSpot twin. The two hashes are the values each side had at the last sync, so a
+ * sync knows which side changed since (both: the newer change wins).
+ */
+export const hubspotLink = pgTable(
+  "hubspot_link",
+  {
+    kind: text("kind", { enum: HUBSPOT_LINK_KINDS }).notNull(),
+    // The contact id for contacts and deals; "note:<id>", "reply:<id>" or "answer:<id>" for notes.
+    localId: text("local_id").notNull(),
+    // Null once the contact is erased: the link stays as a tombstone (HubSpot id only), so the person is never imported again.
+    contactId: uuid("contact_id").references(() => contact.id, { onDelete: "set null" }),
+    hubspotId: text("hubspot_id").notNull(),
+    localHash: text("local_hash"),
+    remoteHash: text("remote_hash"),
+    syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.localId] }), uniqueIndex("hubspot_link_remote_idx").on(table.kind, table.hubspotId)],
+);

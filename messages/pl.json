@@ -34,7 +34,8 @@
     "inbox": "Odpowiedzi",
     "unhandled": "{count, plural, one {# nowa odpowiedź} few {# nowe odpowiedzi} many {# nowych odpowiedzi} other {# nowe odpowiedzi}}",
     "crm": "CRM",
-    "dueTasks": "{count, plural, one {# zadanie na dziś} few {# zadania na dziś} many {# zadań na dziś} other {# zadania na dziś}}"
+    "dueTasks": "{count, plural, one {# zadanie na dziś} few {# zadania na dziś} many {# zadań na dziś} other {# zadania na dziś}}",
+    "integrations": "Integracje"
   },
   "theme": {
     "label": "Motyw",
@@ -1009,5 +1010,40 @@
     "moveFailed": "Nie udało się zmienić etapu.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
     "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie."
+  },
+  "integrations": {
+    "title": "Integracje",
+    "intro": "Leady z CRM trafiają do HubSpota jako kontakty z jedną szansą sprzedaży (deal) każdy; zmiany etapu, kwoty i opiekuna wracają co 5 minut. Notatki, odpowiedzi i nasze odpowiedzi trafiają do kontaktu w HubSpocie. Zimne kontakty zostają w MailOcean.",
+    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i ustaw go na serwerze jako HUBSPOT_TOKEN.",
+    "status": {
+      "missing": "Nie połączono",
+      "on": "Synchronizacja włączona",
+      "off": "Wyłączona"
+    },
+    "stats": {
+      "lastSync": "Ostatnia synchronizacja",
+      "contacts": "Powiązane kontakty",
+      "deals": "Powiązane deale",
+      "notes": "Wysłane notatki"
+    },
+    "lastError": "Ostatnia synchronizacja zatrzymała się na błędzie ({code}). Kolejna próba za 5 minut.",
+    "enabled": "Synchronizuj z HubSpotem",
+    "pipeline": "Lejek dealów",
+    "mapping": "Etapy",
+    "mappingHelp": "Każdy etap MailOcean staje się tym etapem w HubSpocie. Etapy HubSpota spoza tej listy nie zmieniają etapu leada.",
+    "stageFor": "{stage} w HubSpocie",
+    "saved": "Zapisano.",
+    "syncNow": "Synchronizuj teraz",
+    "synced": "Zsynchronizowano: {pulled} z HubSpota, {pushed} do HubSpota, {notes, plural, one {# notatka} few {# notatki} many {# notatek} other {# notatki}}.",
+    "errors": {
+      "hubspot_not_configured": "Na serwerze nie ustawiono HUBSPOT_TOKEN.",
+      "hubspot_unauthorized": "HubSpot odrzucił klucz: sprawdź go i jego uprawnienia.",
+      "hubspot_failed": "HubSpot nie odpowiedział. Spróbuj później.",
+      "invalid_mapping": "Wybierz lejek i etap dla każdego etapu MailOcean.",
+      "rate_limited": "Za dużo synchronizacji w minucie. Odczekaj chwilę.",
+      "not_enabled": "Najpierw włącz synchronizację i zapisz.",
+      "sync_failed": "Synchronizacja zatrzymała się na błędzie; zobacz komunikat wyżej.",
+      "busy": "Synchronizacja już trwa. Spróbuj za chwilę."
+    }
   }
 }
