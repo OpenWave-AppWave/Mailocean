@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
@@ -263,6 +263,11 @@ export const campaign = pgTable(
     dailyNewLimit: integer("daily_new_limit").notNull().default(50),
     businessDays: boolean("business_days").notNull().default(false),
     stopOnCompanyReply: boolean("stop_on_company_reply").notNull().default(false),
+    // Feature 011: the AI opening line's instruction (null: the default) and the sources it may use.
+    personalizationPrompt: text("personalization_prompt"),
+    personalizationSources: text("personalization_sources").array().notNull().default(sql`'{website}'`),
+    // Set when a member confirms a (paid) generation: only then do contacts joining later get lines automatically.
+    personalizationConfirmedAt: timestamp("personalization_confirmed_at"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -568,5 +573,79 @@ export const leadEvent = pgTable(
   (table) => [
     index("lead_event_contact_idx").on(table.contactId, table.createdAt),
     check("lead_event_stage_check", sql`coalesce(${table.fromStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost') and coalesce(${table.toStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
+  ],
+);
+
+// ---- Personalization (feature 011)
+
+export const PERSONALIZATION_SOURCES = ["website", "linkedin_person", "linkedin_company", "google_maps"] as const;
+/** Sources stored per contact: the selectable ones plus posts, fetched for LinkedIn profiles and companies that were found. */
+export const ENRICHMENT_SOURCES = [...PERSONALIZATION_SOURCES, "linkedin_posts"] as const;
+export const ENRICHMENT_STATUSES = ["queued", "running", "ok", "empty", "failed"] as const;
+
+/** One Apify actor run over a batch of targets. */
+export const enrichmentRun = pgTable(
+  "enrichment_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source", { enum: ENRICHMENT_SOURCES }).notNull(),
+    apifyRunId: text("apify_run_id").notNull(),
+    datasetId: text("dataset_id").notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull().default("running"),
+    costUsd: doublePrecision("cost_usd"),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    finishedAt: timestamp("finished_at"),
+  },
+  // One running run per source: the row is reserved before Apify is called, so two ticks cannot both pay.
+  (table) => [uniqueIndex("enrichment_run_running_idx").on(table.source).where(sql`${table.status} = 'running'`)],
+);
+
+/** What a source knows about a contact, kept 30 days and reused. Personal data: removed with the contact. */
+export const enrichment = pgTable(
+  "enrichment",
+  {
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    source: text("source", { enum: ENRICHMENT_SOURCES }).notNull(),
+    status: text("status", { enum: ENRICHMENT_STATUSES }).notNull(),
+    // URL, LinkedIn slug or Maps query the source was asked for.
+    target: text("target"),
+    data: jsonb("data").$type<Record<string, unknown>>(),
+    error: text("error"),
+    runId: uuid("run_id").references(() => enrichmentRun.id, { onDelete: "set null" }),
+    fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.contactId, table.source] }),
+    index("enrichment_queued_idx").on(table.source, table.fetchedAt).where(sql`${table.status} = 'queued'`),
+    index("enrichment_fetched_idx").on(table.fetchedAt),
+  ],
+);
+
+export const PERSONALIZATION_STATUSES = ["pending", "ready", "failed"] as const;
+export const PERSONALIZATION_ERRORS = ["no_data", "ai_not_configured", "ai_failed", "rejected"] as const;
+
+/** The AI opening line ({{aiLine}}) of one contact in one campaign. */
+export const personalization = pgTable(
+  "personalization",
+  {
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    status: text("status", { enum: PERSONALIZATION_STATUSES }).notNull().default("pending"),
+    line: text("line"),
+    setBy: text("set_by", { enum: ["ai", "member"] }),
+    error: text("error", { enum: PERSONALIZATION_ERRORS }),
+    attempts: integer("attempts").notNull().default(0),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.campaignId, table.contactId] }),
+    index("personalization_pending_idx").on(table.updatedAt).where(sql`${table.status} = 'pending'`),
+    check("personalization_status_check", sql`${table.status} in ('pending', 'ready', 'failed')`),
   ],
 );

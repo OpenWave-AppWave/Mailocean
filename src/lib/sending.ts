@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import {
   campaign,
@@ -8,13 +8,14 @@ import {
   contact,
   mailbox,
   memberMessage,
+  personalization,
   sendingDomain,
   sentMessage,
   suppression,
   unsubscribeLink,
   user,
 } from "@/db/schema";
-import { audienceWhere, getReadiness, getSequence, valuesFor } from "@/lib/campaigns";
+import { audienceWhere, getReadiness, getSequence, readyLine, valuesFor } from "@/lib/campaigns";
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -23,7 +24,7 @@ import { appendToSent, createSmtpTransport, type Credentials, type Dkim, mapConn
 import type { MailServer } from "@/lib/mail-discovery";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
-import { pickIndex, renderTemplate } from "@/lib/template";
+import { aiLineUsage, pickIndex, renderTemplate } from "@/lib/template";
 import { startOfDay, windowOpen } from "@/lib/time";
 import { unsubscribeToken, verifyUnsubscribeToken } from "@/lib/unsubscribe-token";
 
@@ -183,11 +184,13 @@ async function renderStep(campaignId: string, person: typeof contact.$inferSelec
   if (!step || step.variants.length === 0) return null;
   const variant = step.variants[variantIndex ?? pickIndex(`${person.id}:${step.id}`, step.variants.length)];
   if (!variant) return null;
-  const values = valuesFor(person, senderName);
+  const line = await readyLine(campaignId, person.id);
+  const values = valuesFor(person, senderName, line);
   const seed = `${person.id}:${step.id}:${variant.id}`;
   return {
     step,
     variant,
+    hasLine: line !== null,
     hasNext: stepIndex + 1 < steps.length,
     nextDelay: steps[stepIndex + 1]?.delayDays ?? 0,
     subject: renderTemplate(variant.subject, values, `${seed}:subject`).text,
@@ -217,6 +220,13 @@ export async function runSendTick(sender: Sender = smtpSender, now?: Date, signa
   }
 
   if (active.length === 0) return summary;
+  // Campaigns with {{aiLine}}: contacts wait for their line, or (fallbacks everywhere) for it to be settled.
+  const gates: LineGates = { ready: [], settled: [] };
+  for (const c of active) {
+    const usage = aiLineUsage((await getSequence(c.id)).flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body])));
+    if (usage === "required") gates.ready.push(c.id);
+    else if (usage === "fallback") gates.settled.push(c.id);
+  }
   // Only mailboxes of active campaigns that are free to send now; the reservation re-checks all of it.
   const boxes = await db
     .selectDistinct({ id: mailbox.id })
@@ -236,7 +246,7 @@ export async function runSendTick(sender: Sender = smtpSender, now?: Date, signa
   for (const { id } of boxes) {
     if (signal?.aborted) break;
     try {
-      const outcome = await sendFromMailbox(id, active, budget, sender, clock);
+      const outcome = await sendFromMailbox(id, active, budget, gates, sender, clock);
       if (outcome) summary[outcome]++;
     } catch (error) {
       // Ids and error names only: query errors can carry message bodies and addresses.
@@ -248,7 +258,9 @@ export async function runSendTick(sender: Sender = smtpSender, now?: Date, signa
 
 type CampaignRow = typeof campaign.$inferSelect;
 
-async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map<string, number>, sender: Sender, clock: () => Date) {
+type LineGates = { ready: string[]; settled: string[] };
+
+async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map<string, number>, gates: LineGates, sender: Sender, clock: () => Date) {
   const at = clock();
   const open = active.filter((c) => windowOpen(c, at));
   if (open.length === 0) return null;
@@ -267,7 +279,7 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
   }
 
   const withBudget = open.filter((c) => (budget.get(c.id) ?? 0) > 0).map((c) => c.id);
-  const claimed = await claimNext(box, open.map((c) => c.id), withBudget, at);
+  const claimed = await claimNext(box, open.map((c) => c.id), withBudget, gates, at);
   if (!claimed) {
     await release();
     return null;
@@ -319,6 +331,11 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
   if (person.blocked) return stop("blocked");
   if (person.person.emailStatus !== "valid") return stop("invalid");
   const rendered = await renderStep(c.id, person.person, box.displayName, enrolment.nextStep);
+  // The line was regenerated between the claim and now: wait for the new one instead of sending a gap.
+  if (rendered && !rendered.hasLine && gates.ready.includes(c.id)) {
+    await undo();
+    return null;
+  }
   if (!rendered) {
     await db.delete(sentMessage).where(eq(sentMessage.id, messageRowId));
     await db.update(campaignContact).set({ status: "finished" }).where(eq(campaignContact.id, enrolment.id));
@@ -416,7 +433,17 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
  * same step impossible, even across processes. A "sending" row left by a crash is retried when the message
  * was never composed, and taken as sent otherwise: a missing follow-up is better than a duplicate.
  */
-async function claimNext(box: MailboxRow, openIds: string[], withBudget: string[], at: Date) {
+/** Contacts of gated campaigns are claimable once their line is ready (or, with fallbacks, settled). */
+function lineGate(gates: LineGates) {
+  const line = (statuses: ReturnType<typeof sql>) =>
+    sql`exists (select 1 from ${personalization} p where p.campaign_id = "campaign_contact"."campaign_id" and p.contact_id = "campaign_contact"."contact_id" and p.status in ${statuses})`;
+  return and(
+    gates.ready.length ? or(notInArray(campaignContact.campaignId, gates.ready), line(sql`('ready')`)) : undefined,
+    gates.settled.length ? or(notInArray(campaignContact.campaignId, gates.settled), line(sql`('ready', 'failed')`)) : undefined,
+  );
+}
+
+async function claimNext(box: MailboxRow, openIds: string[], withBudget: string[], gates: LineGates, at: Date) {
   for (let tries = 0; tries < 3; tries++) {
     const claimed = await db.transaction(async (tx) => {
       const [row] = await tx
@@ -430,6 +457,7 @@ async function claimNext(box: MailboxRow, openIds: string[], withBudget: string[
             inArray(campaignContact.campaignId, openIds),
             or(eq(campaignContact.mailboxId, box.id), isNull(campaignContact.mailboxId)),
             withBudget.length ? or(sql`${campaignContact.nextStep} > 0`, inArray(campaignContact.campaignId, withBudget)) : sql`${campaignContact.nextStep} > 0`,
+            lineGate(gates),
           ),
         )
         .orderBy(sql`${campaignContact.nextStep} = 0`, asc(campaignContact.nextSendAt))

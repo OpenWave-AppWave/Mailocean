@@ -564,7 +564,10 @@
       "mailbox_unavailable": "This mailbox is paused, not working or out of its daily limit.",
       "send_contact": "The server did not accept this message for this recipient. Try later or change the content.",
       "send_sender": "The server refuses this mailbox as a sender. Check it with the provider.",
-      "send_transient": "A temporary mail server problem. Try again in a few minutes."
+      "send_transient": "A temporary mail server problem. Try again in a few minutes.",
+      "apify_not_configured": "LinkedIn and Google Maps need an Apify token (APIFY_TOKEN) on the server.",
+      "personalize_rate_limited": "Too many generation requests this hour. Try again later.",
+      "invalid_line": "A line has 1 to 300 characters."
     },
     "products": {
       "title": "Products and services",
@@ -608,7 +611,9 @@
         "mailboxes": "Working mailboxes: {count} of {total}",
         "product": "A product is selected (helps the AI)",
         "brokenMailboxes": "Paused or failing mailboxes: {count}",
-        "missingValues": "No value for {name} and no fallback: {count, plural, one {# contact} other {# contacts}}"
+        "missingValues": "No value for {name} and no fallback: {count, plural, one {# contact} other {# contacts}}",
+        "personalization": "{count, plural, =0 {Every recipient has an AI line requested} one {# recipient has no AI line yet: use Generate in Personalization} other {# recipients have no AI line yet: use Generate in Personalization}}",
+        "personalizationFailed": "{count, plural, one {# AI line failed} other {# AI lines failed}} and the template has no fallback: these contacts wait until you write their line"
       }
     },
     "sequence": {
@@ -633,12 +638,13 @@
       "contactFields": "Contact fields",
       "customFields": "Custom fields",
       "senderName": "Sender name",
-      "syntaxHelp": "Variables: '{{firstName}}' or with a fallback '{{firstName|there}}'. Spintax: '{Hi|Hello}' — each contact gets one version. The mailbox signature is added automatically.",
+      "syntaxHelp": "Variables: '{{firstName}}' or with a fallback '{{firstName|there}}'. AI line: '{{aiLine|fallback sentence}}'. Conditions: '{{#if company}}…{{else}}…{{/if}}'. Spintax: '{Hi|Hello}' — each contact gets one version. The mailbox signature is added automatically.",
       "addStep": "Add step",
       "save": "Save sequence",
       "issues": {
         "unknown_variable": "Unknown variable {name}.",
-        "unbalanced_braces": "Unclosed curly brace."
+        "unbalanced_braces": "Unclosed curly brace.",
+        "unbalanced_condition": "Unmatched '{{#if}}', '{{else}}' or '{{/if}}'."
       },
       "ai": {
         "title": "AI draft",
@@ -654,7 +660,8 @@
         "replaceTitle": "Replace the current sequence?",
         "replaceBody": "The AI draft replaces the steps in the editor. The saved sequence changes only when you click \"Save sequence\".",
         "replace": "Replace"
-      }
+      },
+      "aiLine": "AI opening line"
     },
     "audience": {
       "title": "Recipients and mailboxes",
@@ -742,6 +749,71 @@
       "rate": "Reply rate",
       "label": "Step {step}, variant {letter}",
       "best": "best"
+    },
+    "personalization": {
+      "title": "Personalization",
+      "intro": "Use '{{aiLine}}' in the sequence: an opening sentence the AI writes for each contact from their website, LinkedIn or Google Maps. Lines are generated before sending and you can edit every one.",
+      "instruction": "Instruction for the AI",
+      "instructionHelp": "What to refer to and in which tone. Empty uses the default shown.",
+      "sources": "Sources",
+      "source": {
+        "website": "Company website",
+        "linkedin_person": "LinkedIn profile of the person",
+        "linkedin_company": "LinkedIn page of the company",
+        "google_maps": "Google Maps",
+        "linkedin_posts": "Recent LinkedIn posts"
+      },
+      "sourceShort": {
+        "website": "WWW",
+        "linkedin_person": "LinkedIn",
+        "linkedin_company": "Company",
+        "google_maps": "Maps",
+        "linkedin_posts": "Posts"
+      },
+      "sourceHelp": {
+        "website": "The contact's website, or the domain of their work email.",
+        "linkedin_person": "Needs a linkedin.com/in/… link in a custom field. Recent posts are included.",
+        "linkedin_company": "From a linkedin.com/company/… link or found by company name. Recent posts are included.",
+        "google_maps": "Category, rating and reviews; add a city/miasto custom field for better matches."
+      },
+      "apifyMissing": "LinkedIn and Google Maps need an Apify account: set APIFY_TOKEN on the server.",
+      "save": "Save settings",
+      "saved": "Settings saved.",
+      "generate": "Generate missing lines",
+      "regenerateAll": "Regenerate all",
+      "confirmTitle": "Generate lines for {count, plural, one {# contact} other {# contacts}}?",
+      "confirmBody": "Sources are fetched in the background and the AI writes one sentence per contact. Data fetched in the last 30 days is reused. Lines you edited stay as they are.",
+      "lookups": "{count, plural, one {# lookup} other {# lookups}}",
+      "maxCost": "Maximum cost",
+      "confirm": "Generate",
+      "queued": "{count, plural, =0 {Nothing to generate.} one {# line queued.} other {# lines queued.}}",
+      "progress": "{ready} ready, {pending} waiting, {failed} failed of {audience} recipients",
+      "spent": "Apify in the last 30 days: USD {usd}",
+      "filterLabel": "Show lines",
+      "filter": {
+        "all": "All",
+        "failed": "Failed",
+        "edited": "Edited",
+        "pending": "Waiting"
+      },
+      "empty": "No lines yet. Save the settings and generate.",
+      "emptyFilter": "No lines here.",
+      "waiting": "Waiting for sources and the AI…",
+      "edited": "edited",
+      "errors": {
+        "no_data": "Nothing found about this contact: the fallback is used.",
+        "ai_not_configured": "No OpenAI key on the server.",
+        "ai_failed": "The AI did not answer. Regenerate or write the line.",
+        "rejected": "The AI line broke the rules (link, address or too long). Regenerate or write it."
+      },
+      "edit": "Edit",
+      "editFor": "Edit the line for {name}",
+      "lineFor": "Line for {name}",
+      "regenerate": "Regenerate",
+      "regenerateFor": "Regenerate the line for {name}",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}"
     }
   },
   "unsubscribe": {

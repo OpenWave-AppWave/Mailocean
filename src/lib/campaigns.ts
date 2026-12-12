@@ -9,12 +9,13 @@ import {
   contactList,
   contactListMember,
   mailbox,
+  personalization,
   product,
   user,
 } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
+import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
 import { isUniqueViolation, type Result } from "@/lib/team";
 
 export type ProductInput = { name: string; description: string; url: string | null; benefits: string | null };
@@ -238,7 +239,7 @@ export async function knownVariables(campaignId: string) {
   const rows = await db.execute<{ key: string }>(
     sql`select distinct jsonb_object_keys(c.custom_fields) as key from ${contact} c join ${contactListMember} m on m.contact_id = c.id join ${campaignList} cl on cl.list_id = m.list_id where cl.campaign_id = ${campaignId}`,
   );
-  return new Set<string>([...CONTACT_FIELDS, ...SENDER_FIELDS, ...rows.rows.map((r) => r.key)]);
+  return new Set<string>([...CONTACT_FIELDS, ...SENDER_FIELDS, ...AI_FIELDS, ...rows.rows.map((r) => r.key)]);
 }
 
 const FIELD_COLUMNS = {
@@ -255,7 +256,7 @@ const FIELD_COLUMNS = {
 export async function missingValueCounts(campaignId: string, variables: string[]) {
   const result: { name: string; missing: number }[] = [];
   for (const name of variables) {
-    if (name === "senderName") continue;
+    if (name === "senderName" || name === "aiLine") continue;
     const column = Object.hasOwn(FIELD_COLUMNS, name) ? FIELD_COLUMNS[name as keyof typeof FIELD_COLUMNS] : undefined;
     const empty = column ? sql`coalesce(trim(${column}), '') = ''` : sql`coalesce(trim(${contact.customFields} ->> ${name}), '') = ''`;
     const [{ total }] = await db.select({ total: count() }).from(contact).where(and(audienceWhere(campaignId), empty));
@@ -300,6 +301,22 @@ export async function getReadiness(campaignId: string) {
     { key: "product", ok: data.productId !== null, required: false },
   ];
   if (working < boxes.length) items.push({ key: "brokenMailboxes", ok: false, required: false, params: { count: boxes.length - working } });
+  const lineUsage = aiLineUsage(data.steps.flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body])));
+  if (lineUsage !== "none") {
+    // Every audience contact needs a requested line; failed lines block only where no fallback covers them.
+    const [[{ missing }], [{ failed }]] = await Promise.all([
+      db
+        .select({ missing: count() })
+        .from(contact)
+        .where(and(audienceWhere(campaignId), sql`not exists (select 1 from ${personalization} p where p.campaign_id = ${campaignId} and p.contact_id = "contact"."id")`)),
+      db
+        .select({ failed: count() })
+        .from(personalization)
+        .where(and(eq(personalization.campaignId, campaignId), eq(personalization.status, "failed"))),
+    ]);
+    items.push({ key: "personalization", ok: missing === 0, required: true, params: { count: missing } });
+    if (lineUsage === "required" && failed > 0) items.push({ key: "personalizationFailed", ok: false, required: false, params: { count: failed } });
+  }
   for (const m of await missingValueCounts(campaignId, [...withoutFallback].filter((n) => known.has(n)))) {
     items.push({ key: "missingValues", ok: false, required: false, params: { name: m.name, count: m.missing } });
   }
@@ -309,7 +326,7 @@ export async function getReadiness(campaignId: string) {
 type ContactRow = typeof contact.$inferSelect;
 
 /** Template values for one recipient; standard fields win over custom keys with the same name. */
-export function valuesFor(person: ContactRow, senderName: string | null) {
+export function valuesFor(person: ContactRow, senderName: string | null, line: string | null = null) {
   const values = new Map<string, string>(Object.entries(person.customFields));
   for (const [name, column] of Object.entries({
     firstName: person.firstName,
@@ -323,7 +340,17 @@ export function valuesFor(person: ContactRow, senderName: string | null) {
     if (column) values.set(name, column);
   }
   if (senderName) values.set("senderName", senderName);
+  if (line) values.set("aiLine", line);
   return values;
+}
+
+/** The contact's ready {{aiLine}} in a campaign, or null. */
+export async function readyLine(campaignId: string, contactId: string) {
+  const [row] = await db
+    .select({ line: personalization.line })
+    .from(personalization)
+    .where(and(eq(personalization.campaignId, campaignId), eq(personalization.contactId, contactId), eq(personalization.status, "ready")));
+  return row?.line ?? null;
 }
 
 /** Every step and variant as the contact would receive it from the mailbox. */
@@ -336,7 +363,7 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
   const [sender] = boxId
     ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
     : [];
-  const values = valuesFor(person, sender?.displayName ?? null);
+  const values = valuesFor(person, sender?.displayName ?? null, await readyLine(campaignId, person.id));
   const firstSubjects = new Map<string, string>();
   const steps = data.steps.map((step, index) => ({
     id: step.id,

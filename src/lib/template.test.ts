@@ -40,6 +40,80 @@ describe("renderTemplate", () => {
   });
 });
 
+describe("conditions", () => {
+  const people = new Map([
+    ["firstName", "Ola"],
+    ["company", "Acme"],
+    ["title", "  "],
+    ["aiLine", "Widziałem Wasz wpis."],
+  ]);
+  const render = (template: string, options?: { markMissing?: boolean }) => renderTemplate(template, people, "seed", options);
+
+  it("keeps the block when the field has a value and drops it otherwise", () => {
+    expect(render("A{{#if company}} z {{company}}{{/if}}.").text).toBe("A z Acme.");
+    expect(render("A{{#if miasto}} z {{miasto}}{{/if}}.").text).toBe("A.");
+    expect(render("A{{#if title}}x{{/if}}.").text).toBe("A.");
+  });
+
+  it("chooses the else branch and tolerates whitespace in tags", () => {
+    expect(render("{{#if miasto}}tak{{else}}nie{{/if}}").text).toBe("nie");
+    expect(render("{{ #if  firstName }}tak{{ else }}nie{{ /if }}").text).toBe("tak");
+  });
+
+  it("nests three levels deep", () => {
+    const template = "{{#if firstName}}1{{#if company}}2{{#if miasto}}3{{else}}x{{/if}}{{/if}}{{else}}0{{/if}}";
+    expect(render(template).text).toBe("12x");
+    expect(renderTemplate(template, new Map(), "s").text).toBe("0");
+  });
+
+  it("resolves variables, fallbacks and spintax inside branches", () => {
+    const template = "{{#if aiLine}}{{aiLine}} {Hej|Cześć} {{miasto|tam}}{{else}}nic{{/if}}";
+    const text = render(template).text;
+    expect(text).toBe(render(template).text);
+    expect(["Widziałem Wasz wpis. Hej tam", "Widziałem Wasz wpis. Cześć tam"]).toContain(text);
+  });
+
+  it("does not treat {{else}} as a variable", () => {
+    expect(render("{{#if company}}a{{else}}b{{/if}}", { markMissing: true })).toEqual({ text: "a", missing: [] });
+    expect(checkTemplate("{{#if company}}a{{else}}b{{/if}}", known)).toEqual({ issues: [], variables: [], conditions: ["company"] });
+  });
+
+  it("reports missing variables from the taken branch only", () => {
+    expect(render("{{#if company}}{{miasto}}{{else}}{{lastName}}{{/if}}").missing).toEqual(["miasto"]);
+  });
+
+  it("reports unbalanced tags and renders them as literal text", () => {
+    for (const template of ["a{{else}}b", "a{{/if}}", "{{#if company}}a", "{{#if company}}a{{else}}b{{else}}c{{/if}}"]) {
+      expect(checkTemplate(template, known).issues).toEqual([{ code: "unbalanced_condition" }]);
+    }
+    expect(render("a{{else}}b{{/if}}").text).toBe("a{{else}}b{{/if}}");
+    expect(render("{{#if miasto}}a{{else}}b").text).toBe("{{#if miasto}}a{{else}}b");
+    expect(render("{{#if company}}a{{else}}b{{else}}c{{/if}}").text).toBe("a");
+  });
+
+  it("reports unknown condition fields and lists variables from both branches", () => {
+    expect(checkTemplate("{{#if nope}}{{firstName}}{{else}}{{company|x}}{{/if}}", known)).toEqual({
+      issues: [{ code: "unknown_variable", name: "nope" }],
+      variables: [{ name: "firstName", fallback: undefined }, { name: "company", fallback: "x" }],
+      conditions: ["nope"],
+    });
+  });
+
+  it("ignores condition tags in the brace balance", () => {
+    expect(checkTemplate("{a|{{#if company}}b{{/if}}}", known).issues).toEqual([]);
+  });
+
+  it("renders 10,000 characters of nested and unclosed tags quickly", () => {
+    const templates = ["{{#if company}}".repeat(667), "{{#if company}}x{{else}}".repeat(400), "{{/if}}{{else}}".repeat(700), "{{#if a}}{{#if b}}y{{/if}}".repeat(400)];
+    const started = performance.now();
+    for (const template of templates) {
+      render(template);
+      checkTemplate(template, known);
+    }
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+});
+
 describe("checkTemplate", () => {
   it("finds unknown variables and unbalanced braces", () => {
     expect(checkTemplate("{{firstName}} {{nope}} {{nope|x}}", known).issues).toEqual([{ code: "unknown_variable", name: "nope" }]);
