@@ -31,13 +31,14 @@ export const decodedBody = (source: string) => {
 };
 export const header = (source: string, name: string) => source.match(new RegExp(`^${name}: ?(.*(?:\\r\\n[ \\t].*)*)`, "im"))?.[1].replace(/\r\n[ \t]+/g, " ").trim();
 
-export async function addGreenMailMailbox(page: Page, email: string) {
+/** Adds a GreenMail mailbox; by default it logs in as `jan`, or as its own account (`login` = address = password). */
+export async function addGreenMailMailbox(page: Page, email: string, account: { login: string; password: string } = { login: "jan", password: "greenmail-pass-123" }) {
   await page.goto("/mailboxes/new");
   await page.getByLabel("Mailbox address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Sender name").fill("Ola Sprzedaż");
-  await page.getByLabel("Login").fill("jan");
-  await page.getByLabel("Password").fill("greenmail-pass-123");
+  await page.getByLabel("Login").fill(account.login);
+  await page.getByLabel("Password").fill(account.password);
   await page.getByLabel("SMTP server").fill("greenmail");
   await page.getByLabel("SMTP port").fill("3465");
   await page.getByLabel("IMAP server").fill("greenmail");
@@ -46,6 +47,31 @@ export async function addGreenMailMailbox(page: Page, email: string) {
   await expect(page).toHaveURL(/\/mailboxes$/);
 }
 
+
+export const warmupTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "warmup-tick", "--any-time").trim().split("\n").at(-1) ?? "{}");
+
+/** Message counts per folder of a GreenMail account (password = address). */
+export async function folders(address: string) {
+  // GreenMail's self-signed test certificate on the loopback; never used outside e2e.
+  const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
+  await client.connect();
+  try {
+    const counts: Record<string, number> = {};
+    for (const folder of await client.list()) {
+      const status = await client.status(folder.path, { messages: true });
+      counts[folder.path] = status ? (status.messages ?? 0) : 0;
+    }
+    return counts;
+  } finally {
+    await client.logout();
+  }
+}
+
+/** Replies stored from an address; the worker's own reply-poll may store them before a CLI run does. */
+export const repliesFrom = (address: string) => {
+  replyPoll();
+  return Number(compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-At", "-c", `select count(*) from reply where from_email = '${address.replace(/'/g, "''")}'`).trim());
+};
 
 export const replyPoll = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "reply-poll").trim().split("\n").at(-1) ?? "{}");
 

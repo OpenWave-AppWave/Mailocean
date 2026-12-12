@@ -251,6 +251,34 @@
       "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
       "invalid_settings": "Sprawdź pola formularza.",
       "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP."
+    },
+    "warmup": {
+      "title": "Rozgrzewka",
+      "intro": "Skrzynki zespołu wymieniają się naturalnymi wiadomościami w rosnącej liczbie: od 2 dziennie, o 2 więcej każdego dnia. Wiadomości są oznaczane jako przeczytane, wyciągane ze spamu i przenoszone do folderu „MailOcean Warmup”. Potrzebne są co najmniej dwie skrzynki z włączoną rozgrzewką.",
+      "enable": "Włącz rozgrzewkę",
+      "dailyMax": "Maksymalnie dziennie",
+      "dailyMaxHelp": "5–40 wiadomości; do tej liczby dochodzi stopniowo.",
+      "replyRate": "Odsetek odpowiedzi (%)",
+      "replyRateHelp": "0–50; tyle otrzymanych wiadomości dostanie odpowiedź w wątku.",
+      "save": "Zapisz rozgrzewkę",
+      "saving": "Zapisywanie…",
+      "saved": "Zapisano.",
+      "pool": "Rozgrzewka czeka na drugą działającą skrzynkę z włączoną rozgrzewką.",
+      "stats": {
+        "day": "Dzień",
+        "today": "Dziś wysłane / limit",
+        "inboxRate": "W Odebranych (7 dni)",
+        "spam": "Spam lub brak (7 dni)"
+      },
+      "week": "Ostatnie 7 dni: {inbox} w Odebranych, {spam} w spamie, {missing} nie dotarło.",
+      "checking": "Sprawdzam skrzynkę…",
+      "errors": {
+        "generic": "Nie udało się zapisać.",
+        "invalid_warmup": "Sprawdź wartości: 5–40 dziennie, odpowiedzi 0–50%.",
+        "warmup_unverified": "Wiadomość testowa wysłana z tej skrzynki na jej własny adres nie dotarła do niej przez IMAP. Sprawdź, czy adres i login należą do tego samego konta.",
+        "mailbox_unavailable": "Skrzynka nie działa. Najpierw napraw połączenie.",
+        "rate_limited": "Za dużo prób naraz. Odczekaj minutę."
+      }
     }
   },
   "domains": {
