@@ -1,5 +1,6 @@
 import { PgBoss } from "pg-boss";
 import { apifyConfigured } from "@/lib/apify";
+import { importFromEnv } from "@/lib/app-secrets";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
@@ -19,6 +20,9 @@ const boss = new PgBoss(databaseUrl);
 boss.on("error", (error) => console.error("pg-boss error", error instanceof Error ? error.message : error));
 
 await boss.start();
+// Keys still set on the server move into the panel once; from then on only the panel counts.
+const imported = await withoutQueryValues(importFromEnv());
+if (imported.length) console.log(`moved from server settings into the panel: ${imported.join(", ")}`);
 
 /** Each run returns a log line, or null when there is nothing worth logging. */
 const schedules: { name: string; cron: string; expireInSeconds: number; run: (signal: AbortSignal) => Promise<string | null> }[] = [

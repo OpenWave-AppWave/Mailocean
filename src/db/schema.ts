@@ -35,6 +35,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "member_reactivated",
   "api_key_saved",
   "api_key_removed",
+  "ai_model_changed",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -48,7 +49,7 @@ export const accountEvent = pgTable(
     targetUserId: text("target_user_id").references(() => user.id),
     inviteId: uuid("invite_id").references(() => invite.id),
     email: text("email"),
-    // API key events: which key and its last four characters (before ← after), never the key.
+    // API key and AI model events: which key and its last four characters, or the model (new ← old); never a key.
     detail: text("detail"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -660,7 +661,7 @@ export type HubspotConfig = { pipelineId?: string; stageMap?: Partial<Record<(ty
 
 export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus"] as const;
 
-/** API keys saved in the panel (feature 016); they take precedence over the server's environment variables. */
+/** API keys saved in the panel (features 016, 017): the only source of service keys. */
 export const appSecret = pgTable(
   "app_secret",
   {
@@ -672,6 +673,20 @@ export const appSecret = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus')`)],
+);
+
+export const SETTING_NAMES = ["openai_model", "env_imported"] as const;
+
+/** Plain (non-secret) settings changed from the panel, such as the AI model (feature 017). */
+export const appSetting = pgTable(
+  "app_setting",
+  {
+    name: text("name", { enum: SETTING_NAMES }).primaryKey(),
+    value: text("value").notNull(),
+    updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported')`)],
 );
 
 /** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in `app_secret` or the environment. */

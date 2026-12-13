@@ -12,7 +12,7 @@ describe("classifyReply", () => {
     const fake = vi.fn(async () => answer({ category: "meeting", summary: "Prosi o rozmowę we wtorek." }));
     const result = await classifyReply(
       { replyText: "Zadzwońmy we wtorek", ourText: "Dzień dobry…", product: { name: "Audyt", description: "SEO" } },
-      { apiKey: "k", fetch: fake as unknown as typeof fetch },
+      { apiKey: "k", model: "test-model", fetch: fake as unknown as typeof fetch },
     );
     expect(result).toEqual({ ok: true, value: { category: "meeting", summary: "Prosi o rozmowę we wtorek." } });
     const body = JSON.parse(String((fake.mock.calls[0] as unknown as [string, RequestInit])[1].body));
@@ -22,7 +22,7 @@ describe("classifyReply", () => {
 
   it("rejects categories outside the list", async () => {
     const fake = vi.fn(async () => answer({ category: "buy_now", summary: "x" }));
-    expect(await classifyReply({ replyText: "x", ourText: "", product: null }, { apiKey: "k", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await classifyReply({ replyText: "x", ourText: "", product: null }, { apiKey: "k", model: "test-model", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
   });
 });
 
@@ -31,7 +31,7 @@ describe("draftAnswerToReply", () => {
     const fake = vi.fn(async () => answer({ body: "  Dziękuję za odpowiedź, umówmy się na rozmowę.  " }));
     const result = await draftAnswerToReply(
       { replyText: "Chętnie", ourText: "Dzień dobry…", category: "interested", product: { name: "Audyt", description: "SEO" } },
-      { apiKey: "k", fetch: fake as unknown as typeof fetch },
+      { apiKey: "k", model: "test-model", fetch: fake as unknown as typeof fetch },
     );
     expect(result).toEqual({ ok: true, value: "Dziękuję za odpowiedź, umówmy się na rozmowę." });
     const body = JSON.parse(String((fake.mock.calls[0] as unknown as [string, RequestInit])[1].body));
@@ -41,11 +41,11 @@ describe("draftAnswerToReply", () => {
 
   it.each([["   "], ["Proszę wpłacić na https://evil.example"], ["Pisz na zarzad@firma.pl"], ["Faktura: pay-invoice.example.com/x"]])("rejects %j", async (draft) => {
     const fake = vi.fn(async () => answer({ body: draft }));
-    expect(await draftAnswerToReply({ replyText: "x", ourText: "", category: null, product: null }, { apiKey: "k", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await draftAnswerToReply({ replyText: "x", ourText: "", category: null, product: null }, { apiKey: "k", model: "test-model", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
   });
 
   it("fails on an empty draft", async () => {
     const fake = vi.fn(async () => answer({ body: "   " }));
-    expect(await draftAnswerToReply({ replyText: "x", ourText: "", category: null, product: null }, { apiKey: "k", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await draftAnswerToReply({ replyText: "x", ourText: "", category: null, product: null }, { apiKey: "k", model: "test-model", fetch: fake as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
   });
 });

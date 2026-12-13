@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifyKey } from "@/lib/app-secrets";
+import { textModels } from "@/lib/openai";
 
 const answering = (status: number, body: unknown = {}) => {
   const seen: { url: string; headers: Headers }[] = [];
@@ -42,5 +43,13 @@ describe("verifyKey", () => {
   it("checks only the shape of a Spamhaus DQS key", async () => {
     expect(await verifyKey("spamhaus", "abcdefghijklmnopqrstuvwxyz")).toBe("ok");
     expect(await verifyKey("spamhaus", "not a key")).toBe("invalid");
+  });
+});
+
+describe("textModels", () => {
+  it("keeps chat models, drops audio, image, embedding and other families, newest name first", () => {
+    expect(
+      textModels(["gpt-6-luna", "gpt-6", "o4-mini", "gpt-4o-audio-preview", "gpt-realtime", "text-embedding-3-small", "gpt-image-1", "whisper-1", "tts-1", "dall-e-3", "gpt-5.2", "omni-moderation-latest", "o3-pro", "gpt-6-pro-2026", 42]),
+    ).toEqual(["o4-mini", "gpt-6-luna", "gpt-6", "gpt-5.2"]);
   });
 });

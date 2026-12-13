@@ -138,8 +138,10 @@
         "member_deactivated": "Member deactivated",
         "member_reactivated": "Member reactivated",
         "api_key_saved": "API key saved",
-        "api_key_removed": "API key removed"
-      }
+        "api_key_removed": "API key removed",
+        "ai_model_changed": "AI model changed"
+      },
+      "system": "System"
     }
   },
   "account": {
@@ -1119,7 +1121,7 @@
     },
     "keys": {
       "title": "API keys",
-      "intro": "Keys saved here are encrypted and used instead of the server settings. Each key is checked with its provider before it is saved, and only its last four characters are shown afterwards.",
+      "intro": "Every service key lives here, encrypted: the server settings are not used. Each key is checked with its provider before it is saved, and only its last four characters are shown afterwards.",
       "names": {
         "openai": "OpenAI",
         "apify": "Apify",
@@ -1136,24 +1138,38 @@
       },
       "source": {
         "panel": "Saved in the panel: ••••{last4}",
-        "env": "From the server settings",
         "none": "Not set"
       },
       "changed": "Changed by {name}, {date}",
-      "formerMember": "a former member",
       "label": "New {name} key",
       "placeholder": "Paste the key",
       "save": "Save and verify",
       "saved": "Saved and verified.",
       "remove": "Remove from the panel",
       "removed": "Removed.",
-      "removedFallback": "Removed. The server setting applies again.",
       "errors": {
         "key_invalid": "{name} refused this key.",
         "key_unverified": "{name} could not be reached to check the key. Try again in a moment.",
         "invalid_key": "Paste the key without spaces (8 to 500 characters).",
         "rate_limited": "Too many attempts. Wait a minute.",
         "not_found": "There is no key saved in the panel."
+      },
+      "system": "system"
+    },
+    "model": {
+      "title": "AI model",
+      "intro": "One OpenAI model serves reply classification, AI drafts and personalised lines. A change applies within 30 seconds, without a redeploy.",
+      "current": "In use: {model}",
+      "needsKey": "Add the OpenAI key above to choose a model.",
+      "listFailed": "OpenAI did not return the list of models. Check the key or try again later.",
+      "label": "Model",
+      "save": "Test and switch",
+      "saved": "Switched to {model}.",
+      "errors": {
+        "model_unknown": "This model is not available on the OpenAI account.",
+        "models_unavailable": "OpenAI did not return the list of models. Try again later.",
+        "model_unusable": "The test request failed: this model cannot serve MailOcean's requests. Choose another.",
+        "rate_limited": "Too many attempts. Wait a minute."
       }
     }
   },
