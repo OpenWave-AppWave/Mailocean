@@ -76,7 +76,7 @@ export const sendingDomain = pgTable("sending_domain", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic"] as const;
+export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic", "microsoft"] as const;
 export const MAILBOX_STATUSES = ["ok", "auth_failed", "connection_failed"] as const;
 
 export const mailbox = pgTable(
@@ -94,8 +94,10 @@ export const mailbox = pgTable(
     imapHost: text("imap_host").notNull(),
     imapPort: integer("imap_port").notNull(),
     username: text("username").notNull(),
-    // Encrypted with AAD "mailbox:<id>:password".
-    password: text("password").notNull(),
+    // Encrypted with AAD "mailbox:<id>:password"; null for Microsoft 365 mailboxes, which sign in with OAuth.
+    password: text("password"),
+    // Microsoft 365 (feature 019): the OAuth refresh token, encrypted with AAD "mailbox:<id>:oauth".
+    oauthRefreshToken: text("oauth_refresh_token"),
     dailyLimit: integer("daily_limit").notNull().default(30),
     minIntervalMinutes: integer("min_interval_minutes").notNull().default(5),
     signature: text("signature"),
@@ -123,7 +125,12 @@ export const mailbox = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
-    check("mailbox_provider_check", sql`${table.provider} in ('gmail', 'google_workspace', 'generic')`),
+    check("mailbox_provider_check", sql`${table.provider} in ('gmail', 'google_workspace', 'generic', 'microsoft')`),
+    // Exactly one way to sign in: OAuth for Microsoft, a password for everything else.
+    check(
+      "mailbox_auth_check",
+      sql`(${table.provider} = 'microsoft' and ${table.oauthRefreshToken} is not null and ${table.password} is null) or (${table.provider} <> 'microsoft' and ${table.password} is not null and ${table.oauthRefreshToken} is null)`,
+    ),
     check("mailbox_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
     check("mailbox_limits_check", sql`${table.dailyLimit} between 1 and 2000 and ${table.minIntervalMinutes} between 1 and 120`),
     index("mailbox_domain_idx").on(table.domainId),
@@ -659,7 +666,7 @@ export const personalization = pgTable(
 
 export type HubspotConfig = { pipelineId?: string; stageMap?: Partial<Record<(typeof LEAD_STATUSES)[number], string>> };
 
-export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus"] as const;
+export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus", "microsoft_client_id", "microsoft_client_secret"] as const;
 
 /** API keys saved in the panel (features 016, 017): the only source of service keys. */
 export const appSecret = pgTable(
@@ -672,7 +679,7 @@ export const appSecret = pgTable(
     updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus')`)],
+  (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus', 'microsoft_client_id', 'microsoft_client_secret')`)],
 );
 
 export const SETTING_NAMES = ["openai_model", "env_imported"] as const;

@@ -1,13 +1,16 @@
 import { Resolver } from "node:dns/promises";
 
-export type Provider = "gmail" | "google_workspace" | "generic";
+export type Provider = "gmail" | "google_workspace" | "generic" | "microsoft";
 export type MailServer = { host: string; port: number };
 export type Discovery =
   | { kind: "microsoft" }
   | { kind: "settings"; provider: Provider; source: "mx" | "srv" | "manual"; smtp: MailServer | null; imap: MailServer | null };
 
-/** Provider sending caps per day (Google: Gmail 500, Workspace 2,000). */
-export const DAILY_CAP: Record<Provider, number> = { gmail: 500, google_workspace: 2000, generic: 2000 };
+/** Provider sending caps per day (Google: Gmail 500, Workspace 2,000; Microsoft 365 allows more, kept at 2,000). */
+export const DAILY_CAP: Record<Provider, number> = { gmail: 500, google_workspace: 2000, generic: 2000, microsoft: 2000 };
+
+/** Microsoft 365 and Outlook.com servers for OAuth (XOAUTH2) sign-in. */
+export const MICROSOFT_SERVERS = { smtp: { host: "smtp.office365.com", port: 587 }, imap: { host: "outlook.office365.com", port: 993 } } as const;
 
 type Dns = Pick<Resolver, "resolveMx" | "resolveSrv">;
 

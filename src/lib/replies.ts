@@ -5,10 +5,10 @@ import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
 import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, textForAi } from "@/lib/reply-parse";
-import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 
 type MailboxRow = typeof mailbox.$inferSelect;
@@ -21,14 +21,7 @@ export const LEAD_CATEGORIES: ReplyCategory[] = ["interested", "meeting", "quest
 const CLASSIFY_PER_RUN = 20;
 const MAX_CLASSIFY_ATTEMPTS = 5;
 
-export const imapFetcher: Fetcher = (box, cursor, filter, handlers) =>
-  fetchInbox(
-    { host: box.imapHost, port: box.imapPort },
-    { username: box.username, password: decryptSecret(box.password, `mailbox:${box.id}:password`) },
-    cursor,
-    filter,
-    handlers,
-  );
+export const imapFetcher: Fetcher = async (box, cursor, filter, handlers) => fetchInbox({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), cursor, filter, handlers);
 
 const errorCode = (error: unknown): string => {
   const e = error as { code?: unknown; cause?: unknown } | null;
@@ -122,8 +115,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
       },
     );
   } catch (error) {
-    if (mapConnectionError(error) === "wrong_password") {
-      await db.update(mailbox).set({ status: "auth_failed", statusDetail: "imap_wrong_password", checkedAt: new Date() }).where(eq(mailbox.id, boxId));
+    const code = mapConnectionError(error);
+    if (code === "wrong_password" || code === "oauth_expired") {
+      await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(eq(mailbox.id, boxId));
     }
     throw error;
   }

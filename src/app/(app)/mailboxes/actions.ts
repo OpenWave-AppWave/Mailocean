@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { DAILY_CAP, discoverMailSettings } from "@/lib/mail-discovery";
 import { toStorable } from "@/lib/contact-import";
 import { nameFromEmail } from "@/lib/mailbox-import";
+import { authorizeUrl, microsoftApp, newSignIn } from "@/lib/microsoft";
+import { PENDING_TTL_MS, type PendingSignIn, pendingCookie, sealPending } from "@/lib/microsoft-signin";
 import {
   addMailbox,
   checkDomain,
@@ -64,8 +67,9 @@ export async function discoverMailboxAction(address: string) {
   if (!parsed.success) return { ok: false, error: "invalid_email" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
   const discovery = await discoverMailSettings(parsed.data);
-  if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_unsupported" } as const;
-  return { ok: true, email: parsed.data, ...discovery, cap: DAILY_CAP[discovery.provider] } as const;
+  // Microsoft 365 / Outlook.com: no servers or password, the form offers "Connect with Microsoft" instead.
+  if (discovery.kind === "microsoft") return { ok: true, microsoft: true, email: parsed.data, configured: Boolean(await withoutQueryValues(microsoftApp())), cap: DAILY_CAP.microsoft } as const;
+  return { ok: true, microsoft: false, email: parsed.data, ...discovery, cap: DAILY_CAP[discovery.provider] } as const;
 }
 
 export async function createMailboxAction(input: SettingsInput & { email: string; password: string }) {
@@ -86,7 +90,7 @@ export async function createMailboxAction(input: SettingsInput & { email: string
 
 const importRow = z.object({
   email,
-  password: z.string().trim().min(1).max(512),
+  password: z.string().trim().max(512).optional(),
   username: text(254).optional(),
   displayName: text(100).optional(),
   smtpHost: hostname.optional(),
@@ -114,6 +118,11 @@ export async function importMailboxAction(row: z.input<typeof importRow>, option
   // capped per hour at about one full file so the app cannot become a password-guessing tool.
   if (!allow(`mailbox-import-hour:${user.id}`, 250, 3_600_000)) return { ok: false, error: "import_hour_limit" } as const;
   if (!allow(`mailbox-import:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  if (!r.password) {
+    // Without a password only Microsoft 365 rows can go on: they wait for "Sign in with Microsoft".
+    const discovery = await discoverMailSettings(r.email);
+    return { ok: false, error: discovery.kind === "microsoft" ? "microsoft_signin" : "password_required" } as const;
+  }
   const smtp = r.smtpHost ? { host: r.smtpHost, port: r.smtpPort ?? 465 } : undefined;
   const imap = r.imapHost ? { host: r.imapHost, port: r.imapPort ?? 993 } : undefined;
   const result = await withoutQueryValues(
@@ -221,4 +230,57 @@ export async function setWarmupAction(mailboxId: string, input: z.input<typeof w
   const result = await withoutQueryValues(setWarmup(parsedId.data, parsed.data));
   revalidatePath(`/mailboxes/${parsedId.data}`);
   return result;
+}
+
+const signInInput = z.object({
+  email,
+  displayName: text(100).optional(),
+  dailyLimit: z.number().int().min(1).max(DAILY_CAP.microsoft),
+  minIntervalMinutes: z.number().int().min(1).max(120),
+  mode: z.enum(["add", "popup", "reconnect"]),
+  mailboxId: id.optional(),
+});
+
+/**
+ * Starts "Connect with Microsoft": an encrypted cookie named after a fresh state keeps the PKCE verifier and the
+ * settings for the callback (10 minutes); the browser then goes to Microsoft with the address as login hint.
+ */
+export async function startMicrosoftSignInAction(input: z.input<typeof signInInput>) {
+  const { user } = await requireMember();
+  const parsed = signInInput.safeParse({ ...input, email: String(input.email ?? "").trim().toLowerCase() });
+  if (!parsed.success) return { ok: false, error: "invalid_settings" } as const;
+  if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
+  const app = await withoutQueryValues(microsoftApp());
+  if (!app) return { ok: false, error: "microsoft_not_configured" } as const;
+  const r = parsed.data;
+  let address = r.email;
+  if (r.mode === "reconnect") {
+    const current = r.mailboxId ? await withoutQueryValues(getMailbox(r.mailboxId)) : null;
+    if (!current || current.provider !== "microsoft") return { ok: false, error: "not_found" } as const;
+    address = current.email;
+  } else if ((await discoverMailSettings(address)).kind !== "microsoft") {
+    return { ok: false, error: "not_microsoft" } as const;
+  }
+  const signIn = newSignIn();
+  const pending: PendingSignIn = {
+    state: signIn.state,
+    verifier: signIn.verifier,
+    memberId: user.id,
+    email: address,
+    displayName: r.displayName ?? (nameFromEmail(address) || address),
+    dailyLimit: r.dailyLimit,
+    minIntervalMinutes: r.minIntervalMinutes,
+    mode: r.mode,
+    mailboxId: r.mode === "reconnect" ? (r.mailboxId ?? null) : null,
+    expiresAt: Date.now() + PENDING_TTL_MS,
+  };
+  (await cookies()).set(pendingCookie(signIn.state), sealPending(pending), {
+    httpOnly: true,
+    secure: process.env.BETTER_AUTH_URL?.startsWith("https://") ?? true,
+    // Lax: the callback is a top-level GET navigation coming back from Microsoft.
+    sameSite: "lax",
+    path: "/api/microsoft",
+    maxAge: PENDING_TTL_MS / 1000,
+  });
+  return { ok: true, url: authorizeUrl(app.clientId, signIn, address) } as const;
 }

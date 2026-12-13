@@ -54,8 +54,10 @@ test("internal hosts, disallowed ports and Microsoft mailboxes are refused", asy
   await page.getByRole("button", { name: "Test and save" }).click();
   await expect(formAlert(page)).toContainText("port not allowed");
 
+  // Microsoft never gets a password form: either "Connect with Microsoft" or the one-time app setup note.
   await startAdding(page, "someone@hotmail.com");
-  await expect(formAlert(page)).toContainText("Microsoft 365 and Outlook.com mailboxes need OAuth");
+  await expect(page.getByText("someone@hotmail.com", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveCount(0);
 });
 
 test("a mailbox can be edited, tested, paused and removed, and its domain shows the records", async ({ page }) => {
@@ -134,4 +136,58 @@ test("many mailboxes are added from pasted CSV rows, each tested, with per-row r
   await expect(page.getByRole("row", { name: new RegExp(a.replace(/\./g, "\\.")) })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(b.replace(/\./g, "\\.")) })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(c.replace(/\./g, "\\.")) })).toHaveCount(0);
+});
+
+test("a Microsoft 365 address connects through Microsoft sign-in, with clear errors and no password", async ({ page }) => {
+  await signIn(page, createMember("microsoft"));
+  const email = `e2e.${randomBytes(4).toString("hex")}@outlook.com`;
+  const keys = page.getByRole("region", { name: "API keys" });
+  const card = (name: string) => keys.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+
+  await page.goto("/integrations");
+  await expect(page.getByRole("region", { name: "Microsoft 365 setup" }).getByLabel("Redirect URI")).toHaveValue(/\/api\/microsoft\/callback$/);
+  await card("Microsoft app (client) ID").getByLabel("New Microsoft app (client) ID key").fill("not-a-guid");
+  await card("Microsoft app (client) ID").getByRole("button", { name: "Save and verify" }).click();
+  await expect(card("Microsoft app (client) ID").getByText("Microsoft app (client) ID refused this key.")).toBeVisible();
+  await card("Microsoft app (client) ID").getByLabel("New Microsoft app (client) ID key").fill("00000000-0000-4000-8000-00000000e2e0");
+  await card("Microsoft app (client) ID").getByRole("button", { name: "Save and verify" }).click();
+  await expect(card("Microsoft app (client) ID").getByText("Saved and verified.")).toBeVisible();
+  await card("Microsoft app secret").getByLabel("New Microsoft app secret key").fill("e2e-not-a-real-secret-value"); // gitleaks:allow (made-up)
+  await card("Microsoft app secret").getByRole("button", { name: "Save and verify" }).click();
+  await expect(card("Microsoft app secret").getByText("Saved and verified.")).toBeVisible();
+
+  try {
+    await page.goto("/mailboxes/new");
+    await page.getByLabel("Mailbox address").fill(email);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("button", { name: "Connect with Microsoft" })).toBeVisible();
+    await expect(page.getByLabel("Password")).toHaveCount(0);
+    await page.getByLabel("Daily limit").fill("25");
+    // Never reach Microsoft from the test: stop at its sign-in page and read where we were sent.
+    await page.route("https://login.microsoftonline.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Microsoft</title>" }));
+    await page.getByRole("button", { name: "Connect with Microsoft" }).click();
+    await page.waitForURL(/login\.microsoftonline\.com/);
+    const url = new URL(page.url());
+    expect(url.pathname).toBe("/common/oauth2/v2.0/authorize");
+    expect(url.searchParams.get("client_id")).toBe("00000000-0000-4000-8000-00000000e2e0");
+    expect(url.searchParams.get("login_hint")).toBe(email);
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("redirect_uri")).toMatch(/\/api\/microsoft\/callback$/);
+    const state = url.searchParams.get("state") ?? "";
+
+    // Microsoft sends the member back after "Cancel": the form explains, with the address kept.
+    await page.goto(`/api/microsoft/callback?state=${state}&error=access_denied`);
+    await expect(page).toHaveURL(/\/mailboxes\/new\?/);
+    await expect(page.getByText(/cancelled or not allowed/)).toBeVisible();
+    await expect(page.getByLabel("Mailbox address")).toHaveValue(email);
+    // The same state cannot be used twice.
+    await page.goto(`/api/microsoft/callback?state=${state}&code=forged`);
+    await expect(page.getByText(/took too long or was started elsewhere/)).toBeVisible();
+  } finally {
+    await page.goto("/integrations");
+    for (const name of ["Microsoft app (client) ID", "Microsoft app secret"]) {
+      await card(name).getByRole("button", { name: "Remove from the panel" }).click();
+      await expect(card(name).getByText("Not set")).toBeVisible();
+    }
+  }
 });

@@ -19,6 +19,7 @@ import { audienceWhere, getReadiness, getSequence, readyLine, valuesFor } from "
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
+import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { appendToSent, createSmtpTransport, type Credentials, type Dkim, mapConnectionError, withDeadline } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
@@ -153,8 +154,6 @@ export async function enrolAudience(campaignId: string) {
 
 type MailboxRow = typeof mailbox.$inferSelect;
 
-export const credentialsOf = (box: MailboxRow): Credentials => ({ username: box.username, password: decryptSecret(box.password, `mailbox:${box.id}:password`) });
-
 /** Messages a mailbox sent (or is sending) since local midnight: campaign steps and hand-written replies. */
 export async function usedToday(boxId: string, at: Date) {
   const since = startOfDay(MAILBOX_DAY_ZONE, at);
@@ -171,8 +170,10 @@ export async function usedToday(boxId: string, at: Date) {
   return campaignSends.total + handWritten.total;
 }
 
-export async function dkimFor(domainId: string): Promise<Dkim | undefined> {
-  const [domain] = await db.select().from(sendingDomain).where(eq(sendingDomain.id, domainId));
+export async function dkimFor(box: { domainId: string; provider: string }): Promise<Dkim | undefined> {
+  // Microsoft 365 signs with the domain's own selector1/selector2 keys; a second signature from us would not help.
+  if (box.provider === "microsoft") return undefined;
+  const [domain] = await db.select().from(sendingDomain).where(eq(sendingDomain.id, box.domainId));
   if ((domain?.dnsCheck as DnsCheck | null)?.dkim.status !== "ok") return undefined;
   return { domainName: domain.name, keySelector: domain.dkimSelector, privateKey: decryptSecret(domain.dkimPrivateKey, `domain:${domain.id}:dkim`) };
 }
@@ -355,8 +356,14 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
   const outgoing: OutgoingMail = {
     smtp: { host: box.smtpHost, port: box.smtpPort },
     imap: { host: box.imapHost, port: box.imapPort },
-    credentials: credentialsOf(box),
-    dkim: await dkimFor(box.domainId),
+    credentials: await credentialsOf(box).catch(async (error: unknown) => {
+      // A Microsoft sign-in that expired: stop using the mailbox until a member reconnects it (the step is undone).
+      if (mapConnectionError(error) === "oauth_expired") {
+        await db.update(mailbox).set({ status: "auth_failed", statusDetail: "smtp_oauth_expired", checkedAt: new Date(), nextSendAt: null }).where(eq(mailbox.id, box.id));
+      }
+      throw error;
+    }),
+    dkim: await dkimFor(box),
     copyToSent: box.provider === "generic",
     from: { name: toDisplayName(box.displayName), address: box.email },
     to: { name: toDisplayName(name), address: person.person.email },
@@ -535,8 +542,8 @@ export async function sendTest(
   const outcome = await sender({
     smtp: { host: box.box.smtpHost, port: box.box.smtpPort },
     imap: { host: box.box.imapHost, port: box.box.imapPort },
-    credentials: credentialsOf(box.box),
-    dkim: await dkimFor(box.box.domainId),
+    credentials: await credentialsOf(box.box),
+    dkim: await dkimFor(box.box),
     copyToSent: false,
     from: { name: toDisplayName(box.box.displayName), address: box.box.email },
     to: { name: "", address: input.to },

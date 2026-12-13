@@ -37,7 +37,8 @@ describe("readMailboxRows", () => {
       ["D@acme.pl", "y", "", ""],
       ["", "", "", ""],
     ]);
-    expect(rows.map((r) => r.issue)).toEqual(["missing_email", "invalid_email", "missing_password", "invalid_port", "invalid_limit", undefined, "duplicate"]);
+    // No password is not a problem here: Microsoft 365 rows sign in at Microsoft, the server asks for the others.
+    expect(rows.map((r) => r.issue)).toEqual(["missing_email", "invalid_email", undefined, "invalid_port", "invalid_limit", undefined, "duplicate"]);
     expect(rows.map((r) => r.line)).toEqual([2, 3, 4, 5, 6, 7, 8]);
   });
 
@@ -51,7 +52,7 @@ describe("readMailboxRows", () => {
   });
 
   it("names missing required columns and caps the number of rows", () => {
-    expect(readMailboxRows([["name", "login"], ["Ola", "ola"]]).missingColumns).toEqual(["email", "password"]);
+    expect(readMailboxRows([["name", "login"], ["Ola", "ola"]]).missingColumns).toEqual(["email"]);
     const many = readMailboxRows([["email", "password"], ...Array.from({ length: MAX_MAILBOX_ROWS + 5 }, (_, i) => [`m${i}@acme.pl`, "x"])]);
     expect(many.rows).toHaveLength(MAX_MAILBOX_ROWS);
     expect(many.tooMany).toBe(true);

@@ -250,10 +250,10 @@
       "address_not_allowed": "this server address is not allowed",
       "port_not_allowed": "port not allowed",
       "connection_failed": "could not connect",
-      "sender_refused": "the server refuses this mailbox as a sender (limit or account block)"
+      "sender_refused": "the server refuses this mailbox as a sender (limit or account block)",
+      "oauth_expired": "the Microsoft sign-in expired or was revoked (reconnect with Microsoft); SMTP AUTH may also be off for this mailbox"
     },
     "errors": {
-      "microsoft_unsupported": "Microsoft 365 and Outlook.com mailboxes need OAuth sign-in, which MailOcean does not support yet.",
       "already_connected": "This mailbox is already connected.",
       "rate_limited": "Too many tests in a short time. Try again in a minute.",
       "limit_too_high": "The daily limit is above the provider's maximum.",
@@ -261,7 +261,16 @@
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
       "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
-      "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later."
+      "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later.",
+      "microsoft_signin": "A Microsoft 365 mailbox: connect it with “Connect with Microsoft”.",
+      "microsoft_not_configured": "The Microsoft app is not set up yet: add its ID and secret in Integrations → API keys.",
+      "not_microsoft": "This address is not a Microsoft 365 or Outlook.com mailbox.",
+      "microsoft_signin_expired": "The Microsoft sign-in took too long or was started elsewhere. Start it again.",
+      "microsoft_denied": "The sign-in at Microsoft was cancelled or not allowed. An administrator may need to approve the app for the organisation.",
+      "microsoft_account_mismatch": "Another Microsoft account signed in. Sign in with the mailbox's own address.",
+      "oauth_failed": "Microsoft did not accept the sign-in. Check the app's ID, secret and redirect address in Integrations.",
+      "oauth_expired": "The Microsoft sign-in has expired: reconnect with Microsoft.",
+      "popup_blocked": "The browser blocked the sign-in window: allow pop-ups for this site and try again."
     },
     "warmup": {
       "title": "Warm-up",
@@ -295,8 +304,8 @@
     "import": {
       "title": "Add many mailboxes",
       "sourceTitle": "Mailboxes from a file",
-      "help": "Paste rows or choose a CSV file (up to {max} mailboxes). The first row names the columns; email and password are required. Servers missing from a row are found automatically, as when adding one mailbox.",
-      "columnsHelp": "Also recognised: login, first and last name, sender name, separate SMTP and IMAP columns (as exported by Instantly), Polish column names. Google needs app passwords; Microsoft 365 is not supported.",
+      "help": "Paste rows or choose a CSV file (up to {max} mailboxes). The first row names the columns; the email column is required and a password for every mailbox except Microsoft 365. Servers missing from a row are found automatically, as when adding one mailbox.",
+      "columnsHelp": "Also recognised: login, first and last name, sender name, separate SMTP and IMAP columns (as exported by Instantly), Polish column names. Google needs app passwords. Microsoft 365 rows need no password: each one signs in at Microsoft from its row.",
       "file": "CSV file",
       "paste": "Or paste the rows",
       "check": "Check rows",
@@ -329,13 +338,26 @@
       "issues": {
         "missing_email": "No address",
         "invalid_email": "Not a valid address",
-        "missing_password": "No password",
         "duplicate": "Repeated in the file",
         "different_logins": "Different SMTP and IMAP logins are not supported",
         "invalid_port": "Invalid port",
         "invalid_limit": "Invalid daily limit (1–2000)",
         "one_server": "Give both servers or neither"
-      }
+      },
+      "microsoftQueue": "{count, plural, one {# Microsoft 365 mailbox waits} other {# Microsoft 365 mailboxes wait}} for its sign-in: use “Sign in with Microsoft” in its row.",
+      "microsoftSignIn": "Sign in with Microsoft"
+    },
+    "microsoft": {
+      "intro": "Microsoft 365 and Outlook.com sign in at Microsoft: no password is stored here, only a token that you can revoke at Microsoft at any time.",
+      "smtpAuthHelp": "For work accounts, “Authenticated SMTP” must be on for this mailbox (Microsoft 365 admin center → Users → the user → Mail → Manage email apps). Your organisation may also need to approve the MailOcean app once.",
+      "connect": "Connect with Microsoft",
+      "reconnect": "Reconnect with Microsoft",
+      "reconnectHelp": "Signs in again when Microsoft reports the old sign-in expired.",
+      "connected": "Connected with Microsoft.",
+      "notConnected": "Not connected",
+      "closeWindow": "You can close this window.",
+      "notConfigured": "Microsoft 365 mailboxes need the Microsoft app (a one-time setup).",
+      "toIntegrations": "Set it up in Integrations →"
     }
   },
   "domains": {
@@ -359,7 +381,8 @@
       "googleDkim": "Google DKIM",
       "dmarc": "DMARC",
       "surbl": "SURBL",
-      "spamhaus": "Spamhaus DBL"
+      "spamhaus": "Spamhaus DBL",
+      "microsoftDkim": "Microsoft 365 DKIM"
     },
     "status": {
       "ok": "OK",
@@ -376,7 +399,8 @@
       "key_mismatch": "the published key differs"
     },
     "policy": "policy: {policy}",
-    "mailboxes": "Mailboxes on this domain"
+    "mailboxes": "Mailboxes on this domain",
+    "microsoftDkimHelp": "Mailboxes on this domain send through Microsoft 365, which signs with its own DKIM keys. Turn DKIM on in the Microsoft Defender portal (Email & collaboration → Policies → Email authentication settings → DKIM): it shows two CNAME records, selector1 and selector2, to add at your DNS provider."
   },
   "contacts": {
     "title": "Contacts",
@@ -1176,14 +1200,18 @@
         "apify": "Apify",
         "apollo": "Apollo",
         "hubspot": "HubSpot",
-        "spamhaus": "Spamhaus DQS"
+        "spamhaus": "Spamhaus DQS",
+        "microsoft_client_id": "Microsoft app (client) ID",
+        "microsoft_client_secret": "Microsoft app secret"
       },
       "purpose": {
         "openai": "Reply classification, AI drafts and personalised opening lines.",
         "apify": "LinkedIn, Google Maps and website data for personalisation, and the Google Maps lead search.",
         "apollo": "People search in the lead finder (API key with People Search and Bulk People Enrichment).",
         "hubspot": "Two-way sync of leads and deals (Service Key with the contacts, deals, owners and notes scopes).",
-        "spamhaus": "Optional: blocklist checks in domain health."
+        "spamhaus": "Optional: blocklist checks in domain health.",
+        "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes: the Application (client) ID of the app registered in Microsoft Entra (see the steps below).",
+        "microsoft_client_secret": "The client secret's value of that app (Certificates & secrets). Secrets expire: replace it here before the date Entra shows."
       },
       "source": {
         "panel": "Saved in the panel: ••••{last4}",
@@ -1220,6 +1248,19 @@
         "model_unusable": "The test request failed: this model cannot serve MailOcean's requests. Choose another.",
         "rate_limited": "Too many attempts. Wait a minute."
       }
+    },
+    "microsoft": {
+      "title": "Microsoft 365 setup",
+      "intro": "Once per company: register an app in Microsoft Entra so mailboxes can sign in with OAuth (Microsoft no longer accepts passwords for SMTP and IMAP).",
+      "steps": {
+        "1": "Open entra.microsoft.com → Applications → App registrations → New registration. Name: MailOcean.",
+        "2": "Supported account types: “Accounts in any organizational directory and personal Microsoft accounts”.",
+        "3": "Redirect URI: platform “Web”, the address below.",
+        "4": "After saving, copy the “Application (client) ID” into the card above.",
+        "5": "Certificates & secrets → New client secret; copy its Value (shown once) into the card above.",
+        "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. For your own organisation you can “Grant admin consent” right away."
+      },
+      "redirect": "Redirect URI"
     }
   },
   "prospects": {

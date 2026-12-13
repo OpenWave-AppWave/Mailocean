@@ -162,6 +162,13 @@
       "when": 1797152964421,
       "tag": "0022_app_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797163614837,
+      "tag": "0023_microsoft_365",
+      "breakpoints": true
     }
   ]
 }

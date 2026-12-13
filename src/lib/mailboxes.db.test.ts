@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mailbox, sendingDomain } from "@/db/schema";
 import { db } from "@/lib/db";
-import type { ConnectionResult } from "@/lib/mail-connection";
+import type { ConnectionResult, Credentials } from "@/lib/mail-connection";
 import type { Discovery } from "@/lib/mail-discovery";
 import {
   addMailbox,
@@ -52,8 +52,8 @@ describe("connectMailbox", () => {
     if (!result.ok) throw new Error(result.error);
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, result.id));
     expect(row.password).not.toContain(password);
-    expect(decryptSecret(row.password, `mailbox:${row.id}:password`)).toBe(password);
-    expect(() => decryptSecret(row.password, `mailbox:${result.domainId}:password`)).toThrow();
+    expect(decryptSecret(row.password ?? "", `mailbox:${row.id}:password`)).toBe(password);
+    expect(() => decryptSecret(row.password ?? "", `mailbox:${result.domainId}:password`)).toThrow();
     const [domain] = await db.select().from(sendingDomain).where(eq(sendingDomain.id, result.domainId));
     expect(domain.dkimPrivateKey).toMatch(/^v1\./);
     expect(decryptSecret(domain.dkimPrivateKey, `domain:${domain.id}:dkim`)).toMatch(/BEGIN PRIVATE KEY/);
@@ -85,15 +85,15 @@ describe("updateMailbox", () => {
     expect(await updateMailbox(created.id, { ...settings, password: "new-pass" }, wrongPassword)).toEqual({ ok: false, error: "imap_wrong_password" });
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, created.id));
     expect(row.dailyLimit).toBe(40);
-    expect(decryptSecret(row.password, `mailbox:${row.id}:password`)).toBe("original-pass");
+    expect(decryptSecret(row.password ?? "", `mailbox:${row.id}:password`)).toBe("original-pass");
   });
 
   it("never sends the stored password to a changed server", async () => {
     const created = await connectMailbox(actor, { ...settings, email: address(), provider: "generic", password: "original-pass" }, works);
     if (!created.ok) throw new Error(created.error);
     const seen: string[] = [];
-    const spy = async (smtp: { host: string }, _imap: unknown, credentials: { password: string }) => {
-      seen.push(`${smtp.host}:${credentials.password}`);
+    const spy = async (smtp: { host: string }, _imap: unknown, credentials: Credentials) => {
+      seen.push(`${smtp.host}:${"password" in credentials ? credentials.password : credentials.accessToken}`);
       return { smtp: null, imap: null };
     };
     const moved = { ...settings, smtp: { host: "smtp.attacker.test", port: 465 } };
@@ -103,7 +103,7 @@ describe("updateMailbox", () => {
     expect(seen).toEqual(["smtp.example.test:original-pass"]);
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, created.id));
     expect(row.smtpHost).toBe("smtp.example.test");
-    expect(decryptSecret(row.password, `mailbox:${row.id}:password`)).toBe("original-pass");
+    expect(decryptSecret(row.password ?? "", `mailbox:${row.id}:password`)).toBe("original-pass");
   });
 });
 
@@ -153,7 +153,7 @@ describe("addMailbox (form and bulk import)", () => {
       tests++;
       return { smtp: null, imap: null };
     };
-    expect(await addMailbox(actor, { ...base, email: address() }, { discover: microsoft, tester })).toEqual({ ok: false, error: "microsoft_unsupported" });
+    expect(await addMailbox(actor, { ...base, email: address() }, { discover: microsoft, tester })).toEqual({ ok: false, error: "microsoft_signin" });
     expect(await addMailbox(actor, { ...base, email: address(), dailyLimit: 600 }, { discover: gmail, tester })).toEqual({ ok: false, error: "limit_too_high" });
     expect(await addMailbox(actor, { ...base, email: address() }, { discover: unknown, tester })).toEqual({ ok: false, error: "servers_unknown" });
     const oddSrv = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "srv", smtp: { host: "smtp host;rm", port: 465 }, imap: { host: "imap.ok.test", port: 993 } });

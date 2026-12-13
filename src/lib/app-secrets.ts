@@ -14,10 +14,20 @@ export const SECRET_ENV: Record<SecretName, string> = {
   apollo: "APOLLO_API_KEY",
   hubspot: "HUBSPOT_TOKEN",
   spamhaus: "SPAMHAUS_DQS_KEY",
+  microsoft_client_id: "MICROSOFT_CLIENT_ID",
+  microsoft_client_secret: "MICROSOFT_CLIENT_SECRET",
 };
 
 // Provider names are the same in every language; they label history entries.
-const LABEL: Record<SecretName, string> = { openai: "OpenAI", apify: "Apify", apollo: "Apollo", hubspot: "HubSpot", spamhaus: "Spamhaus DQS" };
+const LABEL: Record<SecretName, string> = {
+  openai: "OpenAI",
+  apify: "Apify",
+  apollo: "Apollo",
+  hubspot: "HubSpot",
+  spamhaus: "Spamhaus DQS",
+  microsoft_client_id: "Microsoft app ID",
+  microsoft_client_secret: "Microsoft app secret",
+};
 const aad = (name: SecretName) => `app_secret:${name}:value`;
 // Web and worker are separate processes: a change made in the panel reaches the worker within this time.
 const TTL_MS = 30_000;
@@ -93,6 +103,9 @@ const CHECKS: Record<SecretName, Check> = {
   },
   // Spamhaus DQS keys are only used in DNS names: check the shape, not a lookup.
   spamhaus: async (v) => (/^[a-z0-9]{20,40}$/.test(v) ? "ok" : "invalid"),
+  // The Microsoft app is only proven by a sign-in (it needs a user); check the shapes Entra issues.
+  microsoft_client_id: async (v) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? "ok" : "invalid"),
+  microsoft_client_secret: async (v) => (/^\S{20,200}$/.test(v) ? "ok" : "invalid"),
 };
 
 export const verifyKey = (name: SecretName, value: string, f: typeof fetch = fetch) => CHECKS[name](value, f);

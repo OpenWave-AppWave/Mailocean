@@ -4,8 +4,10 @@ import { mailbox, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
-import { type ConnectionResult, type Credentials, testConnection } from "@/lib/mail-connection";
-import { DAILY_CAP, discoverMailSettings, type MailServer, type Provider } from "@/lib/mail-discovery";
+import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
+import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
+import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
+import { DAILY_CAP, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, normalizeEmail, type Result } from "@/lib/team";
 
@@ -20,11 +22,10 @@ export type MailboxSettings = {
 };
 export type Tester = (smtp: MailServer, imap: MailServer, credentials: Credentials) => Promise<ConnectionResult>;
 
-const passwordAad = (id: string) => `mailbox:${id}:password`;
 const dkimAad = (id: string) => `domain:${id}:dkim`;
 const firstError = (result: ConnectionResult) => (result.smtp ? `smtp_${result.smtp}` : result.imap ? `imap_${result.imap}` : null);
-const statusFor = (result: ConnectionResult) =>
-  result.smtp === "wrong_password" || result.imap === "wrong_password" ? ("auth_failed" as const) : ("connection_failed" as const);
+const signInFailed = (code: string | null) => code === "wrong_password" || code === "oauth_expired";
+const statusFor = (result: ConnectionResult) => (signInFailed(result.smtp) || signInFailed(result.imap) ? ("auth_failed" as const) : ("connection_failed" as const));
 
 /** The sending domain for an address, created with a fresh DKIM key the first time. */
 async function domainFor(actorId: string, email: string) {
@@ -44,13 +45,14 @@ async function domainFor(actorId: string, email: string) {
 /** Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. */
 export async function connectMailbox(
   actorId: string,
-  input: { email: string; provider: Provider; password: string } & MailboxSettings,
+  input: ({ email: string; provider: Exclude<Provider, "microsoft">; password: string } | { email: string; provider: "microsoft"; refreshToken: string; accessToken: string }) & MailboxSettings,
   tester: Tester = testConnection,
 ): Promise<Result<{ id: string; domainId: string }>> {
   const email = normalizeEmail(input.email);
   const [existing] = await db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.email, email));
   if (existing) return { ok: false, error: "already_connected" };
-  const tested = await tester(input.smtp, input.imap, { username: input.username, password: input.password });
+  const oauth = input.provider === "microsoft" ? input : null;
+  const tested = await tester(input.smtp, input.imap, oauth ? { username: input.username, accessToken: oauth.accessToken } : { username: input.username, password: (input as { password: string }).password });
   const error = firstError(tested);
   if (error) return { ok: false, error };
 
@@ -70,7 +72,8 @@ export async function connectMailbox(
         imapHost: input.imap.host,
         imapPort: input.imap.port,
         username: input.username,
-        password: encryptSecret(input.password, passwordAad(id)),
+        password: oauth ? null : encryptSecret((input as { password: string }).password, passwordAad(id)),
+        oauthRefreshToken: oauth ? encryptSecret(oauth.refreshToken, oauthAad(id)) : null,
         dailyLimit: input.dailyLimit,
         minIntervalMinutes: input.minIntervalMinutes,
         signature: input.signature,
@@ -103,19 +106,37 @@ export async function addMailbox(
   deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
 ): Promise<Result<{ id: string; domainId: string }>> {
   const discovery = await (deps.discover ?? discoverMailSettings)(input.email);
-  if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_unsupported" };
+  // Microsoft 365 signs in with OAuth only: the member connects it with "Connect with Microsoft".
+  if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_signin" };
   if (input.dailyLimit > DAILY_CAP[discovery.provider]) return { ok: false, error: "limit_too_high" };
   const smtp = input.smtp ?? discovery.smtp;
   const imap = input.imap ?? discovery.imap;
   // Discovered names come from DNS the domain owner controls: the same shape check as typed ones.
   if (!smtp || !imap || !HOSTNAME.test(smtp.host) || !HOSTNAME.test(imap.host)) return { ok: false, error: "servers_unknown" };
+  if (discovery.provider === "microsoft") return { ok: false, error: "microsoft_signin" };
   const result = await connectMailbox(actorId, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
-  if (!result.ok) return result;
-  const [domain] = await db.select({ checkedAt: sendingDomain.dnsCheckedAt }).from(sendingDomain).where(eq(sendingDomain.id, result.domainId));
+  if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
+  return result;
+}
+
+/** Checks a domain's DNS unless that happened in the last 10 minutes (a bulk import shares domains). */
+async function checkDomainSoon(domainId: string, checkDns: (domainId: string) => Promise<unknown> = checkDomain) {
+  const [domain] = await db.select({ checkedAt: sendingDomain.dnsCheckedAt }).from(sendingDomain).where(eq(sendingDomain.id, domainId));
   if (!domain?.checkedAt || Date.now() - domain.checkedAt.getTime() > 10 * 60_000) {
     // DNS trouble never undoes a connected mailbox; the domain page shows the result of the next check.
-    await (deps.checkDns ?? checkDomain)(result.domainId).catch(() => undefined);
+    await checkDns(domainId).catch(() => undefined);
   }
+}
+
+/** Adds a Microsoft 365 / Outlook.com mailbox after "Connect with Microsoft": fixed servers, OAuth sign-in tested. */
+export async function addMicrosoftMailbox(
+  actorId: string,
+  input: Omit<MailboxSettings, "smtp" | "imap" | "username"> & { email: string; refreshToken: string; accessToken: string },
+  deps: { tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
+): Promise<Result<{ id: string; domainId: string }>> {
+  if (input.dailyLimit > DAILY_CAP.microsoft) return { ok: false, error: "limit_too_high" };
+  const result = await connectMailbox(actorId, { ...input, ...MICROSOFT_SERVERS, username: normalizeEmail(input.email), provider: "microsoft" }, deps.tester);
+  if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
   return result;
 }
 
@@ -127,6 +148,10 @@ export async function updateMailbox(
 ): Promise<Result> {
   const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
   if (!current) return { ok: false, error: "not_found" };
+  // Microsoft 365 servers and login are fixed; only "Connect with Microsoft" changes how it signs in.
+  if (current.provider === "microsoft") {
+    input = { ...input, smtp: { host: current.smtpHost, port: current.smtpPort }, imap: { host: current.imapHost, port: current.imapPort }, username: current.username, password: null };
+  }
   const serverChanged =
     current.smtpHost !== input.smtp.host ||
     current.smtpPort !== input.smtp.port ||
@@ -135,8 +160,9 @@ export async function updateMailbox(
   // The stored password only ever goes to the servers it was saved for; a new server needs the password typed again.
   if (serverChanged && input.password === null) return { ok: false, error: "password_required" };
   const connectionChanged = serverChanged || input.password !== null || current.username !== input.username;
-  const password = input.password ?? decryptSecret(current.password, passwordAad(id));
+  const password = connectionChanged ? (input.password ?? (current.password && decryptSecret(current.password, passwordAad(id)))) : null;
   if (connectionChanged) {
+    if (!password) return { ok: false, error: "password_required" };
     const error = firstError(await tester(input.smtp, input.imap, { username: input.username, password }));
     if (error) return { ok: false, error };
   }
@@ -153,7 +179,7 @@ export async function updateMailbox(
       minIntervalMinutes: input.minIntervalMinutes,
       signature: input.signature,
       updatedAt: new Date(),
-      ...(connectionChanged && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
+      ...(password && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
       // Another login may not receive this address: warm-up must prove it again (feature 009).
       ...(connectionChanged && { warmupEnabled: false }),
       // Another IMAP account or server: its UIDs mean nothing for the old cursor.
@@ -163,15 +189,34 @@ export async function updateMailbox(
   return { ok: true };
 }
 
-/** Logs in with the stored password and records the health status. */
+/** A new Microsoft sign-in for a stored mailbox (after "oauth_expired"): tested, then it replaces the old token. */
+export async function reconnectMicrosoftMailbox(id: string, signedIn: { email: string; refreshToken: string; accessToken: string }, tester: Tester = testConnection): Promise<Result> {
+  const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
+  if (!current || current.provider !== "microsoft") return { ok: false, error: "not_found" };
+  // The same account must sign in: another one would send as someone else.
+  if (normalizeEmail(signedIn.email) !== current.email) return { ok: false, error: "microsoft_account_mismatch" };
+  const error = firstError(await tester({ host: current.smtpHost, port: current.smtpPort }, { host: current.imapHost, port: current.imapPort }, { username: current.username, accessToken: signedIn.accessToken }));
+  if (error) return { ok: false, error };
+  await db
+    .update(mailbox)
+    .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), status: "ok", statusDetail: null, checkedAt: new Date(), updatedAt: new Date() })
+    .where(eq(mailbox.id, id));
+  forgetAccessToken(id);
+  return { ok: true };
+}
+
+/** Logs in with the stored password (or a Microsoft access token) and records the health status. */
 export async function checkMailbox(id: string, tester: Tester = testConnection): Promise<Result<{ status: string; detail: string | null }>> {
   const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
   if (!current) return { ok: false, error: "not_found" };
-  const result = await tester(
-    { host: current.smtpHost, port: current.smtpPort },
-    { host: current.imapHost, port: current.imapPort },
-    { username: current.username, password: decryptSecret(current.password, passwordAad(id)) },
-  );
+  let result: ConnectionResult;
+  try {
+    result = await tester({ host: current.smtpHost, port: current.smtpPort }, { host: current.imapHost, port: current.imapPort }, await credentialsOf(current));
+  } catch (error) {
+    // No credentials at all (a Microsoft sign-in that expired): both sides are down for the same reason.
+    const code = mapConnectionError(error);
+    result = { smtp: code, imap: code };
+  }
   const detail = firstError(result);
   const status = detail ? statusFor(result) : "ok";
   await db.update(mailbox).set({ status, statusDetail: detail, checkedAt: new Date() }).where(eq(mailbox.id, id));
@@ -294,7 +339,9 @@ export function listDomains() {
     .orderBy(asc(sendingDomain.name));
 }
 
-const domainProvider = (mailboxes: { provider: Provider }[]): Provider => mailboxes.find((m) => m.provider !== "generic")?.provider ?? "generic";
+// Microsoft first: its DKIM and SPF setup replace ours for the whole domain.
+const domainProvider = (mailboxes: { provider: Provider }[]): Provider =>
+  mailboxes.find((m) => m.provider === "microsoft")?.provider ?? mailboxes.find((m) => m.provider !== "generic")?.provider ?? "generic";
 
 /** Checks SPF, DKIM, DMARC and blocklists and stores the result. */
 export async function checkDomain(id: string, dns?: Parameters<typeof checkDomainDns>[2]): Promise<Result> {

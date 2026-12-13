@@ -7,6 +7,7 @@ import { getMailbox } from "@/lib/mailboxes";
 import { requireMember } from "@/lib/session";
 import { MailboxStatusBadge } from "../status-badge";
 import { warmupStatus } from "@/lib/warmup";
+import { MicrosoftReconnect } from "../microsoft-connect";
 import { EditMailboxForm, MailboxControls } from "./mailbox-forms";
 import { WarmupForm } from "./warmup-form";
 
@@ -17,8 +18,11 @@ export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">)
   return { title: mailbox?.email ?? (await getTranslations("mailboxes"))("title") };
 }
 
-export default async function MailboxPage({ params }: PageProps<"/mailboxes/[id]">) {
+export default async function MailboxPage({ params, searchParams }: PageProps<"/mailboxes/[id]">) {
   const { id } = await params;
+  const back = (await searchParams).microsoft;
+  // The Microsoft callback's result code (or "ok"), shown once next to "Reconnect".
+  const microsoftResult = typeof back === "string" && /^[a-z_]{2,40}$/.test(back) ? back : undefined;
   await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [mailbox, warmup, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), getTranslations(), getFormatter()]);
@@ -51,6 +55,7 @@ export default async function MailboxPage({ params }: PageProps<"/mailboxes/[id]
           </span>
         </div>
         <MailboxControls id={mailbox.id} email={mailbox.email} paused={mailbox.paused} />
+        {mailbox.provider === "microsoft" && <MicrosoftReconnect mailboxId={mailbox.id} email={mailbox.email} result={microsoftResult} />}
       </section>
       <section aria-labelledby="warmup-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="grid gap-1">
@@ -89,6 +94,7 @@ export default async function MailboxPage({ params }: PageProps<"/mailboxes/[id]
         <EditMailboxForm
           id={mailbox.id}
           cap={DAILY_CAP[mailbox.provider]}
+          connection={mailbox.provider !== "microsoft"}
           initial={{
             displayName: mailbox.displayName,
             username: mailbox.username,
