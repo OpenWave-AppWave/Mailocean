@@ -102,8 +102,9 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   await expect(status.getByText("Unsubscribed").locator("..")).toContainText("1");
   await expect(status.getByText("Sent", { exact: true }).locator("..")).toContainText("2");
 
-  await page.goto("/contacts");
-  await page.getByRole("link", { name: recipient }).click();
+  await page.goto(`/contacts?q=${encodeURIComponent(recipient)}`);
+  // The row links the contact's name; the address is under it.
+  await page.getByRole("row", { name: new RegExp(recipient.replace(/\./g, "\\.")) }).getByRole("link").click();
   const history = page.getByRole("region", { name: "Sent messages" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await page.goto("/mailboxes");

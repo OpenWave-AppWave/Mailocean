@@ -3,7 +3,8 @@ import Link from "next/link";
 import { CategoryBadge } from "@/components/category-badge";
 import { DayChart } from "@/components/day-chart";
 import { NativeSelect } from "@/components/native-select";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { LiveFilterForm } from "@/components/live-filter-form";
+import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { WaveMark } from "@/components/wave-mark";
 import { listCampaigns } from "@/lib/campaigns";
@@ -33,11 +34,11 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const nothingYet = campaigns.length === 0;
 
   return (
-    <div className="grid gap-6">
+    <div className="group/live grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-xl font-semibold tracking-tight">{t("greeting", { name: user.name })}</h1>
         {!nothingYet && (
-          <form className="flex flex-wrap items-end gap-3" aria-label={t("filters")}>
+          <LiveFilterForm role={undefined} className="flex flex-wrap items-end gap-3" aria-label={t("filters")}>
             <div className="grid gap-1.5">
               <Label htmlFor="dashboard-days">{t("period")}</Label>
               <NativeSelect id="dashboard-days" name="days" defaultValue={String(days)}>
@@ -59,10 +60,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 ))}
               </NativeSelect>
             </div>
-            <Button type="submit" variant="secondary">
-              {t("show")}
-            </Button>
-          </form>
+          </LiveFilterForm>
         )}
       </div>
 
@@ -76,7 +74,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </Link>
         </section>
       ) : (
-        <>
+        <div className="grid gap-6 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
           <section aria-labelledby="totals" className="grid gap-3">
             <h2 id="totals" className="sr-only">
               {t("totals")}
@@ -209,7 +207,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               )}
             </section>
           )}
-        </>
+        </div>
       )}
     </div>
   );

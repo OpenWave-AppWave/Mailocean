@@ -42,6 +42,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string>();
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [addedTo, setAddedTo] = useState("");
   const [searching, startSearch] = useTransition();
   const [adding, startAdding] = useTransition();
 
@@ -228,12 +229,13 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
                 const result = await addApolloAction([...selected], listId);
                 if (!result.ok) return setError(tp(`errors.${result.error}`));
                 setSummary(result.summary);
+                setAddedTo(listId);
                 if (result.summary.error) setError(tp(`errors.${result.summary.error}`));
                 search(results.page, true);
               })
             }
           />
-          {summary && <SummaryText summary={summary} />}
+          {summary && <SummaryText summary={summary} listId={addedTo} />}
         </section>
       )}
     </div>

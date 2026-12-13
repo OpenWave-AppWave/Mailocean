@@ -360,7 +360,52 @@
       "allLists": "All lists",
       "status": "Address status",
       "anyStatus": "Any",
-      "apply": "Filter"
+      "label": "Filter contacts",
+      "searchPlaceholder": "Name, email, company, title",
+      "stage": "Lead stage",
+      "anyStage": "Any",
+      "stageAny": "Any lead",
+      "stageNone": "Not a lead",
+      "source": "Source",
+      "anySource": "Any",
+      "sources": {
+        "apollo": "Apollo",
+        "maps": "Google Maps",
+        "import": "CSV import",
+        "manual": "Added by hand"
+      },
+      "engagement": "Contact so far",
+      "anyEngagement": "Any",
+      "engagements": {
+        "new": "Never contacted",
+        "contacted": "Contacted",
+        "replied": "Replied",
+        "bounced": "Bounced"
+      },
+      "added": "Added",
+      "anyTime": "Any time",
+      "addedOptions": {
+        "today": "Today",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      },
+      "owner": "Lead owner",
+      "anyOwner": "Anyone",
+      "ownerMe": "Me",
+      "more": "More filters",
+      "title": "Job title",
+      "city": "City",
+      "country": "Country",
+      "industry": "Industry",
+      "has": "Has",
+      "hasOptions": {
+        "website": "Website",
+        "phone": "Phone",
+        "linkedin": "LinkedIn"
+      },
+      "active": "Active filters",
+      "remove": "Remove filter {label}",
+      "clear": "Clear filters"
     },
     "status": {
       "valid": "Valid",
@@ -372,7 +417,9 @@
       "company": "Company",
       "lists": "Lists",
       "status": "Status",
-      "added": "Added"
+      "added": "Added",
+      "location": "Location",
+      "stage": "Lead stage"
     },
     "pagination": {
       "label": "Result pages",
@@ -394,7 +441,14 @@
         "add_to_list": "Added to the list: {count}.",
         "remove_from_list": "Removed from the list: {count}.",
         "delete": "Contacts deleted: {count}."
-      }
+      },
+      "pageSelected": "All {count} contacts on this page are selected.",
+      "selectAllMatching": "Select all {count} matching contacts",
+      "allMatchingSelected": "All {count} matching contacts are selected.",
+      "tooManyMatching": "More than {max} contacts match: narrow the filters to act on all of them.",
+      "clearSelection": "Clear selection",
+      "newList": "New list…",
+      "newListName": "New list name"
     },
     "fields": {
       "email": "Email",
@@ -419,7 +473,9 @@
       "invalid_selection": "Select 1 to 500 contacts.",
       "too_many_lines": "Too many lines at once.",
       "generic": "Something went wrong. Try again.",
-      "unauthorized": "Not allowed."
+      "unauthorized": "Not allowed.",
+      "too_many_contacts": "More than {max} contacts match. Narrow the filters and try again.",
+      "selection_changed": "The matching contacts changed since you selected them. Check the list and try again."
     },
     "import": {
       "title": "Import from a CSV file",
@@ -513,6 +569,19 @@
       "failed": "not sent ({error})",
       "body": "Show message",
       "handMeta": "Reply by {member} · {mailbox} · {date}"
+    },
+    "findLeads": "Find leads",
+    "exportFiltered": "Export these",
+    "views": {
+      "label": "Quick views",
+      "all": "All",
+      "today": "Added today",
+      "week": "Last 7 days",
+      "apollo": "From Apollo",
+      "maps": "From Google Maps",
+      "new": "Never contacted",
+      "replied": "Replied",
+      "leads": "Leads"
     }
   },
   "campaigns": {
@@ -835,7 +904,7 @@
       "campaign": "Campaign",
       "allCampaigns": "All campaigns",
       "showHandled": "Show handled",
-      "apply": "Filter"
+      "label": "Filter replies"
     },
     "kinds": {
       "reply": "Replies",
@@ -907,7 +976,6 @@
     "lastDays": "{count, plural, one {Last day} other {Last # days}}",
     "campaign": "Campaign",
     "allCampaigns": "All campaigns",
-    "show": "Show",
     "totals": "Period summary",
     "sent": "Sent",
     "contacted": "New contacts",
@@ -1010,7 +1078,8 @@
     },
     "moveFailed": "Could not change the stage.",
     "formerOwner": "Previous (deactivated)",
-    "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them."
+    "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them.",
+    "asList": "Sort and filter as a list →"
   },
   "integrations": {
     "title": "Integrations",
@@ -1165,6 +1234,7 @@
       "noEmail": "no email",
       "confirmTitle": "Add {count, plural, one {# business} other {# businesses}} to the list?",
       "confirmBody": "Each business becomes a contact with its own-domain address (or the first one found) and the data from Maps."
-    }
+    },
+    "showAdded": "Show them in contacts →"
   }
 }

@@ -360,7 +360,52 @@
       "allLists": "Wszystkie listy",
       "status": "Stan adresu",
       "anyStatus": "Dowolny",
-      "apply": "Filtruj"
+      "label": "Filtruj kontakty",
+      "searchPlaceholder": "Imię, e-mail, firma, stanowisko",
+      "stage": "Etap leada",
+      "anyStage": "Dowolny",
+      "stageAny": "Każdy lead",
+      "stageNone": "Nie jest leadem",
+      "source": "Źródło",
+      "anySource": "Dowolne",
+      "sources": {
+        "apollo": "Apollo",
+        "maps": "Mapy Google",
+        "import": "Import CSV",
+        "manual": "Dodany ręcznie"
+      },
+      "engagement": "Dotychczasowy kontakt",
+      "anyEngagement": "Dowolny",
+      "engagements": {
+        "new": "Jeszcze nie pisaliśmy",
+        "contacted": "Wysłano wiadomość",
+        "replied": "Odpisał",
+        "bounced": "Odbita wiadomość"
+      },
+      "added": "Dodano",
+      "anyTime": "Kiedykolwiek",
+      "addedOptions": {
+        "today": "Dziś",
+        "7d": "Ostatnie 7 dni",
+        "30d": "Ostatnie 30 dni"
+      },
+      "owner": "Opiekun leada",
+      "anyOwner": "Ktokolwiek",
+      "ownerMe": "Ja",
+      "more": "Więcej filtrów",
+      "title": "Stanowisko",
+      "city": "Miasto",
+      "country": "Kraj",
+      "industry": "Branża",
+      "has": "Ma",
+      "hasOptions": {
+        "website": "Stronę WWW",
+        "phone": "Telefon",
+        "linkedin": "LinkedIn"
+      },
+      "active": "Aktywne filtry",
+      "remove": "Usuń filtr {label}",
+      "clear": "Wyczyść filtry"
     },
     "status": {
       "valid": "Poprawny",
@@ -372,7 +417,9 @@
       "company": "Firma",
       "lists": "Listy",
       "status": "Stan",
-      "added": "Dodany"
+      "added": "Dodany",
+      "location": "Lokalizacja",
+      "stage": "Etap leada"
     },
     "pagination": {
       "label": "Strony wyników",
@@ -394,7 +441,14 @@
         "add_to_list": "Dodano do listy: {count}.",
         "remove_from_list": "Usunięto z listy: {count}.",
         "delete": "Usunięto kontakty: {count}."
-      }
+      },
+      "pageSelected": "Zaznaczono wszystkie kontakty na tej stronie ({count}).",
+      "selectAllMatching": "Zaznacz wszystkie pasujące ({count})",
+      "allMatchingSelected": "Zaznaczono wszystkie pasujące kontakty ({count}).",
+      "tooManyMatching": "Pasuje ponad {max} kontaktów: zawęź filtry, żeby działać na wszystkich.",
+      "clearSelection": "Wyczyść zaznaczenie",
+      "newList": "Nowa lista…",
+      "newListName": "Nazwa nowej listy"
     },
     "fields": {
       "email": "E-mail",
@@ -419,7 +473,9 @@
       "invalid_selection": "Zaznacz od 1 do 500 kontaktów.",
       "too_many_lines": "Za dużo wierszy naraz.",
       "generic": "Coś poszło nie tak. Spróbuj ponownie.",
-      "unauthorized": "Brak uprawnień."
+      "unauthorized": "Brak uprawnień.",
+      "too_many_contacts": "Pasuje ponad {max} kontaktów. Zawęź filtry i spróbuj ponownie.",
+      "selection_changed": "Pasujące kontakty zmieniły się od zaznaczenia. Sprawdź listę i spróbuj ponownie."
     },
     "import": {
       "title": "Import z pliku CSV",
@@ -513,6 +569,19 @@
       "failed": "nie wysłano ({error})",
       "body": "Pokaż treść",
       "handMeta": "Odpowiedź od {member} · {mailbox} · {date}"
+    },
+    "findLeads": "Znajdź leady",
+    "exportFiltered": "Eksportuj te",
+    "views": {
+      "label": "Szybkie widoki",
+      "all": "Wszystkie",
+      "today": "Dodane dziś",
+      "week": "Ostatnie 7 dni",
+      "apollo": "Z Apollo",
+      "maps": "Z Map Google",
+      "new": "Jeszcze nie pisaliśmy",
+      "replied": "Odpisali",
+      "leads": "Leady"
     }
   },
   "campaigns": {
@@ -835,7 +904,7 @@
       "campaign": "Kampania",
       "allCampaigns": "Wszystkie kampanie",
       "showHandled": "Pokaż obsłużone",
-      "apply": "Filtruj"
+      "label": "Filtruj odpowiedzi"
     },
     "kinds": {
       "reply": "Odpowiedzi",
@@ -907,7 +976,6 @@
     "lastDays": "{count, plural, one {Ostatni dzień} few {Ostatnie # dni} many {Ostatnie # dni} other {Ostatnie # dni}}",
     "campaign": "Kampania",
     "allCampaigns": "Wszystkie kampanie",
-    "show": "Pokaż",
     "totals": "Podsumowanie okresu",
     "sent": "Wysłane",
     "contacted": "Nowe kontakty",
@@ -1010,7 +1078,8 @@
     },
     "moveFailed": "Nie udało się zmienić etapu.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
-    "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie."
+    "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie.",
+    "asList": "Sortuj i filtruj na liście →"
   },
   "integrations": {
     "title": "Integracje",
@@ -1165,6 +1234,7 @@
       "noEmail": "brak e-maila",
       "confirmTitle": "Dodać {count, plural, one {# firmę} few {# firmy} many {# firm} other {# firmy}} do listy?",
       "confirmBody": "Każda firma stanie się kontaktem z adresem w jej własnej domenie (albo pierwszym znalezionym) i danymi z Map."
-    }
+    },
+    "showAdded": "Pokaż je w kontaktach →"
   }
 }

@@ -3,7 +3,9 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
+import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { checkDomains } from "@/lib/email-check";
+import { startOfDay } from "@/lib/time";
 import { isUniqueViolation, type Result } from "@/lib/team";
 
 export const PAGE_SIZE = 50;
@@ -239,26 +241,68 @@ export async function finishImport(importId: string, actorId: string): Promise<R
 
 // ---- Contacts
 
-export type ContactFilter = { q?: string; listId?: string; status?: "valid" | "invalid" | "blocked"; page?: number };
+const ZONE = "Europe/Warsaw";
+const field = (key: string) => sql`"contact"."custom_fields" ->> ${key}`;
+const like = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+const SOURCE_LABEL = { apollo: "Apollo", maps: "Google Maps" } as const;
+const sentToContact = sql`(exists (select 1 from sent_message s where s.contact_id = "contact"."id" and s.status = 'sent') or exists (select 1 from member_message m where m.contact_id = "contact"."id" and m.status = 'sent'))`;
+const replyOfKind = (kind: "reply" | "bounce") => sql`exists (select 1 from reply r where r.contact_id = "contact"."id" and r.kind = ${kind})`;
 
-function filterWhere({ q, listId, status }: ContactFilter) {
+/** The WHERE clause for a contact filter; `memberId` resolves the owner value "me". */
+function filterWhere(filter: ContactFilter, memberId: string) {
   const conditions: SQL[] = [];
+  const { q, listId, status } = filter;
   if (q) {
-    const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+    const pattern = like(q);
     conditions.push(
-      or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern)) as SQL,
+      or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern), ilike(contact.title, pattern)) as SQL,
     );
   }
   if (listId) conditions.push(sql`exists (select 1 from ${contactListMember} m where m.contact_id = "contact"."id" and m.list_id = ${listId})`);
   if (status === "blocked") conditions.push(blockedSql);
   else if (status) conditions.push(and(eq(contact.emailStatus, status), sql`not ${blockedSql}`) as SQL);
+  if (filter.added) {
+    const now = new Date();
+    const since = filter.added === "today" ? startOfDay(ZONE, now) : new Date(now.getTime() - (filter.added === "7d" ? 7 : 30) * 86_400_000);
+    conditions.push(sql`${contact.createdAt} >= ${since}`);
+  }
+  if (filter.source === "apollo" || filter.source === "maps") conditions.push(sql`${field("source")} = ${SOURCE_LABEL[filter.source]}`);
+  else if (filter.source === "import") conditions.push(isNotNull(contact.importId));
+  else if (filter.source === "manual") conditions.push(sql`${contact.importId} is null and ${field("source")} is null`);
+  if (filter.engagement === "new") conditions.push(sql`not ${sentToContact}`);
+  else if (filter.engagement === "contacted") conditions.push(sentToContact);
+  else if (filter.engagement === "replied") conditions.push(replyOfKind("reply"));
+  else if (filter.engagement === "bounced") conditions.push(replyOfKind("bounce"));
+  if (filter.stage === "none") conditions.push(isNull(contact.leadStatus));
+  else if (filter.stage === "any") conditions.push(isNotNull(contact.leadStatus));
+  else if (filter.stage) conditions.push(eq(contact.leadStatus, filter.stage));
+  const owner = filter.owner === "me" ? memberId : filter.owner;
+  if (owner) conditions.push(eq(contact.leadOwnerId, owner));
+  for (const key of filter.has ?? []) {
+    conditions.push(key === "linkedin" ? sql`coalesce(${field("linkedin")}, '') <> ''` : sql`coalesce(${key === "website" ? contact.website : contact.phone}, '') <> ''`);
+  }
+  if (filter.title) conditions.push(ilike(contact.title, like(filter.title)));
+  for (const key of ["city", "country", "industry"] as const) {
+    const value = filter[key];
+    if (value) conditions.push(sql`${field(key)} ilike ${like(value)}`);
+  }
   return conditions.length ? and(...conditions) : undefined;
 }
 
 const listNames = sql<string[]>`coalesce((select array_agg(l.name order by lower(l.name)) from ${contactListMember} m join ${contactList} l on l.id = m.list_id where m.contact_id = "contact"."id"), '{}')`;
 
-export async function searchContacts(filter: ContactFilter) {
-  const where = filterWhere(filter);
+function orderBy({ sort = "added", dir }: ContactFilter): SQL[] {
+  const direction = dir ?? defaultDir(sort);
+  const by = (expression: SQL | PgColumn) => (direction === "asc" ? sql`${expression} asc nulls last` : sql`${expression} desc nulls last`);
+  if (sort === "added") return [by(contact.createdAt), asc(contact.email)];
+  if (sort === "email") return [by(contact.email)];
+  if (sort === "name") return [by(sql`lower(nullif(${contact.lastName}, ''))`), by(sql`lower(nullif(${contact.firstName}, ''))`), asc(contact.email)];
+  if (sort === "city") return [by(sql`lower(nullif(${field("city")}, ''))`), asc(contact.email)];
+  return [by(sql`lower(nullif(${contact.company}, ''))`), asc(contact.email)];
+}
+
+export async function searchContacts(filter: ContactFilter, memberId: string) {
+  const where = filterWhere(filter, memberId);
   const page = Math.min(Math.max(1, filter.page ?? 1), MAX_PAGE);
   const [rows, [{ total }]] = await Promise.all([
     db
@@ -268,6 +312,12 @@ export async function searchContacts(filter: ContactFilter) {
         firstName: contact.firstName,
         lastName: contact.lastName,
         company: contact.company,
+        title: contact.title,
+        city: sql<string | null>`${field("city")}`,
+        country: sql<string | null>`${field("country")}`,
+        source: sql<string | null>`${field("source")}`,
+        imported: sql<boolean>`${contact.importId} is not null`,
+        leadStatus: contact.leadStatus,
         emailStatus: contact.emailStatus,
         blocked: blockedSql,
         lists: listNames,
@@ -275,12 +325,22 @@ export async function searchContacts(filter: ContactFilter) {
       })
       .from(contact)
       .where(where)
-      .orderBy(desc(contact.createdAt), asc(contact.email))
+      .orderBy(...orderBy(filter))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db.select({ total: count() }).from(contact).where(where),
   ]);
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+/** Ids of every contact matching a filter, for bulk actions on "all matching"; null when more than `limit`. */
+export async function matchingContactIds(filter: ContactFilter, memberId: string, limit: number) {
+  const rows = await db
+    .select({ id: contact.id })
+    .from(contact)
+    .where(filterWhere(filter, memberId))
+    .limit(limit + 1);
+  return rows.length > limit ? null : rows.map((r) => r.id);
 }
 
 export async function getContact(id: string) {
@@ -454,7 +514,7 @@ export async function removeSuppression(id: string): Promise<Result> {
 // ---- Export
 
 /** Header + rows for CSV export; custom fields become extra columns. */
-export async function exportContacts(listId?: string) {
+export async function exportContacts(filter: ContactFilter, memberId: string) {
   const rows = await db
     .select({
       email: contact.email,
@@ -470,8 +530,8 @@ export async function exportContacts(listId?: string) {
       lists: listNames,
     })
     .from(contact)
-    .where(filterWhere({ listId }))
-    .orderBy(asc(contact.email));
+    .where(filterWhere(filter, memberId))
+    .orderBy(...orderBy(filter));
   const customKeys = [...new Set(rows.flatMap((r) => Object.keys(r.customFields)))].sort();
   const header = ["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", ...customKeys];
   const body = rows.map((r) => [

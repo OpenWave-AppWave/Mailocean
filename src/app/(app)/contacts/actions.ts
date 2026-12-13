@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { parseContactFilter } from "@/lib/contact-filter";
 import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
 import {
   addSuppressions,
@@ -12,6 +13,7 @@ import {
   deleteList,
   finishImport,
   importChunk,
+  matchingContactIds,
   removeFromList,
   removeSuppression,
   renameList,
@@ -95,14 +97,38 @@ export async function saveContactAction(contactId: string | null, input: Contact
   return result;
 }
 
-export async function bulkContactsAction(input: { ids: string[]; op: "add_to_list" | "remove_from_list" | "delete"; listId?: string; block?: boolean }) {
+// "All matching" acts on at most this many contacts at once; larger selections narrow the filter first.
+const MAX_BULK = 5000;
+
+export async function bulkContactsAction(input: {
+  ids?: string[];
+  query?: string;
+  /** With `query`: how many contacts the member saw and confirmed. */
+  expected?: number;
+  op: "add_to_list" | "remove_from_list" | "delete";
+  listId?: string;
+  block?: boolean;
+}) {
   const { user } = await requireMember();
   const parsed = z
-    .object({ ids: z.array(id).min(1).max(500), op: z.enum(["add_to_list", "remove_from_list", "delete"]), listId: id.optional(), block: z.boolean().optional() })
+    .object({
+      ids: z.array(id).min(1).max(500).optional(),
+      // Ten capped text fields of non-ASCII text, percent-encoded, stay well under this.
+      query: z.string().max(12_000).optional(),
+      expected: z.number().int().min(1).max(MAX_BULK).optional(),
+      op: z.enum(["add_to_list", "remove_from_list", "delete"]),
+      listId: id.optional(),
+      block: z.boolean().optional(),
+    })
+    .refine((v) => (v.ids === undefined ? v.query !== undefined && v.expected !== undefined : v.query === undefined))
     .safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_selection" } as const;
-  const { ids, op, listId, block } = parsed.data;
+  const { op, listId, block, query } = parsed.data;
   if (op !== "delete" && !listId) return { ok: false, error: "invalid_list" } as const;
+  const ids = query === undefined ? (parsed.data.ids as string[]) : await withoutQueryValues(matchingContactIds(parseContactFilter(new URLSearchParams(query)), user.id, MAX_BULK));
+  if (ids === null) return { ok: false, error: "too_many_contacts" } as const;
+  // The filter is re-run now: if contacts were added or removed since the member confirmed, act on nothing.
+  if (query !== undefined && ids.length !== parsed.data.expected) return { ok: false, error: "selection_changed" } as const;
   const count =
     op === "delete" ? await withoutQueryValues(deleteContacts(user.id, ids, block === true)) : op === "add_to_list" ? await withoutQueryValues(addToList(listId as string, ids)) : await withoutQueryValues(removeFromList(listId as string, ids));
   refresh();

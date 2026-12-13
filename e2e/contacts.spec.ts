@@ -30,7 +30,7 @@ test("a Windows-1250 semicolon CSV is imported with mapping, merging, blocklist 
   await page.getByLabel("CSV file", { exact: true }).setInputFiles({ name: "targi.csv", mimeType: "text/csv", buffer: cp1250(csv) });
   await expect(page.getByLabel("Field for column Imię")).toHaveValue("std:firstName");
   await expect(page.getByLabel("Field for column Adres e-mail")).toHaveValue("std:email");
-  await expect(page.getByLabel("Field for column Miasto")).toHaveValue("custom:miasto");
+  await expect(page.getByLabel("Field for column Miasto")).toHaveValue("custom:city");
   await expect(page.getByText("Zażółć")).toBeVisible();
   await page.getByRole("radio", { name: "New list" }).check();
   await page.getByLabel("List name").fill(`Targi ${r}`);
@@ -45,7 +45,7 @@ test("a Windows-1250 semicolon CSV is imported with mapping, merging, blocklist 
   await page.getByRole("link", { name: "Show the list's contacts" }).click();
   await expect(page.getByRole("heading", { name: "3 contacts" })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`ewa\\.${r}`) })).toContainText("Invalid address");
-  await page.getByRole("link", { name: `zz.${r}@gmail.com` }).click();
+  await page.getByRole("link", { name: "Zażółć Gęślą" }).click();
   await expect(page.getByLabel("First name")).toHaveValue("Zażółć");
   await expect(page.getByLabel("Company")).toHaveValue("Firma; Sp. z o.o.");
   await expect(page.getByLabel("Field value 1")).toHaveValue("Łódź\nBałuty".replace("\n", ""));
@@ -83,9 +83,8 @@ test("contacts are added by hand, kept unique, moved between lists and erased wi
   await expect(page.getByRole("link", { name: "Open the existing contact" })).toBeVisible();
 
   await page.goto("/contacts");
-  await page.getByLabel("Search").fill("Ręczny");
+  await page.getByLabel("Search", { exact: true }).fill("Ręczny");
   await page.getByLabel("List", { exact: true }).selectOption({ label: `Alfa ${r}` });
-  await page.getByRole("button", { name: "Filter" }).click();
   await expect(page.getByRole("heading", { name: "1 contact" })).toBeVisible();
   await page.getByLabel(`Select ${email}`).check();
   await page.getByLabel("Target list").selectOption({ label: `Beta ${r}` });
@@ -106,7 +105,7 @@ test("contacts are added by hand, kept unique, moved between lists and erased wi
   await expect(page.getByRole("link", { name: `Gamma ${r}` })).toHaveCount(0);
 
   await page.goto("/contacts?q=" + encodeURIComponent(email));
-  await page.getByRole("link", { name: email }).click();
+  await page.getByRole("row", { name: new RegExp(email.replace(".", "\\.")) }).getByRole("link").click();
   await page.getByRole("button", { name: "Delete contact" }).click();
   await page.getByRole("alertdialog").getByLabel(/Also add the address to the blocklist/).check();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete contact" }).click();
@@ -132,9 +131,62 @@ test("export downloads semicolon CSV with neutralised formulas", async ({ page }
 
   await page.goto("/contacts");
   await page.getByLabel("List", { exact: true }).selectOption({ label: `Eksport ${r}` });
-  await page.getByRole("button", { name: "Filter" }).click();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export CSV" }).click()]);
+  await expect(page).toHaveURL(/list=/);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export these" }).click()]);
   const content = await readFile(await download.path(), "utf8");
   expect(content.startsWith("\uFEFF\"email\";\"first_name\"")).toBe(true);
   expect(content).toContain(`"formula.${r}@gmail.com";"'=HYPERLINK(""http://evil.example"")"`);
+});
+
+test("the contact list filters as you type, sorts by column, clears from chips and saves a selection to a new list", async ({ page }) => {
+  await signIn(page, createMember("filters"));
+  const r = run();
+  for (const [first, company] of [
+    ["Ada", `Beta ${r}`],
+    ["Ewa", `Alfa ${r}`],
+    ["Iza", `Gamma ${r}`],
+  ]) {
+    await page.goto("/contacts/new");
+    await page.getByLabel("Email").fill(`${first.toLowerCase()}.${r}@gmail.com`);
+    await page.getByLabel("First name").fill(first);
+    await page.getByLabel("Company").fill(company);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("heading", { name: `${first.toLowerCase()}.${r}@gmail.com` })).toBeVisible();
+  }
+
+  await page.goto("/contacts");
+  await page.getByLabel("Search", { exact: true }).fill(r);
+  await expect(page).toHaveURL(new RegExp(`q=${r}`));
+  await expect(page.getByRole("heading", { name: "3 contacts" })).toBeVisible();
+  const companies = page.locator("tbody tr td:nth-child(3)");
+  await page.getByRole("link", { name: "Company" }).click();
+  await expect(page.getByRole("columnheader", { name: "Company" })).toHaveAttribute("aria-sort", "ascending");
+  await expect(companies).toHaveText([`Alfa ${r}`, `Beta ${r}`, `Gamma ${r}`]);
+  await page.getByRole("link", { name: "Company" }).click();
+  await expect(page.getByRole("columnheader", { name: "Company" })).toHaveAttribute("aria-sort", "descending");
+  await expect(companies).toHaveText([`Gamma ${r}`, `Beta ${r}`, `Alfa ${r}`]);
+
+  await page.getByLabel("Lead stage", { exact: true }).selectOption("Any lead");
+  await expect(page.getByRole("heading", { name: "0 contacts" })).toBeVisible();
+  await page.getByRole("link", { name: "Remove filter Lead stage: Any lead" }).click();
+  await expect(page.getByLabel("Lead stage", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "3 contacts" })).toBeVisible();
+  // The search box keeps the text; sort survives a filter change.
+  await expect(page.getByLabel("Search", { exact: true })).toHaveValue(r);
+  await expect(page).toHaveURL(/sort=company&dir=desc/);
+
+  await page.getByLabel("Select all on this page").check();
+  await page.getByLabel("Target list").selectOption("New list…");
+  await page.getByLabel("New list name").fill(`Nowa ${r}`);
+  await page.getByRole("button", { name: "Add to list" }).click();
+  await expect(page.getByText("Added to the list: 3.")).toBeVisible();
+  await page.getByLabel("List", { exact: true }).selectOption({ label: `Nowa ${r}` });
+  await expect(page.getByRole("link", { name: `Remove filter List: Nowa ${r}` })).toBeVisible();
+
+  await page.getByRole("link", { name: "Added today" }).click();
+  await expect(page.getByRole("link", { name: "Added today" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("List", { exact: true })).toHaveValue("");
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(page.getByRole("link", { name: "All", exact: true })).toHaveAttribute("aria-current", "page");
 });
