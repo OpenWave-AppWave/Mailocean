@@ -21,9 +21,14 @@ export default async function MailboxesPage() {
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">{t("mailboxes.title")}</h1>
-        <Link href="/mailboxes/new" className={buttonVariants()}>
-          {t("mailboxes.add")}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/mailboxes/import" className={buttonVariants({ variant: "secondary" })}>
+            {t("mailboxes.addMany")}
+          </Link>
+          <Link href="/mailboxes/new" className={buttonVariants()}>
+            {t("mailboxes.add")}
+          </Link>
+        </div>
       </div>
       {mailboxes.length === 0 ? (
         <section className="glass-panel mx-auto mt-8 grid max-w-md justify-items-center gap-3 rounded-xl p-8 text-center">

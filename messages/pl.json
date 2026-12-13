@@ -258,7 +258,10 @@
       "rate_limited": "Za dużo testów w krótkim czasie. Spróbuj za minutę.",
       "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
       "invalid_settings": "Sprawdź pola formularza.",
-      "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP."
+      "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP.",
+      "servers_unknown": "Nie udało się znaleźć serwerów SMTP i IMAP tej domeny: dopisz je w pliku.",
+      "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
+      "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Pozostałe wiersze spróbuj później."
     },
     "warmup": {
       "title": "Rozgrzewka",
@@ -286,6 +289,52 @@
         "warmup_unverified": "Wiadomość testowa wysłana z tej skrzynki na jej własny adres nie dotarła do niej przez IMAP. Sprawdź, czy adres i login należą do tego samego konta.",
         "mailbox_unavailable": "Skrzynka nie działa. Najpierw napraw połączenie.",
         "rate_limited": "Za dużo prób naraz. Odczekaj minutę."
+      }
+    },
+    "addMany": "Dodaj wiele",
+    "import": {
+      "title": "Dodaj wiele skrzynek",
+      "sourceTitle": "Skrzynki z pliku",
+      "help": "Wklej wiersze albo wybierz plik CSV (do {max} skrzynek). Pierwszy wiersz nazywa kolumny; adres i hasło są wymagane. Brakujące serwery zostaną znalezione automatycznie, jak przy dodawaniu jednej skrzynki.",
+      "columnsHelp": "Rozpoznawane są też: login, imię i nazwisko, nazwa nadawcy, osobne kolumny SMTP i IMAP (jak w eksporcie z Instantly) oraz polskie nazwy kolumn. Google wymaga haseł aplikacji; Microsoft 365 nie jest obsługiwany.",
+      "file": "Plik CSV",
+      "paste": "Albo wklej wiersze",
+      "check": "Sprawdź wiersze",
+      "fileTooLarge": "Plik jest większy niż 1 MB.",
+      "missingColumns": "W pierwszym wierszu brakuje kolumny: {columns}.",
+      "empty": "W tych wierszach nie ma skrzynek.",
+      "invalidOptions": "Limit dzienny 1–2000, odstęp 1–120 minut.",
+      "previewTitle": "{count, plural, one {# skrzynka} few {# skrzynki} many {# skrzynek} other {# skrzynki}}",
+      "tooMany": "Użyte zostanie tylko pierwsze {max} wierszy.",
+      "dailyLimit": "Limit dzienny",
+      "interval": "Minuty między wysyłkami",
+      "warmup": "Włącz rozgrzewkę",
+      "optionsHelp": "Dotyczy wierszy bez własnego limitu. Każda skrzynka zostaje dodana dopiero, gdy działa logowanie SMTP i IMAP; hasła są szyfrowane i nigdzie nie są pokazywane.",
+      "columns": {
+        "line": "Wiersz",
+        "mailbox": "Skrzynka",
+        "servers": "Serwery",
+        "limit": "Limit",
+        "result": "Wynik"
+      },
+      "autoServers": "wykrywane automatycznie",
+      "waiting": "Gotowa",
+      "working": "Łączenie…",
+      "connected": "Dodana",
+      "warmupFailed": "Rozgrzewka nie ruszyła: {reason}",
+      "progress": "Dodane: {done}, nieudane: {failed}",
+      "start": "Połącz {count, plural, one {# skrzynkę} few {# skrzynki} many {# skrzynek} other {# skrzynki}}",
+      "retry": "Spróbuj ponownie ({count})",
+      "toMailboxes": "Przejdź do skrzynek",
+      "issues": {
+        "missing_email": "Brak adresu",
+        "invalid_email": "Niepoprawny adres",
+        "missing_password": "Brak hasła",
+        "duplicate": "Powtórzona w pliku",
+        "different_logins": "Różne loginy SMTP i IMAP nie są obsługiwane",
+        "invalid_port": "Niepoprawny port",
+        "invalid_limit": "Niepoprawny limit dzienny (1–2000)",
+        "one_server": "Podaj oba serwery albo żaden"
       }
     }
   },

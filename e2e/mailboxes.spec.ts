@@ -100,3 +100,38 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
   await expect(page).toHaveURL(/\/mailboxes$/);
   await expect(page.getByRole("link", { name: email })).toHaveCount(0);
 });
+
+test("many mailboxes are added from pasted CSV rows, each tested, with per-row results and a retry", async ({ page }) => {
+  await signIn(page, createMember("bulk-mailboxes"));
+  const domain = `mo-${randomBytes(3).toString("hex")}.example.test`;
+  const r = randomBytes(3).toString("hex");
+  const [a, b, c] = ["a", "b", "c"].map((x) => `bulk.${x}.${r}@${domain}`);
+  const g = GREENMAIL;
+  const rows = [
+    "email,password,login,name,smtp_host,smtp_port,imap_host,imap_port",
+    `${a},${g.password},${g.username},Ola A,${g.smtpHost},${g.smtpPort},${g.imapHost},${g.imapPort}`,
+    `${b},${g.password},${g.username},,${g.smtpHost},${g.smtpPort},${g.imapHost},${g.imapPort}`,
+    `${c},wrong-password,${g.username},,${g.smtpHost},${g.smtpPort},${g.imapHost},${g.imapPort}`,
+    `not-an-address,x,${g.username},,${g.smtpHost},${g.smtpPort},${g.imapHost},${g.imapPort}`,
+  ].join("\n");
+
+  await page.goto("/mailboxes");
+  await page.getByRole("link", { name: "Add many" }).click();
+  await page.getByLabel("Or paste the rows").fill(rows);
+  await page.getByRole("button", { name: "Check rows" }).click();
+  const preview = page.getByRole("region", { name: "4 mailboxes" });
+  await expect(preview.getByRole("row", { name: /not-an-address/ })).toContainText("Not a valid address");
+  // Servers given in a row are shown as they will be used.
+  await expect(preview.getByRole("row", { name: new RegExp(b.replace(/\./g, "\\.")) })).toContainText("SMTP greenmail:3465");
+
+  await preview.getByRole("button", { name: "Connect 3 mailboxes" }).click();
+  await expect(preview.getByText("Connected: 2, failed: 1")).toBeVisible({ timeout: 90_000 });
+  await expect(preview.getByRole("row", { name: new RegExp(a.replace(/\./g, "\\.")) })).toContainText("Connected");
+  await expect(preview.getByRole("row", { name: new RegExp(c.replace(/\./g, "\\.")) })).toContainText("wrong login or password");
+  await expect(preview.getByRole("button", { name: "Try 1 mailbox again" })).toBeVisible();
+
+  await preview.getByRole("link", { name: "Go to mailboxes" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(a.replace(/\./g, "\\.")) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(b.replace(/\./g, "\\.")) })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(c.replace(/\./g, "\\.")) })).toHaveCount(0);
+});

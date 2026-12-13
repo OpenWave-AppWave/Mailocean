@@ -258,7 +258,10 @@
       "rate_limited": "Too many tests in a short time. Try again in a minute.",
       "limit_too_high": "The daily limit is above the provider's maximum.",
       "invalid_settings": "Check the form fields.",
-      "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes."
+      "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
+      "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
+      "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
+      "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later."
     },
     "warmup": {
       "title": "Warm-up",
@@ -286,6 +289,52 @@
         "warmup_unverified": "A test message sent from this mailbox to its own address did not show up over IMAP. Check that the address and the login belong to the same account.",
         "mailbox_unavailable": "The mailbox is not working. Fix the connection first.",
         "rate_limited": "Too many attempts at once. Wait a minute."
+      }
+    },
+    "addMany": "Add many",
+    "import": {
+      "title": "Add many mailboxes",
+      "sourceTitle": "Mailboxes from a file",
+      "help": "Paste rows or choose a CSV file (up to {max} mailboxes). The first row names the columns; email and password are required. Servers missing from a row are found automatically, as when adding one mailbox.",
+      "columnsHelp": "Also recognised: login, first and last name, sender name, separate SMTP and IMAP columns (as exported by Instantly), Polish column names. Google needs app passwords; Microsoft 365 is not supported.",
+      "file": "CSV file",
+      "paste": "Or paste the rows",
+      "check": "Check rows",
+      "fileTooLarge": "The file is larger than 1 MB.",
+      "missingColumns": "The first row has no column for: {columns}.",
+      "empty": "There are no mailboxes in these rows.",
+      "invalidOptions": "Daily limit 1–2000 and interval 1–120 minutes.",
+      "previewTitle": "{count, plural, one {# mailbox} other {# mailboxes}}",
+      "tooMany": "Only the first {max} rows are used.",
+      "dailyLimit": "Daily limit",
+      "interval": "Minutes between sends",
+      "warmup": "Turn warm-up on",
+      "optionsHelp": "Used for rows that do not set their own limit. Each mailbox is connected only after its SMTP and IMAP logins work; passwords are stored encrypted and never shown.",
+      "columns": {
+        "line": "Row",
+        "mailbox": "Mailbox",
+        "servers": "Servers",
+        "limit": "Limit",
+        "result": "Result"
+      },
+      "autoServers": "found automatically",
+      "waiting": "Ready",
+      "working": "Connecting…",
+      "connected": "Connected",
+      "warmupFailed": "Warm-up not started: {reason}",
+      "progress": "Connected: {done}, failed: {failed}",
+      "start": "Connect {count, plural, one {# mailbox} other {# mailboxes}}",
+      "retry": "Try {count, plural, one {# mailbox} other {# mailboxes}} again",
+      "toMailboxes": "Go to mailboxes",
+      "issues": {
+        "missing_email": "No address",
+        "invalid_email": "Not a valid address",
+        "missing_password": "No password",
+        "duplicate": "Repeated in the file",
+        "different_logins": "Different SMTP and IMAP logins are not supported",
+        "invalid_port": "Invalid port",
+        "invalid_limit": "Invalid daily limit (1–2000)",
+        "one_server": "Give both servers or neither"
       }
     }
   },

@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DAILY_CAP, discoverMailSettings } from "@/lib/mail-discovery";
+import { toStorable } from "@/lib/contact-import";
+import { nameFromEmail } from "@/lib/mailbox-import";
 import {
+  addMailbox,
   checkDomain,
   checkMailbox,
-  connectMailbox,
   deleteMailbox,
   getMailbox,
   type MailboxSettings,
@@ -26,13 +28,15 @@ const hostname = z
   .max(253)
   .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/);
 const port = z.coerce.number().int().min(1).max(65535);
+// Free text from a form or a CSV cell: no NUL or broken surrogates before Postgres.
+const text = (max: number) => z.string().transform(toStorable).pipe(z.string().trim().min(1).max(max));
 const settingsInput = z.object({
-  displayName: z.string().trim().min(1).max(100),
+  displayName: text(100),
   smtpHost: hostname,
   smtpPort: port,
   imapHost: hostname,
   imapPort: port,
-  username: z.string().trim().min(1).max(254),
+  username: text(254),
   dailyLimit: z.coerce.number().int().min(1).max(2000),
   minIntervalMinutes: z.coerce.number().int().min(1).max(120),
   signature: z.string().max(2000).transform((s) => s.trim() || null),
@@ -74,20 +78,65 @@ export async function createMailboxAction(input: SettingsInput & { email: string
   if (!password.success) return { ok: false, error: "password_required" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
   // Provider and the Microsoft refusal are decided on the server, not taken from the form.
-  const discovery = await discoverMailSettings(address.data);
-  if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_unsupported" } as const;
-  if (settings.data.dailyLimit > DAILY_CAP[discovery.provider]) return { ok: false, error: "limit_too_high" } as const;
-
-  const result = await connectMailbox(user.id, {
-    ...toSettings(settings.data),
-    email: address.data,
-    provider: discovery.provider,
-    password: password.data,
-  });
+  const result = await withoutQueryValues(addMailbox(user.id, { ...toSettings(settings.data), email: address.data, password: password.data }));
   if (!result.ok) return result;
-  await checkDomain(result.domainId).catch(() => undefined);
   revalidatePath("/", "layout");
   return { ok: true, id: result.id } as const;
+}
+
+const importRow = z.object({
+  email,
+  password: z.string().trim().min(1).max(512),
+  username: text(254).optional(),
+  displayName: text(100).optional(),
+  smtpHost: hostname.optional(),
+  smtpPort: port.optional(),
+  imapHost: hostname.optional(),
+  imapPort: port.optional(),
+  dailyLimit: z.number().int().min(1).max(2000).optional(),
+});
+const importOptions = z.object({
+  dailyLimit: z.number().int().min(1).max(2000),
+  minIntervalMinutes: z.number().int().min(1).max(120),
+  warmup: z.boolean(),
+});
+
+/** One row of a bulk import: the same checks and connection test as the form, plus optional warm-up. */
+export async function importMailboxAction(row: z.input<typeof importRow>, options: z.input<typeof importOptions>) {
+  const { user } = await requireMember();
+  const parsed = importRow.safeParse({ ...row, email: String(row.email ?? "").trim().toLowerCase() });
+  const chosen = importOptions.safeParse(options);
+  if (!parsed.success || !chosen.success) return { ok: false, error: "invalid_settings" } as const;
+  const r = parsed.data;
+  // Both servers or neither: a password is only sent where the member can see it will go.
+  if (Boolean(r.smtpHost) !== Boolean(r.imapHost)) return { ok: false, error: "servers_pair" } as const;
+  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up),
+  // capped per hour at about one full file so the app cannot become a password-guessing tool.
+  if (!allow(`mailbox-import-hour:${user.id}`, 250, 3_600_000)) return { ok: false, error: "import_hour_limit" } as const;
+  if (!allow(`mailbox-import:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const smtp = r.smtpHost ? { host: r.smtpHost, port: r.smtpPort ?? 465 } : undefined;
+  const imap = r.imapHost ? { host: r.imapHost, port: r.imapPort ?? 993 } : undefined;
+  const result = await withoutQueryValues(
+    addMailbox(user.id, {
+      email: r.email,
+      password: r.password,
+      username: r.username ?? r.email,
+      displayName: r.displayName ?? (nameFromEmail(r.email) || r.email),
+      smtp,
+      imap,
+      dailyLimit: r.dailyLimit ?? chosen.data.dailyLimit,
+      minIntervalMinutes: chosen.data.minIntervalMinutes,
+      signature: null,
+    }),
+  );
+  if (!result.ok) return result;
+  let warmup: string | null = null;
+  if (chosen.data.warmup) {
+    const started = await withoutQueryValues(setWarmup(result.id, { enabled: true, dailyMax: 20, replyRate: 30 }));
+    if (!started.ok) warmup = started.error;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, id: result.id, warmup } as const;
 }
 
 export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }) {
