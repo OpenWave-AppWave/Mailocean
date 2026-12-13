@@ -141,6 +141,20 @@
       "when": 1797116209373,
       "tag": "0019_sour_peter_quill",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797150784602,
+      "tag": "0020_app_secret",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797151335632,
+      "tag": "0021_api_key_events",
+      "breakpoints": true
     }
   ]
 }

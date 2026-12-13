@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { secret } from "@/lib/app-secrets";
 import type { PeopleFilters } from "@/lib/apollo-filters";
 
 export { EMAIL_STATUSES, EMPLOYEE_RANGES, type PeopleFilters, SENIORITIES } from "@/lib/apollo-filters";
@@ -14,7 +15,7 @@ export class ApolloError extends Error {
   }
 }
 
-export const apolloConfigured = () => Boolean(process.env.APOLLO_API_KEY);
+export const apolloConfigured = async () => Boolean(await secret("apollo"));
 
 export type ApolloPerson = { id: string; firstName: string; lastName: string; title: string | null; company: string | null; hasEmail: boolean };
 export type ApolloMatch = {
@@ -92,12 +93,13 @@ export function searchQuery(f: PeopleFilters, page: number) {
   return q;
 }
 
-export function apolloClient(key = process.env.APOLLO_API_KEY ?? "", f: typeof fetch = fetch, wait: (ms: number) => Promise<unknown> = sleep): Apollo {
+/** `key` defaults to the key saved in the panel or APOLLO_API_KEY, read at each call. */
+export function apolloClient(key?: string, f: typeof fetch = fetch, wait: (ms: number) => Promise<unknown> = sleep): Apollo {
   async function call<T>(schema: z.ZodType<T>, path: string, body?: unknown): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const response = await f(`${BASE}${path}`, {
         method: "POST",
-        headers: { "x-api-key": key, "Content-Type": "application/json", "Cache-Control": "no-cache" },
+        headers: { "x-api-key": key ?? (await secret("apollo")) ?? "", "Content-Type": "application/json", "Cache-Control": "no-cache" },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
-import { type ApifyClient, apifyClient, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
+import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
 import { isValidEmail, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import";
 import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
@@ -297,7 +297,8 @@ async function deleteDatasets(apify: ApifyClient | null, ids: (string | null)[])
 }
 
 /** Searches and their results are kept 30 days. */
-export async function purgeMapsSearches(apify: ApifyClient | null = process.env.APIFY_TOKEN ? apifyClient() : null) {
+export async function purgeMapsSearches(client?: ApifyClient | null) {
+  const apify = client === undefined ? ((await apifyConfigured()) ? apifyClient() : null) : client;
   const deleted = await db.delete(mapsSearch).where(lt(mapsSearch.createdAt, sql`now() - interval '30 days'`)).returning({ datasetId: mapsSearch.datasetId, status: mapsSearch.status });
   await deleteDatasets(apify, deleted.filter((r) => r.status !== "done").map((r) => r.datasetId));
   return deleted.length;

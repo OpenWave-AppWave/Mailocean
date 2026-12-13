@@ -136,7 +136,9 @@
         "invite_revoked": "Zaproszenie anulowane",
         "temporary_password_set": "Hasło tymczasowe ustawione",
         "member_deactivated": "Członek dezaktywowany",
-        "member_reactivated": "Członek przywrócony"
+        "member_reactivated": "Członek przywrócony",
+        "api_key_saved": "Zapisano klucz API",
+        "api_key_removed": "Usunięto klucz API"
       }
     }
   },
@@ -636,7 +638,7 @@
       "send_contact": "Serwer nie przyjął tej wiadomości dla tego odbiorcy. Spróbuj później lub zmień treść.",
       "send_sender": "Serwer odrzuca tę skrzynkę jako nadawcę. Sprawdź jej stan u dostawcy.",
       "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut.",
-      "apify_not_configured": "LinkedIn i Google Maps wymagają tokenu Apify (APIFY_TOKEN) na serwerze.",
+      "apify_not_configured": "LinkedIn i Google Maps wymagają klucza Apify: dodaj go w Integracjach → Klucze API.",
       "personalize_rate_limited": "Za dużo zleceń generowania w tej godzinie. Spróbuj później.",
       "invalid_line": "Zdanie ma od 1 do 300 znaków."
     },
@@ -847,7 +849,7 @@
         "linkedin_company": "Z linku linkedin.com/company/… albo wyszukiwana po nazwie firmy. Dochodzą ostatnie posty.",
         "google_maps": "Kategoria, ocena i opinie; pole własne city/miasto poprawia trafienia."
       },
-      "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: ustaw APIFY_TOKEN na serwerze.",
+      "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: dodaj jego klucz w Integracjach → Klucze API.",
       "save": "Zapisz ustawienia",
       "saved": "Ustawienia zapisane.",
       "generate": "Generuj brakujące zdania",
@@ -1084,7 +1086,7 @@
   "integrations": {
     "title": "Integracje",
     "intro": "Leady z CRM trafiają do HubSpota jako kontakty z jedną szansą sprzedaży (deal) każdy; zmiany etapu, kwoty i opiekuna wracają co 5 minut. Notatki, odpowiedzi i nasze odpowiedzi trafiają do kontaktu w HubSpocie. Zimne kontakty zostają w MailOcean.",
-    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i ustaw go na serwerze jako HUBSPOT_TOKEN.",
+    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i dodaj go wyżej w sekcji Klucze API.",
     "status": {
       "missing": "Nie połączono",
       "on": "Synchronizacja włączona",
@@ -1106,7 +1108,7 @@
     "syncNow": "Synchronizuj teraz",
     "synced": "Zsynchronizowano: {pulled} z HubSpota, {pushed} do HubSpota, {notes, plural, one {# notatka} few {# notatki} many {# notatek} other {# notatki}}.",
     "errors": {
-      "hubspot_not_configured": "Na serwerze nie ustawiono HUBSPOT_TOKEN.",
+      "hubspot_not_configured": "Nie ma jeszcze klucza HubSpot: dodaj go w sekcji Klucze API.",
       "hubspot_unauthorized": "HubSpot odrzucił klucz: sprawdź go i jego uprawnienia.",
       "hubspot_failed": "HubSpot nie odpowiedział. Spróbuj później.",
       "invalid_mapping": "Wybierz lejek i etap dla każdego etapu MailOcean.",
@@ -1114,6 +1116,45 @@
       "not_enabled": "Najpierw włącz synchronizację i zapisz.",
       "sync_failed": "Synchronizacja zatrzymała się na błędzie; zobacz komunikat wyżej.",
       "busy": "Synchronizacja już trwa. Spróbuj za chwilę."
+    },
+    "keys": {
+      "title": "Klucze API",
+      "intro": "Zapisane tu klucze są szyfrowane i zastępują ustawienia serwera. Przed zapisem każdy klucz jest sprawdzany u dostawcy, a potem widać tylko jego cztery ostatnie znaki.",
+      "names": {
+        "openai": "OpenAI",
+        "apify": "Apify",
+        "apollo": "Apollo",
+        "hubspot": "HubSpot",
+        "spamhaus": "Spamhaus DQS"
+      },
+      "purpose": {
+        "openai": "Klasyfikacja odpowiedzi, szkice AI i spersonalizowane zdania otwierające.",
+        "apify": "Dane z LinkedIna, Map Google i stron WWW do personalizacji oraz wyszukiwanie firm w Mapach Google.",
+        "apollo": "Wyszukiwanie osób w wyszukiwarce leadów (klucz z endpointami People Search i Bulk People Enrichment).",
+        "hubspot": "Dwustronna synchronizacja leadów i dealów (klucz serwisowy z uprawnieniami do kontaktów, dealów, właścicieli i notatek).",
+        "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen."
+      },
+      "source": {
+        "panel": "Zapisany w panelu: ••••{last4}",
+        "env": "Z ustawień serwera",
+        "none": "Nie ustawiono"
+      },
+      "changed": "Zmienił(a) {name}, {date}",
+      "formerMember": "była osoba z zespołu",
+      "label": "Nowy klucz {name}",
+      "placeholder": "Wklej klucz",
+      "save": "Zapisz i sprawdź",
+      "saved": "Zapisano i sprawdzono.",
+      "remove": "Usuń z panelu",
+      "removed": "Usunięto.",
+      "removedFallback": "Usunięto. Znowu obowiązuje ustawienie serwera.",
+      "errors": {
+        "key_invalid": "{name} odrzucił ten klucz.",
+        "key_unverified": "Nie udało się połączyć z {name}, żeby sprawdzić klucz. Spróbuj za chwilę.",
+        "invalid_key": "Wklej klucz bez spacji (od 8 do 500 znaków).",
+        "rate_limited": "Za dużo prób. Odczekaj minutę.",
+        "not_found": "W panelu nie ma zapisanego klucza."
+      }
     }
   },
   "prospects": {
@@ -1134,8 +1175,8 @@
     "next": "Następna",
     "page": "Strona {page} z {pages}",
     "errors": {
-      "apollo_not_configured": "Na serwerze nie ustawiono APOLLO_API_KEY.",
-      "apify_not_configured": "Na serwerze nie ustawiono APIFY_TOKEN.",
+      "apollo_not_configured": "Nie ma jeszcze klucza Apollo: dodaj go w Integracjach → Klucze API.",
+      "apify_not_configured": "Nie ma jeszcze klucza Apify: dodaj go w Integracjach → Klucze API.",
       "invalid_filters": "Sprawdź filtry.",
       "invalid_selection": "Wybierz osoby lub firmy i listę.",
       "rate_limited": "Za dużo zapytań. Spróbuj później.",
@@ -1148,7 +1189,7 @@
     },
     "apollo": {
       "setupTitle": "Połącz Apollo",
-      "setup": "Utwórz klucz API w Apollo (Settings → Integrations → API) z endpointami People Search i Bulk People Enrichment i ustaw go na serwerze jako APOLLO_API_KEY.",
+      "setup": "Utwórz klucz API w Apollo (Settings → Integrations → API) z endpointami People Search i Bulk People Enrichment i dodaj go w Integracjach → Klucze API.",
       "filters": "Kogo szukasz?",
       "filtersHelp": "Wyszukiwanie jest darmowe. E-maile są odsłaniane (1 kredyt Apollo za osobę) tylko dla osób, które dodasz do listy.",
       "titles": "Stanowiska",
@@ -1202,7 +1243,7 @@
     },
     "maps": {
       "setupTitle": "Połącz Apify",
-      "setup": "Wyszukiwanie w Google Maps działa przez Apify: ustaw APIFY_TOKEN na serwerze.",
+      "setup": "Wyszukiwanie w Mapach Google działa przez Apify: dodaj klucz Apify w Integracjach → Klucze API.",
       "title": "Szukaj firm w Google Maps",
       "terms": "Czego szukać",
       "termsHelp": "Jedna fraza w linii, np. biuro rachunkowe, software house (do 10).",

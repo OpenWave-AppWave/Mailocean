@@ -74,17 +74,15 @@ describe("Apify sources", () => {
   });
 
   it("sends the token only in the header and caps every run", async () => {
-    process.env.APIFY_TOKEN = "secret-token";
     const calls: { url: string; init?: RequestInit }[] = [];
     const client = apifyClient(async (url, init) => {
       calls.push({ url: String(url), init });
       return new Response(JSON.stringify({ data: { id: "r1", status: "READY", defaultDatasetId: "d1" } }), { status: 201 });
-    });
+    }, "secret-token");
     expect(await client.startRun("harvestapi/linkedin-company", { companies: [] }, { maxUsd: 0.5, memoryMb: 512, timeoutSecs: 600 })).toEqual({ id: "r1", status: "READY", datasetId: "d1", costUsd: null });
     expect(calls[0].url).toBe("https://api.apify.com/v2/actors/harvestapi~linkedin-company/runs?maxTotalChargeUsd=0.50&memory=512&timeout=600");
     expect(calls[0].url).not.toContain("secret-token");
     expect(new Headers(calls[0].init?.headers).get("Authorization")).toBe("Bearer secret-token");
-    delete process.env.APIFY_TOKEN;
   });
 });
 

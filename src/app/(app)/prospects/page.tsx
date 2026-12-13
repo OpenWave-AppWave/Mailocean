@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ApolloPage() {
   await requireMember();
   const t = await getTranslations("prospects.apollo");
-  if (!apolloConfigured()) {
+  if (!(await apolloConfigured())) {
     return (
       <section aria-labelledby="apollo-setup" className="glass-dense grid max-w-3xl gap-2 rounded-lg p-5">
         <h2 id="apollo-setup" className="text-base font-semibold">

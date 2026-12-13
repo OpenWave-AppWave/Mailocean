@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { secret } from "@/lib/app-secrets";
 
 // Apify REST API (v2) with fetch: start a run, poll it, read its dataset. The token goes only in the
 // Authorization header (URLs end up in logs); errors are reported as codes with the HTTP status.
@@ -21,12 +22,12 @@ export class ApifyError extends Error {
   }
 }
 
-export const apifyConfigured = () => Boolean(process.env.APIFY_TOKEN);
+export const apifyConfigured = async () => Boolean(await secret("apify"));
 
-async function call(path: string, init: RequestInit = {}, f: typeof fetch = fetch) {
+async function call(path: string, init: RequestInit, f: typeof fetch, token: string | undefined) {
   const response = await f(`${BASE}${path}`, {
     ...init,
-    headers: { Authorization: `Bearer ${process.env.APIFY_TOKEN ?? ""}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token ?? (await secret("apify")) ?? ""}`, "Content-Type": "application/json" },
     redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -45,23 +46,24 @@ function toRun(payload: unknown): ApifyRun {
   return { id, status, datasetId: defaultDatasetId, costUsd: usageTotalUsd ?? null };
 }
 
-export function apifyClient(f: typeof fetch = fetch): ApifyClient {
+/** `token` defaults to the key saved in the panel or APIFY_TOKEN, read at each call. */
+export function apifyClient(f: typeof fetch = fetch, token?: string): ApifyClient {
   return {
     async startRun(actor, input, caps) {
       const query = new URLSearchParams({ maxTotalChargeUsd: caps.maxUsd.toFixed(2), memory: String(caps.memoryMb), timeout: String(caps.timeoutSecs) });
-      return toRun(await call(`/actors/${actor.replace("/", "~")}/runs?${query}`, { method: "POST", body: JSON.stringify(input) }, f));
+      return toRun(await call(`/actors/${actor.replace("/", "~")}/runs?${query}`, { method: "POST", body: JSON.stringify(input) }, f, token));
     },
     async getRun(id) {
-      return toRun(await call(`/actor-runs/${encodeURIComponent(id)}`, {}, f));
+      return toRun(await call(`/actor-runs/${encodeURIComponent(id)}`, {}, f, token));
     },
     async datasetItems(datasetId, fields) {
       // Only the fields we keep are downloaded (data minimisation, bounded size).
       const only = fields?.length ? `&fields=${encodeURIComponent(fields.join(","))}` : "";
-      const items = await call(`/datasets/${encodeURIComponent(datasetId)}/items?clean=true&format=json&limit=1000${only}`, {}, f);
+      const items = await call(`/datasets/${encodeURIComponent(datasetId)}/items?clean=true&format=json&limit=1000${only}`, {}, f, token);
       return Array.isArray(items) ? items : [];
     },
     async deleteDataset(datasetId) {
-      await call(`/datasets/${encodeURIComponent(datasetId)}`, { method: "DELETE" }, f);
+      await call(`/datasets/${encodeURIComponent(datasetId)}`, { method: "DELETE" }, f, token);
     },
   };
 }

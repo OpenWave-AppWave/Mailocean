@@ -42,7 +42,7 @@ async function listExists(listId: string) {
 
 export async function searchApolloAction(input: FilterInput, page: number) {
   const { user } = await requireMember();
-  if (!apolloConfigured()) return { ok: false, error: "apollo_not_configured" } as const;
+  if (!(await apolloConfigured())) return { ok: false, error: "apollo_not_configured" } as const;
   const parsed = filters.safeParse(input);
   if (!parsed.success || !Number.isInteger(page) || page < 1 || page > 500) return { ok: false, error: "invalid_filters" } as const;
   if (!allow(`apollo-search:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
@@ -55,7 +55,7 @@ export async function searchApolloAction(input: FilterInput, page: number) {
 
 export async function addApolloAction(ids: string[], listId: string) {
   const { user } = await requireMember();
-  if (!apolloConfigured()) return { ok: false, error: "apollo_not_configured" } as const;
+  if (!(await apolloConfigured())) return { ok: false, error: "apollo_not_configured" } as const;
   if (!z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(MAX_SELECTION).safeParse(ids).success || !(await listExists(listId))) return { ok: false, error: "invalid_selection" } as const;
   // Each reveal spends Apollo credits.
   if (!allow(`apollo-reveal:${user.id}`, 10, 60 * 60_000)) return { ok: false, error: "rate_limited" } as const;
@@ -83,7 +83,7 @@ export type MapsFormInput = z.input<typeof mapsInput>;
 
 export async function startMapsAction(input: MapsFormInput) {
   const { user } = await requireMember();
-  if (!apifyConfigured()) return { ok: false, error: "apify_not_configured" } as const;
+  if (!(await apifyConfigured())) return { ok: false, error: "apify_not_configured" } as const;
   const parsed = mapsInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_filters" } as const;
   if (!allow(`maps-search:${user.id}`, 10, 60 * 60_000)) return { ok: false, error: "rate_limited" } as const;

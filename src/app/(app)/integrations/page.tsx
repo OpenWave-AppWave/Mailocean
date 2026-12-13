@@ -4,6 +4,8 @@ import { hubspotClient, HubspotError, type Pipeline } from "@/lib/hubspot";
 import { suggestStageMap } from "@/lib/hubspot-stages";
 import { hubspotSettings } from "@/lib/hubspot-sync";
 import { requireMember } from "@/lib/session";
+import { secretStatus } from "@/lib/app-secrets";
+import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [settings, t, format] = await Promise.all([hubspotSettings(), getTranslations("integrations"), getFormatter()]);
+  const [settings, keys, t, format] = await Promise.all([hubspotSettings(), secretStatus(), getTranslations("integrations"), getFormatter()]);
   let pipelines: Pipeline[] = [];
   let problem: string | null = null;
   if (settings.configured) {
@@ -29,6 +31,28 @@ export default async function IntegrationsPage() {
   return (
     <div className="grid max-w-3xl gap-6">
       <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+      <section aria-labelledby="api-keys" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1">
+          <h2 id="api-keys" className="text-base font-semibold">
+            {t("keys.title")}
+          </h2>
+          <p className="text-sm text-text-secondary">{t("keys.intro")}</p>
+        </div>
+        <ul className="grid gap-3">
+          {keys.map((k) => (
+            <ApiKeyCard
+              key={k.name}
+              status={{
+                name: k.name,
+                source: k.source,
+                envFallback: k.envFallback,
+                last4: k.last4,
+                changed: k.updatedAt ? t("keys.changed", { name: k.updatedBy ?? t("keys.formerMember"), date: format.dateTime(k.updatedAt, { dateStyle: "medium", timeStyle: "short" }) }) : null,
+              }}
+            />
+          ))}
+        </ul>
+      </section>
       <section aria-labelledby="hubspot" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="hubspot" className="text-base font-semibold">

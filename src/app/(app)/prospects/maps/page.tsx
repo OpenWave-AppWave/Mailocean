@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MapsPage() {
   await requireMember();
   const t = await getTranslations("prospects.maps");
-  if (!apifyConfigured()) {
+  if (!(await apifyConfigured())) {
     return (
       <section aria-labelledby="maps-setup" className="glass-dense grid max-w-3xl gap-2 rounded-lg p-5">
         <h2 id="maps-setup" className="text-base font-semibold">

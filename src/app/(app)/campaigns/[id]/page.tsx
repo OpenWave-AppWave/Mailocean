@@ -194,7 +194,7 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
         </h3>
         <Personalization
           campaignId={id}
-          apify={apifyConfigured()}
+          apify={await apifyConfigured()}
           defaultInstruction={DEFAULT_LINE_INSTRUCTION}
           initial={{
             prompt: data.personalizationPrompt ?? "",

@@ -343,7 +343,7 @@ export type EnrichmentDeps = { apify?: ApifyClient | null; fetch?: typeof fetchP
 
 /** Own website fetches, then Apify: finished runs are collected, idle sources start a new batch. */
 export async function runEnrichment(deps: EnrichmentDeps = {}) {
-  const apify = deps.apify === undefined ? (apifyConfigured() ? apifyClient() : null) : deps.apify;
+  const apify = deps.apify === undefined ? ((await apifyConfigured()) ? apifyClient() : null) : deps.apify;
   const summary = { fetched: 0, started: 0, collected: 0 };
   summary.fetched = await fetchWebsites(deps.fetch ?? fetchPage, apify !== null, deps.signal);
   if (apify) {

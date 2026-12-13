@@ -1,4 +1,5 @@
 import { PgBoss } from "pg-boss";
+import { apifyConfigured } from "@/lib/apify";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
@@ -83,7 +84,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     cron: "*/5 * * * *",
     expireInSeconds: 1800,
     run: async () => {
-      const checked = process.env.APIFY_TOKEN ? await withoutQueryValues(collectMapsSearches()) : 0;
+      const checked = (await apifyConfigured()) ? await withoutQueryValues(collectMapsSearches()) : 0;
       return checked ? `checked ${checked}` : null;
     },
   },
