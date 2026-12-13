@@ -37,9 +37,14 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
             </Link>
           ))}
         </nav>
-        <p className="text-sm text-text-secondary">
-          {t("summary", { open: open.reduce((sum, s) => sum + s.count, 0), pipeline: money(pipeline), won: money(won) })}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-sm text-text-secondary">
+            {t("summary", { open: open.reduce((sum, s) => sum + s.count, 0), pipeline: money(pipeline), won: money(won) })}
+          </p>
+          <Link href={mine ? "/contacts?stage=any&owner=me" : "/contacts?stage=any"} className="text-sm font-medium underline-offset-2 hover:underline">
+            {t("asList")}
+          </Link>
+        </div>
       </div>
       {all > BOARD_LIMIT && <p className="text-sm text-warning">{t("limited", { shown: BOARD_LIMIT, total: all })}</p>}
       {leads.length === 0 ? (

@@ -149,7 +149,8 @@ describe("variantStats", () => {
     ]);
     expect(rows[0].id).toBe(s.variants.a);
     // Deleting the contact removes their numbers with them (erasure).
-    const [first] = await db.select({ id: reply.contactId }).from(reply).where(eq(reply.sentMessageId, (await db.select({ id: sentMessage.id }).from(sentMessage).where(eq(sentMessage.variantId, s.variants.a)).limit(1))[0].id));
+    // The contact who answered variant A (it went to two contacts, only one replied).
+    const [first] = await db.select({ id: reply.contactId }).from(reply).innerJoin(sentMessage, eq(reply.sentMessageId, sentMessage.id)).where(eq(sentMessage.variantId, s.variants.a));
     await db.delete(contact).where(eq(contact.id, first.id));
     expect((await variantStats(s.campaignId))[0]).toMatchObject({ replied: 0 });
   });

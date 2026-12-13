@@ -30,6 +30,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
   const [active, setActive] = useState<{ status: string; results: MapsPlace[] } | null>(first);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [addedTo, setAddedTo] = useState("");
   const [adding, startAdding] = useTransition();
 
   const input = (): MapsFormInput => ({
@@ -205,11 +206,12 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                     const result = await addMapsAction(activeId, [...selected], listId);
                     if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
                     setSummary(result.summary);
+                setAddedTo(listId);
                     setSelected(new Set());
                   })
                 }
               />
-              {summary && <SummaryText summary={summary} />}
+              {summary && <SummaryText summary={summary} listId={addedTo} />}
             </>
           )}
         </section>

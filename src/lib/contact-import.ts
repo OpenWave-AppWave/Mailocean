@@ -32,12 +32,27 @@ const ALIASES: Record<StandardField, string[]> = {
   phone: ["telefon", "phone", "tel", "phone_number", "nr_telefonu", "mobile", "komorka"],
 };
 
+// Custom fields that Apollo and Google Maps fill under these keys; the contact list filters on them.
+const CUSTOM_ALIASES: Record<string, string> = {
+  miasto: "city",
+  miejscowosc: "city",
+  city: "city",
+  kraj: "country",
+  panstwo: "country",
+  country: "country",
+  branza: "industry",
+  industry: "industry",
+  linkedin: "linkedin",
+  linkedin_url: "linkedin",
+  profil_linkedin: "linkedin",
+};
+
 /** Proposed mapping for a header: a standard field, a custom key, or null (skip). */
 export function guessField(header: string): { kind: "standard"; field: StandardField } | { kind: "custom"; key: string } | null {
   const key = normaliseKey(header);
   if (!key) return null;
   for (const field of STANDARD_FIELDS) if (ALIASES[field].includes(key)) return { kind: "standard", field };
-  return { kind: "custom", key };
+  return { kind: "custom", key: CUSTOM_ALIASES[key] ?? key };
 }
 
 /** UTF-8 when the bytes are valid UTF-8 (BOM dropped), otherwise Windows-1250 as saved by Polish Excel. */

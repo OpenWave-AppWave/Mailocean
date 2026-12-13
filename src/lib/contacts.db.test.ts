@@ -14,6 +14,7 @@ import {
   exportContacts,
   finishImport,
   getContact,
+  matchingContactIds,
   importChunk,
   removeFromList,
   removeSuppression,
@@ -150,17 +151,17 @@ describe("contacts", () => {
     if (!first.ok) throw new Error(first.error);
     expect(await createContact(actor, { email: `SZUKAJ@${d}` }, fakeCheck)).toEqual({ ok: false, error: "already_exists", existingId: first.id });
 
-    expect((await searchContacts({ q: "zażółć 100%" })).rows.map((r) => r.id)).toContain(first.id);
-    expect((await searchContacts({ q: "100_" })).rows.map((r) => r.id)).not.toContain(first.id);
-    const byList = await searchContacts({ listId: list.id });
+    expect((await searchContacts({ q: "zażółć 100%" }, actor)).rows.map((r) => r.id)).toContain(first.id);
+    expect((await searchContacts({ q: "100_" }, actor)).rows.map((r) => r.id)).not.toContain(first.id);
+    const byList = await searchContacts({ listId: list.id }, actor);
     expect(byList).toMatchObject({ total: 1, rows: [{ id: first.id, lists: [expect.stringMatching(/^Search /)], blocked: false }] });
 
     await addSuppressions(actor, [{ kind: "domain", value: d }]);
-    expect((await searchContacts({ listId: list.id, status: "blocked" })).total).toBe(1);
-    expect((await searchContacts({ listId: list.id, status: "valid" })).total).toBe(0);
+    expect((await searchContacts({ listId: list.id, status: "blocked" }, actor)).total).toBe(1);
+    expect((await searchContacts({ listId: list.id, status: "valid" }, actor)).total).toBe(0);
     const [entry] = await db.select().from(suppression).where(eq(suppression.value, d));
     await removeSuppression(entry.id);
-    expect((await searchContacts({ listId: list.id, status: "valid" })).total).toBe(1);
+    expect((await searchContacts({ listId: list.id, status: "valid" }, actor)).total).toBe(1);
   });
 
   it("erases contacts and optionally blocks their addresses", async () => {
@@ -179,8 +180,58 @@ describe("contacts", () => {
     const list = await createList(actor, `Export ${tag()}`);
     if (!list.ok) throw new Error(list.error);
     await createContact(actor, { email: `export@${tag()}.example`, firstName: "=1+1", custom: { city: "Łódź" }, listIds: [list.id] }, fakeCheck);
-    const [header, row] = await exportContacts(list.id);
+    const [header, row] = await exportContacts({ listId: list.id }, actor);
     expect(header).toEqual(["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", "city"]);
     expect(row).toEqual([expect.stringMatching(/^export@/), "=1+1", null, null, null, null, null, "valid", expect.stringMatching(/^Export /), "Łódź"]);
+  });
+});
+
+describe("contact list filters and sort", () => {
+  it("narrows by source, data fields, stage, owner, engagement and date, and sorts by any column", async () => {
+    const d = `${tag()}.example`;
+    const list = await createList(actor, `Filters ${tag()}`);
+    if (!list.ok) throw new Error(list.error);
+    const add = async (email: string, fields: Omit<Parameters<typeof createContact>[1], "email">) => {
+      const created = await createContact(actor, { email: `${email}@${d}`, listIds: [list.id], ...fields }, fakeCheck);
+      if (!created.ok) throw new Error(created.error);
+      return created.id;
+    };
+    const a = await add("anna", { firstName: "Anna", lastName: "Zielińska", company: "Beta", title: "CEO", website: "https://beta.example", custom: { source: "Apollo", city: "Kraków" } });
+    const b = await add("bartek", { firstName: "Bartek", lastName: "Adamski", company: "Alfa", title: "Sales manager", custom: { city: "Gdańsk", country: "Poland" } });
+    const c = await add("celina", { company: "Gamma", custom: { source: "Google Maps", linkedin: "https://linkedin.com/company/gamma", industry: "Dental clinics" } });
+    await db.update(contact).set({ leadStatus: "new", leadOwnerId: actor }).where(eq(contact.id, a));
+    const ids = async (filter: Parameters<typeof searchContacts>[0]) => (await searchContacts({ listId: list.id, ...filter }, actor)).rows.map((r) => r.id);
+
+    expect(await ids({ source: "apollo" })).toEqual([a]);
+    expect(await ids({ source: "maps" })).toEqual([c]);
+    expect(await ids({ source: "manual" })).toEqual([b]);
+    expect(await ids({ source: "import" })).toEqual([]);
+    expect(await ids({ has: ["linkedin"] })).toEqual([c]);
+    expect(await ids({ has: ["website", "linkedin"] })).toEqual([]);
+    expect(await ids({ title: "ceo" })).toEqual([a]);
+    expect(await ids({ q: "sales" })).toEqual([b]);
+    expect(await ids({ city: "GDAŃ" })).toEqual([b]);
+    expect(await ids({ country: "pol" })).toEqual([b]);
+    expect(await ids({ industry: "dental" })).toEqual([c]);
+    expect(await ids({ stage: "any" })).toEqual([a]);
+    expect(await ids({ stage: "new", owner: "me" })).toEqual([a]);
+    expect((await ids({ stage: "none" })).sort()).toEqual([b, c].sort());
+    expect((await ids({ added: "today" })).length).toBe(3);
+    expect((await ids({ engagement: "new" })).length).toBe(3);
+    expect(await ids({ engagement: "contacted" })).toEqual([]);
+    expect(await ids({ engagement: "replied" })).toEqual([]);
+    expect(await ids({ engagement: "bounced" })).toEqual([]);
+
+    expect(await ids({ sort: "company" })).toEqual([b, a, c]);
+    expect(await ids({ sort: "company", dir: "desc" })).toEqual([c, a, b]);
+    // Empty values go last in both directions.
+    expect(await ids({ sort: "name" })).toEqual([b, a, c]);
+    expect(await ids({ sort: "city", dir: "desc" })).toEqual([a, b, c]);
+
+    expect(await matchingContactIds({ listId: list.id }, actor, 2)).toBeNull();
+    expect((await matchingContactIds({ listId: list.id, source: "apollo" }, actor, 2))?.sort()).toEqual([a]);
+    const [header, ...rows] = await exportContacts({ listId: list.id, sort: "company" }, actor);
+    expect(header[0]).toBe("email");
+    expect(rows.map((r) => String(r[0]).split("@")[0])).toEqual(["bartek", "anna", "celina"]);
   });
 });

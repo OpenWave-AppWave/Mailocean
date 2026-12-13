@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import Papa from "papaparse";
-import { type ChangeEvent, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
@@ -52,11 +52,18 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [summary, setSummary] = useState<Summary & { listId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  // A file picked before hydration (slow connection) fired no handler: read it once the page is interactive.
+  useEffect(() => {
+    const file = fileRef.current?.files?.[0];
+    if (file) void readFile(file);
+    // Mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  async function readFile(event: ChangeEvent<HTMLInputElement>) {
+  async function readFile(file: File | undefined) {
     setError(null);
     setParsed(null);
-    const file = event.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) return setError(t("contacts.import.errors.file_too_large"));
     const text = decodeCsv(new Uint8Array(await file.arrayBuffer()));
@@ -196,7 +203,8 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           type="file"
           accept=".csv,.txt,text/csv"
           disabled={progress !== null}
-          onChange={readFile}
+          ref={fileRef}
+          onChange={(e) => readFile(e.target.files?.[0])}
           className="text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
         />
       </div>
@@ -215,7 +223,9 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
               </TableHeader>
               <TableBody>
                 {parsed.header.map((h, column) => {
-                  const customKey = normaliseKey(h);
+                  // The same key the guess proposes, so "Miasto" lands in `city` like Apollo and Maps data.
+                  const guess = guessField(h);
+                  const customKey = guess?.kind === "custom" ? guess.key : normaliseKey(h);
                   return (
                     <TableRow key={`${column}-${h}`}>
                       <TableCell className="max-w-48 truncate font-medium">{h || t("contacts.import.unnamed", { n: column + 1 })}</TableCell>

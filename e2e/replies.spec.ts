@@ -126,7 +126,6 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await page.goto("/");
   await page.getByLabel("Period", { exact: true }).selectOption("7");
   await page.getByLabel("Campaign", { exact: true }).selectOption(campaignId);
-  await page.getByRole("button", { name: "Show" }).click();
   await expect(page).toHaveURL(new RegExp(`campaign=${campaignId}`));
   const totals = page.getByRole("region", { name: "Period summary" });
   await expect(totals.getByText("Replies", { exact: true }).locator("..")).toContainText("1");

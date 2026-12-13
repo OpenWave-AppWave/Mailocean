@@ -1,9 +1,10 @@
 "use client";
 
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { type CSSProperties, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import {
@@ -18,59 +19,158 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { bulkContactsAction } from "./actions";
+import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
+import type { LEAD_STATUSES } from "@/db/schema";
+import { bulkContactsAction, createListAction } from "./actions";
 import { ContactStatus } from "./status-badge";
 
-type Row = { id: string; email: string; name: string; company: string; lists: string[]; status: "valid" | "invalid" | "blocked"; added: string };
+type Row = {
+  id: string;
+  email: string;
+  name: string;
+  company: string;
+  title: string;
+  location: string;
+  source: "apollo" | "maps" | "import" | "manual";
+  stage: (typeof LEAD_STATUSES)[number] | null;
+  lists: string[];
+  status: "valid" | "invalid" | "blocked";
+  added: string;
+};
+type Sort = NonNullable<ContactFilter["sort"]>;
 
-export function ContactsTable({ rows, lists, currentListId }: { rows: Row[]; lists: { id: string; name: string }[]; currentListId?: string }) {
+// Mirrors MAX_BULK in actions.ts: "all matching" beyond this asks for a narrower filter.
+const MAX_BULK = 5000;
+const NEW_LIST = "__new__";
+
+export function ContactsTable({
+  rows,
+  lists,
+  currentListId,
+  query,
+  total,
+  sort,
+  dir,
+}: {
+  rows: Row[];
+  lists: { id: string; name: string }[];
+  currentListId?: string;
+  query: string;
+  total: number;
+  sort: Sort;
+  dir?: "asc" | "desc";
+}) {
   const t = useTranslations();
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [targetList, setTargetList] = useState(lists[0]?.id ?? "");
+  const [allMatching, setAllMatching] = useState(false);
+  const [targetList, setTargetList] = useState(lists[0]?.id ?? NEW_LIST);
+  const [newList, setNewList] = useState("");
   const [block, setBlock] = useState(false);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, startTransition] = useTransition();
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const count = allMatching ? total : selected.size;
+  const direction = dir ?? defaultDir(sort);
 
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSelected(next);
+    setAllMatching(false);
+  };
+  const clear = () => {
+    setSelected(new Set());
+    setAllMatching(false);
   };
   const run = (op: "add_to_list" | "remove_from_list" | "delete", listId?: string) =>
     startTransition(async () => {
       setMessage({});
-      const result = await bulkContactsAction({ ids: [...selected], op, listId, block });
-      if (!result.ok) return setMessage({ error: t(`contacts.errors.${result.error}`) });
+      let target = listId;
+      if (op === "add_to_list" && listId === NEW_LIST) {
+        const created = await createListAction(newList);
+        if (!created.ok) return setMessage({ error: t(`contacts.errors.${created.error}`) });
+        target = created.id;
+        setNewList("");
+      }
+      const selection = allMatching ? { query, expected: total } : { ids: [...selected] };
+      const result = await bulkContactsAction({ ...selection, op, listId: target, block });
+      if (!result.ok) return setMessage({ error: t(`contacts.errors.${result.error}`, { max: MAX_BULK }) });
       setMessage({ success: t(`contacts.bulk.done.${op}`, { count: result.count }) });
-      setSelected(new Set());
+      clear();
       router.refresh();
     });
+  const sortHref = (column: Sort) => {
+    const next = new URLSearchParams(query);
+    next.delete("sort");
+    next.delete("dir");
+    if (column !== "added") next.set("sort", column);
+    // A second click on the sorted column flips it; a new column starts in its natural order.
+    const nextDir = column === sort ? (direction === "asc" ? "desc" : "asc") : defaultDir(column);
+    if (nextDir !== defaultDir(column)) next.set("dir", nextDir);
+    return next.size ? `/contacts?${next}` : "/contacts";
+  };
+  const header = (column: Sort, label: string) => {
+    const active = column === sort;
+    const Icon = !active ? ArrowUpDownIcon : direction === "asc" ? ArrowUpIcon : ArrowDownIcon;
+    return (
+      <TableHead aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined}>
+        <Link href={sortHref(column)} scroll={false} className="group/sort -mx-1 inline-flex items-center gap-1 rounded px-1 transition-colors hover:text-foreground">
+          {label}
+          <Icon
+            aria-hidden
+            className={`size-3.5 transition-[opacity,transform] duration-120 ${active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60"}`}
+          />
+        </Link>
+      </TableHead>
+    );
+  };
 
   return (
     <div className="grid gap-3">
-      {selected.size > 0 && (
-        <div role="group" aria-label={t("contacts.bulk.label")} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 p-2">
-          <span className="px-1 text-sm font-medium tabular-nums">{t("contacts.bulk.selected", { count: selected.size })}</span>
-          {lists.length > 0 && (
+      {allSelected && total > rows.length && (
+        <p className="flex animate-enter flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-brand/10 px-3 py-2 text-sm">
+          {allMatching ? (
             <>
-              <NativeSelect aria-label={t("contacts.bulk.targetList")} value={targetList} onChange={(e) => setTargetList(e.target.value)}>
-                {lists.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Button size="sm" variant="secondary" disabled={pending} onClick={() => run("add_to_list", targetList)}>
-                {t("contacts.bulk.addToList")}
-              </Button>
+              <span>{t("contacts.bulk.allMatchingSelected", { count: total })}</span>
+              <button type="button" className="font-medium underline underline-offset-2" onClick={clear}>
+                {t("contacts.bulk.clearSelection")}
+              </button>
+            </>
+          ) : total > MAX_BULK ? (
+            <span>{t("contacts.bulk.tooManyMatching", { max: MAX_BULK })}</span>
+          ) : (
+            <>
+              <span>{t("contacts.bulk.pageSelected", { count: rows.length })}</span>
+              <button type="button" className="font-medium underline underline-offset-2" onClick={() => setAllMatching(true)}>
+                {t("contacts.bulk.selectAllMatching", { count: total })}
+              </button>
             </>
           )}
+        </p>
+      )}
+      {count > 0 && (
+        <div role="group" aria-label={t("contacts.bulk.label")} className="flex animate-enter flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 p-2">
+          <span className="px-1 text-sm font-medium tabular-nums">{t("contacts.bulk.selected", { count })}</span>
+          <NativeSelect aria-label={t("contacts.bulk.targetList")} value={targetList} onChange={(e) => setTargetList(e.target.value)}>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+            <option value={NEW_LIST}>{t("contacts.bulk.newList")}</option>
+          </NativeSelect>
+          {targetList === NEW_LIST && (
+            <Input aria-label={t("contacts.bulk.newListName")} placeholder={t("contacts.bulk.newListName")} value={newList} maxLength={100} onChange={(e) => setNewList(e.target.value)} className="h-8 w-48" />
+          )}
+          <Button size="sm" variant="secondary" pending={pending} disabled={targetList === NEW_LIST && !newList.trim()} onClick={() => run("add_to_list", targetList)}>
+            {t("contacts.bulk.addToList")}
+          </Button>
           {currentListId && (
-            <Button size="sm" variant="secondary" disabled={pending} onClick={() => run("remove_from_list", currentListId)}>
+            <Button size="sm" variant="secondary" pending={pending} onClick={() => run("remove_from_list", currentListId)}>
               {t("contacts.bulk.removeFromList")}
             </Button>
           )}
@@ -82,7 +182,7 @@ export function ContactsTable({ rows, lists, currentListId }: { rows: Row[]; lis
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>{t("contacts.bulk.deleteTitle", { count: selected.size })}</AlertDialogTitle>
+                <AlertDialogTitle>{t("contacts.bulk.deleteTitle", { count })}</AlertDialogTitle>
                 <AlertDialogDescription>{t("contacts.deleteBody")}</AlertDialogDescription>
               </AlertDialogHeader>
               <label className="flex items-center gap-2 text-sm">
@@ -109,40 +209,56 @@ export function ContactsTable({ rows, lists, currentListId }: { rows: Row[]; lis
                 className="size-4 accent-[var(--brand-ink)]"
                 aria-label={t("contacts.bulk.selectPage")}
                 checked={allSelected}
-                onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
+                onChange={() => (allSelected ? clear() : setSelected(new Set(rows.map((r) => r.id))))}
               />
             </TableHead>
-            <TableHead>{t("contacts.columns.contact")}</TableHead>
-            <TableHead>{t("contacts.columns.company")}</TableHead>
+            {header("name", t("contacts.columns.contact"))}
+            {header("company", t("contacts.columns.company"))}
+            {header("city", t("contacts.columns.location"))}
+            <TableHead>{t("contacts.columns.stage")}</TableHead>
             <TableHead>{t("contacts.columns.lists")}</TableHead>
             <TableHead>{t("contacts.columns.status")}</TableHead>
-            <TableHead>{t("contacts.columns.added")}</TableHead>
+            {header("added", t("contacts.columns.added"))}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r) => (
-            <TableRow key={r.id} data-state={selected.has(r.id) ? "selected" : undefined}>
+          {rows.map((r, i) => (
+            <TableRow
+              key={r.id}
+              data-state={allMatching || selected.has(r.id) ? "selected" : undefined}
+              className="animate-enter"
+              // A short cascade on a new view; capped so the last rows are not kept waiting.
+              style={{ animationDelay: `${Math.min(i, 12) * 16}ms` } as CSSProperties}
+            >
               <TableCell>
                 <input
                   type="checkbox"
                   className="size-4 accent-[var(--brand-ink)]"
                   aria-label={t("contacts.bulk.select", { email: r.email })}
-                  checked={selected.has(r.id)}
+                  checked={allMatching || selected.has(r.id)}
                   onChange={() => toggle(r.id)}
                 />
               </TableCell>
-              <TableCell className="max-w-72">
+              <TableCell className="max-w-64">
                 <Link href={`/contacts/${r.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                  {r.email}
+                  {r.name || r.email}
                 </Link>
-                {r.name && <div className="truncate text-xs text-muted-foreground">{r.name}</div>}
+                {r.name && <div className="truncate text-xs text-muted-foreground">{r.email}</div>}
               </TableCell>
-              <TableCell className="max-w-48 truncate text-sm">{r.company}</TableCell>
-              <TableCell className="max-w-48 truncate text-sm text-text-secondary">{r.lists.join(", ")}</TableCell>
+              <TableCell className="max-w-48">
+                <div className="truncate text-sm">{r.company}</div>
+                {r.title && <div className="truncate text-xs text-muted-foreground">{r.title}</div>}
+              </TableCell>
+              <TableCell className="max-w-36 truncate text-sm text-text-secondary">{r.location}</TableCell>
+              <TableCell className="text-sm whitespace-nowrap">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
+              <TableCell className="max-w-40 truncate text-sm text-text-secondary">{r.lists.join(", ")}</TableCell>
               <TableCell>
                 <ContactStatus status={r.status} />
               </TableCell>
-              <TableCell className="text-sm text-text-secondary tabular-nums">{r.added}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                <div className="text-sm text-text-secondary tabular-nums">{r.added}</div>
+                <div className="text-xs text-muted-foreground">{t(`contacts.filters.sources.${r.source}`)}</div>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

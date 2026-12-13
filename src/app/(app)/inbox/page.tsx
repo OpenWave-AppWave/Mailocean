@@ -3,7 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { CategoryBadge } from "@/components/category-badge";
 import { NativeSelect } from "@/components/native-select";
-import { Button } from "@/components/ui/button";
+import { LiveFilterForm } from "@/components/live-filter-form";
 import { Label } from "@/components/ui/label";
 import { REPLY_CATEGORIES } from "@/db/schema";
 import { listCampaigns } from "@/lib/campaigns";
@@ -33,8 +33,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const [replies, campaigns, t, format] = await Promise.all([withoutQueryValues(listReplies(filter)), listCampaigns(), getTranslations("inbox"), getFormatter()]);
 
   return (
-    <div className="grid gap-4">
-      <form role="search" className="flex flex-wrap items-end gap-2">
+    <div className="group/live grid gap-4">
+      <LiveFilterForm className="flex flex-wrap items-end gap-2" aria-label={t("filters.label")}>
         <div className="grid gap-1">
           <Label htmlFor="filter-kind">{t("filters.kind")}</Label>
           <NativeSelect id="filter-kind" name="kind" defaultValue={filter.kind}>
@@ -71,12 +71,9 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <input type="checkbox" name="handled" value="1" defaultChecked={filter.showHandled} className="size-4 accent-[var(--brand-ink)]" />
           {t("filters.showHandled")}
         </label>
-        <Button type="submit" variant="secondary">
-          {t("filters.apply")}
-        </Button>
-      </form>
+      </LiveFilterForm>
 
-      <section aria-labelledby="replies-title" className="glass-dense grid gap-1 rounded-lg p-2 sm:p-3">
+      <section aria-labelledby="replies-title" className="glass-dense grid gap-1 rounded-lg p-2 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60 sm:p-3">
         <h2 id="replies-title" className="sr-only">
           {t("title")}
         </h2>
@@ -84,8 +81,9 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <p className="p-3 text-sm text-muted-foreground">{t("empty")}</p>
         ) : (
           <ul className="grid">
-            {replies.map((r) => (
-              <li key={r.id}>
+            {replies.map((r, i) => (
+              // A short cascade on a new view; capped so the last rows are not kept waiting.
+              <li key={r.id} className="animate-enter" style={{ animationDelay: `${Math.min(i, 12) * 16}ms` }}>
                 <Link
                   href={`/inbox/${r.id}`}
                   className="grid gap-1 rounded-md px-3 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4"

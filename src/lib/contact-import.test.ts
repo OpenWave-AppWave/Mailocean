@@ -13,7 +13,9 @@ describe("guessField", () => {
     ["Strona WWW", { kind: "standard", field: "website" }],
     ["Nr telefonu", { kind: "standard", field: "phone" }],
     ["Miasto / Województwo", { kind: "custom", key: "miasto_wojewodztwo" }],
-    ["Branża", { kind: "custom", key: "branza" }],
+    ["Miasto", { kind: "custom", key: "city" }],
+    ["Branża", { kind: "custom", key: "industry" }],
+    ["LinkedIn URL", { kind: "custom", key: "linkedin" }],
     ["Właściciel", { kind: "custom", key: "wlasciciel" }],
     ["  ", null],
   ])("%s", (header, expected) => expect(guessField(header)).toEqual(expected));
