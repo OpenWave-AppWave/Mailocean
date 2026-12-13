@@ -136,7 +136,9 @@
         "invite_revoked": "Invite revoked",
         "temporary_password_set": "Temporary password set",
         "member_deactivated": "Member deactivated",
-        "member_reactivated": "Member reactivated"
+        "member_reactivated": "Member reactivated",
+        "api_key_saved": "API key saved",
+        "api_key_removed": "API key removed"
       }
     }
   },
@@ -636,7 +638,7 @@
       "send_contact": "The server did not accept this message for this recipient. Try later or change the content.",
       "send_sender": "The server refuses this mailbox as a sender. Check it with the provider.",
       "send_transient": "A temporary mail server problem. Try again in a few minutes.",
-      "apify_not_configured": "LinkedIn and Google Maps need an Apify token (APIFY_TOKEN) on the server.",
+      "apify_not_configured": "LinkedIn and Google Maps need an Apify key: add it in Integrations → API keys.",
       "personalize_rate_limited": "Too many generation requests this hour. Try again later.",
       "invalid_line": "A line has 1 to 300 characters."
     },
@@ -847,7 +849,7 @@
         "linkedin_company": "From a linkedin.com/company/… link or found by company name. Recent posts are included.",
         "google_maps": "Category, rating and reviews; add a city/miasto custom field for better matches."
       },
-      "apifyMissing": "LinkedIn and Google Maps need an Apify account: set APIFY_TOKEN on the server.",
+      "apifyMissing": "LinkedIn and Google Maps need an Apify account: add its key in Integrations → API keys.",
       "save": "Save settings",
       "saved": "Settings saved.",
       "generate": "Generate missing lines",
@@ -1084,7 +1086,7 @@
   "integrations": {
     "title": "Integrations",
     "intro": "Leads from the CRM go to HubSpot as contacts with one deal each; stage, amount and owner changes come back every 5 minutes. Notes, replies and answers are added to the HubSpot contact. Cold prospects stay in MailOcean.",
-    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and set it as HUBSPOT_TOKEN on the server.",
+    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and add it above under API keys.",
     "status": {
       "missing": "Not connected",
       "on": "Syncing",
@@ -1106,7 +1108,7 @@
     "syncNow": "Sync now",
     "synced": "Synced: {pulled} from HubSpot, {pushed} to HubSpot, {notes, plural, one {# note} other {# notes}}.",
     "errors": {
-      "hubspot_not_configured": "HUBSPOT_TOKEN is not set on the server.",
+      "hubspot_not_configured": "No HubSpot key yet: add it under API keys.",
       "hubspot_unauthorized": "HubSpot refused the key: check it and its scopes.",
       "hubspot_failed": "HubSpot did not answer. Try again later.",
       "invalid_mapping": "Choose a pipeline and a stage for every MailOcean stage.",
@@ -1114,6 +1116,45 @@
       "not_enabled": "Switch the sync on and save first.",
       "sync_failed": "The sync stopped with an error; see the note above.",
       "busy": "A sync is already running. Try again in a moment."
+    },
+    "keys": {
+      "title": "API keys",
+      "intro": "Keys saved here are encrypted and used instead of the server settings. Each key is checked with its provider before it is saved, and only its last four characters are shown afterwards.",
+      "names": {
+        "openai": "OpenAI",
+        "apify": "Apify",
+        "apollo": "Apollo",
+        "hubspot": "HubSpot",
+        "spamhaus": "Spamhaus DQS"
+      },
+      "purpose": {
+        "openai": "Reply classification, AI drafts and personalised opening lines.",
+        "apify": "LinkedIn, Google Maps and website data for personalisation, and the Google Maps lead search.",
+        "apollo": "People search in the lead finder (API key with People Search and Bulk People Enrichment).",
+        "hubspot": "Two-way sync of leads and deals (Service Key with the contacts, deals, owners and notes scopes).",
+        "spamhaus": "Optional: blocklist checks in domain health."
+      },
+      "source": {
+        "panel": "Saved in the panel: ••••{last4}",
+        "env": "From the server settings",
+        "none": "Not set"
+      },
+      "changed": "Changed by {name}, {date}",
+      "formerMember": "a former member",
+      "label": "New {name} key",
+      "placeholder": "Paste the key",
+      "save": "Save and verify",
+      "saved": "Saved and verified.",
+      "remove": "Remove from the panel",
+      "removed": "Removed.",
+      "removedFallback": "Removed. The server setting applies again.",
+      "errors": {
+        "key_invalid": "{name} refused this key.",
+        "key_unverified": "{name} could not be reached to check the key. Try again in a moment.",
+        "invalid_key": "Paste the key without spaces (8 to 500 characters).",
+        "rate_limited": "Too many attempts. Wait a minute.",
+        "not_found": "There is no key saved in the panel."
+      }
     }
   },
   "prospects": {
@@ -1134,8 +1175,8 @@
     "next": "Next",
     "page": "Page {page} of {pages}",
     "errors": {
-      "apollo_not_configured": "APOLLO_API_KEY is not set on the server.",
-      "apify_not_configured": "APIFY_TOKEN is not set on the server.",
+      "apollo_not_configured": "No Apollo key yet: add it in Integrations → API keys.",
+      "apify_not_configured": "No Apify key yet: add it in Integrations → API keys.",
       "invalid_filters": "Check the filters.",
       "invalid_selection": "Choose people or businesses and a list.",
       "rate_limited": "Too many requests. Try again later.",
@@ -1148,7 +1189,7 @@
     },
     "apollo": {
       "setupTitle": "Connect Apollo",
-      "setup": "Create an API key in Apollo (Settings → Integrations → API) with the People Search and Bulk People Enrichment endpoints and set it as APOLLO_API_KEY on the server.",
+      "setup": "Create an API key in Apollo (Settings → Integrations → API) with the People Search and Bulk People Enrichment endpoints and add it in Integrations → API keys.",
       "filters": "Who are you looking for?",
       "filtersHelp": "Searching is free. Emails are revealed (1 Apollo credit per person) only for the people you add to a list.",
       "titles": "Job titles",
@@ -1202,7 +1243,7 @@
     },
     "maps": {
       "setupTitle": "Connect Apify",
-      "setup": "Google Maps search runs on Apify: set APIFY_TOKEN on the server.",
+      "setup": "Google Maps search runs on Apify: add the Apify key in Integrations → API keys.",
       "title": "Find businesses in Google Maps",
       "terms": "What to search",
       "termsHelp": "One phrase per line, e.g. biuro rachunkowe, software house (up to 10).",

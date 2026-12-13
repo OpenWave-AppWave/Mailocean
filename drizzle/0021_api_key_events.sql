@@ -1,0 +1,3 @@
+ALTER TABLE "account_event" DROP CONSTRAINT "account_event_type_check";--> statement-breakpoint
+ALTER TABLE "account_event" ADD COLUMN "detail" text;--> statement-breakpoint
+ALTER TABLE "account_event" ADD CONSTRAINT "account_event_type_check" CHECK ("account_event"."type" in ('member_created', 'invite_created', 'invite_accepted', 'invite_revoked', 'temporary_password_set', 'member_deactivated', 'member_reactivated', 'api_key_saved', 'api_key_removed'));

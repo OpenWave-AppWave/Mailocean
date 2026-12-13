@@ -1,3 +1,5 @@
+import { secret } from "@/lib/app-secrets";
+
 const ENDPOINT = "https://api.openai.com/v1/responses";
 const TIMEOUT_MS = 60_000;
 
@@ -12,7 +14,7 @@ export async function respond<T>(
   request: { label: string; instructions: string; input: unknown; schema: object; parse: (value: unknown) => T | null },
   options: AiOptions = {},
 ): Promise<AiResult<T>> {
-  const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
+  const apiKey = options.apiKey ?? (await secret("openai"));
   if (!apiKey) return { ok: false, error: "ai_not_configured" };
   try {
     const response = await (options.fetch ?? fetch)(ENDPOINT, {

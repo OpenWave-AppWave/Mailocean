@@ -148,7 +148,7 @@ export default async function TeamPage() {
                     {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary">
-                    {event.target ?? event.email}
+                    {event.target ?? event.email ?? event.detail}
                     {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(event.createdAt)}</TableCell>

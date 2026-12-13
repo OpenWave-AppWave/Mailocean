@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { mailbox, sendingDomain, user } from "@/db/schema";
+import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, testConnection } from "@/lib/mail-connection";
@@ -268,7 +269,7 @@ const domainProvider = (mailboxes: { provider: Provider }[]): Provider => mailbo
 export async function checkDomain(id: string, dns?: Parameters<typeof checkDomainDns>[2]): Promise<Result> {
   const domain = await getDomain(id);
   if (!domain) return { ok: false, error: "not_found" };
-  const result = await checkDomainDns(domain.name, { publicKey: domain.dkimPublicKey, provider: domain.provider, spamhausKey: process.env.SPAMHAUS_DQS_KEY || undefined }, dns);
+  const result = await checkDomainDns(domain.name, { publicKey: domain.dkimPublicKey, provider: domain.provider, spamhausKey: (await secret("spamhaus")) || undefined }, dns);
   await db.update(sendingDomain).set({ dnsCheck: result, dnsCheckedAt: new Date() }).where(eq(sendingDomain.id, id));
   return { ok: true };
 }

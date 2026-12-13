@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { secret } from "@/lib/app-secrets";
 
 // HubSpot CRM API with fetch and a Service Key (or a legacy private app token). The token goes only in the
 // Authorization header to the fixed host; errors are reported as codes with the HTTP status.
@@ -21,7 +22,7 @@ export class HubspotError extends Error {
   }
 }
 
-export const hubspotConfigured = () => Boolean(process.env.HUBSPOT_TOKEN);
+export const hubspotConfigured = async () => Boolean(await secret("hubspot"));
 
 export type HubspotRecord = { id: string; properties: Record<string, string | null>; updatedAt?: string };
 export type Pipeline = { id: string; label: string; stages: { id: string; label: string; displayOrder: number; closed: boolean; probability: number | null }[] };
@@ -65,12 +66,13 @@ const owners = z.object({ results: z.array(z.object({ id: z.string(), email: z.s
 const created = z.object({ id: z.string() });
 const associations = z.object({ associations: z.object({ contacts: z.object({ results: z.array(z.object({ id: z.string() })) }).optional() }).optional() });
 
-export function hubspotClient(token = process.env.HUBSPOT_TOKEN ?? "", f: typeof fetch = fetch, wait: (ms: number) => Promise<unknown> = sleep): HubSpot {
+/** `token` defaults to the key saved in the panel or HUBSPOT_TOKEN, read at each call. */
+export function hubspotClient(token?: string, f: typeof fetch = fetch, wait: (ms: number) => Promise<unknown> = sleep): HubSpot {
   async function call<T>(schema: z.ZodType<T>, path: string, init: RequestInit = {}, creates = false): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const response = await f(`${BASE}${path}`, {
         ...init,
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${token ?? (await secret("hubspot")) ?? ""}`, "Content-Type": "application/json" },
         redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

@@ -41,14 +41,14 @@ export async function hubspotSettings() {
       notes: sql<number>`count(*) filter (where ${hubspotLink.kind} = 'note')::int`,
     })
     .from(hubspotLink);
-  return { configured: hubspotConfigured(), row: row ?? null, links };
+  return { configured: await hubspotConfigured(), row: row ?? null, links };
 }
 
 const stageMapInput = z.object(Object.fromEntries(LEAD_STATUSES.map((s) => [s, z.string().min(1).max(100)])) as Record<LeadStage, z.ZodString>);
 
 /** Saves the pipeline and the stage mapping after checking both against the account's pipelines. */
 export async function saveHubspotSettings(memberId: string, input: { enabled: boolean; pipelineId: string; stageMap: Record<string, string> }, client: HubSpot = hubspotClient()): Promise<Result> {
-  if (!hubspotConfigured()) return { ok: false, error: "hubspot_not_configured" };
+  if (!(await hubspotConfigured())) return { ok: false, error: "hubspot_not_configured" };
   const map = stageMapInput.safeParse(input.stageMap);
   if (!map.success) return { ok: false, error: "invalid_mapping" };
   let pipelines: Pipeline[];
@@ -113,7 +113,8 @@ const isRecordError = (error: unknown) => error instanceof HubspotError && (erro
 export type SyncSummary = { pulled: number; pushed: number; created: number; notes: number; skipped: number; error?: string };
 
 /** One run: pull deals and linked contacts from HubSpot, then push leads, deals and notes. Null: not set up, or busy. */
-export async function runHubspotSync(client: HubSpot | null = hubspotConfigured() ? hubspotClient() : null): Promise<SyncSummary | null> {
+export async function runHubspotSync(given?: HubSpot | null): Promise<SyncSummary | null> {
+  const client = given === undefined ? ((await hubspotConfigured()) ? hubspotClient() : null) : given;
   if (!client) return null;
   const lease = new Date(Date.now() + LOCK_MS);
   const ours = and(eq(integration.id, ID), eq(integration.syncLockedUntil, lease));

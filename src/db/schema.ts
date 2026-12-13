@@ -33,6 +33,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "temporary_password_set",
   "member_deactivated",
   "member_reactivated",
+  "api_key_saved",
+  "api_key_removed",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 
@@ -46,6 +48,8 @@ export const accountEvent = pgTable(
     targetUserId: text("target_user_id").references(() => user.id),
     inviteId: uuid("invite_id").references(() => invite.id),
     email: text("email"),
+    // API key events: which key and its last four characters (before ← after), never the key.
+    detail: text("detail"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -654,7 +658,23 @@ export const personalization = pgTable(
 
 export type HubspotConfig = { pipelineId?: string; stageMap?: Partial<Record<(typeof LEAD_STATUSES)[number], string>> };
 
-/** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in the environment. */
+export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus"] as const;
+
+/** API keys saved in the panel (feature 016); they take precedence over the server's environment variables. */
+export const appSecret = pgTable(
+  "app_secret",
+  {
+    name: text("name", { enum: SECRET_NAMES }).primaryKey(),
+    // encryptSecret with AAD `app_secret:<name>:value`; never selected outside src/lib/app-secrets.ts.
+    value: text("value").notNull(),
+    last4: text("last4").notNull(),
+    updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus')`)],
+);
+
+/** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in `app_secret` or the environment. */
 export const integration = pgTable("integration", {
   id: text("id").primaryKey(),
   enabled: boolean("enabled").notNull().default(false),

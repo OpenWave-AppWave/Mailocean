@@ -273,6 +273,7 @@ export async function getTeam() {
         target: target.name,
         targetEmail: target.email,
         email: accountEvent.email,
+        detail: accountEvent.detail,
         createdAt: accountEvent.createdAt,
       })
       .from(accountEvent)

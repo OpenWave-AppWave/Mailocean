@@ -89,7 +89,7 @@ export async function estimate(campaignId: string, scope: Scope) {
     }
   }
   const maxUsd = Object.entries(lookups).reduce((sum, [source, n]) => sum + n * APIFY_SOURCES[source as keyof typeof APIFY_SOURCES].price, people.length * AI_PRICE);
-  return { contacts: people.length, lookups, maxUsd: Math.ceil(maxUsd * 100) / 100, apify: apifyConfigured() };
+  return { contacts: people.length, lookups, maxUsd: Math.ceil(maxUsd * 100) / 100, apify: await apifyConfigured() };
 }
 
 /** Queues lines: the missing ones, or all of them (lines written by a member stay), or one contact's line. */

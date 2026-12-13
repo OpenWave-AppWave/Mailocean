@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { LEAD_STATUSES } from "@/db/schema";
+import { clearSecret, SECRET_NAMES, setSecret } from "@/lib/app-secrets";
 import { withoutQueryValues } from "@/lib/db";
 import { hubspotSettings, runHubspotSync, saveHubspotSettings } from "@/lib/hubspot-sync";
 import { allow } from "@/lib/rate-limit";
@@ -33,4 +34,31 @@ export async function syncHubspotAction() {
   revalidatePath("/integrations");
   if (!summary) return { ok: false, error: (await hubspotSettings()).row?.enabled ? "busy" : "not_enabled" } as const;
   return summary.error ? ({ ok: false, error: "sync_failed" } as const) : ({ ok: true, summary } as const);
+}
+
+const secretInput = z.object({
+  name: z.enum(SECRET_NAMES),
+  // Keys are opaque tokens: no spaces, bounded.
+  value: z.string().trim().regex(/^\S{8,500}$/),
+});
+
+/** Verifies a key with its provider, then saves it encrypted in place of the server setting. */
+export async function saveSecretAction(input: { name: string; value: string }) {
+  const { user } = await requireMember();
+  // Each save calls the provider: shares the outbound-check budget.
+  if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = secretInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid_key" } as const;
+  const result = await withoutQueryValues(setSecret(parsed.data.name, parsed.data.value, user.id));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function clearSecretAction(name: string) {
+  const { user } = await requireMember();
+  const parsed = z.enum(SECRET_NAMES).safeParse(name);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(clearSecret(parsed.data, user.id));
+  revalidatePath("/", "layout");
+  return result;
 }

@@ -227,7 +227,7 @@ export async function savePersonalizationAction(campaignId: string, input: z.inp
   const parsed = personalizationInput.safeParse(input);
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
-  if (!apifyConfigured() && parsed.data.sources.some((s) => s !== "website")) return { ok: false, error: "apify_not_configured" } as const;
+  if (!(await apifyConfigured()) && parsed.data.sources.some((s) => s !== "website")) return { ok: false, error: "apify_not_configured" } as const;
   const result = await saveSettings(campaignId, { prompt: parsed.data.prompt, sources: [...new Set(parsed.data.sources)] });
   refresh();
   return result;
