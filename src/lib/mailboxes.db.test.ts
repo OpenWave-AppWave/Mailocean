@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mailbox, sendingDomain } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { ConnectionResult } from "@/lib/mail-connection";
+import type { Discovery } from "@/lib/mail-discovery";
 import {
+  addMailbox,
   attentionCount,
   checkAllMailboxes,
   checkDomain,
@@ -135,5 +137,46 @@ describe("checkDomain", () => {
     const [domain] = await db.select().from(sendingDomain).where(eq(sendingDomain.id, created.domainId));
     expect(domain.dnsCheck).toMatchObject({ spf: { status: "missing" }, dkim: { status: "missing" }, blocklists: { surbl: "clean" } });
     expect(domain.dnsCheckedAt).not.toBeNull();
+  });
+});
+
+describe("addMailbox (form and bulk import)", () => {
+  const generic = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "srv", smtp: { host: "smtp.found.test", port: 465 }, imap: { host: "imap.found.test", port: 993 } });
+  const gmail = async (): Promise<Discovery> => ({ kind: "settings", provider: "gmail", source: "mx", smtp: { host: "smtp.gmail.com", port: 465 }, imap: { host: "imap.gmail.com", port: 993 } });
+  const unknown = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "manual", smtp: null, imap: null });
+  const microsoft = async (): Promise<Discovery> => ({ kind: "microsoft" });
+  const base = { displayName: "Ola", username: "ola", password: "secret", dailyLimit: 30, minIntervalMinutes: 5, signature: null };
+
+  it("refuses Microsoft, limits above the provider's cap and unknown servers before testing anything", async () => {
+    let tests = 0;
+    const tester = async () => {
+      tests++;
+      return { smtp: null, imap: null };
+    };
+    expect(await addMailbox(actor, { ...base, email: address() }, { discover: microsoft, tester })).toEqual({ ok: false, error: "microsoft_unsupported" });
+    expect(await addMailbox(actor, { ...base, email: address(), dailyLimit: 600 }, { discover: gmail, tester })).toEqual({ ok: false, error: "limit_too_high" });
+    expect(await addMailbox(actor, { ...base, email: address() }, { discover: unknown, tester })).toEqual({ ok: false, error: "servers_unknown" });
+    const oddSrv = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "srv", smtp: { host: "smtp host;rm", port: 465 }, imap: { host: "imap.ok.test", port: 993 } });
+    expect(await addMailbox(actor, { ...base, email: address() }, { discover: oddSrv, tester })).toEqual({ ok: false, error: "servers_unknown" });
+    expect(tests).toBe(0);
+  });
+
+  it("fills missing servers from discovery, keeps given ones, and checks a shared domain's DNS once", async () => {
+    const domain = `${randomBytes(3).toString("hex")}.example.test`;
+    const checked: string[] = [];
+    const checkDns = async (domainId: string) => {
+      checked.push(domainId);
+      await db.update(sendingDomain).set({ dnsCheckedAt: new Date() }).where(eq(sendingDomain.id, domainId));
+    };
+    const found = await addMailbox(actor, { ...base, email: address(domain) }, { discover: generic, tester: works, checkDns });
+    if (!found.ok) throw new Error(found.error);
+    expect(await getMailbox(found.id)).toMatchObject({ smtpHost: "smtp.found.test", imapHost: "imap.found.test", provider: "generic", status: "ok" });
+
+    const given = await addMailbox(actor, { ...base, email: address(domain), smtp: { host: "smtp.own.test", port: 587 }, imap: { host: "imap.own.test", port: 143 } }, { discover: generic, tester: works, checkDns });
+    if (!given.ok) throw new Error(given.error);
+    expect(await getMailbox(given.id)).toMatchObject({ smtpHost: "smtp.own.test", smtpPort: 587, imapHost: "imap.own.test", imapPort: 143 });
+    expect(checked).toEqual([found.domainId]);
+
+    expect(await addMailbox(actor, { ...base, email: address(domain) }, { discover: generic, tester: wrongPassword, checkDns })).toEqual({ ok: false, error: "imap_wrong_password" });
   });
 });

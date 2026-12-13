@@ -5,6 +5,8 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Server Action arguments include mailbox passwords and API keys: never print them in development logs.
+  logging: { serverFunctions: false },
   async headers() {
     return [
       {

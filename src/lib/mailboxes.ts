@@ -5,7 +5,7 @@ import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, testConnection } from "@/lib/mail-connection";
-import type { MailServer, Provider } from "@/lib/mail-discovery";
+import { DAILY_CAP, discoverMailSettings, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, normalizeEmail, type Result } from "@/lib/team";
 
@@ -86,6 +86,37 @@ export async function connectMailbox(
     throw cause;
   }
   return { ok: true, id, domainId };
+}
+
+const HOSTNAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+export type NewMailbox = Omit<MailboxSettings, "smtp" | "imap"> & { email: string; password: string; smtp?: MailServer; imap?: MailServer };
+
+/**
+ * Adds one mailbox, from the form or a bulk import: the provider (and the Microsoft refusal) comes from discovery,
+ * missing servers too; the daily limit must fit the provider; both logins are tested before anything is stored.
+ * The domain's DNS is checked unless that happened in the last 10 minutes (a bulk import shares domains).
+ */
+export async function addMailbox(
+  actorId: string,
+  input: NewMailbox,
+  deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
+): Promise<Result<{ id: string; domainId: string }>> {
+  const discovery = await (deps.discover ?? discoverMailSettings)(input.email);
+  if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_unsupported" };
+  if (input.dailyLimit > DAILY_CAP[discovery.provider]) return { ok: false, error: "limit_too_high" };
+  const smtp = input.smtp ?? discovery.smtp;
+  const imap = input.imap ?? discovery.imap;
+  // Discovered names come from DNS the domain owner controls: the same shape check as typed ones.
+  if (!smtp || !imap || !HOSTNAME.test(smtp.host) || !HOSTNAME.test(imap.host)) return { ok: false, error: "servers_unknown" };
+  const result = await connectMailbox(actorId, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
+  if (!result.ok) return result;
+  const [domain] = await db.select({ checkedAt: sendingDomain.dnsCheckedAt }).from(sendingDomain).where(eq(sendingDomain.id, result.domainId));
+  if (!domain?.checkedAt || Date.now() - domain.checkedAt.getTime() > 10 * 60_000) {
+    // DNS trouble never undoes a connected mailbox; the domain page shows the result of the next check.
+    await (deps.checkDns ?? checkDomain)(result.domainId).catch(() => undefined);
+  }
+  return result;
 }
 
 /** Updates settings; connection fields or a new password are re-tested before they are saved. */
