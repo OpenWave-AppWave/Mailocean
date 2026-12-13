@@ -21,7 +21,7 @@ test("an API key is checked, saved without being shown, and removed from the pan
   await card.getByRole("button", { name: "Save and verify" }).click();
   await expect(card.getByText("Spamhaus DQS refused this key.")).toBeVisible();
 
-  const key = "e2ekeyabcdefghijklmnopwxyz";
+  const key = "e2ekeyabcdefghijklmnopwxyz"; // gitleaks:allow (made-up test key)
   await card.getByLabel("New Spamhaus DQS key").fill(key);
   await card.getByRole("button", { name: "Save and verify" }).click();
   await expect(card.getByText("Saved and verified.")).toBeVisible();
