@@ -10,6 +10,7 @@ import { listCampaigns } from "@/lib/campaigns";
 import { withoutQueryValues } from "@/lib/db";
 import { type InboxFilter, listReplies } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("inbox"))("title") };
@@ -87,15 +88,18 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
               <li key={r.id}>
                 <Link
                   href={`/inbox/${r.id}`}
-                  className="grid gap-1 rounded-md px-3 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
+                  className="grid gap-1 rounded-md px-3 py-3 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
                 >
-                  <span className="grid min-w-0">
-                    <span className={r.handled ? "truncate text-sm text-text-secondary" : "flex min-w-0 items-center gap-2 text-sm font-semibold"}>
-                      {!r.handled && <span aria-hidden="true" className="size-1.5 shrink-0 animate-pop rounded-full bg-brand" />}
-                      <span className="truncate">{r.fromName || r.fromEmail}</span>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <BlobAvatar seed={r.fromEmail} label={r.fromName || r.fromEmail} />
+                    <span className="grid min-w-0">
+                      <span className={r.handled ? "truncate text-sm text-text-secondary" : "flex min-w-0 items-center gap-2 text-sm font-semibold"}>
+                        {!r.handled && <span aria-hidden="true" className="size-1.5 shrink-0 animate-pop rounded-full bg-brand" />}
+                        <span className="truncate">{r.fromName || r.fromEmail}</span>
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">{[r.fromName && r.fromEmail, r.company, r.campaign].filter(Boolean).join(" · ")}</span>
+                      {!r.verified && <span className="text-xs text-warning">{t("unverified")}</span>}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">{[r.fromName && r.fromEmail, r.company, r.campaign].filter(Boolean).join(" · ")}</span>
-                    {!r.verified && <span className="text-xs text-warning">{t("unverified")}</span>}
                   </span>
                   <span className="grid min-w-0 gap-0.5">
                     <span className="truncate text-sm">{r.summary ?? r.subject}</span>
