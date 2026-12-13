@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "maps_search_running_idx" ON "maps_search" USING btree ("created_by_id") WHERE "maps_search"."status" = 'running';
