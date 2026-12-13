@@ -6,10 +6,11 @@ import { blockedAddresses } from "@/lib/contacts";
 import { advanceLead } from "@/lib/crm";
 import { type ComposedMessage, toDisplayName } from "@/lib/compose-message";
 import { db } from "@/lib/db";
+import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { AiOptions } from "@/lib/openai";
 import { draftAnswerToReply, type ReplyCategory } from "@/lib/reply-ai";
 import { messageIds, textForAi } from "@/lib/reply-parse";
-import { credentialsOf, dkimFor, type Sender, type SendOutcome, smtpSender, usedToday } from "@/lib/sending";
+import { dkimFor, type Sender, type SendOutcome, smtpSender, usedToday } from "@/lib/sending";
 import type { Result } from "@/lib/team";
 import { toSubjectLine } from "@/lib/template";
 
@@ -49,8 +50,8 @@ export async function sendMemberReply(input: { id: string; replyId: string; body
   if ((await usedToday(box.id, new Date())) >= 2 * box.dailyLimit) return { ok: false, error: "daily_cap" };
   if ((await blockedAddresses([to])).size > 0) return { ok: false, error: "blocked" };
   // Everything that can fail before the SMTP call happens before the reservation.
-  const credentials = credentialsOf(box);
-  const dkim = await dkimFor(box.domainId);
+  const credentials = await credentialsOf(box);
+  const dkim = await dkimFor(box);
 
   // Fallback keys of messages without a Message-ID are ours, not the contact's: they cannot thread.
   const theirs = ctx.reply.messageId.endsWith(`@imap.${box.id}>`) ? null : (messageIds(ctx.reply.messageId)[0] ?? null);

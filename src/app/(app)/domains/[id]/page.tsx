@@ -28,8 +28,12 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
   const rows: { name: string; status: CheckStatus | ListStatus; note?: string }[] = check
     ? [
         { name: t("checks.spf"), status: check.spf.status, note: check.spf.detail && t(`detail.${check.spf.detail}`) },
-        { name: t("checks.dkim"), status: check.dkim.status, note: check.dkim.detail && t(`detail.${check.dkim.detail}`) },
-        { name: t("checks.googleDkim"), status: check.googleDkim.status },
+        ...(domain.provider === "microsoft"
+          ? [{ name: t("checks.microsoftDkim"), status: check.microsoftDkim?.status ?? "unchecked" }]
+          : [
+              { name: t("checks.dkim"), status: check.dkim.status, note: check.dkim.detail && t(`detail.${check.dkim.detail}`) },
+              { name: t("checks.googleDkim"), status: check.googleDkim.status },
+            ]),
         {
           name: t("checks.dmarc"),
           status: check.dmarc.status,
@@ -72,6 +76,7 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
           {t("records")}
         </h2>
         <p className="text-sm text-text-secondary">{t("recordsHelp")}</p>
+        {domain.provider === "microsoft" && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">{t("microsoftDkimHelp")}</p>}
         <ul className="grid gap-4">
           {records.map((record) => {
             const kind = record.kind.toUpperCase();

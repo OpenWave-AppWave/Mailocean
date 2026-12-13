@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
+import XOAuth2 from "nodemailer/lib/xoauth2";
 import type { MailServer } from "@/lib/mail-discovery";
 import { assertMailPort, GuardError, isInsecureTestHost, resolvePublicHost, usesImplicitTls } from "@/lib/net-guard";
 
@@ -13,9 +14,11 @@ export type ConnectionError =
   | "timeout"
   | "address_not_allowed"
   | "port_not_allowed"
+  | "oauth_expired"
   | "connection_failed";
 
-export type Credentials = { username: string; password: string };
+/** A password, or an OAuth access token (XOAUTH2, Microsoft 365). */
+export type Credentials = { username: string; password: string } | { username: string; accessToken: string };
 export type ConnectionResult = { smtp: ConnectionError | null; imap: ConnectionError | null };
 
 const TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
@@ -37,6 +40,8 @@ export function mapConnectionError(error: unknown): ConnectionError {
   if (error instanceof GuardError) return error.code;
   const e = (error ?? {}) as { code?: string; originalCode?: string; authenticationFailed?: boolean; cause?: { code?: string } };
   if (e.authenticationFailed || e.code === "EAUTH") return "wrong_password";
+  // The Microsoft refresh token no longer works (see microsoft.ts): a member must sign in again.
+  if (e.code === "oauth_expired") return "oauth_expired";
   const code = e.originalCode ?? e.cause?.code ?? e.code ?? "";
   if (["ENOTFOUND", "EDNS", "EAI_AGAIN"].includes(code)) return "host_not_found";
   if (code === "ECONNREFUSED") return "connection_refused";
@@ -80,7 +85,11 @@ export async function testSmtp(server: MailServer, credentials: Credentials): Pr
     connection.once("end", () => reject(Object.assign(new Error("connection closed"), { code: "ECONNECTION" })));
     connection.connect((connectError) => {
       if (connectError) return reject(connectError);
-      connection.login({ user: credentials.username, pass: credentials.password }, (loginError) => (loginError ? reject(loginError) : resolve()));
+      const login =
+        "accessToken" in credentials
+          ? { oauth2: new XOAuth2({ user: credentials.username, accessToken: credentials.accessToken }) }
+          : { user: credentials.username, pass: credentials.password };
+      connection.login(login, (loginError) => (loginError ? reject(loginError) : resolve()));
     });
     try {
       await withDeadline(session, DEADLINE_MS, () => connection.close());
@@ -103,7 +112,7 @@ async function imapClient(server: MailServer, credentials: Credentials, verifyOn
     doSTARTTLS: target.implicitTls ? undefined : true,
     servername: target.servername,
     tls: { rejectUnauthorized: target.rejectUnauthorized, minVersion: "TLSv1.2" },
-    auth: { user: credentials.username, pass: credentials.password },
+    auth: "accessToken" in credentials ? { user: credentials.username, accessToken: credentials.accessToken } : { user: credentials.username, pass: credentials.password },
     verifyOnly,
     logger: false,
     disableAutoIdle: true,
@@ -141,7 +150,7 @@ export async function createSmtpTransport(server: MailServer, credentials: Crede
     secure: target.implicitTls,
     requireTLS: !target.implicitTls,
     tls: { servername: target.servername, rejectUnauthorized: target.rejectUnauthorized, minVersion: "TLSv1.2" },
-    auth: { user: credentials.username, pass: credentials.password },
+    auth: "accessToken" in credentials ? { type: "OAuth2" as const, user: credentials.username, accessToken: credentials.accessToken } : { user: credentials.username, pass: credentials.password },
     ...TIMEOUTS,
     name: "mailocean",
     logger: false,

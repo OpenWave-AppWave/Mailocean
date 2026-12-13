@@ -15,8 +15,10 @@ import { decodeCsv } from "@/lib/contact-import";
 import { MAX_MAILBOX_ROWS, type MailboxRow, readMailboxRows } from "@/lib/mailbox-import";
 import { importMailboxAction } from "../actions";
 import { errorText } from "../error-text";
+import { signInInPopup } from "../microsoft-connect";
 
-type Outcome = { state: "working" } | { state: "done"; warmup: string | null } | { state: "failed"; error: string };
+// "microsoft": a Microsoft 365 row waiting for its own sign-in at Microsoft (`error`: how the last try ended).
+type Outcome = { state: "working" } | { state: "done"; warmup: string | null } | { state: "failed"; error: string } | { state: "microsoft"; error?: string };
 type Parsed = ReturnType<typeof readMailboxRows>;
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -59,7 +61,8 @@ export function MailboxImport() {
     setParsed(result);
   };
 
-  const ready = (parsed?.rows ?? []).filter((r) => !r.issue && outcomes[r.line]?.state !== "done");
+  const ready = (parsed?.rows ?? []).filter((r) => !r.issue && outcomes[r.line]?.state !== "done" && outcomes[r.line]?.state !== "microsoft");
+  const waitingForMicrosoft = Object.values(outcomes).filter((o) => o.state === "microsoft").length;
   const done = Object.values(outcomes).filter((o) => o.state === "done").length;
   const failed = Object.values(outcomes).filter((o) => o.state === "failed").length;
   const valid = (parsed?.rows ?? []).filter((r) => !r.issue).length;
@@ -84,7 +87,7 @@ export function MailboxImport() {
           await sleep(15_000);
           result = await send();
         }
-        settle(row.line, result.ok ? { state: "done", warmup: result.warmup } : { state: "failed", error: result.error });
+        settle(row.line, result.ok ? { state: "done", warmup: result.warmup } : result.error === "microsoft_signin" ? { state: "microsoft" } : { state: "failed", error: result.error });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, work));
@@ -164,7 +167,16 @@ export function MailboxImport() {
                   <TableCell className="max-w-56 truncate text-sm text-text-secondary">{servers(row) ?? t("mailboxes.import.autoServers")}</TableCell>
                   <TableCell className="text-sm text-text-secondary tabular-nums">{row.dailyLimit ?? dailyLimit}</TableCell>
                   <TableCell className="text-sm">
-                    <RowStatus t={t} row={row} outcome={outcomes[row.line]} />
+                    <RowStatus
+                      t={t}
+                      row={row}
+                      outcome={outcomes[row.line]}
+                      onMicrosoft={async () => {
+                        settle(row.line, { state: "working" });
+                        const status = await signInInPopup({ email: row.email, displayName: row.displayName, dailyLimit: row.dailyLimit ?? Number(dailyLimit), minIntervalMinutes: Number(minInterval) });
+                        settle(row.line, status === "ok" ? { state: "done", warmup: null } : { state: "microsoft", error: status });
+                      }}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -177,6 +189,7 @@ export function MailboxImport() {
                 <div className="h-full rounded-full bg-brand transition-[width] duration-240 ease-glide" style={{ width: `${Math.round(((done + failed) / Math.max(valid, 1)) * 100)}%` }} />
               </div>
               <p className="text-sm text-text-secondary tabular-nums">{t("mailboxes.import.progress", { done, failed })}</p>
+              {waitingForMicrosoft > 0 && <p className="text-sm text-text-secondary">{t("mailboxes.import.microsoftQueue", { count: waitingForMicrosoft })}</p>}
             </div>
           )}
 
@@ -197,7 +210,7 @@ export function MailboxImport() {
 
 }
 
-function RowStatus({ t, row, outcome }: { t: ReturnType<typeof useTranslations>; row: MailboxRow; outcome?: Outcome }) {
+function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useTranslations>; row: MailboxRow; outcome?: Outcome; onMicrosoft: () => void }) {
   if (row.issue) return <span className="text-destructive">{t(`mailboxes.import.issues.${row.issue}`)}</span>;
   if (!outcome) return <span className="text-text-secondary">{t("mailboxes.import.waiting")}</span>;
   if (outcome.state === "working")
@@ -205,6 +218,15 @@ function RowStatus({ t, row, outcome }: { t: ReturnType<typeof useTranslations>;
       <span className="inline-flex items-center gap-1.5 text-text-secondary">
         <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
         {t("mailboxes.import.working")}
+      </span>
+    );
+  if (outcome.state === "microsoft")
+    return (
+      <span className="grid animate-pop justify-items-start gap-1">
+        <Button type="button" size="sm" variant="secondary" onClick={onMicrosoft}>
+          {t("mailboxes.import.microsoftSignIn")}
+        </Button>
+        {outcome.error && <span className="text-xs text-destructive">{errorText(t, outcome.error)}</span>}
       </span>
     );
   if (outcome.state === "failed")

@@ -5,7 +5,9 @@ import { suggestStageMap } from "@/lib/hubspot-stages";
 import { hubspotSettings } from "@/lib/hubspot-sync";
 import { requireMember } from "@/lib/session";
 import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
+import { redirectUri } from "@/lib/microsoft";
 import { listModels } from "@/lib/openai";
+import { CopyField } from "@/components/copy-field";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
@@ -54,6 +56,20 @@ export default async function IntegrationsPage() {
             />
           ))}
         </ul>
+      </section>
+      <section aria-labelledby="microsoft-setup" className="glass-dense grid gap-3 rounded-lg p-5">
+        <div className="grid gap-1">
+          <h2 id="microsoft-setup" className="text-base font-semibold">
+            {t("microsoft.title")}
+          </h2>
+          <p className="text-sm text-text-secondary">{t("microsoft.intro")}</p>
+        </div>
+        <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
+          {["1", "2", "3", "4", "5", "6"].map((step) => (
+            <li key={step}>{t(`microsoft.steps.${step}`)}</li>
+          ))}
+        </ol>
+        <CopyField label={t("microsoft.redirect")} value={redirectUri()} />
       </section>
       <section aria-labelledby="ai-model-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="grid gap-1">

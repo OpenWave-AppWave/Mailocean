@@ -3,8 +3,9 @@ import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "
 import { mailbox, warmupMessage } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
 import { db } from "@/lib/db";
+import { credentialsOf } from "@/lib/mailbox-credentials";
 import { inspectWarmup, mapConnectionError, type WarmupPlacement, withDeadline } from "@/lib/mail-connection";
-import { credentialsOf, dkimFor, type Sender, type SendOutcome, smtpSender } from "@/lib/sending";
+import { dkimFor, type Sender, type SendOutcome, smtpSender } from "@/lib/sending";
 import type { Result } from "@/lib/team";
 import { localClock, startOfDay } from "@/lib/time";
 import { warmupMessage as composeWarmup, warmupReply } from "@/lib/warmup-content";
@@ -22,7 +23,7 @@ const DAY_MS = 86_400_000;
 const PROBE_DEADLINE_MS = 60_000;
 export const WARMUP_LIMITS = { dailyMax: { min: 5, max: 40 }, replyRate: { min: 0, max: 50 } } as const;
 
-export const imapInspector: Inspector = (box, ids) => inspectWarmup({ host: box.imapHost, port: box.imapPort }, credentialsOf(box), ids);
+export const imapInspector: Inspector = async (box, ids) => inspectWarmup({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), ids);
 
 const domainOf = (email: string) => email.split("@")[1] ?? "";
 
@@ -48,8 +49,8 @@ async function sendWarmup(
 ) {
   const content = parent ? { subject: `Re: ${parent.subject.replace(/^re:\s*/i, "")}`, text: warmupReply(from.displayName, random) } : composeWarmup(from.displayName, random);
   const messageId = `<${randomUUID()}@${domainOf(from.email)}>`;
-  const credentials = credentialsOf(from);
-  const dkim = await dkimFor(from.domainId);
+  const credentials = await credentialsOf(from);
+  const dkim = await dkimFor(from);
   const [row] = await db
     .insert(warmupMessage)
     .values({ fromMailboxId: from.id, toMailboxId: to.id, parentId: parent?.id ?? null, messageId, subject: content.subject, status: "sending", sentAt: now })
@@ -241,8 +242,8 @@ export const probeOwnAddress: OwnershipCheck = async (box) => {
   const outcome = await smtpSender({
     smtp: { host: box.smtpHost, port: box.smtpPort },
     imap: { host: box.imapHost, port: box.imapPort },
-    credentials: credentialsOf(box),
-    dkim: await dkimFor(box.domainId),
+    credentials: await credentialsOf(box),
+    dkim: await dkimFor(box),
     copyToSent: false,
     from: { name: toDisplayName(box.displayName), address: box.email },
     to: { name: toDisplayName(box.displayName), address: box.email },

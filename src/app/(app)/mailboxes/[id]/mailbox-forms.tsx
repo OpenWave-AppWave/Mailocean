@@ -20,7 +20,7 @@ import { deleteMailboxAction, setMailboxPausedAction, testMailboxAction, updateM
 import { errorText } from "../error-text";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
 
-export function EditMailboxForm({ id, cap, initial }: { id: string; cap: number; initial: SettingsValues & { password: string } }) {
+export function EditMailboxForm({ id, cap, initial, connection = true }: { id: string; cap: number; initial: SettingsValues & { password: string }; connection?: boolean }) {
   const t = useTranslations();
   const [values, setValues] = useState(initial);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
@@ -45,6 +45,7 @@ export function EditMailboxForm({ id, cap, initial }: { id: string; cap: number;
         cap={cap}
         passwordLabel={t("mailboxes.fields.passwordKeep")}
         passwordRequired={false}
+        connection={connection}
       />
       <div className="flex flex-wrap items-center gap-3">
         <Button pending={pending} type="submit">

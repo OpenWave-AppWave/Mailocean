@@ -39,7 +39,7 @@ const ALIASES: Record<Column, string[]> = {
   imapPassword: ["imap_password", "haslo_imap"],
 };
 
-export type MailboxRowIssue = "missing_email" | "invalid_email" | "missing_password" | "duplicate" | "different_logins" | "one_server" | "invalid_port" | "invalid_limit";
+export type MailboxRowIssue = "missing_email" | "invalid_email" | "duplicate" | "different_logins" | "one_server" | "invalid_port" | "invalid_limit";
 
 export type MailboxRow = {
   line: number;
@@ -64,7 +64,7 @@ function number(value: string | undefined, min: number, max: number) {
 }
 
 /** Rows ready for the server, each with the first problem found; the header row names the columns. */
-export function readMailboxRows(data: string[][]): { rows: MailboxRow[]; missingColumns: ("email" | "password")[]; tooMany: boolean } {
+export function readMailboxRows(data: string[][]): { rows: MailboxRow[]; missingColumns: "email"[]; tooMany: boolean } {
   const [header = [], ...body] = data;
   const keys = header.map(normaliseKey);
   const column: Partial<Record<Column, number>> = {};
@@ -72,7 +72,8 @@ export function readMailboxRows(data: string[][]): { rows: MailboxRow[]; missing
     const index = keys.findIndex((k) => aliases.includes(k));
     if (index >= 0) column[name] = index;
   }
-  const missingColumns = (["email", "password"] as const).filter((c) => column[c] === undefined && !(c === "password" && (column.smtpPassword ?? column.imapPassword) !== undefined));
+  // Passwords are optional: Microsoft 365 rows sign in at Microsoft instead; the server asks for the others.
+  const missingColumns = (["email"] as const).filter((c) => column[c] === undefined);
   const seen = new Set<string>();
   const rows = body
     .filter((cells) => cells.some((c) => c.trim()))
@@ -110,9 +111,7 @@ export function readMailboxRows(data: string[][]): { rows: MailboxRow[]; missing
           ? "invalid_email"
           : seen.has(email)
             ? "duplicate"
-            : !row.password
-              ? "missing_password"
-              : differentLogins
+            : differentLogins
                 ? "different_logins"
                 : Boolean(row.smtpHost) !== Boolean(row.imapHost)
                   ? "one_server"

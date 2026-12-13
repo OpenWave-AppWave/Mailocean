@@ -10,6 +10,8 @@ export type DnsCheck = {
   spf: { status: CheckStatus; detail?: "multiple_records" | "provider_not_included" };
   dkim: { status: CheckStatus; detail?: "key_mismatch" };
   googleDkim: { status: CheckStatus };
+  // Microsoft 365 domains (feature 019): the tenant's selector1/selector2 keys; absent in older checks.
+  microsoftDkim?: { status: CheckStatus };
   dmarc: { status: CheckStatus; detail?: "multiple_records"; policy?: string };
   blocklists: { surbl: ListStatus; spamhaus: ListStatus };
 };
@@ -27,12 +29,17 @@ export function generateDkimKeyPair() {
   return { publicKey: publicKey.toString("base64"), privateKey };
 }
 
+// SPF include of the provider that sends for the domain (none for generic hosting: it differs per host).
+const SPF_INCLUDE: Partial<Record<Provider, string>> = { gmail: "_spf.google.com", google_workspace: "_spf.google.com", microsoft: "spf.protection.outlook.com" };
+
 export function suggestedRecords(domain: string, options: { publicKey: string; provider: Provider; dmarcReportEmail: string | null }): DnsRecord[] {
   const records: DnsRecord[] = [
-    { kind: "dkim", type: "TXT", name: `${DKIM_SELECTOR}._domainkey.${domain}`, value: `v=DKIM1; k=rsa; p=${options.publicKey}` },
     { kind: "dmarc", type: "TXT", name: `_dmarc.${domain}`, value: `v=DMARC1; p=none${options.dmarcReportEmail ? `; rua=mailto:${options.dmarcReportEmail}` : ""}` },
   ];
-  if (options.provider !== "generic") records.push({ kind: "spf", type: "TXT", name: domain, value: "v=spf1 include:_spf.google.com ~all" });
+  // Microsoft 365 publishes its own DKIM keys (selector1/selector2 CNAMEs from the Defender portal); ours is not used.
+  if (options.provider !== "microsoft") records.unshift({ kind: "dkim", type: "TXT", name: `${DKIM_SELECTOR}._domainkey.${domain}`, value: `v=DKIM1; k=rsa; p=${options.publicKey}` });
+  const include = SPF_INCLUDE[options.provider];
+  if (include) records.push({ kind: "spf", type: "TXT", name: domain, value: `v=spf1 include:${include} ~all` });
   return records;
 }
 
@@ -67,10 +74,13 @@ export async function checkDomainDns(
   options: { publicKey: string; provider: Provider; spamhausKey?: string },
   dns: Dns = resolver(),
 ): Promise<DnsCheck> {
-  const [root, dkim, googleDkim, dmarc, surbl, spamhaus] = await Promise.all([
+  const microsoft = options.provider === "microsoft";
+  const [root, dkim, googleDkim, microsoftDkim, dmarc, surbl, spamhaus] = await Promise.all([
     txt(dns, domain),
     txt(dns, `${DKIM_SELECTOR}._domainkey.${domain}`),
     txt(dns, `google._domainkey.${domain}`),
+    // The CNAME to Microsoft resolves to the key; selector1 is the one in use first.
+    microsoft ? txt(dns, `selector1._domainkey.${domain}`) : Promise.resolve(null),
     txt(dns, `_dmarc.${domain}`),
     // SURBL answers 127.0.0.1 when it refuses the resolver; Spamhaus DQS answers 127.255.255.x for errors.
     listed(dns, `${domain}.multi.surbl.org`, (ip) => ip === "127.0.0.1"),
@@ -86,7 +96,7 @@ export async function checkDomainDns(
       ? { status: "missing" }
       : spfRecords.length > 1
         ? { status: "invalid", detail: "multiple_records" }
-        : options.provider !== "generic" && !/include:_spf\.google\.com/i.test(spfRecords[0])
+        : SPF_INCLUDE[options.provider] && !spfRecords[0].toLowerCase().split(/\s+/).includes(`include:${SPF_INCLUDE[options.provider]}`)
           ? { status: "invalid", detail: "provider_not_included" }
           : { status: "ok" };
 
@@ -113,6 +123,7 @@ export async function checkDomainDns(
     spf,
     dkim: dkimCheck,
     googleDkim: { status: !googleDkim ? "unchecked" : keyOf(googleDkim) ? "ok" : "missing" },
+    ...(microsoft && { microsoftDkim: { status: !microsoftDkim ? "unchecked" : keyOf(microsoftDkim) ? "ok" : "missing" } }),
     dmarc: dmarcCheck,
     blocklists: { surbl, spamhaus },
   };

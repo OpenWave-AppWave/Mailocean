@@ -8,15 +8,19 @@ import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { createMailboxAction, discoverMailboxAction } from "../actions";
 import { errorText } from "../error-text";
+import { MicrosoftConnect } from "../microsoft-connect";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
 
-type Discovered = Extract<Awaited<ReturnType<typeof discoverMailboxAction>>, { ok: true }>;
+type Discovered = Extract<Awaited<ReturnType<typeof discoverMailboxAction>>, { ok: true; microsoft: false }>;
+type Microsoft = Extract<Awaited<ReturnType<typeof discoverMailboxAction>>, { ok: true; microsoft: true }>;
 
-export function NewMailboxForm() {
+/** `microsoft` and `initialEmail` come back from the Microsoft callback when connecting did not work. */
+export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialEmail?: string; microsoftError?: string }) {
   const t = useTranslations();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [found, setFound] = useState<Discovered | null>(null);
+  const [microsoft, setMicrosoft] = useState<Microsoft | null>(null);
   const [values, setValues] = useState<SettingsValues & { password: string }>();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -28,6 +32,7 @@ export function NewMailboxForm() {
     const result = await discoverMailboxAction(email);
     setPending(false);
     if (!result.ok) return setError(errorText(t, result.error));
+    if (result.microsoft) return setMicrosoft(result);
     setFound(result);
     setValues({
       displayName: "",
@@ -56,9 +61,14 @@ export function NewMailboxForm() {
     router.push("/mailboxes");
   }
 
+  if (microsoft) {
+    return <MicrosoftConnect email={microsoft.email} cap={microsoft.cap} configured={microsoft.configured} onBack={() => setMicrosoft(null)} />;
+  }
+
   if (!found || !values) {
     return (
       <form onSubmit={discover} className="grid gap-4">
+        {microsoftError && <FormMessage error={errorText(t, microsoftError)} />}
         <Field id="mailbox-email" type="email" required maxLength={254} label={t("mailboxes.new.emailStep")} help={t("mailboxes.new.emailHelp")} value={email} onChange={(e) => setEmail(e.target.value)} />
         {error && <FormMessage error={error} />}
         <Button pending={pending} type="submit" className="justify-self-start">

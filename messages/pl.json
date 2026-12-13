@@ -250,10 +250,10 @@
       "address_not_allowed": "ten adres serwera jest niedozwolony",
       "port_not_allowed": "niedozwolony port",
       "connection_failed": "nie udało się połączyć",
-      "sender_refused": "serwer odrzuca tę skrzynkę jako nadawcę (limit lub blokada konta)"
+      "sender_refused": "serwer odrzuca tę skrzynkę jako nadawcę (limit lub blokada konta)",
+      "oauth_expired": "logowanie Microsoft wygasło albo zostało cofnięte (połącz ponownie z Microsoft); możliwe też, że SMTP AUTH jest wyłączony dla tej skrzynki"
     },
     "errors": {
-      "microsoft_unsupported": "Skrzynki Microsoft 365 i Outlook.com wymagają logowania OAuth, którego MailOcean jeszcze nie obsługuje.",
       "already_connected": "Ta skrzynka jest już podłączona.",
       "rate_limited": "Za dużo testów w krótkim czasie. Spróbuj za minutę.",
       "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
@@ -261,7 +261,16 @@
       "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP.",
       "servers_unknown": "Nie udało się znaleźć serwerów SMTP i IMAP tej domeny: dopisz je w pliku.",
       "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
-      "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Pozostałe wiersze spróbuj później."
+      "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Pozostałe wiersze spróbuj później.",
+      "microsoft_signin": "Skrzynka Microsoft 365: połącz ją przyciskiem „Połącz z Microsoft”.",
+      "microsoft_not_configured": "Aplikacja Microsoft nie jest jeszcze ustawiona: dodaj jej ID i sekret w Integracjach → Klucze API.",
+      "not_microsoft": "Ten adres nie jest skrzynką Microsoft 365 ani Outlook.com.",
+      "microsoft_signin_expired": "Logowanie w Microsoft trwało za długo albo zaczęło się gdzie indziej. Zacznij jeszcze raz.",
+      "microsoft_denied": "Logowanie w Microsoft zostało anulowane albo niedozwolone. Administrator może musieć zatwierdzić aplikację dla organizacji.",
+      "microsoft_account_mismatch": "Zalogowało się inne konto Microsoft. Zaloguj się adresem tej skrzynki.",
+      "oauth_failed": "Microsoft nie przyjął logowania. Sprawdź ID, sekret i adres przekierowania aplikacji w Integracjach.",
+      "oauth_expired": "Logowanie Microsoft wygasło: połącz ponownie z Microsoft.",
+      "popup_blocked": "Przeglądarka zablokowała okno logowania: zezwól na wyskakujące okna dla tej strony i spróbuj ponownie."
     },
     "warmup": {
       "title": "Rozgrzewka",
@@ -295,8 +304,8 @@
     "import": {
       "title": "Dodaj wiele skrzynek",
       "sourceTitle": "Skrzynki z pliku",
-      "help": "Wklej wiersze albo wybierz plik CSV (do {max} skrzynek). Pierwszy wiersz nazywa kolumny; adres i hasło są wymagane. Brakujące serwery zostaną znalezione automatycznie, jak przy dodawaniu jednej skrzynki.",
-      "columnsHelp": "Rozpoznawane są też: login, imię i nazwisko, nazwa nadawcy, osobne kolumny SMTP i IMAP (jak w eksporcie z Instantly) oraz polskie nazwy kolumn. Google wymaga haseł aplikacji; Microsoft 365 nie jest obsługiwany.",
+      "help": "Wklej wiersze albo wybierz plik CSV (do {max} skrzynek). Pierwszy wiersz nazywa kolumny; kolumna z adresem jest wymagana, a hasło dla każdej skrzynki poza Microsoft 365. Brakujące serwery zostaną znalezione automatycznie, jak przy dodawaniu jednej skrzynki.",
+      "columnsHelp": "Rozpoznawane są też: login, imię i nazwisko, nazwa nadawcy, osobne kolumny SMTP i IMAP (jak w eksporcie z Instantly) oraz polskie nazwy kolumn. Google wymaga haseł aplikacji. Wiersze Microsoft 365 nie potrzebują hasła: każdy loguje się w Microsoft ze swojego wiersza.",
       "file": "Plik CSV",
       "paste": "Albo wklej wiersze",
       "check": "Sprawdź wiersze",
@@ -329,13 +338,26 @@
       "issues": {
         "missing_email": "Brak adresu",
         "invalid_email": "Niepoprawny adres",
-        "missing_password": "Brak hasła",
         "duplicate": "Powtórzona w pliku",
         "different_logins": "Różne loginy SMTP i IMAP nie są obsługiwane",
         "invalid_port": "Niepoprawny port",
         "invalid_limit": "Niepoprawny limit dzienny (1–2000)",
         "one_server": "Podaj oba serwery albo żaden"
-      }
+      },
+      "microsoftQueue": "{count, plural, one {# skrzynka Microsoft 365 czeka} few {# skrzynki Microsoft 365 czekają} many {# skrzynek Microsoft 365 czeka} other {# skrzynki Microsoft 365 czekają}} na logowanie: użyj „Zaloguj przez Microsoft” w jej wierszu.",
+      "microsoftSignIn": "Zaloguj przez Microsoft"
+    },
+    "microsoft": {
+      "intro": "Microsoft 365 i Outlook.com logują się w Microsoft: nie przechowujemy hasła, tylko token, który możesz w każdej chwili cofnąć w Microsoft.",
+      "smtpAuthHelp": "Dla kont służbowych musi być włączone „Authenticated SMTP” dla tej skrzynki (centrum administracyjne Microsoft 365 → Użytkownicy → użytkownik → Poczta → Zarządzaj aplikacjami poczty). Organizacja może też musieć raz zatwierdzić aplikację MailOcean.",
+      "connect": "Połącz z Microsoft",
+      "reconnect": "Połącz ponownie z Microsoft",
+      "reconnectHelp": "Loguje ponownie, gdy Microsoft zgłosi, że stare logowanie wygasło.",
+      "connected": "Połączono z Microsoft.",
+      "notConnected": "Nie połączono",
+      "closeWindow": "Możesz zamknąć to okno.",
+      "notConfigured": "Skrzynki Microsoft 365 wymagają aplikacji Microsoft (jednorazowa konfiguracja).",
+      "toIntegrations": "Ustaw ją w Integracjach →"
     }
   },
   "domains": {
@@ -359,7 +381,8 @@
       "googleDkim": "DKIM Google",
       "dmarc": "DMARC",
       "surbl": "SURBL",
-      "spamhaus": "Spamhaus DBL"
+      "spamhaus": "Spamhaus DBL",
+      "microsoftDkim": "DKIM Microsoft 365"
     },
     "status": {
       "ok": "OK",
@@ -376,7 +399,8 @@
       "key_mismatch": "opublikowany klucz jest inny"
     },
     "policy": "polityka: {policy}",
-    "mailboxes": "Skrzynki w domenie"
+    "mailboxes": "Skrzynki w domenie",
+    "microsoftDkimHelp": "Skrzynki z tej domeny wysyłają przez Microsoft 365, który podpisuje własnymi kluczami DKIM. Włącz DKIM w portalu Microsoft Defender (Email & collaboration → Policies → Email authentication settings → DKIM): pokaże dwa rekordy CNAME, selector1 i selector2, do dodania u dostawcy DNS."
   },
   "contacts": {
     "title": "Kontakty",
@@ -1176,14 +1200,18 @@
         "apify": "Apify",
         "apollo": "Apollo",
         "hubspot": "HubSpot",
-        "spamhaus": "Spamhaus DQS"
+        "spamhaus": "Spamhaus DQS",
+        "microsoft_client_id": "ID aplikacji Microsoft (client ID)",
+        "microsoft_client_secret": "Sekret aplikacji Microsoft"
       },
       "purpose": {
         "openai": "Klasyfikacja odpowiedzi, szkice AI i spersonalizowane zdania otwierające.",
         "apify": "Dane z LinkedIna, Map Google i stron WWW do personalizacji oraz wyszukiwanie firm w Mapach Google.",
         "apollo": "Wyszukiwanie osób w wyszukiwarce leadów (klucz z endpointami People Search i Bulk People Enrichment).",
         "hubspot": "Dwustronna synchronizacja leadów i dealów (klucz serwisowy z uprawnieniami do kontaktów, dealów, właścicieli i notatek).",
-        "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen."
+        "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen.",
+        "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com: „Application (client) ID” aplikacji zarejestrowanej w Microsoft Entra (kroki poniżej).",
+        "microsoft_client_secret": "Wartość sekretu klienta tej aplikacji (Certificates & secrets). Sekrety wygasają: podmień go tutaj przed datą widoczną w Entra."
       },
       "source": {
         "panel": "Zapisany w panelu: ••••{last4}",
@@ -1220,6 +1248,19 @@
         "model_unusable": "Próbne zapytanie się nie udało: ten model nie obsłuży zapytań MailOcean. Wybierz inny.",
         "rate_limited": "Za dużo prób. Odczekaj minutę."
       }
+    },
+    "microsoft": {
+      "title": "Konfiguracja Microsoft 365",
+      "intro": "Raz na firmę: zarejestruj aplikację w Microsoft Entra, żeby skrzynki mogły logować się przez OAuth (Microsoft nie przyjmuje już haseł do SMTP i IMAP).",
+      "steps": {
+        "1": "Otwórz entra.microsoft.com → Applications → App registrations → New registration. Nazwa: MailOcean.",
+        "2": "Supported account types: „Accounts in any organizational directory and personal Microsoft accounts”.",
+        "3": "Redirect URI: platforma „Web”, adres poniżej.",
+        "4": "Po zapisaniu skopiuj „Application (client) ID” do karty powyżej.",
+        "5": "Certificates & secrets → New client secret; skopiuj jego Value (widoczne tylko raz) do karty powyżej.",
+        "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. Dla własnej organizacji możesz od razu kliknąć „Grant admin consent”."
+      },
+      "redirect": "Redirect URI"
     }
   },
   "prospects": {

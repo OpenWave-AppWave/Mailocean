@@ -87,3 +87,27 @@ describe("checkDomainDns", () => {
     expect(result.blocklists).toEqual({ surbl: "listed", spamhaus: "listed" });
   });
 });
+
+describe("Microsoft 365 domains", () => {
+  it("suggest Microsoft's SPF include and no MailOcean DKIM key", () => {
+    expect(suggestedRecords("firma.pl", { publicKey: "K", provider: "microsoft", dmarcReportEmail: null })).toEqual([
+      { kind: "dmarc", type: "TXT", name: "_dmarc.firma.pl", value: "v=DMARC1; p=none" },
+      { kind: "spf", type: "TXT", name: "firma.pl", value: "v=spf1 include:spf.protection.outlook.com ~all" },
+    ]);
+  });
+
+  it("check Microsoft's SPF include and the tenant's selector1 key", async () => {
+    const ok = await checkDomainDns(
+      "firma.pl",
+      { publicKey: "K", provider: "microsoft" },
+      dns({ "firma.pl": [["v=spf1 include:spf.protection.outlook.com -all"]], "selector1._domainkey.firma.pl": [["v=DKIM1; k=rsa; p=MSKEY"]] }),
+    );
+    expect(ok).toMatchObject({ spf: { status: "ok" }, microsoftDkim: { status: "ok" } });
+    const google = await checkDomainDns("firma.pl", { publicKey: "K", provider: "microsoft" }, dns({ "firma.pl": [["v=spf1 include:_spf.google.com ~all"]] }));
+    expect(google).toMatchObject({ spf: { status: "invalid", detail: "provider_not_included" }, microsoftDkim: { status: "missing" } });
+    const lookalike = await checkDomainDns("firma.pl", { publicKey: "K", provider: "microsoft" }, dns({ "firma.pl": [["v=spf1 include:spf.protection.outlook.com.evil.example ~all"]] }));
+    expect(lookalike.spf).toMatchObject({ status: "invalid", detail: "provider_not_included" });
+    // Other providers never look for Microsoft keys.
+    expect(await checkDomainDns("firma.pl", { publicKey: "K", provider: "generic" }, dns({}))).not.toHaveProperty("microsoftDkim");
+  });
+});
