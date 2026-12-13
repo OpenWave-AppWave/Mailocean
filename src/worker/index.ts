@@ -1,6 +1,8 @@
 import { PgBoss } from "pg-boss";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
+import { purgeEnrichment } from "@/lib/enrichment";
+import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick } from "@/lib/warmup";
@@ -51,6 +53,20 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       return s.sent + s.replied + s.inspected + s.failed ? `sent ${s.sent}, replied ${s.replied}, checked ${s.inspected}, failed ${s.failed}` : null;
     },
   },
+  // AI opening lines every minute: sources are fetched in batches, a few lines are written per run.
+  {
+    name: "personalize-tick",
+    cron: "* * * * *",
+    expireInSeconds: 900,
+    run: async (signal) => {
+      const s = await withoutQueryValues(personalizeTick({ signal }));
+      return s.fetched + s.started + s.collected + s.written + s.failed
+        ? `fetched ${s.fetched}, runs started ${s.started}, runs collected ${s.collected}, lines ${s.written}, failed ${s.failed}`
+        : null;
+    },
+  },
+  // What the sources said about contacts is kept 30 days.
+  { name: "enrichment-purge", cron: "15 3 * * *", expireInSeconds: 3600, run: async () => `deleted ${await withoutQueryValues(purgeEnrichment())}` },
 ];
 for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.createQueue(name, { expireInSeconds });

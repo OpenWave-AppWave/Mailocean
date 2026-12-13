@@ -2,12 +2,18 @@ import { Check, CircleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { audienceOptions, getCampaign, getReadiness, knownVariables, listProducts } from "@/lib/campaigns";
 import { DEFAULT_UNSUBSCRIBE_TEXT } from "@/lib/compose-message";
+import { DEFAULT_LINE_INSTRUCTION } from "@/lib/ai-line";
+import { apifyConfigured } from "@/lib/apify";
+import { withoutQueryValues } from "@/lib/db";
+import { listLines } from "@/lib/personalization";
 import { campaignStats } from "@/lib/sending";
 import { variantStats } from "@/lib/stats";
 import { requireMember } from "@/lib/session";
 import { AudienceForm, DeleteCampaign, LaunchControls, ScheduleForm, SettingsForm } from "./campaign-forms";
+import { Personalization } from "./personalization";
 import { Preview } from "./preview";
 import { SequenceEditor } from "./sequence-editor";
 
@@ -25,13 +31,14 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
   if (!UUID.test(id)) notFound();
   const data = await getCampaign(id);
   if (!data) notFound();
-  const [products, options, known, readiness, stats, variants, t, locale] = await Promise.all([
+  const [products, options, known, readiness, stats, variants, lines, t, locale] = await Promise.all([
     listProducts(),
     audienceOptions(),
     knownVariables(id),
     getReadiness(id),
     campaignStats(id),
     variantStats(id),
+    withoutQueryValues(listLines(id, "all", 0)),
     getTranslations("campaigns"),
     getLocale(),
   ]);
@@ -179,6 +186,22 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
           {t("audience.title")}
         </h3>
         <AudienceForm campaignId={id} options={options} initial={{ listIds: data.listIds, mailboxIds: data.mailboxIds }} size={readiness?.audience ?? 0} />
+      </section>
+
+      <section aria-labelledby="personalization" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h3 id="personalization" className="text-base font-semibold">
+          {t("personalization.title")}
+        </h3>
+        <Personalization
+          campaignId={id}
+          apify={apifyConfigured()}
+          defaultInstruction={DEFAULT_LINE_INSTRUCTION}
+          initial={{
+            prompt: data.personalizationPrompt ?? "",
+            sources: data.personalizationSources.filter((s): s is (typeof PERSONALIZATION_SOURCES)[number] => (PERSONALIZATION_SOURCES as readonly string[]).includes(s)),
+            page: lines,
+          }}
+        />
       </section>
 
       <section aria-labelledby="schedule" className="glass-dense grid gap-3 rounded-lg p-5">

@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
-import { checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
+import { AI_FIELDS, checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
 import { aiDraftAction, saveSequenceAction } from "../actions";
 
 type Variant = { key: string; id?: string; subject: string; body: string };
@@ -54,7 +54,8 @@ export function SequenceEditor({
   const [ai, setAi] = useState({ steps: 3, language: "pl" as "pl" | "en" });
   const [draft, setDraft] = useState<Step[] | null>(null);
   const knownSet = useMemo(() => new Set(known), [known]);
-  const customKeys = known.filter((k) => !(CONTACT_FIELDS as readonly string[]).includes(k) && !(SENDER_FIELDS as readonly string[]).includes(k));
+  const builtIn: readonly string[] = [...CONTACT_FIELDS, ...SENDER_FIELDS, ...AI_FIELDS];
+  const customKeys = known.filter((k) => !builtIn.includes(k));
   const lastField = useRef(new Map<string, { field: "subject" | "body"; at: number }>());
 
   const update = (index: number, patch: Partial<Step>) => setSteps(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)));
@@ -68,7 +69,7 @@ export function SequenceEditor({
     setSteps(next);
   };
   const issueText = (issues: TemplateIssue[]) =>
-    issues.map((i) => (i.code === "unknown_variable" ? t("campaigns.sequence.issues.unknown_variable", { name: i.name }) : t("campaigns.sequence.issues.unbalanced_braces"))).join(" ");
+    issues.map((i) => (i.code === "unknown_variable" ? t("campaigns.sequence.issues.unknown_variable", { name: i.name }) : t(`campaigns.sequence.issues.${i.code}`))).join(" ");
   const insertVariable = (index: number, name: string) => {
     const step = steps[index];
     const variant = step.variants[step.active];
@@ -260,6 +261,7 @@ export function SequenceEditor({
                     </optgroup>
                   )}
                   <option value="senderName">{t("campaigns.sequence.senderName")}</option>
+                  <option value="aiLine">{t("campaigns.sequence.aiLine")}</option>
                 </NativeSelect>
               </div>
             </li>

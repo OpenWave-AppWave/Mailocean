@@ -564,7 +564,10 @@
       "mailbox_unavailable": "Ta skrzynka jest wstrzymana, nie działa albo wyczerpała dzienny limit.",
       "send_contact": "Serwer nie przyjął tej wiadomości dla tego odbiorcy. Spróbuj później lub zmień treść.",
       "send_sender": "Serwer odrzuca tę skrzynkę jako nadawcę. Sprawdź jej stan u dostawcy.",
-      "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut."
+      "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut.",
+      "apify_not_configured": "LinkedIn i Google Maps wymagają tokenu Apify (APIFY_TOKEN) na serwerze.",
+      "personalize_rate_limited": "Za dużo zleceń generowania w tej godzinie. Spróbuj później.",
+      "invalid_line": "Zdanie ma od 1 do 300 znaków."
     },
     "products": {
       "title": "Produkty i usługi",
@@ -608,7 +611,9 @@
         "mailboxes": "Działające skrzynki: {count} z {total}",
         "product": "Wybrano produkt (pomaga AI)",
         "brokenMailboxes": "Wstrzymane lub niedziałające skrzynki: {count}",
-        "missingValues": "Brak wartości {name} bez wartości domyślnej: {count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}"
+        "missingValues": "Brak wartości {name} bez wartości domyślnej: {count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}",
+        "personalization": "{count, plural, =0 {Każdy odbiorca ma zlecone zdanie AI} one {# odbiorca nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} few {# odbiorców nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} many {# odbiorców nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} other {# odbiorcy nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji}}",
+        "personalizationFailed": "{count, plural, one {# zdanie AI się nie udało} few {# zdania AI się nie udały} many {# zdań AI się nie udało} other {# zdania AI się nie udało}}, a szablon nie ma wartości zastępczej: te kontakty czekają, aż wpiszesz zdanie"
       }
     },
     "sequence": {
@@ -633,12 +638,13 @@
       "contactFields": "Pola kontaktu",
       "customFields": "Pola własne",
       "senderName": "Nazwa nadawcy",
-      "syntaxHelp": "Zmienne: '{{firstName}}' albo z wartością domyślną '{{firstName|Dzień dobry}}'. Spintax: '{Cześć|Dzień dobry}' — każdy kontakt dostaje jedną wersję. Podpis skrzynki dopisujemy automatycznie.",
+      "syntaxHelp": "Zmienne: '{{firstName}}' lub z wartością zastępczą '{{firstName|Szanowni Państwo}}'. Zdanie AI: '{{aiLine|zdanie zastępcze}}'. Warunki: '{{#if company}}…{{else}}…{{/if}}'. Spintax: '{Cześć|Dzień dobry}' — każdy kontakt dostaje jedną wersję. Podpis skrzynki dodaje się automatycznie.",
       "addStep": "Dodaj krok",
       "save": "Zapisz sekwencję",
       "issues": {
         "unknown_variable": "Nieznana zmienna {name}.",
-        "unbalanced_braces": "Niedomknięty nawias klamrowy."
+        "unbalanced_braces": "Niedomknięty nawias klamrowy.",
+        "unbalanced_condition": "Niesparowane '{{#if}}', '{{else}}' lub '{{/if}}'."
       },
       "ai": {
         "title": "Szkic z AI",
@@ -654,7 +660,8 @@
         "replaceTitle": "Zastąpić obecną sekwencję?",
         "replaceBody": "Szkic z AI zastąpi kroki w edytorze. Zapisana sekwencja zmieni się dopiero po kliknięciu „Zapisz sekwencję”.",
         "replace": "Zastąp"
-      }
+      },
+      "aiLine": "Zdanie otwierające AI"
     },
     "audience": {
       "title": "Odbiorcy i skrzynki",
@@ -742,6 +749,71 @@
       "rate": "Odsetek odpowiedzi",
       "label": "Krok {step}, wariant {letter}",
       "best": "najlepszy"
+    },
+    "personalization": {
+      "title": "Personalizacja",
+      "intro": "Użyj '{{aiLine}}' w sekwencji: AI napisze dla każdego kontaktu zdanie otwierające na podstawie jego strony WWW, LinkedIn lub Google Maps. Zdania powstają przed wysyłką i każde możesz poprawić.",
+      "instruction": "Instrukcja dla AI",
+      "instructionHelp": "Do czego nawiązać i jakim tonem. Puste pole oznacza domyślną instrukcję widoczną w polu.",
+      "sources": "Źródła",
+      "source": {
+        "website": "Strona WWW firmy",
+        "linkedin_person": "Profil osoby na LinkedIn",
+        "linkedin_company": "Strona firmy na LinkedIn",
+        "google_maps": "Google Maps",
+        "linkedin_posts": "Ostatnie posty na LinkedIn"
+      },
+      "sourceShort": {
+        "website": "WWW",
+        "linkedin_person": "LinkedIn",
+        "linkedin_company": "Firma",
+        "google_maps": "Maps",
+        "linkedin_posts": "Posty"
+      },
+      "sourceHelp": {
+        "website": "Strona kontaktu albo domena jego służbowego maila.",
+        "linkedin_person": "Wymaga linku linkedin.com/in/… w polu własnym. Dochodzą ostatnie posty.",
+        "linkedin_company": "Z linku linkedin.com/company/… albo wyszukiwana po nazwie firmy. Dochodzą ostatnie posty.",
+        "google_maps": "Kategoria, ocena i opinie; pole własne city/miasto poprawia trafienia."
+      },
+      "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: ustaw APIFY_TOKEN na serwerze.",
+      "save": "Zapisz ustawienia",
+      "saved": "Ustawienia zapisane.",
+      "generate": "Generuj brakujące zdania",
+      "regenerateAll": "Wygeneruj wszystkie od nowa",
+      "confirmTitle": "Wygenerować zdania dla {count, plural, one {# kontaktu} other {# kontaktów}}?",
+      "confirmBody": "Źródła pobierają się w tle, a AI pisze jedno zdanie na kontakt. Dane pobrane w ciągu ostatnich 30 dni są używane ponownie. Zdania poprawione ręcznie zostają bez zmian.",
+      "lookups": "{count, plural, one {# zapytanie} few {# zapytania} many {# zapytań} other {# zapytania}}",
+      "maxCost": "Maksymalny koszt",
+      "confirm": "Generuj",
+      "queued": "{count, plural, =0 {Nie ma nic do wygenerowania.} one {Zlecono # zdanie.} few {Zlecono # zdania.} many {Zlecono # zdań.} other {Zlecono # zdania.}}",
+      "progress": "Gotowe: {ready}, czeka: {pending}, nieudane: {failed} z {audience} odbiorców",
+      "spent": "Apify w ostatnich 30 dniach: {usd} USD",
+      "filterLabel": "Pokaż zdania",
+      "filter": {
+        "all": "Wszystkie",
+        "failed": "Nieudane",
+        "edited": "Poprawione",
+        "pending": "Czekające"
+      },
+      "empty": "Nie ma jeszcze zdań. Zapisz ustawienia i wygeneruj.",
+      "emptyFilter": "Brak zdań w tym widoku.",
+      "waiting": "Czeka na źródła i AI…",
+      "edited": "poprawione",
+      "errors": {
+        "no_data": "Nic nie znaleziono o tym kontakcie: pójdzie wartość zastępcza.",
+        "ai_not_configured": "Brak klucza OpenAI na serwerze.",
+        "ai_failed": "AI nie odpowiedziało. Wygeneruj ponownie albo wpisz zdanie.",
+        "rejected": "Zdanie AI złamało zasady (link, adres lub za długie). Wygeneruj ponownie albo wpisz je."
+      },
+      "edit": "Popraw",
+      "editFor": "Popraw zdanie dla: {name}",
+      "lineFor": "Zdanie dla: {name}",
+      "regenerate": "Wygeneruj ponownie",
+      "regenerateFor": "Wygeneruj ponownie zdanie dla: {name}",
+      "previous": "Poprzednia",
+      "next": "Następna",
+      "page": "Strona {page} z {pages}"
     }
   },
   "unsubscribe": {

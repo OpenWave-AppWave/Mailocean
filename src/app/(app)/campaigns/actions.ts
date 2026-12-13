@@ -22,6 +22,9 @@ import {
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
+import { apifyConfigured } from "@/lib/apify";
+import { estimate, listLines, requestLines, saveSettings, setLine } from "@/lib/personalization";
+import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { launchCampaign, pauseCampaign, sendTest } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
 import { toTemplateText } from "@/lib/template";
@@ -209,4 +212,61 @@ export async function sendTestAction(input: { campaignId: string; contactId: str
   // Each test is a real SMTP send from a team mailbox.
   if (!allow(`test-send:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   return withoutQueryValues(sendTest({ ...parsed.data, to: user.email }));
+}
+
+// ---- Personalization (feature 011)
+
+const personalizationInput = z.object({
+  prompt: optionalText(1000),
+  sources: z.array(z.enum(PERSONALIZATION_SOURCES)).max(PERSONALIZATION_SOURCES.length),
+});
+const scope = z.enum(["missing", "all"]);
+
+export async function savePersonalizationAction(campaignId: string, input: z.input<typeof personalizationInput>) {
+  await requireMember();
+  const parsed = personalizationInput.safeParse(input);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+  if (!apifyConfigured() && parsed.data.sources.some((s) => s !== "website")) return { ok: false, error: "apify_not_configured" } as const;
+  const result = await saveSettings(campaignId, { prompt: parsed.data.prompt, sources: [...new Set(parsed.data.sources)] });
+  refresh();
+  return result;
+}
+
+export async function estimateLinesAction(campaignId: string, requested: "missing" | "all") {
+  await requireMember();
+  if (!id.safeParse(campaignId).success || !scope.safeParse(requested).success) return null;
+  return withoutQueryValues(estimate(campaignId, requested));
+}
+
+export async function requestLinesAction(campaignId: string, requested: "missing" | "all") {
+  const { user } = await requireMember();
+  if (!id.safeParse(campaignId).success || !scope.safeParse(requested).success) return { ok: false, error: "not_found" } as const;
+  // Each request can start paid scraping and model calls.
+  if (!allow(`personalize:${user.id}`, 20, 60 * 60 * 1000)) return { ok: false, error: "personalize_rate_limited" } as const;
+  const result = await withoutQueryValues(requestLines(campaignId, requested));
+  refresh();
+  return result;
+}
+
+export async function regenerateLineAction(campaignId: string, contactId: string) {
+  const { user } = await requireMember();
+  if (!id.safeParse(campaignId).success || !id.safeParse(contactId).success) return { ok: false, error: "not_found" } as const;
+  if (!allow(`personalize-one:${user.id}`, 120, 60 * 60 * 1000)) return { ok: false, error: "personalize_rate_limited" } as const;
+  return withoutQueryValues(requestLines(campaignId, { contactId }));
+}
+
+export async function setLineAction(campaignId: string, contactId: string, line: string) {
+  await requireMember();
+  if (!id.safeParse(campaignId).success || !id.safeParse(contactId).success) return { ok: false, error: "not_found" } as const;
+  if (!z.string().max(1000).safeParse(line).success) return { ok: false, error: "invalid_line" } as const;
+  const result = await withoutQueryValues(setLine(campaignId, contactId, line));
+  return result.ok ? result : ({ ok: false, error: result.error === "invalid_input" ? "invalid_line" : result.error } as const);
+}
+
+export async function listLinesAction(campaignId: string, filter: "all" | "pending" | "failed" | "edited", page: number) {
+  await requireMember();
+  const parsed = z.object({ filter: z.enum(["all", "pending", "failed", "edited"]), page: z.number().int().min(0).max(10_000) }).safeParse({ filter, page });
+  if (!id.safeParse(campaignId).success || !parsed.success) return null;
+  return withoutQueryValues(listLines(campaignId, parsed.data.filter, parsed.data.page));
 }
