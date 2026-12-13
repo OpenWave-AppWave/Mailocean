@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { LEAD_STATUSES } from "@/db/schema";
-import { clearSecret, SECRET_NAMES, setSecret } from "@/lib/app-secrets";
+import { aiModel, clearSecret, KEY_SHAPE, MODEL_ID, SECRET_NAMES, setAiModel, setSecret } from "@/lib/app-secrets";
+import { checkModel, listModels } from "@/lib/openai";
 import { withoutQueryValues } from "@/lib/db";
 import { hubspotSettings, runHubspotSync, saveHubspotSettings } from "@/lib/hubspot-sync";
 import { allow } from "@/lib/rate-limit";
@@ -39,7 +40,7 @@ export async function syncHubspotAction() {
 const secretInput = z.object({
   name: z.enum(SECRET_NAMES),
   // Keys are opaque tokens: no spaces, bounded.
-  value: z.string().trim().regex(/^\S{8,500}$/),
+  value: z.string().trim().regex(KEY_SHAPE),
 });
 
 /** Verifies a key with its provider, then saves it encrypted in place of the server setting. */
@@ -61,4 +62,22 @@ export async function clearSecretAction(name: string) {
   const result = await withoutQueryValues(clearSecret(parsed.data, user.id));
   revalidatePath("/", "layout");
   return result;
+}
+
+/** Switches the OpenAI model for every AI feature after a test request with the app's own options. */
+export async function saveModelAction(model: string) {
+  const { user } = await requireMember();
+  // Listing models and the test request both call OpenAI.
+  if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = z.string().regex(MODEL_ID).safeParse(model);
+  if (!parsed.success) return { ok: false, error: "model_unknown" } as const;
+  // Nothing to switch: no test request, no history entry.
+  if (parsed.data === (await withoutQueryValues(aiModel()))) return { ok: true } as const;
+  const models = await listModels();
+  if (!models) return { ok: false, error: "models_unavailable" } as const;
+  if (!models.includes(parsed.data)) return { ok: false, error: "model_unknown" } as const;
+  if (!(await checkModel(parsed.data))) return { ok: false, error: "model_unusable" } as const;
+  await withoutQueryValues(setAiModel(parsed.data, user.id));
+  revalidatePath("/", "layout");
+  return { ok: true } as const;
 }

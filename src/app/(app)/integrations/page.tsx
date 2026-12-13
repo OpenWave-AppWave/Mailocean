@@ -4,7 +4,9 @@ import { hubspotClient, HubspotError, type Pipeline } from "@/lib/hubspot";
 import { suggestStageMap } from "@/lib/hubspot-stages";
 import { hubspotSettings } from "@/lib/hubspot-sync";
 import { requireMember } from "@/lib/session";
-import { secretStatus } from "@/lib/app-secrets";
+import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
+import { listModels } from "@/lib/openai";
+import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
 
@@ -15,7 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [settings, keys, t, format] = await Promise.all([hubspotSettings(), secretStatus(), getTranslations("integrations"), getFormatter()]);
+  const [settings, keys, model, models, t, format] = await Promise.all([hubspotSettings(), secretStatus(), aiModelStatus(), listModels(), getTranslations("integrations"), getFormatter()]);
+  const openaiSet = keys.some((k) => k.name === "openai" && k.set);
   let pipelines: Pipeline[] = [];
   let problem: string | null = null;
   if (settings.configured) {
@@ -44,14 +47,37 @@ export default async function IntegrationsPage() {
               key={k.name}
               status={{
                 name: k.name,
-                source: k.source,
-                envFallback: k.envFallback,
+                set: k.set,
                 last4: k.last4,
-                changed: k.updatedAt ? t("keys.changed", { name: k.updatedBy ?? t("keys.formerMember"), date: format.dateTime(k.updatedAt, { dateStyle: "medium", timeStyle: "short" }) }) : null,
+                changed: k.updatedAt ? t("keys.changed", { name: k.updatedBy ?? t("keys.system"), date: format.dateTime(k.updatedAt, { dateStyle: "medium", timeStyle: "short" }) }) : null,
               }}
             />
           ))}
         </ul>
+      </section>
+      <section aria-labelledby="ai-model-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <div className="grid gap-1">
+          <h2 id="ai-model-title" className="text-base font-semibold">
+            {t("model.title")}
+          </h2>
+          <p className="text-sm text-text-secondary">{t("model.intro")}</p>
+          <p className="text-sm">
+            {t("model.current", { model: model.model })}
+            {model.updatedAt && (
+              <span className="text-xs text-muted-foreground">
+                {" · "}
+                {t("keys.changed", { name: model.updatedBy ?? t("keys.system"), date: format.dateTime(model.updatedAt, { dateStyle: "medium", timeStyle: "short" }) })}
+              </span>
+            )}
+          </p>
+        </div>
+        {!openaiSet ? (
+          <p className="text-sm text-text-secondary">{t("model.needsKey")}</p>
+        ) : models ? (
+          <AiModelForm current={model.model} models={models} />
+        ) : (
+          <p className="text-sm text-warning">{t("model.listFailed")}</p>
+        )}
       </section>
       <section aria-labelledby="hubspot" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">

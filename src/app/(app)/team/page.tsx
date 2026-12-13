@@ -144,7 +144,7 @@ export default async function TeamPage() {
                 <TableRow key={event.id}>
                   <TableCell>{t(`team.events.types.${event.type}`)}</TableCell>
                   <TableCell className="text-text-secondary">
-                    {event.actor ?? t("team.events.cli")}
+                    {event.actor ?? (event.type === "api_key_saved" || event.type === "ai_model_changed" ? t("team.events.system") : t("team.events.cli"))}
                     {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary">

@@ -138,8 +138,10 @@
         "member_deactivated": "Członek dezaktywowany",
         "member_reactivated": "Członek przywrócony",
         "api_key_saved": "Zapisano klucz API",
-        "api_key_removed": "Usunięto klucz API"
-      }
+        "api_key_removed": "Usunięto klucz API",
+        "ai_model_changed": "Zmieniono model AI"
+      },
+      "system": "System"
     }
   },
   "account": {
@@ -1119,7 +1121,7 @@
     },
     "keys": {
       "title": "Klucze API",
-      "intro": "Zapisane tu klucze są szyfrowane i zastępują ustawienia serwera. Przed zapisem każdy klucz jest sprawdzany u dostawcy, a potem widać tylko jego cztery ostatnie znaki.",
+      "intro": "Wszystkie klucze usług są tutaj, zaszyfrowane: ustawienia serwera nie są używane. Przed zapisem każdy klucz jest sprawdzany u dostawcy, a potem widać tylko jego cztery ostatnie znaki.",
       "names": {
         "openai": "OpenAI",
         "apify": "Apify",
@@ -1136,24 +1138,38 @@
       },
       "source": {
         "panel": "Zapisany w panelu: ••••{last4}",
-        "env": "Z ustawień serwera",
         "none": "Nie ustawiono"
       },
       "changed": "Zmienił(a) {name}, {date}",
-      "formerMember": "była osoba z zespołu",
       "label": "Nowy klucz {name}",
       "placeholder": "Wklej klucz",
       "save": "Zapisz i sprawdź",
       "saved": "Zapisano i sprawdzono.",
       "remove": "Usuń z panelu",
       "removed": "Usunięto.",
-      "removedFallback": "Usunięto. Znowu obowiązuje ustawienie serwera.",
       "errors": {
         "key_invalid": "{name} odrzucił ten klucz.",
         "key_unverified": "Nie udało się połączyć z {name}, żeby sprawdzić klucz. Spróbuj za chwilę.",
         "invalid_key": "Wklej klucz bez spacji (od 8 do 500 znaków).",
         "rate_limited": "Za dużo prób. Odczekaj minutę.",
         "not_found": "W panelu nie ma zapisanego klucza."
+      },
+      "system": "system"
+    },
+    "model": {
+      "title": "Model AI",
+      "intro": "Jeden model OpenAI obsługuje klasyfikację odpowiedzi, szkice AI i spersonalizowane zdania. Zmiana działa w ciągu 30 sekund, bez wdrożenia.",
+      "current": "W użyciu: {model}",
+      "needsKey": "Dodaj wyżej klucz OpenAI, żeby wybrać model.",
+      "listFailed": "OpenAI nie zwrócił listy modeli. Sprawdź klucz albo spróbuj później.",
+      "label": "Model",
+      "save": "Przetestuj i przełącz",
+      "saved": "Przełączono na {model}.",
+      "errors": {
+        "model_unknown": "Tego modelu nie ma na koncie OpenAI.",
+        "models_unavailable": "OpenAI nie zwrócił listy modeli. Spróbuj później.",
+        "model_unusable": "Próbne zapytanie się nie udało: ten model nie obsłuży zapytań MailOcean. Wybierz inny.",
+        "rate_limited": "Za dużo prób. Odczekaj minutę."
       }
     }
   },

@@ -19,7 +19,7 @@ describe("draftSequence", () => {
       { delayDays: 3, subject: "Audyt dla {{company}}", body: "{{firstName|Dzień dobry}}, …" },
       { delayDays: 4, subject: "", body: "Wracam z pytaniem…" },
     ]));
-    const result = await draftSequence(input, { apiKey: "test-key", fetch: fake as unknown as typeof fetch });
+    const result = await draftSequence(input, { apiKey: "test-key", model: "test-model", fetch: fake as unknown as typeof fetch });
     expect(result).toEqual({
       ok: true,
       steps: [
@@ -36,11 +36,11 @@ describe("draftSequence", () => {
 
   it("maps provider errors and malformed output to ai_failed", async () => {
     const failing = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({}) }));
-    expect(await draftSequence(input, { apiKey: "k", fetch: failing as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await draftSequence(input, { apiKey: "k", model: "test-model", fetch: failing as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
     const tooLong = vi.fn(async () => answer([{ delayDays: 0, subject: "x".repeat(300), body: "b" }]));
-    expect(await draftSequence(input, { apiKey: "k", fetch: tooLong as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await draftSequence(input, { apiKey: "k", model: "test-model", fetch: tooLong as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
     const thrown = vi.fn(async () => Promise.reject(new DOMException("timeout", "TimeoutError")));
-    expect(await draftSequence(input, { apiKey: "k", fetch: thrown as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
+    expect(await draftSequence(input, { apiKey: "k", model: "test-model", fetch: thrown as unknown as typeof fetch })).toEqual({ ok: false, error: "ai_failed" });
   });
 
   it("reports a missing key without calling out", async () => {

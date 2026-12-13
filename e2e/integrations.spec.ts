@@ -8,6 +8,7 @@ test("the integrations page explains how to connect HubSpot when no key is set",
   await expect(hubspot.getByText("Not connected", { exact: true })).toBeVisible();
   await expect(hubspot.getByText(/add it above under API keys/)).toBeVisible();
   await expect(hubspot.getByRole("button", { name: "Sync now" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "AI model" }).getByText(/^In use: /)).toBeVisible();
 });
 
 test("an API key is checked, saved without being shown, and removed from the panel", async ({ page }) => {

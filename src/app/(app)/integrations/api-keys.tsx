@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import type { SecretName } from "@/lib/app-secrets";
 import { clearSecretAction, saveSecretAction } from "./actions";
 
-export type KeyStatus = { name: SecretName; source: "panel" | "env" | "none"; envFallback: boolean; last4: string | null; changed: string | null };
+export type KeyStatus = { name: SecretName; set: boolean; last4: string | null; changed: string | null };
 
 /** One key: where it comes from now, a field to replace it, and removal of the panel copy. */
 export function ApiKeyCard({ status }: { status: KeyStatus }) {
@@ -36,7 +36,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
       setMessage({});
       const result = await clearSecretAction(status.name);
       if (!result.ok) return setMessage({ error: t(`errors.${result.error}`, { name: label }) });
-      setMessage({ success: status.envFallback ? t("removedFallback") : t("removed") });
+      setMessage({ success: t("removed") });
       router.refresh();
     });
 
@@ -44,9 +44,9 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
     <li className="grid gap-3 rounded-lg border border-border/70 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold">{label}</h3>
-        <span className={status.source === "none" ? "text-xs text-text-secondary" : "inline-flex items-center gap-1.5 text-xs font-medium text-success"}>
-          {status.source !== "none" && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
-          {status.source === "panel" ? t("source.panel", { last4: status.last4 ?? "" }) : t(`source.${status.source}`)}
+        <span className={status.set ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
+          {status.set && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
+          {status.set ? t("source.panel", { last4: status.last4 ?? "" }) : t("source.none")}
         </span>
       </div>
       <p className="text-sm text-text-secondary">{t(`purpose.${status.name}`)}</p>
@@ -65,7 +65,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
         <Button type="submit" pending={pending} disabled={!value.trim()}>
           {t("save")}
         </Button>
-        {status.source === "panel" && (
+        {status.set && (
           <Button type="button" variant="ghost" className="text-destructive" disabled={pending} onClick={remove}>
             {t("remove")}
           </Button>
