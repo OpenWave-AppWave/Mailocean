@@ -2,6 +2,7 @@ import { PgBoss } from "pg-boss";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
+import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
@@ -63,6 +64,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       return s.fetched + s.started + s.collected + s.written + s.failed
         ? `fetched ${s.fetched}, runs started ${s.started}, runs collected ${s.collected}, lines ${s.written}, failed ${s.failed}`
         : null;
+    },
+  },
+  // HubSpot both ways every 5 minutes (does nothing until the integration is set up and switched on).
+  {
+    name: "hubspot-sync",
+    cron: "*/5 * * * *",
+    expireInSeconds: 1800,
+    run: async () => {
+      const s = await withoutQueryValues(runHubspotSync());
+      return s && (s.pulled + s.pushed + s.created + s.notes || s.error) ? `pulled ${s.pulled}, pushed ${s.pushed}, created ${s.created}, notes ${s.notes}${s.error ? `, stopped: ${s.error}` : ""}` : null;
     },
   },
   // What the sources said about contacts is kept 30 days.

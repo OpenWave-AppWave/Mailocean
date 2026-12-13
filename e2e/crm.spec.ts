@@ -39,7 +39,11 @@ test("a lead moves through the pipeline with an owner, value, task, note and his
   await card.dragTo(page.getByRole("region", { name: /^Meeting/ }));
   const meeting = page.getByRole("region", { name: /^Meeting/ });
   await expect(meeting.getByRole("link", { name })).toBeVisible();
-  await page.reload();
+  // The move shows at once (optimistic); reload until the server has it too.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole("region", { name: /^Meeting/ }).getByRole("link", { name })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   // The keyboard path: the card's own stage select.
   await page.getByRole("region", { name: /^Meeting/ }).getByLabel(`Stage: ${name}`).selectOption("proposal");
   await expect(page.getByRole("region", { name: /^Proposal/ }).getByRole("link", { name })).toBeVisible();

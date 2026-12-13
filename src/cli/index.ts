@@ -2,13 +2,14 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
+import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { runWarmupTick } from "@/lib/warmup";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll\n       warmup-tick [--any-time]\n       personalize-tick";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll\n       warmup-tick [--any-time]\n       personalize-tick\n       hubspot-sync";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -75,6 +76,10 @@ async function main(): Promise<number> {
       return 1;
     }
     console.log(JSON.stringify(await runWarmupTick({ anyTime: values["any-time"] === true })));
+    return 0;
+  }
+  if (positionals[0] === "hubspot-sync") {
+    console.log(JSON.stringify(await runHubspotSync()));
     return 0;
   }
   if (positionals[0] === "personalize-tick") {

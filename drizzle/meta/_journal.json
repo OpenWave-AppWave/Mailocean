@@ -113,6 +113,20 @@
       "when": 1797112680546,
       "tag": "0015_nostalgic_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797113680940,
+      "tag": "0016_tan_karnak",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797114360528,
+      "tag": "0017_familiar_puppet_master",
+      "breakpoints": true
     }
   ]
 }
