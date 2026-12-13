@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { MISSING_CLOSE, MISSING_OPEN } from "@/lib/template";
 import { previewAction, searchAudienceAction, sendTestAction } from "../actions";
 import { FormMessage } from "@/components/form-message";
+import { MediaThumb } from "@/components/media-thumb";
 
 type Found = Awaited<ReturnType<typeof searchAudienceAction>>;
 type Rendered = NonNullable<Awaited<ReturnType<typeof previewAction>>>;
@@ -118,8 +119,12 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
                   <p className="text-sm">
                     <span className="font-medium">{t("subject")}:</span> <WithGaps text={v.subject} />
                   </p>
-                  <div className="rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    <WithGaps text={v.body} />
+                  <div className="grid gap-3 rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <div>
+                      <WithGaps text={v.body} />
+                    </div>
+                    {v.image && <MediaThumb id={v.image.id} alt={v.image.alt} size={240} />}
+                    {v.signature && <div>{v.signature}</div>}
                   </div>
                   {v.missing.length > 0 && <p className="text-xs text-destructive">{t("missing", { names: v.missing.join(", ") })}</p>}
                   {mailboxes.length > 0 && (

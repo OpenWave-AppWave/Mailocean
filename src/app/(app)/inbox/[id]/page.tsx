@@ -6,6 +6,7 @@ import { CategoryBadge } from "@/components/category-badge";
 import { withoutQueryValues } from "@/lib/db";
 import { getConversation } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
+import { pendingValue } from "@/lib/value-message";
 import { ReplyComposer } from "./reply-composer";
 import { ReplyControls } from "./reply-controls";
 
@@ -20,7 +21,7 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
   await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [data, t, format] = await Promise.all([withoutQueryValues(getConversation(id)), getTranslations("inbox"), getFormatter()]);
+  const [data, value, t, format] = await Promise.all([withoutQueryValues(getConversation(id)), pendingValue(id), getTranslations("inbox"), getFormatter()]);
   if (!data) notFound();
   const name = [data.contact.firstName, data.contact.lastName].filter(Boolean).join(" ");
   return (
@@ -88,7 +89,9 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
         </ol>
       </section>
 
-      {data.reply.kind === "reply" && data.mailbox && <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={data.reply.fromEmail} contactEmail={data.contact.email} />}
+      {data.reply.kind === "reply" && data.mailbox && (
+        <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={data.reply.fromEmail} contactEmail={data.contact.email} value={value} />
+      )}
     </div>
   );
 }

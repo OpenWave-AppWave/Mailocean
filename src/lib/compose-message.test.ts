@@ -30,6 +30,20 @@ describe("composeMessage", () => {
     expect(own.subject).toBe("Nowy temat Bcc: x");
     expect(own.headers["In-Reply-To"]).toBe("<first@firma.pl>");
   });
+
+  it("puts a meme inline under the text, with an escaped HTML part and clickable links", () => {
+    const image = { name: "kot.png", alt: 'Kot <b>"zły"</b>', contentType: "image/png", data: Buffer.from("png"), width: 960, height: 540 };
+    const m = composeMessage({ ...base, body: "Cześć <script>alert(1)</script>\nzobacz https://firma.pl/oferta.", image });
+    expect(m.text).toBe('Cześć <script>alert(1)</script>\nzobacz https://firma.pl/oferta.\n\n[Kot <b>"zły"</b>]\n\nOla\nFirma\n\nJeśli nie chcesz…, kliknij:\nhttps://app.example/u/T\n');
+    const [att] = m.attachments ?? [];
+    expect(att).toMatchObject({ filename: "kot.png", contentType: "image/png", cid: expect.stringMatching(/@mailocean$/) });
+    expect(m.html).toContain(`<img src="cid:${att.cid}" alt="Kot &lt;b&gt;&quot;zły&quot;&lt;/b&gt;" width="480" height="270"`);
+    expect(m.html).toContain("Cześć &lt;script&gt;alert(1)&lt;/script&gt;<br>");
+    expect(m.html).toContain('<a href="https://firma.pl/oferta">https://firma.pl/oferta</a>.');
+    expect(m.html).toContain('<a href="https://app.example/u/T">');
+    expect(m.html?.indexOf("cid:")).toBeLessThan(m.html?.indexOf("Ola") ?? 0);
+    expect(composeMessage(base).html).toBeUndefined();
+  });
 });
 
 describe("toDisplayName", () => {

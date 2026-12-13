@@ -172,8 +172,8 @@ describe("audience, readiness and preview", () => {
 
     const preview = await previewCampaign(id, ola.id, box);
     expect(preview?.steps.map((s) => s.variants[0])).toEqual([
-      { id: expect.any(String), subject: "Acme: audyt Bcc: x", body: "Cześć Ola z Łódź, Ola Sprzedaż\n\nOla\nMailOcean", missing: [] },
-      { id: expect.any(String), subject: "Re: Acme: audyt Bcc: x", body: "Follow-up Ola\n\nOla\nMailOcean", missing: [] },
+      { id: expect.any(String), subject: "Acme: audyt Bcc: x", body: "Cześć Ola z Łódź, Ola Sprzedaż", signature: "Ola\nMailOcean", image: null, missing: [] },
+      { id: expect.any(String), subject: "Re: Acme: audyt Bcc: x", body: "Follow-up Ola", signature: "Ola\nMailOcean", image: null, missing: [] },
     ]);
 
     await saveSequence(id, [{ id: steps[0].id, delayDays: 0, variants: [{ id: steps[0].variants[0].id, subject: "Hi", body: "{{nieznane}} {Hi|" }] }]);

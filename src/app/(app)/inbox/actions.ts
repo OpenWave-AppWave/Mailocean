@@ -8,14 +8,17 @@ import { draftMemberReply, MAX_REPLY_BODY, sendMemberReply } from "@/lib/member-
 import { allow } from "@/lib/rate-limit";
 import { setReplyCategory, setReplyHandled } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
+import { dismissValue } from "@/lib/value-message";
 
 const id = z.uuid();
 const refresh = () => revalidatePath("/", "layout");
 
 export async function setCategoryAction(replyId: string, category: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const parsed = z.enum(REPLY_CATEGORIES).safeParse(category);
   if (!id.safeParse(replyId).success || !parsed.success) return { ok: false, error: "not_found" } as const;
+  // A "no" may call the AI for the value message: flipping categories must not burn the quota.
+  if (!allow(`reply-category:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const result = await withoutQueryValues(setReplyCategory(replyId, parsed.data));
   refresh();
   return result;
@@ -30,13 +33,25 @@ export async function setHandledAction(replyId: string, handled: boolean) {
 }
 
 
-export async function sendReplyAction(messageId: string, replyId: string, body: string) {
+const valueInput = z.object({ keepImage: z.boolean(), keepAttachment: z.boolean() }).optional();
+
+/** `value` is set when the message is a campaign's value message; then `messageId` is that draft's id. */
+export async function sendReplyAction(messageId: string, replyId: string, body: string, value?: { keepImage: boolean; keepAttachment: boolean }) {
   const { user } = await requireMember();
   const text = z.string().min(1).max(MAX_REPLY_BODY).safeParse(body);
-  if (!id.safeParse(messageId).success || !id.safeParse(replyId).success) return { ok: false, error: "not_found" } as const;
+  const extras = valueInput.safeParse(value);
+  if (!id.safeParse(messageId).success || !id.safeParse(replyId).success || !extras.success) return { ok: false, error: "not_found" } as const;
   if (!text.success) return { ok: false, error: "invalid_body" } as const;
   if (!allow(`reply-send:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(sendMemberReply({ id: messageId, replyId, body: text.data, memberId: user.id }));
+  const result = await withoutQueryValues(sendMemberReply({ id: messageId, replyId, body: text.data, memberId: user.id, value: extras.data }));
+  refresh();
+  return result;
+}
+
+export async function dismissValueAction(draftId: string) {
+  const { user } = await requireMember();
+  if (!id.safeParse(draftId).success) return { ok: false, error: "not_found" } as const;
+  const result = await dismissValue(draftId, user.id);
   refresh();
   return result;
 }

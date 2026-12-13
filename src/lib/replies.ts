@@ -10,6 +10,7 @@ import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as M
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, textForAi } from "@/lib/reply-parse";
 import type { Result } from "@/lib/team";
+import { offerValue, VALUE_CATEGORIES, type ValueOpener, valuePendingSql, withdrawValue } from "@/lib/value-message";
 
 type MailboxRow = typeof mailbox.$inferSelect;
 export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter, handlers: InboxHandlers) => Promise<void>;
@@ -264,7 +265,7 @@ async function stopForReply(campaignId: string | null, contactId: string, verifi
 // ---- Classification
 
 /** Classifies waiting replies (a few per run); failures are retried at the next runs, up to five times. */
-export async function classifyPending(classifier: Classifier = classifyReply) {
+export async function classifyPending(classifier: Classifier = classifyReply, opener?: ValueOpener) {
   const pending = await db
     .select()
     .from(reply)
@@ -293,7 +294,7 @@ export async function classifyPending(classifier: Classifier = classifyReply) {
       .where(and(eq(reply.id, r.id), isNull(reply.category)))
       .returning({ id: reply.id });
     if (updated) {
-      await applyCategory(r, result.value.category);
+      await applyCategory(r, result.value.category, opener);
       done++;
     }
   }
@@ -304,7 +305,7 @@ export async function classifyPending(classifier: Classifier = classifyReply) {
  * Unsubscribe → blocklist (only for authenticated senders; the entry remembers the reply, so changing the
  * category lifts it); interested, meeting, question → lead "new" (an existing lead keeps its status).
  */
-async function applyCategory(r: { id: string; contactId: string; fromEmail: string; verified: boolean }, category: ReplyCategory) {
+async function applyCategory(r: { id: string; contactId: string; fromEmail: string; verified: boolean }, category: ReplyCategory, opener?: ValueOpener) {
   if (category === "unsubscribe" && r.verified) {
     const [person] = await db.select({ email: contact.email }).from(contact).where(eq(contact.id, r.contactId));
     const values = [...new Set([person?.email, r.fromEmail].filter((e): e is string => Boolean(e)))].map((value) => ({ kind: "email" as const, value, replyId: r.id }));
@@ -322,17 +323,19 @@ async function applyCategory(r: { id: string; contactId: string; fromEmail: stri
   if (LEAD_CATEGORIES.includes(category)) {
     await advanceLead(r.contactId, null, "new", null);
   }
+  if (VALUE_CATEGORIES.includes(category)) await offerValue(r.id, opener);
+  else await withdrawValue(r.id);
 }
 
 /** A member's category; a member's unsubscribe blocks even an unverified sender (they read the message). */
-export async function setReplyCategory(id: string, category: ReplyCategory): Promise<Result> {
+export async function setReplyCategory(id: string, category: ReplyCategory, opener?: ValueOpener): Promise<Result> {
   const [row] = await db
     .update(reply)
     .set({ category, categorySetBy: "member", classifiedAt: new Date() })
     .where(and(eq(reply.id, id), eq(reply.kind, "reply")))
     .returning({ id: reply.id, contactId: reply.contactId, fromEmail: reply.fromEmail });
   if (!row) return { ok: false, error: "not_found" };
-  await applyCategory({ ...row, verified: true }, category);
+  await applyCategory({ ...row, verified: true }, category, opener);
   return { ok: true };
 }
 
@@ -343,7 +346,7 @@ export async function setReplyHandled(id: string, handled: boolean): Promise<Res
 
 // ---- Queries
 
-export type InboxFilter = { category?: ReplyCategory | "unclassified"; campaignId?: string; kind?: "reply" | "auto_reply" | "bounce"; showHandled?: boolean };
+export type InboxFilter = { category?: ReplyCategory | "unclassified"; campaignId?: string; kind?: "reply" | "auto_reply" | "bounce"; showHandled?: boolean; valuePending?: boolean };
 
 export function listReplies(filter: InboxFilter) {
   const conditions = [eq(reply.kind, filter.kind ?? "reply")];
@@ -351,6 +354,7 @@ export function listReplies(filter: InboxFilter) {
   if (filter.category === "unclassified") conditions.push(isNull(reply.category));
   else if (filter.category) conditions.push(eq(reply.category, filter.category));
   if (filter.campaignId) conditions.push(eq(reply.campaignId, filter.campaignId));
+  if (filter.valuePending) conditions.push(valuePendingSql);
   return db
     .select({
       id: reply.id,
@@ -365,6 +369,7 @@ export function listReplies(filter: InboxFilter) {
       contactId: reply.contactId,
       company: contact.company,
       campaign: campaign.name,
+      valuePending: valuePendingSql,
     })
     .from(reply)
     .innerJoin(contact, eq(contact.id, reply.contactId))

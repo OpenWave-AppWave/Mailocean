@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { displaySize } from "@/lib/media-file";
 import { toSubjectLine } from "@/lib/template";
 
 export const DEFAULT_UNSUBSCRIBE_TEXT = {
@@ -14,13 +15,54 @@ export const toDisplayName = (name: string) =>
     .trim()
     .slice(0, 100);
 
+export type MailAttachment = { filename: string; contentType: string; content: Buffer; cid?: string };
+
 export type ComposedMessage = {
   messageId: string;
   subject: string;
   text: string;
+  // Only with a meme: otherwise messages stay plain text.
+  html?: string;
+  attachments?: MailAttachment[];
   headers: Record<string, string>;
   inReplyTo: string | null;
 };
+
+/** A meme from the library, sent inline (CID) under the message text. */
+export type MessageImage = { name: string; alt: string; contentType: string; data: Buffer; width: number | null; height: number | null };
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/** Escaped text with clickable links (trailing punctuation stays outside) and line breaks. */
+function textToHtml(text: string) {
+  return text
+    .split(/(https?:\/\/[^\s<>"']+)/)
+    .map((part, i) => {
+      if (i % 2 === 0) return escapeHtml(part);
+      const link = part.replace(/[.,;:!?)\]]+$/, "");
+      return `<a href="${escapeHtml(link)}">${escapeHtml(link)}</a>${escapeHtml(part.slice(link.length))}`;
+    })
+    .join("")
+    .replace(/\r?\n/g, "<br>\n");
+}
+
+/**
+ * The body from its blocks (text, signature, footer), joined by blank lines. With an image, it goes after the
+ * first block as an inline attachment, the text part shows its alt text, and an HTML part is added.
+ */
+export function mailBody(blocks: string[], image: MessageImage | null) {
+  if (!image) return { text: `${blocks.join("\n\n")}\n` };
+  const cid = `${randomUUID()}@mailocean`;
+  const alt = image.alt.replace(/[\r\n]+/g, " ").trim();
+  const size = displaySize(image.width, image.height);
+  const img = `<img src="cid:${cid}" alt="${escapeHtml(alt)}"${size ? ` width="${size.width}" height="${size.height}"` : ""} style="max-width:100%;height:auto">`;
+  const [first, ...rest] = blocks;
+  return {
+    text: `${[first, `[${alt}]`, ...rest].join("\n\n")}\n`,
+    html: `<!doctype html><html><body><div dir="auto">${[textToHtml(first), img, ...rest.map(textToHtml)].join("<br><br>\n")}</div></body></html>\n`,
+    attachments: [{ filename: image.name, contentType: image.contentType, content: image.data, cid }] as MailAttachment[],
+  };
+}
 
 /**
  * Builds one campaign message. Follow-ups without their own subject reply in the first message's thread.
@@ -35,6 +77,7 @@ export function composeMessage(input: {
   unsubscribeUrl: string;
   oneClickUrl: string;
   thread: { messageId: string; subject: string } | null;
+  image?: MessageImage | null;
 }): ComposedMessage {
   const ownSubject = toSubjectLine(input.subject);
   const replying = input.thread !== null && !ownSubject;
@@ -51,7 +94,7 @@ export function composeMessage(input: {
     headers["In-Reply-To"] = inReplyTo;
     headers.References = inReplyTo;
   }
-  return { messageId: `<${randomUUID()}@${input.senderDomain}>`, subject, text: `${parts.join("\n\n")}\n`, headers, inReplyTo };
+  return { messageId: `<${randomUUID()}@${input.senderDomain}>`, subject, ...mailBody(parts, input.image ?? null), headers, inReplyTo };
 }
 
 /** Adds `days` calendar days, or weekdays when `businessDays`, judged in the campaign's time zone. */

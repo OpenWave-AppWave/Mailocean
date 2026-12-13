@@ -2,15 +2,18 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaignContact, contact, mailbox, memberMessage, reply, sentMessage, suppression } from "@/db/schema";
-import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
+import { campaignContact, contact, mailbox, memberMessage, reply, sentMessage, suppression, valueDraft } from "@/db/schema";
+import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, saveValueMessage } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
+import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
+import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
+import { sampleJpeg, samplePng } from "@/test/media-samples";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 
@@ -294,5 +297,144 @@ describe("member replies", () => {
     await db.update(mailbox).set({ status: "auth_failed" }).where(eq(mailbox.id, t.boxId));
     expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "Jeszcze raz", memberId: actor }, delivered)).toEqual({ ok: false, error: "mailbox_unavailable" });
     expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "   ", memberId: actor }, delivered)).toEqual({ ok: false, error: "invalid_body" });
+  });
+});
+
+describe("memes and value messages (feature 020)", () => {
+  const outbox: OutgoingMail[] = [];
+  const capture: Sender = async (mail) => {
+    outbox.push(mail);
+    return { ok: true };
+  };
+  const opener: ValueOpener = async () => ({ ok: true, value: "Rozumiem, dziękuję za szczerą odpowiedź." });
+
+  async function library() {
+    const image = await addMedia(actor, { name: "kot.png", alt: "Kot patrzący w kalendarz", bytes: samplePng(640, 360) });
+    const pdf = await addMedia(actor, { name: "Poradnik zimny mailing.pdf", alt: "", bytes: Buffer.from("%PDF-1.4\n%%EOF\n") });
+    if (!image.ok || !pdf.ok) throw new Error("setup");
+    return { imageId: image.id, pdfId: pdf.id };
+  }
+
+  /** A sent campaign with a value message and one contact's reply, stored by a poll. */
+  async function repliedCampaign(valueBody: string | null) {
+    const email = `nie@klient-${tag()}.example`;
+    const { campaignId, boxId, sent } = await sentCampaign([email]);
+    const media = await library();
+    expect(await saveValueMessage(campaignId, { body: valueBody, imageId: media.imageId, attachmentId: media.pdfId })).toEqual({ ok: true });
+    const source = await raw({ from: email, to: "x@y", subject: "Re: Pytanie", inReplyTo: sent[0].messageId, text: "Dziękuję, nie jesteśmy zainteresowani." });
+    await pollMailbox(boxId, fakeInbox([{ from: email, ids: [sent[0].messageId], source }]).fetcher);
+    const [stored] = await db.select().from(reply).where(eq(reply.fromEmail, email));
+    return { email, campaignId, stored, ...media };
+  }
+
+  it("prepares the value message once after a no, withdraws it on a yes, and sends it once with the meme and PDF", async () => {
+    const t = await repliedCampaign("Mam dla {{firstName}} darmowy poradnik.");
+    await setReplyCategory(t.stored.id, "not_interested", opener);
+    const draft = await pendingValue(t.stored.id);
+    expect(draft).toMatchObject({ body: "Rozumiem, dziękuję za szczerą odpowiedź.\n\nMam dla Ola darmowy poradnik.", image: { id: t.imageId }, attachment: { id: t.pdfId } });
+    expect((await listReplies({ campaignId: t.campaignId, valuePending: true })).map((r) => r.id)).toEqual([t.stored.id]);
+
+    await setReplyCategory(t.stored.id, "interested", opener);
+    expect(await pendingValue(t.stored.id)).toBeNull();
+    await setReplyCategory(t.stored.id, "not_now", opener);
+    const again = await pendingValue(t.stored.id);
+    expect(again).not.toBeNull();
+
+    // A refused attempt reserves the draft: a category change meanwhile no longer takes it back.
+    const refused: Sender = async () => ({ ok: false, kind: "auth", code: "wrong_password" });
+    const attempt = { id: again?.id as string, replyId: t.stored.id, body: "x", memberId: actor, value: { keepImage: true, keepAttachment: true } };
+    expect(await sendMemberReply(attempt, refused)).toEqual({ ok: false, error: "send_auth" });
+    await setReplyCategory(t.stored.id, "interested", opener);
+    await setReplyCategory(t.stored.id, "not_now", opener);
+    expect((await pendingValue(t.stored.id))?.id).toBe(again?.id);
+
+    const before = outbox.length;
+    // A member dismissing while another one's send is under way changes nothing.
+    let dismissedMeanwhile: unknown;
+    const racing: Sender = async (mail) => {
+      dismissedMeanwhile = await dismissValue(again?.id as string, actor);
+      return capture(mail);
+    };
+    const send = (sender: Sender) =>
+      sendMemberReply({ id: again?.id as string, replyId: t.stored.id, body: "Rozumiem. Poradnik w załączniku.", memberId: actor, value: { keepImage: true, keepAttachment: true } }, sender);
+    expect(await send(racing)).toEqual({ ok: true });
+    expect(dismissedMeanwhile).toEqual({ ok: false, error: "not_found" });
+    expect(await send(capture)).toEqual({ ok: true });
+    expect(outbox.length - before).toBe(1);
+    const mail = outbox.at(-1) as OutgoingMail;
+    expect(mail.to.address).toBe(t.email);
+    // Templated mail: the campaign's unsubscribe footer and one-click headers come with it.
+    expect(mail.message.headers["List-Unsubscribe"]).toMatch(/^<https?:\/\/.+\/api\/unsubscribe\/.+>$/);
+    expect(mail.message.headers["In-Reply-To"]).toBeTruthy();
+    expect(mail.message.text).toMatch(/\/u\/[^\s]+\n$/);
+    const [img, pdf] = mail.message.attachments ?? [];
+    expect(img).toMatchObject({ contentType: "image/png", filename: "kot.png", cid: expect.any(String) });
+    expect(img.content.includes("secret-gps")).toBe(false);
+    expect(pdf).toMatchObject({ contentType: "application/pdf", filename: "Poradnik zimny mailing.pdf" });
+    expect(pdf.cid).toBeUndefined();
+    expect(mail.message.html).toContain(`cid:${img.cid}`);
+    expect(mail.message.text).toContain("[Kot patrzący w kalendarz]");
+
+    expect(await pendingValue(t.stored.id)).toBeNull();
+    const [row] = await db.select().from(valueDraft).where(eq(valueDraft.id, again?.id as string));
+    expect(row).toMatchObject({ status: "sent", decidedById: actor });
+    // A second no from the same contact in the same campaign gets nothing new.
+    await setReplyCategory(t.stored.id, "not_interested", opener);
+    expect(await pendingValue(t.stored.id)).toBeNull();
+    expect(await deleteMedia(t.imageId)).toEqual({ ok: false, error: "media_in_use" });
+  });
+
+  it("offers nothing without a template or to blocked addresses, and a dismissed message cannot be sent", async () => {
+    const off = await repliedCampaign(null);
+    await setReplyCategory(off.stored.id, "not_interested", opener);
+    expect(await pendingValue(off.stored.id)).toBeNull();
+
+    const blocked = await repliedCampaign("Poradnik");
+    await addSuppressions(actor, [{ kind: "email", value: blocked.email }]);
+    await setReplyCategory(blocked.stored.id, "not_interested", opener);
+    expect(await pendingValue(blocked.stored.id)).toBeNull();
+
+    // Blocked after the draft was prepared: the send is refused.
+    const late = await repliedCampaign("Poradnik");
+    await setReplyCategory(late.stored.id, "not_interested", opener);
+    const lateDraft = await pendingValue(late.stored.id);
+    await addSuppressions(actor, [{ kind: "email", value: late.email }]);
+    expect(
+      await sendMemberReply({ id: lateDraft?.id as string, replyId: late.stored.id, body: "x", memberId: actor, value: { keepImage: true, keepAttachment: true } }, capture),
+    ).toEqual({ ok: false, error: "blocked" });
+
+    const dismissed = await repliedCampaign("Poradnik");
+    await setReplyCategory(dismissed.stored.id, "not_now", async () => ({ ok: false, error: "ai_not_configured" }));
+    const draft = await pendingValue(dismissed.stored.id);
+    expect(draft?.body).toBe("Poradnik");
+    expect(await dismissValue(draft?.id as string, actor)).toEqual({ ok: true });
+    const value = { keepImage: false, keepAttachment: false };
+    expect(await sendMemberReply({ id: draft?.id as string, replyId: dismissed.stored.id, body: "x", memberId: actor, value }, capture)).toEqual({ ok: false, error: "value_dismissed" });
+    expect(await sendMemberReply({ id: randomUUID(), replyId: dismissed.stored.id, body: "x", memberId: actor, value }, capture)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("sends a meme only in follow-ups, inline", async () => {
+    const email = `mem@klient-${tag()}.example`;
+    const { campaignId } = await sentCampaign([email]);
+    const { imageId } = await library();
+    const steps = (await getCampaign(campaignId))?.steps ?? [];
+    const keep = (meme: [string | null, string | null]) =>
+      steps.map((s, i) => ({ id: s.id, delayDays: s.delayDays, variants: s.variants.map((v) => ({ id: v.id, subject: v.subject, body: v.body, imageId: meme[i] })) }));
+    expect(await saveSequence(campaignId, keep([imageId, null]))).toEqual({ ok: false, error: "meme_first_step" });
+    expect(await saveSequence(campaignId, keep([null, randomUUID()]))).toEqual({ ok: false, error: "invalid_media" });
+    expect(await saveSequence(campaignId, keep([null, imageId]))).toEqual({ ok: true });
+
+    // Only this contact's follow-up is made due: a clock days ahead would advance every active campaign.
+    await db.update(campaignContact).set({ nextSendAt: new Date() }).where(eq(campaignContact.campaignId, campaignId));
+    await runSendTick(capture, new Date(Date.now() + 10 * 60_000));
+    const followUp = outbox.findLast((m) => m.to.address === email);
+    expect(followUp?.message.text).toContain("Follow-up\n\n[Kot patrzący w kalendarz]");
+    expect(followUp?.message.attachments?.[0]).toMatchObject({ contentType: "image/png", cid: expect.any(String) });
+    expect(followUp?.message.html).toContain("cid:");
+  });
+
+  it("refuses unsafe or incomplete uploads", async () => {
+    expect(await addMedia(actor, { name: "x.svg", alt: "x", bytes: Buffer.from("<svg/>") })).toEqual({ ok: false, error: "unsupported_file" });
+    expect(await addMedia(actor, { name: "x.jpg", alt: "  ", bytes: sampleJpeg() })).toEqual({ ok: false, error: "alt_required" });
   });
 });

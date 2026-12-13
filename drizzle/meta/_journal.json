@@ -169,6 +169,13 @@
       "when": 1797163614837,
       "tag": "0023_microsoft_365",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797171908850,
+      "tag": "0024_boring_crystal",
+      "breakpoints": true
     }
   ]
 }

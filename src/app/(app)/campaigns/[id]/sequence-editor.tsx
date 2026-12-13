@@ -19,10 +19,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
+import { MediaThumb } from "@/components/media-thumb";
 import { AI_FIELDS, checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
 import { aiDraftAction, saveSequenceAction } from "../actions";
 
-type Variant = { key: string; id?: string; subject: string; body: string };
+type Variant = { key: string; id?: string; subject: string; body: string; imageId?: string | null };
+type ServerStep = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] };
 type Step = { key: string; id?: string; delayDays: number; active: number; variants: Variant[] };
 const LETTERS = "ABCDE";
 const MAX_STEPS = 10;
@@ -30,7 +32,7 @@ const MAX_VARIANTS = 5;
 
 let counter = 0;
 const newKey = () => `k${++counter}`;
-const fromServer = (steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[]): Step[] =>
+const fromServer = (steps: ServerStep[]): Step[] =>
   steps.map((s) => ({ key: s.id, id: s.id, delayDays: s.delayDays, active: 0, variants: s.variants.map((v) => ({ key: v.id, ...v })) }));
 
 export function SequenceEditor({
@@ -39,12 +41,14 @@ export function SequenceEditor({
   known,
   hasProduct,
   businessDays,
+  images,
 }: {
   campaignId: string;
-  initialSteps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[];
+  initialSteps: ServerStep[];
   known: string[];
   hasProduct: boolean;
   businessDays: boolean;
+  images: { id: string; name: string; alt: string | null }[];
 }) {
   const t = useTranslations();
   const router = useRouter();
@@ -87,7 +91,7 @@ export function SequenceEditor({
       setMessage({});
       const result = await saveSequenceAction(
         campaignId,
-        steps.map((s) => ({ id: s.id, delayDays: s.delayDays, variants: s.variants.map((v) => ({ id: v.id, subject: v.subject, body: v.body })) })),
+        steps.map((s) => ({ id: s.id, delayDays: s.delayDays, variants: s.variants.map((v) => ({ id: v.id, subject: v.subject, body: v.body, imageId: v.imageId ?? null })) })),
       );
       if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
       setSteps(fromServer(result.steps));
@@ -197,7 +201,9 @@ export function SequenceEditor({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => update(index, { variants: [...step.variants, { key: newKey(), subject: variant.subject, body: variant.body }], active: step.variants.length })}
+                    onClick={() =>
+                      update(index, { variants: [...step.variants, { key: newKey(), subject: variant.subject, body: variant.body, imageId: variant.imageId }], active: step.variants.length })
+                    }
                   >
                     {t("campaigns.sequence.addVariant")}
                   </Button>
@@ -234,6 +240,32 @@ export function SequenceEditor({
                 onChange={(e) => updateVariant(index, { body: e.target.value })}
                 onSelect={remember(variant.key, "body")}
               />
+              {(index > 0 || variant.imageId) && (
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="grid gap-1.5 sm:w-72">
+                    <Label htmlFor={`image-${variant.key}`}>{t("campaigns.sequence.meme", { number, letter: LETTERS[step.active] })}</Label>
+                    <NativeSelect
+                      id={`image-${variant.key}`}
+                      value={variant.imageId ?? ""}
+                      aria-describedby={`image-${variant.key}-help`}
+                      onChange={(e) => updateVariant(index, { imageId: e.target.value || null })}
+                    >
+                      <option value="">{t("campaigns.sequence.noMeme")}</option>
+                      {images.map((image) => (
+                        <option key={image.id} value={image.id}>
+                          {image.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    <p id={`image-${variant.key}-help`} className={index === 0 ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+                      {index === 0 ? t("campaigns.errors.meme_first_step") : images.length ? t("campaigns.sequence.memeHelp") : t("campaigns.sequence.memeEmpty")}
+                    </p>
+                  </div>
+                  {variant.imageId && (
+                    <MediaThumb key={variant.imageId} id={variant.imageId} alt={images.find((i) => i.id === variant.imageId)?.alt ?? ""} size={120} className="animate-pop" />
+                  )}
+                </div>
+              )}
               <div className="grid gap-1.5 sm:max-w-72">
                 <Label htmlFor={`insert-${step.key}`}>{t("campaigns.sequence.insert")}</Label>
                 <NativeSelect
