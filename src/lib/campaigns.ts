@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
+import { imageAlts, mediaExists } from "@/lib/media";
 import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
 import { isUniqueViolation, type Result } from "@/lib/team";
 
@@ -28,7 +29,8 @@ export type ScheduleInput = {
   businessDays: boolean;
   stopOnCompanyReply: boolean;
 };
-export type SequenceInput = { id?: string; delayDays: number; variants: { id?: string; subject: string; body: string }[] }[];
+export type SequenceInput = { id?: string; delayDays: number; variants: { id?: string; subject: string; body: string; imageId?: string | null }[] }[];
+export type ValueMessageInput = { body: string | null; imageId: string | null; attachmentId: string | null };
 
 // ---- Products
 
@@ -128,6 +130,9 @@ export async function saveAudience(id: string, listIds: string[], mailboxIds: st
  * refer to them) and inserting or deleting the rest, in one transaction. Ids from another campaign are refused.
  */
 export async function saveSequence(id: string, steps: SequenceInput): Promise<Result> {
+  // A meme in the first message hurts deliverability most: the thread has to exist first.
+  if (steps[0]?.variants.some((v) => v.imageId)) return { ok: false, error: "meme_first_step" };
+  if (!(await mediaExists(steps.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))), "image"))) return { ok: false, error: "invalid_media" };
   return db.transaction(async (tx) => {
     const [found] = await tx.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, id)).for("update");
     if (!found) return { ok: false as const, error: "not_found" };
@@ -164,10 +169,10 @@ export async function saveSequence(id: string, steps: SequenceInput): Promise<Re
         if (v.id) {
           await tx
             .update(campaignVariant)
-            .set({ position: vPosition, subject: v.subject, body: v.body })
+            .set({ position: vPosition, subject: v.subject, body: v.body, imageId: v.imageId ?? null })
             .where(and(eq(campaignVariant.id, v.id), eq(campaignVariant.stepId, stepId)));
         }
-        else await tx.insert(campaignVariant).values({ stepId, position: vPosition, subject: v.subject, body: v.body });
+        else await tx.insert(campaignVariant).values({ stepId, position: vPosition, subject: v.subject, body: v.body, imageId: v.imageId ?? null });
       }
     }
     await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, id));
@@ -183,18 +188,31 @@ export async function getSequence(id: string) {
       variantId: campaignVariant.id,
       subject: campaignVariant.subject,
       body: campaignVariant.body,
+      imageId: campaignVariant.imageId,
     })
     .from(campaignStep)
     .leftJoin(campaignVariant, eq(campaignVariant.stepId, campaignStep.id))
     .where(eq(campaignStep.campaignId, id))
     .orderBy(asc(campaignStep.position), asc(campaignVariant.position));
-  const steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string }[] }[] = [];
+  const steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] }[] = [];
   for (const r of rows) {
     let step = steps.at(-1);
     if (step?.id !== r.stepId) steps.push((step = { id: r.stepId, delayDays: r.delayDays, variants: [] }));
-    if (r.variantId) step.variants.push({ id: r.variantId, subject: r.subject ?? "", body: r.body ?? "" });
+    if (r.variantId) step.variants.push({ id: r.variantId, subject: r.subject ?? "", body: r.body ?? "", imageId: r.imageId });
   }
   return steps;
+}
+
+/** The message offered after a "no": its template (null switches it off), meme and PDF. */
+export async function saveValueMessage(id: string, input: ValueMessageInput): Promise<Result> {
+  if (input.imageId && !(await mediaExists([input.imageId], "image"))) return { ok: false, error: "invalid_media" };
+  if (input.attachmentId && !(await mediaExists([input.attachmentId], "pdf"))) return { ok: false, error: "invalid_media" };
+  const [row] = await db
+    .update(campaign)
+    .set({ valueBody: input.body, valueImageId: input.imageId, valueAttachmentId: input.attachmentId, updatedAt: new Date() })
+    .where(eq(campaign.id, id))
+    .returning({ id: campaign.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
 export async function getCampaign(id: string) {
@@ -364,6 +382,7 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
     ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
     : [];
   const values = valuesFor(person, sender?.displayName ?? null, await readyLine(campaignId, person.id));
+  const alts = await imageAlts(data.steps.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))));
   const firstSubjects = new Map<string, string>();
   const steps = data.steps.map((step, index) => ({
     id: step.id,
@@ -380,7 +399,9 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
       return {
         id: v.id,
         subject: subjectLine,
-        body: signature ? `${body.text}\n\n${signature}` : body.text,
+        body: body.text,
+        signature: signature ?? null,
+        image: index > 0 && v.imageId ? { id: v.imageId, alt: alts.get(v.imageId) ?? "" } : null,
         missing: [...new Set([...subject.missing, ...body.missing])],
       };
     }),

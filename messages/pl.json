@@ -666,7 +666,8 @@
     "tabs": {
       "label": "Sekcje kampanii",
       "campaigns": "Kampanie",
-      "products": "Produkty"
+      "products": "Produkty",
+      "media": "Biblioteka"
     },
     "list": "Wszystkie kampanie",
     "empty": "Nie ma jeszcze kampanii.",
@@ -715,7 +716,16 @@
       "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut.",
       "apify_not_configured": "LinkedIn i Google Maps wymagają klucza Apify: dodaj go w Integracjach → Klucze API.",
       "personalize_rate_limited": "Za dużo zleceń generowania w tej godzinie. Spróbuj później.",
-      "invalid_line": "Zdanie ma od 1 do 300 znaków."
+      "invalid_line": "Zdanie ma od 1 do 300 znaków.",
+      "unsupported_file": "Ten typ pliku nie jest obsługiwany. Dodaj PNG, JPG, GIF albo PDF.",
+      "file_too_large": "Plik jest za duży: obrazek do 500 KB, PDF do 2 MB.",
+      "invalid_file": "Nie udało się odczytać pliku. Zapisz go ponownie i spróbuj jeszcze raz.",
+      "image_too_large": "Obrazek jest za duży: najwyżej 4096 px na bok.",
+      "alt_required": "Dodaj opis obrazka.",
+      "library_full": "Biblioteka jest pełna (200 plików). Usuń nieużywane pliki.",
+      "media_in_use": "Ten plik jest używany w kampanii. Najpierw usuń go z kroków i wiadomości z wartością.",
+      "invalid_media": "Wybrany plik nie istnieje już w bibliotece. Odśwież stronę.",
+      "meme_first_step": "Pierwsza wiadomość nie może zawierać mema. Przenieś go do follow-upu albo usuń."
     },
     "products": {
       "title": "Produkty i usługi",
@@ -809,7 +819,11 @@
         "replaceBody": "Szkic z AI zastąpi kroki w edytorze. Zapisana sekwencja zmieni się dopiero po kliknięciu „Zapisz sekwencję”.",
         "replace": "Zastąp"
       },
-      "aiLine": "Zdanie otwierające AI"
+      "aiLine": "Zdanie otwierające AI",
+      "meme": "Mem w kroku {number}, wariant {letter}",
+      "noMeme": "Bez mema",
+      "memeHelp": "Jeden obrazek pod tekstem wiadomości. Wariant z memem i bez mema to dobry test A/B.",
+      "memeEmpty": "Biblioteka jest pusta. Dodaj memy i pliki w zakładce Biblioteka."
     },
     "audience": {
       "title": "Odbiorcy i skrzynki",
@@ -962,6 +976,40 @@
       "previous": "Poprzednia",
       "next": "Następna",
       "page": "Strona {page} z {pages}"
+    },
+    "media": {
+      "title": "Biblioteka memów i plików",
+      "uploadTitle": "Dodaj mema lub PDF",
+      "intro": "Memy trafiają do follow-upów i wiadomości z wartością jako obrazek w treści maila. PDF (np. poradnik) można dołączyć do wiadomości z wartością.",
+      "file": "Plik",
+      "fileHelp": "PNG, JPG lub GIF do 500 KB (najlepiej poniżej 200 KB) albo PDF do 2 MB. Z obrazków usuwamy metadane (np. lokalizację), PDF wysyłamy bez zmian.",
+      "alt": "Opis obrazka",
+      "altHelp": "Widzą go odbiorcy z wyłączonymi obrazkami i czytniki ekranu, np. „Kot patrzący w kalendarz”.",
+      "upload": "Dodaj do biblioteki",
+      "uploading": "Dodawanie…",
+      "uploaded": "Dodano do biblioteki.",
+      "listTitle": "{count, plural, =0 {Biblioteka} one {# plik} few {# pliki} other {# plików}}",
+      "empty": "Biblioteka jest pusta.",
+      "kinds": {
+        "image": "Obrazek",
+        "pdf": "PDF"
+      },
+      "usedIn": "{count, plural, one {Używany w # miejscu} other {Używany w # miejscach}}",
+      "unused": "Nieużywany",
+      "delete": "Usuń",
+      "deleteLabel": "Usuń {name}"
+    },
+    "value": {
+      "title": "Wiadomość z wartością po odmowie",
+      "intro": "Gdy ktoś odpisze „nie jestem zainteresowany” albo „nie teraz”, MailOcean przygotuje tę wiadomość w tym samym wątku: AI dopisze jedno zdanie nawiązujące do odpowiedzi. Nic nie wychodzi samo: wiadomość czeka w Odpowiedziach na zatwierdzenie. Każdy kontakt dostaje ją najwyżej raz w kampanii.",
+      "body": "Treść",
+      "bodyHelp": "Daj coś przydatnego za darmo: poradnik, checklistę, case study. Bez kolejnej oferty. Te same zmienne co w sekwencji; podpis skrzynki i link wypisu dodają się automatycznie. Puste pole wyłącza tę wiadomość.",
+      "image": "Mem (opcjonalnie)",
+      "pdf": "Załącznik PDF (opcjonalnie)",
+      "noPdf": "Bez załącznika",
+      "save": "Zapisz wiadomość z wartością",
+      "saved": "Zapisano.",
+      "off": "Wiadomość z wartością jest wyłączona."
     }
   },
   "unsubscribe": {
@@ -981,7 +1029,8 @@
       "campaign": "Kampania",
       "allCampaigns": "Wszystkie kampanie",
       "showHandled": "Pokaż obsłużone",
-      "label": "Filtruj odpowiedzi"
+      "label": "Filtruj odpowiedzi",
+      "valuePending": "Czeka na wartość"
     },
     "kinds": {
       "reply": "Odpowiedzi",
@@ -1040,11 +1089,21 @@
         "ai_not_configured": "Szkice AI nie są skonfigurowane (brak klucza OpenAI).",
         "ai_failed": "AI nie przygotowało szkicu. Spróbuj ponownie albo napisz sam.",
         "daily_cap": "Ta skrzynka wysłała dziś już dwa razy więcej wiadomości niż jej dzienny limit. Spróbuj jutro.",
-        "send_uncertain": "Nie udało się potwierdzić wysyłki. Wiadomość mogła dotrzeć, choć nie pojawi się w folderze Wysłane ani w rozmowie. Wyślij ponownie tylko, jeśli masz pewność, że nie doszła."
+        "send_uncertain": "Nie udało się potwierdzić wysyłki. Wiadomość mogła dotrzeć, choć nie pojawi się w folderze Wysłane ani w rozmowie. Wyślij ponownie tylko, jeśli masz pewność, że nie doszła.",
+        "value_dismissed": "Ktoś z zespołu odrzucił już tę wiadomość."
       },
       "otherRecipient": "Odpowiedź pójdzie do {to}, a nie do adresu kontaktu ({contact}). Upewnij się, że to właściwa osoba.",
-      "confirmRecipient": "Tak, wyślij do {to}"
-    }
+      "confirmRecipient": "Tak, wyślij do {to}",
+      "value": {
+        "title": "Wiadomość z wartością do zatwierdzenia",
+        "intro": "Przygotowana po odmowie na podstawie szablonu kampanii. Przeczytaj, popraw i wyślij albo odrzuć.",
+        "withImage": "Dołącz mema",
+        "withPdf": "Dołącz {name} ({kb} KB)",
+        "send": "Wyślij wiadomość z wartością",
+        "dismiss": "Odrzuć"
+      }
+    },
+    "valuePending": "Wartość do zatwierdzenia"
   },
   "dashboard": {
     "greeting": "Cześć, {name}",

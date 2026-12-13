@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Server Action arguments include mailbox passwords and API keys: never print them in development logs.
   logging: { serverFunctions: false },
+  // Library uploads (feature 020): PDFs up to 2 MB plus multipart overhead.
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   async headers() {
     return [
       {

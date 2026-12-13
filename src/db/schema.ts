@@ -1,5 +1,21 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  check,
+  customType,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
@@ -255,6 +271,33 @@ export const product = pgTable(
   (table) => [uniqueIndex("product_name_idx").on(sql`lower(${table.name})`)],
 );
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export const MEDIA_KINDS = ["image", "pdf"] as const;
+
+/** Feature 020: memes (images) and PDF files for campaign messages. The file itself lives in the row. */
+export const mediaAsset = pgTable(
+  "media_asset",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: MEDIA_KINDS }).notNull(),
+    name: text("name").notNull(),
+    // Images only: what recipients see when images are off, and what screen readers read.
+    alt: text("alt"),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    data: bytea("data").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check("media_asset_kind_check", sql`${table.kind} in ('image', 'pdf')`),
+    check("media_asset_alt_check", sql`${table.kind} <> 'image' or ${table.alt} is not null`),
+  ],
+);
+
 export const campaign = pgTable(
   "campaign",
   {
@@ -280,6 +323,10 @@ export const campaign = pgTable(
     personalizationSources: text("personalization_sources").array().notNull().default(sql`'{website}'`),
     // Set when a member confirms a (paid) generation: only then do contacts joining later get lines automatically.
     personalizationConfirmedAt: timestamp("personalization_confirmed_at"),
+    // Feature 020: the message offered after a "no" (template; null = off), with an optional meme and PDF.
+    valueBody: text("value_body"),
+    valueImageId: uuid("value_image_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
+    valueAttachmentId: uuid("value_attachment_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -342,6 +389,8 @@ export const campaignVariant = pgTable(
     position: integer("position").notNull(),
     subject: text("subject").notNull().default(""),
     body: text("body").notNull().default(""),
+    // Feature 020: a meme shown under the text (never in the first step).
+    imageId: uuid("image_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
   },
   (table) => [index("campaign_variant_step_idx").on(table.stepId, table.position)],
 );
@@ -500,6 +549,36 @@ export const memberMessage = pgTable(
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [index("member_message_mailbox_idx").on(table.mailboxId, table.sentAt), index("member_message_contact_idx").on(table.contactId)],
+);
+
+export const VALUE_DRAFT_STATUSES = ["pending", "sent", "dismissed"] as const;
+
+/**
+ * Feature 020: the value message prepared after a "no", waiting for a member to send or dismiss it. One per
+ * contact and campaign, whatever its status: a contact who says no twice is offered value once.
+ */
+export const valueDraft = pgTable(
+  "value_draft",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaign.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    replyId: uuid("reply_id").references(() => reply.id, { onDelete: "set null" }),
+    status: text("status", { enum: VALUE_DRAFT_STATUSES }).notNull().default("pending"),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    decidedById: text("decided_by_id").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at"),
+  },
+  (table) => [
+    uniqueIndex("value_draft_campaign_contact_idx").on(table.campaignId, table.contactId),
+    index("value_draft_reply_idx").on(table.replyId),
+    check("value_draft_status_check", sql`${table.status} in ('pending', 'sent', 'dismissed')`),
+  ],
 );
 
 export const WARMUP_PLACEMENTS = ["inbox", "spam", "missing"] as const;

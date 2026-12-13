@@ -666,7 +666,8 @@
     "tabs": {
       "label": "Campaign sections",
       "campaigns": "Campaigns",
-      "products": "Products"
+      "products": "Products",
+      "media": "Library"
     },
     "list": "All campaigns",
     "empty": "No campaigns yet.",
@@ -715,7 +716,16 @@
       "send_transient": "A temporary mail server problem. Try again in a few minutes.",
       "apify_not_configured": "LinkedIn and Google Maps need an Apify key: add it in Integrations → API keys.",
       "personalize_rate_limited": "Too many generation requests this hour. Try again later.",
-      "invalid_line": "A line has 1 to 300 characters."
+      "invalid_line": "A line has 1 to 300 characters.",
+      "unsupported_file": "This file type is not supported. Add a PNG, JPG, GIF or PDF.",
+      "file_too_large": "The file is too large: images up to 500 KB, PDFs up to 2 MB.",
+      "invalid_file": "The file could not be read. Save it again and retry.",
+      "image_too_large": "The image is too large: at most 4096 px per side.",
+      "alt_required": "Add an image description.",
+      "library_full": "The library is full (200 files). Delete unused files.",
+      "media_in_use": "This file is used in a campaign. Remove it from steps and value messages first.",
+      "invalid_media": "The chosen file is no longer in the library. Reload the page.",
+      "meme_first_step": "The first message cannot contain a meme. Move it to a follow-up or remove it."
     },
     "products": {
       "title": "Products and services",
@@ -809,7 +819,11 @@
         "replaceBody": "The AI draft replaces the steps in the editor. The saved sequence changes only when you click \"Save sequence\".",
         "replace": "Replace"
       },
-      "aiLine": "AI opening line"
+      "aiLine": "AI opening line",
+      "meme": "Meme in step {number}, variant {letter}",
+      "noMeme": "No meme",
+      "memeHelp": "One image under the message text. A variant with and one without a meme make a good A/B test.",
+      "memeEmpty": "The library is empty. Add memes and files in the Library tab."
     },
     "audience": {
       "title": "Recipients and mailboxes",
@@ -962,6 +976,40 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {page} of {pages}"
+    },
+    "media": {
+      "title": "Meme and file library",
+      "uploadTitle": "Add a meme or PDF",
+      "intro": "Memes go into follow-ups and value messages as an image in the email body. A PDF (a guide, say) can be attached to the value message.",
+      "file": "File",
+      "fileHelp": "PNG, JPG or GIF up to 500 KB (ideally under 200 KB), or a PDF up to 2 MB. Images lose their metadata (such as location); PDFs are sent as they are.",
+      "alt": "Image description",
+      "altHelp": "Shown to recipients with images turned off and read by screen readers, e.g. “Cat staring at a calendar”.",
+      "upload": "Add to library",
+      "uploading": "Adding…",
+      "uploaded": "Added to the library.",
+      "listTitle": "{count, plural, =0 {Library} one {# file} other {# files}}",
+      "empty": "The library is empty.",
+      "kinds": {
+        "image": "Image",
+        "pdf": "PDF"
+      },
+      "usedIn": "{count, plural, one {Used in # place} other {Used in # places}}",
+      "unused": "Not used",
+      "delete": "Delete",
+      "deleteLabel": "Delete {name}"
+    },
+    "value": {
+      "title": "Value message after a no",
+      "intro": "When someone replies “not interested” or “not now”, MailOcean prepares this message in the same thread, with one AI sentence that refers to their reply. Nothing goes out on its own: the message waits in Replies for approval. Each contact gets it at most once per campaign.",
+      "body": "Text",
+      "bodyHelp": "Give something useful for free: a guide, a checklist, a case study. No further pitch. Same variables as in the sequence; the mailbox signature and the unsubscribe link are added automatically. An empty field turns this message off.",
+      "image": "Meme (optional)",
+      "pdf": "PDF attachment (optional)",
+      "noPdf": "No attachment",
+      "save": "Save value message",
+      "saved": "Saved.",
+      "off": "The value message is off."
     }
   },
   "unsubscribe": {
@@ -981,7 +1029,8 @@
       "campaign": "Campaign",
       "allCampaigns": "All campaigns",
       "showHandled": "Show handled",
-      "label": "Filter replies"
+      "label": "Filter replies",
+      "valuePending": "Value waiting"
     },
     "kinds": {
       "reply": "Replies",
@@ -1040,11 +1089,21 @@
         "ai_not_configured": "AI drafts are not set up (no OpenAI key).",
         "ai_failed": "The AI could not write a draft. Try again or write it yourself.",
         "daily_cap": "This mailbox has already sent twice its daily limit today. Try again tomorrow.",
-        "send_uncertain": "The send could not be confirmed. The message may have arrived, though it will not appear in Sent or in the conversation. Send again only if you are sure it did not arrive."
+        "send_uncertain": "The send could not be confirmed. The message may have arrived, though it will not appear in Sent or in the conversation. Send again only if you are sure it did not arrive.",
+        "value_dismissed": "Someone on the team has already dismissed this message."
       },
       "otherRecipient": "The answer goes to {to}, not to the contact's address ({contact}). Make sure this is the right person.",
-      "confirmRecipient": "Yes, send to {to}"
-    }
+      "confirmRecipient": "Yes, send to {to}",
+      "value": {
+        "title": "Value message to approve",
+        "intro": "Prepared after a no from the campaign's template. Read it, edit it, then send or dismiss it.",
+        "withImage": "Include the meme",
+        "withPdf": "Attach {name} ({kb} KB)",
+        "send": "Send value message",
+        "dismiss": "Dismiss"
+      }
+    },
+    "valuePending": "Value to approve"
   },
   "dashboard": {
     "greeting": "Hi, {name}",

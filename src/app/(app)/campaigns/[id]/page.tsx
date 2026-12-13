@@ -8,6 +8,7 @@ import { DEFAULT_UNSUBSCRIBE_TEXT } from "@/lib/compose-message";
 import { DEFAULT_LINE_INSTRUCTION } from "@/lib/ai-line";
 import { apifyConfigured } from "@/lib/apify";
 import { withoutQueryValues } from "@/lib/db";
+import { mediaOptions } from "@/lib/media";
 import { listLines } from "@/lib/personalization";
 import { campaignStats } from "@/lib/sending";
 import { variantStats } from "@/lib/stats";
@@ -16,6 +17,7 @@ import { AudienceForm, DeleteCampaign, LaunchControls, ScheduleForm, SettingsFor
 import { Personalization } from "./personalization";
 import { Preview } from "./preview";
 import { SequenceEditor } from "./sequence-editor";
+import { ValueMessage } from "./value-message";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,7 +33,7 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
   if (!UUID.test(id)) notFound();
   const data = await getCampaign(id);
   if (!data) notFound();
-  const [products, options, known, readiness, stats, variants, lines, t, locale] = await Promise.all([
+  const [products, options, known, readiness, stats, variants, lines, media, t, locale] = await Promise.all([
     listProducts(),
     audienceOptions(),
     knownVariables(id),
@@ -39,6 +41,7 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
     campaignStats(id),
     variantStats(id),
     withoutQueryValues(listLines(id, "all", 0)),
+    mediaOptions(),
     getTranslations("campaigns"),
     getLocale(),
   ]);
@@ -178,7 +181,20 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
         <h3 id="sequence" className="text-base font-semibold">
           {t("sequence.title")}
         </h3>
-        <SequenceEditor campaignId={id} initialSteps={data.steps} known={[...known]} hasProduct={data.productId !== null} businessDays={data.businessDays} />
+        <SequenceEditor campaignId={id} initialSteps={data.steps} known={[...known]} hasProduct={data.productId !== null} businessDays={data.businessDays} images={media.images} />
+      </section>
+
+      <section aria-labelledby="value" className="glass-dense grid gap-3 rounded-lg p-5">
+        <h3 id="value" className="text-base font-semibold">
+          {t("value.title")}
+        </h3>
+        <ValueMessage
+          campaignId={id}
+          initial={{ body: data.valueBody ?? "", imageId: data.valueImageId, attachmentId: data.valueAttachmentId }}
+          known={[...known]}
+          images={media.images}
+          pdfs={media.pdfs}
+        />
       </section>
 
       <section aria-labelledby="audience" className="glass-dense grid gap-3 rounded-lg p-5">

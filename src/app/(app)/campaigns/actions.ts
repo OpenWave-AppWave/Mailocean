@@ -16,6 +16,7 @@ import {
   saveProduct,
   saveSchedule,
   saveSequence,
+  saveValueMessage,
   searchAudience,
   updateCampaignSettings,
 } from "@/lib/campaigns";
@@ -94,7 +95,7 @@ const sequenceInput = z
     z.object({
       id: id.optional(),
       delayDays: z.number().int().min(0).max(60),
-      variants: z.array(z.object({ id: id.optional(), subject: templateText(200), body: templateText(10_000) })).min(1).max(5),
+      variants: z.array(z.object({ id: id.optional(), subject: templateText(200), body: templateText(10_000), imageId: id.nullable().optional() })).min(1).max(5),
     }),
   )
   .min(1)
@@ -110,6 +111,22 @@ export async function saveSequenceAction(campaignId: string, steps: SequenceForm
   if (!result.ok) return result;
   refresh();
   return { ok: true, steps: await getSequence(campaignId) } as const;
+}
+
+const valueMessageInput = z.object({
+  body: templateText(10_000).transform((s) => s.trim() || null),
+  imageId: id.nullable(),
+  attachmentId: id.nullable(),
+});
+
+export async function saveValueMessageAction(campaignId: string, input: z.input<typeof valueMessageInput>) {
+  await requireMember();
+  const parsed = valueMessageInput.safeParse(input);
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+  const result = await saveValueMessage(campaignId, parsed.data);
+  refresh();
+  return result;
 }
 
 export async function saveAudienceAction(campaignId: string, input: { listIds: string[]; mailboxIds: string[] }) {

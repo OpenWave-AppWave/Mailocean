@@ -29,6 +29,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     campaignId: UUID.test(one(params.campaign)) ? one(params.campaign) : undefined,
     kind: KINDS.find((k) => k === one(params.kind)) ?? "reply",
     showHandled: one(params.handled) === "1",
+    valuePending: one(params.value) === "1",
   };
   const [replies, campaigns, t, format] = await Promise.all([withoutQueryValues(listReplies(filter)), listCampaigns(), getTranslations("inbox"), getFormatter()]);
 
@@ -71,6 +72,10 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
           <input type="checkbox" name="handled" value="1" defaultChecked={filter.showHandled} className="size-4 accent-[var(--brand-ink)]" />
           {t("filters.showHandled")}
         </label>
+        <label className="flex h-9 items-center gap-2 text-sm">
+          <input type="checkbox" name="value" value="1" defaultChecked={filter.valuePending} className="size-4 accent-[var(--brand-ink)]" />
+          {t("filters.valuePending")}
+        </label>
       </LiveFilterForm>
 
       <section aria-labelledby="replies-title" className="glass-dense grid gap-1 rounded-lg p-2 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60 sm:p-3">
@@ -103,7 +108,8 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
                     <span className="truncate text-sm">{r.summary ?? r.subject}</span>
                     {r.summary && <span className="truncate text-xs text-muted-foreground">{r.subject}</span>}
                   </span>
-                  <span className="flex items-center gap-3">
+                  <span className="flex flex-wrap items-center gap-3">
+                    {r.valuePending && <span className="animate-pop rounded-full bg-brand/15 px-2 py-0.5 text-xs font-medium text-brand-ink">{t("valuePending")}</span>}
                     {filter.kind === "reply" && <CategoryBadge category={r.category} />}
                     <span className="text-xs text-text-secondary tabular-nums">{format.dateTime(r.receivedAt, { dateStyle: "short", timeStyle: "short" })}</span>
                   </span>

@@ -21,6 +21,7 @@ import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
+import { loadImage } from "@/lib/media";
 import { appendToSent, createSmtpTransport, type Credentials, type Dkim, mapConnectionError, withDeadline } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
 import { decryptSecret } from "@/lib/secrets";
@@ -62,6 +63,8 @@ export const smtpSender: Sender = async (mail) => {
     to: mail.to,
     subject: mail.message.subject,
     text: mail.message.text,
+    html: mail.message.html,
+    attachments: mail.message.attachments,
     messageId: mail.message.messageId,
     headers: mail.message.headers,
   })
@@ -89,7 +92,7 @@ export const smtpSender: Sender = async (mail) => {
 };
 
 /** Absolute links for the footer and the one-click header; without a public URL nothing may be sent. */
-function unsubscribeLinks(linkId: string | null) {
+export function unsubscribeLinks(linkId: string | null) {
   const base = process.env.BETTER_AUTH_URL;
   if (!base) throw new Error("BETTER_AUTH_URL is not set: unsubscribe links would not work");
   const token = linkId ? unsubscribeToken(linkId) : "test";
@@ -97,7 +100,7 @@ function unsubscribeLinks(linkId: string | null) {
 }
 
 /** The link row for the address that receives this mail; reused for every later message to it. */
-async function unsubscribeLinkFor(contactId: string, email: string) {
+export async function unsubscribeLinkFor(contactId: string, email: string) {
   await db.insert(unsubscribeLink).values({ contactId, email }).onConflictDoNothing();
   const [row] = await db
     .select({ id: unsubscribeLink.id })
@@ -196,6 +199,8 @@ async function renderStep(campaignId: string, person: typeof contact.$inferSelec
     nextDelay: steps[stepIndex + 1]?.delayDays ?? 0,
     subject: renderTemplate(variant.subject, values, `${seed}:subject`).text,
     body: renderTemplate(variant.body, values, `${seed}:body`).text,
+    // Memes never go into the first message, whatever an older row says.
+    image: stepIndex > 0 && variant.imageId ? await loadImage(variant.imageId) : null,
   };
 }
 
@@ -351,6 +356,7 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
     unsubscribeText: c.unsubscribeText ?? DEFAULT_UNSUBSCRIBE_TEXT.pl,
     ...unsubscribeLinks(await unsubscribeLinkFor(person.person.id, person.person.email)),
     thread: enrolment.threadMessageId && enrolment.threadSubject ? { messageId: enrolment.threadMessageId, subject: enrolment.threadSubject } : null,
+    image: rendered.image,
   });
   const name = [person.person.firstName, person.person.lastName].filter(Boolean).join(" ");
   const outgoing: OutgoingMail = {
@@ -538,6 +544,7 @@ export async function sendTest(
     unsubscribeText: c.unsubscribeText ?? DEFAULT_UNSUBSCRIBE_TEXT.pl,
     ...unsubscribeLinks(null),
     thread: null,
+    image: rendered.image,
   });
   const outcome = await sender({
     smtp: { host: box.box.smtpHost, port: box.box.smtpPort },
