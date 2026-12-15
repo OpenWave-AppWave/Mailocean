@@ -24,7 +24,7 @@ export function WarmupForm({ id, initial }: { id: string; initial: { enabled: bo
         const known = ["invalid_warmup", "warmup_unverified", "mailbox_unavailable", "rate_limited"];
         return setMessage({ error: t(`errors.${known.includes(result.error) ? result.error : "generic"}`) });
       }
-      setMessage({ success: t("saved") });
+      setMessage({ success: "queued" in result && result.queued && !initial.enabled ? t("queued") : t("saved") });
       router.refresh();
     });
   }
@@ -68,7 +68,7 @@ export function WarmupForm({ id, initial }: { id: string; initial: { enabled: bo
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button pending={pending} type="submit">
-          {pending ? (values.enabled && !initial.enabled ? t("checking") : t("saving")) : t("save")}
+          {pending ? t("saving") : t("save")}
         </Button>
         {(message.error || message.success) && <FormMessage error={message.error} success={message.success} />}
       </div>

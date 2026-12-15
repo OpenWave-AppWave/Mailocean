@@ -193,7 +193,8 @@
       "usage": "Dziś wysłane",
       "domain": "Domena",
       "checked": "Ostatni test",
-      "addedBy": "Dodał(a)"
+      "addedBy": "Dodał(a)",
+      "warmup": "Rozgrzewka"
     },
     "status": {
       "ok": "Działa",
@@ -300,14 +301,16 @@
         "spam": "Spam lub brak (7 dni)"
       },
       "week": "Ostatnie 7 dni: {inbox} w Odebranych, {spam} w spamie, {missing} nie dotarło.",
-      "checking": "Sprawdzam skrzynkę…",
       "errors": {
         "generic": "Nie udało się zapisać.",
         "invalid_warmup": "Sprawdź wartości: 5–40 dziennie, odpowiedzi 0–50%.",
         "warmup_unverified": "Wiadomość testowa wysłana z tej skrzynki na jej własny adres nie dotarła do niej przez IMAP. Sprawdź, czy adres i login należą do tego samego konta.",
         "mailbox_unavailable": "Skrzynka nie działa. Najpierw napraw połączenie.",
         "rate_limited": "Za dużo prób naraz. Odczekaj minutę."
-      }
+      },
+      "starting": "Rozgrzewka startuje: najpierw musi dotrzeć wiadomość kontrolna wysłana z tej skrzynki do niej samej. Trwa to minutę lub dwie; możesz opuścić stronę.",
+      "startFailed": "Rozgrzewka nie ruszyła. {reason}",
+      "queued": "Zapisano. Rozgrzewka ruszy za minutę lub dwie, gdy dotrze wiadomość kontrolna."
     },
     "addMany": "Dodaj wiele",
     "import": {
@@ -326,7 +329,7 @@
       "tooMany": "Użyte zostanie tylko pierwsze {max} wierszy.",
       "dailyLimit": "Limit dzienny",
       "interval": "Minuty między wysyłkami",
-      "warmup": "Włącz rozgrzewkę",
+      "warmup": "Włącz rozgrzewkę (startuje w tle po wiadomości kontrolnej)",
       "optionsHelp": "Dotyczy wierszy bez własnego limitu. Każda skrzynka zostaje dodana dopiero, gdy działa logowanie SMTP i IMAP; hasła są szyfrowane i nigdzie nie są pokazywane.",
       "columns": {
         "line": "Wiersz",
@@ -339,7 +342,6 @@
       "waiting": "Gotowa",
       "working": "Łączenie…",
       "connected": "Dodana",
-      "warmupFailed": "Rozgrzewka nie ruszyła: {reason}",
       "progress": "Dodane: {done}, nieudane: {failed}",
       "start": "Połącz {count, plural, one {# skrzynkę} few {# skrzynki} many {# skrzynek} other {# skrzynki}}",
       "retry": "Spróbuj ponownie ({count})",
@@ -377,6 +379,62 @@
       "remove": "Usuń",
       "removeFrom": "Usuń z kampanii {name}",
       "failed": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie."
+    },
+    "filters": {
+      "label": "Filtruj skrzynki",
+      "search": "Szukaj",
+      "searchPlaceholder": "Adres lub nazwa",
+      "state": "Stan",
+      "any": "Dowolny",
+      "states": {
+        "working": "Działa",
+        "broken": "Nie działa",
+        "paused": "Wstrzymana"
+      },
+      "warmup": "Rozgrzewka",
+      "warmups": {
+        "on": "Włączona",
+        "starting": "Uruchamianie…",
+        "failed": "Nie ruszyła",
+        "off": "Wyłączona"
+      },
+      "provider": "Dostawca",
+      "domain": "Domena",
+      "allDomains": "Wszystkie domeny",
+      "clear": "Wyczyść filtry",
+      "none": "Żadna skrzynka nie pasuje do filtrów."
+    },
+    "providers": {
+      "gmail": "Gmail",
+      "google_workspace": "Google Workspace",
+      "generic": "Inny (SMTP/IMAP)",
+      "microsoft": "Microsoft 365"
+    },
+    "bulk": {
+      "count": "{count, plural, one {# skrzynka} few {# skrzynki} many {# skrzynek} other {# skrzynki}}",
+      "selected": "{count, plural, one {Zaznaczono #} other {Zaznaczono #}}",
+      "selectAll": "Zaznacz wszystkie widoczne skrzynki",
+      "select": "Zaznacz {email}",
+      "actions": {
+        "warmup_on": "Włącz rozgrzewkę",
+        "warmup_off": "Wyłącz rozgrzewkę",
+        "pause": "Wstrzymaj",
+        "resume": "Wznów"
+      },
+      "done": {
+        "warmup_on": "{count, plural, =0 {Nic do uruchomienia: rozgrzewka już działa lub startuje.} one {Rozgrzewka ruszy dla # skrzynki za minutę lub dwie.} other {Rozgrzewka ruszy dla # skrzynek za minutę lub dwie.}}",
+        "warmup_off": "{count, plural, =0 {Rozgrzewka była już wyłączona.} one {Wyłączono rozgrzewkę dla # skrzynki.} other {Wyłączono rozgrzewkę dla # skrzynek.}}",
+        "pause": "{count, plural, =0 {Już wstrzymane.} one {Wstrzymano # skrzynkę.} few {Wstrzymano # skrzynki.} other {Wstrzymano # skrzynek.}}",
+        "resume": "{count, plural, =0 {Już działają.} one {Wznowiono # skrzynkę.} few {Wznowiono # skrzynki.} other {Wznowiono # skrzynek.}}"
+      },
+      "errors": {
+        "rate_limited": "Za dużo zmian w ciągu minuty. Poczekaj chwilę.",
+        "generic": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie."
+      },
+      "turnOn": "Włącz",
+      "turnOff": "Wyłącz",
+      "rowOn": "Włącz rozgrzewkę dla {email}",
+      "rowOff": "Wyłącz rozgrzewkę dla {email}"
     }
   },
   "domains": {

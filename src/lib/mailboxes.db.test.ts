@@ -13,6 +13,7 @@ import {
   connectMailbox,
   getMailbox,
   listMailboxes,
+  setMailboxesPaused,
   type MailboxSettings,
   updateMailbox,
 } from "@/lib/mailboxes";
@@ -178,5 +179,44 @@ describe("addMailbox (form and bulk import)", () => {
     expect(checked).toEqual([found.domainId]);
 
     expect(await addMailbox(actor, { ...base, email: address(domain) }, { discover: generic, tester: wrongPassword, checkDns })).toEqual({ ok: false, error: "imap_wrong_password" });
+  });
+});
+
+describe("mailbox list filters and bulk changes", () => {
+  it("filters by text, state, warm-up, provider and domain, and pauses many at once", async () => {
+    const domain = `${randomBytes(3).toString("hex")}.example.test`;
+    const add = async (local: string) => {
+      const created = await connectMailbox(actor, { ...settings, email: `${local}@${domain}`, password: "p", provider: "generic", displayName: local === "anna" ? "Anna 100%_x" : "Ola" }, works);
+      if (!created.ok) throw new Error(created.error);
+      return created.id;
+    };
+    const [anna, bartek, celina] = [await add("anna"), await add("bartek"), await add("celina")];
+    const domainId = (await getMailbox(anna))!.domainId;
+    await db.update(mailbox).set({ status: "auth_failed" }).where(eq(mailbox.id, bartek));
+    await db.update(mailbox).set({ warmupEnabled: true }).where(eq(mailbox.id, celina));
+    await db.update(mailbox).set({ warmupRequestedAt: new Date() }).where(eq(mailbox.id, anna));
+    const ids = async (filters: Parameters<typeof listMailboxes>[0]) => (await listMailboxes({ domainId, ...filters })).map((m) => m.id).sort();
+
+    expect(await ids({})).toEqual([anna, bartek, celina].sort());
+    // LIKE wildcards in the search are literal.
+    expect(await ids({ q: "100%_" })).toEqual([anna]);
+    expect(await ids({ q: "a%n" })).toEqual([]);
+    expect(await ids({ state: "broken" })).toEqual([bartek]);
+    expect(await ids({ warmup: "on" })).toEqual([celina]);
+    expect(await ids({ warmup: "starting" })).toEqual([anna]);
+    expect(await ids({ warmup: "off" })).toEqual([bartek]);
+    expect(await ids({ provider: "gmail" })).toEqual([]);
+
+    expect(await setMailboxesPaused([anna, bartek], true)).toBe(2);
+    expect(await setMailboxesPaused([anna, bartek], true)).toBe(0);
+    expect(await ids({ state: "paused" })).toEqual([anna, bartek].sort());
+    expect(await ids({ state: "working" })).toEqual([celina]);
+
+    // Another login must prove the address again: a queued warm-up start is dropped with the old login.
+    await db.update(mailbox).set({ warmupRequestedAt: new Date() }).where(eq(mailbox.id, celina));
+    expect(await updateMailbox(celina, { ...settings, username: "someone-else", password: null }, works)).toEqual({ ok: true });
+    const [after] = await db.select({ enabled: mailbox.warmupEnabled, requested: mailbox.warmupRequestedAt }).from(mailbox).where(eq(mailbox.id, celina));
+    expect(after).toEqual({ enabled: false, requested: null });
+    await db.update(mailbox).set({ warmupEnabled: false, warmupRequestedAt: null }).where(eq(mailbox.domainId, domainId));
   });
 });

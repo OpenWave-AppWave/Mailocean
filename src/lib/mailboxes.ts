@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { mailbox, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
@@ -7,7 +7,7 @@ import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain
 import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
 import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
 import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
-import { DAILY_CAP, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
+import { DAILY_CAP, type Discovery, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, normalizeEmail, type Result } from "@/lib/team";
 
@@ -100,12 +100,29 @@ export type NewMailbox = Omit<MailboxSettings, "smtp" | "imap"> & { email: strin
  * missing servers too; the daily limit must fit the provider; both logins are tested before anything is stored.
  * The domain's DNS is checked unless that happened in the last 10 minutes (a bulk import shares domains).
  */
+// A bulk import adds many mailboxes of one domain: its DNS answer is looked up once per 10 minutes.
+const discoveries = new Map<string, { at: number; result: Promise<Discovery> }>();
+function discoverOnce(email: string) {
+  const domain = email.split("@")[1] ?? "";
+  const hit = discoveries.get(domain);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.result;
+  if (discoveries.size > 1000) discoveries.clear();
+  const result = discoverMailSettings(email);
+  discoveries.set(domain, { at: Date.now(), result });
+  // Only real answers are kept: "nothing found" may be a DNS timeout and must not stick for the whole import.
+  result.then(
+    (d) => d.kind === "settings" && d.source === "manual" && discoveries.delete(domain),
+    () => discoveries.delete(domain),
+  );
+  return result;
+}
+
 export async function addMailbox(
   actorId: string,
   input: NewMailbox,
   deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
 ): Promise<Result<{ id: string; domainId: string }>> {
-  const discovery = await (deps.discover ?? discoverMailSettings)(input.email);
+  const discovery = await (deps.discover ?? discoverOnce)(input.email);
   // Microsoft 365 signs in with OAuth only: the member connects it with "Connect with Microsoft".
   if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_signin" };
   if (input.dailyLimit > DAILY_CAP[discovery.provider]) return { ok: false, error: "limit_too_high" };
@@ -119,13 +136,23 @@ export async function addMailbox(
   return result;
 }
 
-/** Checks a domain's DNS unless that happened in the last 10 minutes (a bulk import shares domains). */
+const checkingDomains = new Set<string>();
+
+/**
+ * Starts a domain's DNS check unless one ran in the last 10 minutes or is running (a bulk import shares domains).
+ * The member does not wait for it: DNS trouble never undoes a connected mailbox, the domain page shows the result.
+ */
 async function checkDomainSoon(domainId: string, checkDns: (domainId: string) => Promise<unknown> = checkDomain) {
+  if (checkingDomains.has(domainId)) return;
+  checkingDomains.add(domainId);
   const [domain] = await db.select({ checkedAt: sendingDomain.dnsCheckedAt }).from(sendingDomain).where(eq(sendingDomain.id, domainId));
-  if (!domain?.checkedAt || Date.now() - domain.checkedAt.getTime() > 10 * 60_000) {
-    // DNS trouble never undoes a connected mailbox; the domain page shows the result of the next check.
-    await checkDns(domainId).catch(() => undefined);
+  if (domain?.checkedAt && Date.now() - domain.checkedAt.getTime() <= 10 * 60_000) {
+    checkingDomains.delete(domainId);
+    return;
   }
+  void checkDns(domainId)
+    .catch(() => undefined)
+    .finally(() => checkingDomains.delete(domainId));
 }
 
 /** Adds a Microsoft 365 / Outlook.com mailbox after "Connect with Microsoft": fixed servers, OAuth sign-in tested. */
@@ -181,7 +208,8 @@ export async function updateMailbox(
       updatedAt: new Date(),
       ...(password && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
       // Another login may not receive this address: warm-up must prove it again (feature 009).
-      ...(connectionChanged && { warmupEnabled: false }),
+      // A probe already running proved the old login: drop a queued start too.
+      ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
       // Another IMAP account or server: its UIDs mean nothing for the old cursor.
       ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
     })
@@ -238,7 +266,7 @@ async function forEachLimited(job: string, ids: string[], task: (id: string) => 
       }
     }
   };
-  await Promise.all(Array.from({ length: 5 }, lane));
+  await Promise.all(Array.from({ length: 10 }, lane));
   return ids.length;
 }
 
@@ -256,6 +284,16 @@ export async function checkAllMailboxes(tester: Tester = testConnection) {
 export async function setMailboxPaused(id: string, paused: boolean): Promise<Result> {
   const [updated] = await db.update(mailbox).set({ paused, updatedAt: new Date() }).where(eq(mailbox.id, id)).returning({ id: mailbox.id });
   return updated ? { ok: true } : { ok: false, error: "not_found" };
+}
+
+/** Bulk pause or resume from the list; returns how many changed. */
+export async function setMailboxesPaused(ids: string[], paused: boolean) {
+  const changed = await db
+    .update(mailbox)
+    .set({ paused, updatedAt: new Date() })
+    .where(and(inArray(mailbox.id, ids), ne(mailbox.paused, paused)))
+    .returning({ id: mailbox.id });
+  return changed.length;
 }
 
 export async function deleteMailbox(id: string): Promise<Result> {
@@ -293,16 +331,61 @@ const publicColumns = {
   domain: sendingDomain.name,
   dnsCheck: sendingDomain.dnsCheck,
   createdBy: user.name,
+  warmupEnabled: mailbox.warmupEnabled,
+  warmupRequestedAt: mailbox.warmupRequestedAt,
+  warmupError: mailbox.warmupError,
 };
 
-/** Never selects the password column. */
-export function listMailboxes() {
+export const MAILBOX_STATES = ["working", "broken", "paused"] as const;
+export const WARMUP_STATES = ["on", "starting", "failed", "off"] as const;
+export type MailboxFilters = {
+  q?: string;
+  state?: (typeof MAILBOX_STATES)[number];
+  warmup?: (typeof WARMUP_STATES)[number];
+  provider?: Provider;
+  domainId?: string;
+};
+
+const STATE_WHERE: Record<(typeof MAILBOX_STATES)[number], SQL | undefined> = {
+  working: and(eq(mailbox.paused, false), eq(mailbox.status, "ok")),
+  broken: and(eq(mailbox.paused, false), ne(mailbox.status, "ok")),
+  paused: eq(mailbox.paused, true),
+};
+const WARMUP_WHERE: Record<(typeof WARMUP_STATES)[number], SQL | undefined> = {
+  on: eq(mailbox.warmupEnabled, true),
+  starting: isNotNull(mailbox.warmupRequestedAt),
+  failed: and(eq(mailbox.warmupEnabled, false), isNull(mailbox.warmupRequestedAt), isNotNull(mailbox.warmupError)),
+  off: and(eq(mailbox.warmupEnabled, false), isNull(mailbox.warmupRequestedAt)),
+};
+
+/** The mailbox list with its filters (feature 022). Never selects the password column. */
+export function listMailboxes(filters: MailboxFilters = {}) {
+  const q = filters.q?.trim();
+  const pattern = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
   return db
     .select(publicColumns)
     .from(mailbox)
     .innerJoin(sendingDomain, eq(sendingDomain.id, mailbox.domainId))
     .innerJoin(user, eq(user.id, mailbox.createdById))
+    .where(
+      and(
+        pattern ? or(ilike(mailbox.email, pattern), ilike(mailbox.displayName, pattern)) : undefined,
+        filters.state && STATE_WHERE[filters.state],
+        filters.warmup && WARMUP_WHERE[filters.warmup],
+        filters.provider && eq(mailbox.provider, filters.provider),
+        filters.domainId ? eq(mailbox.domainId, filters.domainId) : undefined,
+      ),
+    )
     .orderBy(asc(mailbox.email));
+}
+
+/** Domains that have mailboxes, for the list's domain filter. */
+export function mailboxDomains() {
+  return db
+    .selectDistinct({ id: sendingDomain.id, name: sendingDomain.name })
+    .from(sendingDomain)
+    .innerJoin(mailbox, eq(mailbox.domainId, sendingDomain.id))
+    .orderBy(asc(sendingDomain.name));
 }
 
 export async function getMailbox(id: string) {

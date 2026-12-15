@@ -16,7 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteMailboxAction, setMailboxPausedAction, testMailboxAction, updateMailboxAction } from "../actions";
+import { deleteMailboxAction, setMailboxPausedAction, updateMailboxAction } from "../actions";
 import { errorText } from "../error-text";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
 
@@ -70,12 +70,24 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
       if (success) setMessage({ success });
       after?.();
     });
+  // The test takes up to 20 s: its own state and a route handler, so pausing or leaving the page stays possible.
+  const [testing, setTesting] = useState(false);
+  const test = async () => {
+    setTesting(true);
+    setMessage({});
+    const result: { ok: boolean; error?: string } = await fetch(`/api/mailboxes/${id}/test`, { method: "POST" })
+      .then((r) => r.json())
+      .catch(() => ({ ok: false, error: "generic" }));
+    setTesting(false);
+    setMessage(result.ok ? { success: t("mailboxes.detail.tested") } : { error: errorText(t, result.error ?? "generic") });
+    router.refresh();
+  };
 
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
-        <Button pending={pending} variant="secondary" onClick={() => run(() => testMailboxAction(id), t("mailboxes.detail.tested"))}>
-          {pending ? t("mailboxes.detail.testing") : t("mailboxes.detail.test")}
+        <Button pending={testing} variant="secondary" onClick={test}>
+          {testing ? t("mailboxes.detail.testing") : t("mailboxes.detail.test")}
         </Button>
         <Button variant="secondary" disabled={pending} onClick={() => run(() => setMailboxPausedAction(id, !paused))}>
           {paused ? t("mailboxes.detail.resume") : t("mailboxes.detail.pause")}

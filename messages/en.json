@@ -193,7 +193,8 @@
       "usage": "Sent today",
       "domain": "Domain",
       "checked": "Last test",
-      "addedBy": "Added by"
+      "addedBy": "Added by",
+      "warmup": "Warm-up"
     },
     "status": {
       "ok": "Working",
@@ -300,14 +301,16 @@
         "spam": "Spam or missing (7 days)"
       },
       "week": "Last 7 days: {inbox} in the inbox, {spam} in spam, {missing} did not arrive.",
-      "checking": "Checking the mailbox…",
       "errors": {
         "generic": "Could not save.",
         "invalid_warmup": "Check the values: 5–40 a day, replies 0–50%.",
         "warmup_unverified": "A test message sent from this mailbox to its own address did not show up over IMAP. Check that the address and the login belong to the same account.",
         "mailbox_unavailable": "The mailbox is not working. Fix the connection first.",
         "rate_limited": "Too many attempts at once. Wait a minute."
-      }
+      },
+      "starting": "Warm-up is starting: a check message from this mailbox to itself must arrive first. This takes a minute or two; you can leave the page.",
+      "startFailed": "Warm-up did not start. {reason}",
+      "queued": "Saved. Warm-up starts in a minute or two, after a check message arrives."
     },
     "addMany": "Add many",
     "import": {
@@ -326,7 +329,7 @@
       "tooMany": "Only the first {max} rows are used.",
       "dailyLimit": "Daily limit",
       "interval": "Minutes between sends",
-      "warmup": "Turn warm-up on",
+      "warmup": "Turn warm-up on (starts in the background after a check message)",
       "optionsHelp": "Used for rows that do not set their own limit. Each mailbox is connected only after its SMTP and IMAP logins work; passwords are stored encrypted and never shown.",
       "columns": {
         "line": "Row",
@@ -339,7 +342,6 @@
       "waiting": "Ready",
       "working": "Connecting…",
       "connected": "Connected",
-      "warmupFailed": "Warm-up not started: {reason}",
       "progress": "Connected: {done}, failed: {failed}",
       "start": "Connect {count, plural, one {# mailbox} other {# mailboxes}}",
       "retry": "Try {count, plural, one {# mailbox} other {# mailboxes}} again",
@@ -377,6 +379,62 @@
       "remove": "Remove",
       "removeFrom": "Remove from {name}",
       "failed": "Could not save. Refresh the page and try again."
+    },
+    "filters": {
+      "label": "Filter mailboxes",
+      "search": "Search",
+      "searchPlaceholder": "Address or name",
+      "state": "Status",
+      "any": "Any",
+      "states": {
+        "working": "Working",
+        "broken": "Not working",
+        "paused": "Paused"
+      },
+      "warmup": "Warm-up",
+      "warmups": {
+        "on": "On",
+        "starting": "Starting…",
+        "failed": "Did not start",
+        "off": "Off"
+      },
+      "provider": "Provider",
+      "domain": "Domain",
+      "allDomains": "All domains",
+      "clear": "Clear filters",
+      "none": "No mailbox matches these filters."
+    },
+    "providers": {
+      "gmail": "Gmail",
+      "google_workspace": "Google Workspace",
+      "generic": "Other (SMTP/IMAP)",
+      "microsoft": "Microsoft 365"
+    },
+    "bulk": {
+      "count": "{count, plural, one {# mailbox} other {# mailboxes}}",
+      "selected": "{count, plural, one {# selected} other {# selected}}",
+      "selectAll": "Select all shown mailboxes",
+      "select": "Select {email}",
+      "actions": {
+        "warmup_on": "Turn warm-up on",
+        "warmup_off": "Turn warm-up off",
+        "pause": "Pause",
+        "resume": "Resume"
+      },
+      "done": {
+        "warmup_on": "{count, plural, =0 {Nothing to start: warm-up is already on or starting.} one {Warm-up starts for # mailbox in a minute or two.} other {Warm-up starts for # mailboxes in a minute or two.}}",
+        "warmup_off": "{count, plural, =0 {Warm-up was already off.} one {Warm-up off for # mailbox.} other {Warm-up off for # mailboxes.}}",
+        "pause": "{count, plural, =0 {Already paused.} one {# mailbox paused.} other {# mailboxes paused.}}",
+        "resume": "{count, plural, =0 {Already working.} one {# mailbox resumed.} other {# mailboxes resumed.}}"
+      },
+      "errors": {
+        "rate_limited": "Too many changes in a minute. Wait a moment.",
+        "generic": "Could not save. Refresh the page and try again."
+      },
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "rowOn": "Turn on warm-up for {email}",
+      "rowOff": "Turn off warm-up for {email}"
     }
   },
   "domains": {

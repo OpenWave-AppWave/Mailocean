@@ -12,6 +12,7 @@ import { MicrosoftReconnect } from "../microsoft-connect";
 import { EditMailboxForm, MailboxControls } from "./mailbox-forms";
 import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -96,7 +97,17 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           <p className="text-xs text-text-secondary">{t("mailboxes.warmup.week", { inbox: warmup.inbox, spam: warmup.spam, missing: warmup.missing })}</p>
         )}
         {warmup.enabled && warmup.pool < 2 && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.pool")}</p>}
-        <WarmupForm id={mailbox.id} initial={{ enabled: warmup.enabled, dailyMax: warmup.dailyMax, replyRate: warmup.replyRate }} />
+        {warmup.starting && (
+          <p role="status" className="flex items-center gap-2 rounded-md bg-muted/60 p-3 text-sm">
+            <span aria-hidden className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />
+            {t("mailboxes.warmup.starting")}
+          </p>
+        )}
+        {!warmup.enabled && !warmup.starting && warmup.error && (
+          <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.startFailed", { reason: t(`mailboxes.warmup.errors.${warmup.error === "mailbox_unavailable" ? "mailbox_unavailable" : "warmup_unverified"}`) })}</p>
+        )}
+        {warmup.starting && <AutoRefresh />}
+        <WarmupForm id={mailbox.id} initial={{ enabled: warmup.enabled || warmup.starting, dailyMax: warmup.dailyMax, replyRate: warmup.replyRate }} />
       </section>
       <section aria-labelledby="settings-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <h2 id="settings-title" className="text-base font-semibold">
