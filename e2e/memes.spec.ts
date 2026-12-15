@@ -86,7 +86,7 @@ test("a meme goes out inline in the follow-up, and a no gets the value message w
   await page.getByRole("link", { name: new RegExp(recipient) }).click();
   await expect(page.getByRole("region", { name: "Conversation" })).toBeVisible();
   // The AI may have classified it already; a member's choice prepares the message too.
-  await page.getByLabel("Category").selectOption("not_interested");
+  await page.locator("#reply-category").selectOption("not_interested");
   const composer = page.getByRole("region", { name: "Value message to approve" });
   await expect(composer.getByLabel("Your answer")).toHaveValue(/darmowy poradnik o zimnym mailingu/, { timeout: 30_000 });
   await expect(composer.getByLabel(/Include the meme/)).toBeChecked();

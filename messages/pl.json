@@ -19,6 +19,12 @@
     "skipToContent": "Przejdź do treści",
     "loading": "Ładowanie…"
   },
+  "toast": {
+    "label": "Powiadomienia",
+    "undo": "Cofnij",
+    "undoAlt": "Cofnięcie jest dostępne w powiadomieniach (F8).",
+    "close": "Zamknij"
+  },
   "nav": {
     "label": "Nawigacja główna",
     "home": "Pulpit",
@@ -293,7 +299,9 @@
       "deleteBody": "Skrzynka i zapisane hasło zostaną usunięte. Domena i jej klucz DKIM zostają.",
       "saved": "Zapisano.",
       "tested": "Test zakończony.",
-      "domainLink": "Uwierzytelnianie domeny {domain}"
+      "domainLink": "Uwierzytelnianie domeny {domain}",
+      "pausedToast": "Wstrzymano {email}.",
+      "resumedToast": "Wznowiono {email}."
     },
     "connection": {
       "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",
@@ -1430,6 +1438,21 @@
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres",
     "fromMember": "My · {name}",
+    "handledToast": "Oznaczono jako obsłużone.",
+    "unhandledToast": "Przywrócono do nieobsłużonych.",
+    "back": "Wszystkie odpowiedzi",
+    "pick": "Żadna rozmowa nie jest otwarta",
+    "pickHint": "Wybierz odpowiedź z listy albo naciśnij j.",
+    "shortcuts": {
+      "button": "Skróty",
+      "title": "Skróty klawiszowe",
+      "next": "Następna rozmowa",
+      "prev": "Poprzednia rozmowa",
+      "handled": "Oznacz jako obsłużone lub nieobsłużone",
+      "reply": "Napisz odpowiedź",
+      "help": "Pokaż lub ukryj tę pomoc",
+      "typing": "Skróty nie działają, gdy piszesz w polu."
+    },
     "composer": {
       "title": "Odpowiedz",
       "route": "Z {from} do {to}",
@@ -1552,6 +1575,8 @@
       "not_found": "Nie znaleziono kontaktu lub osoby z zespołu."
     },
     "moveFailed": "Nie udało się zmienić etapu.",
+    "moved": "Przeniesiono {name} do etapu „{stage}”.",
+    "removed": "{name} poza lejkiem.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
     "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie.",
     "asList": "Sortuj i filtruj na liście →"

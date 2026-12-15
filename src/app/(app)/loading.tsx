@@ -1,18 +1,14 @@
-import { getTranslations } from "next-intl/server";
+import { Skeleton, SkeletonPage, SkeletonStats } from "@/components/skeleton";
 
-/** Shown while a signed-in page loads: skeleton blocks at real sizes, announced once. */
-export default async function Loading() {
-  const t = await getTranslations("common");
+/** Shown while a signed-in page loads (the dashboard and any page without its own skeleton). */
+export default function Loading() {
   return (
-    <div className="grid gap-6" role="status" aria-live="polite">
-      <span className="sr-only">{t("loading")}</span>
-      <div aria-hidden="true" className="h-7 w-56 animate-pulse rounded-md bg-muted" />
-      <div aria-hidden="true" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />
-        ))}
+    <SkeletonPage>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-9 w-72" />
       </div>
-      <div aria-hidden="true" className="h-72 animate-pulse rounded-lg bg-muted" />
-    </div>
+      <SkeletonStats />
+    </SkeletonPage>
   );
 }

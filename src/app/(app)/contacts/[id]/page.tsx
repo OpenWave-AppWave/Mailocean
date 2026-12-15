@@ -12,6 +12,7 @@ import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { MorphName } from "@/components/morph-name";
 import { contactTimeZone } from "@/lib/time-zones";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,7 +48,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
         <div className="flex flex-wrap items-center gap-3">
           <BlobAvatar seed={contact.id} label={[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email} size={40} />
           <h2 id="contact-title" className="min-w-0 max-w-full truncate text-base font-semibold">
-            {contact.email}
+            <MorphName name={`contact-${contact.id}`}>{contact.email}</MorphName>
           </h2>
           <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} verification={contact.verification} />
         </div>

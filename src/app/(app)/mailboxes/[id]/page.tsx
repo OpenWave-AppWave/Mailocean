@@ -14,6 +14,7 @@ import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
 import { MailboxTabs } from "./tabs";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { MorphName } from "@/components/morph-name";
 import { rampedLimit } from "@/lib/send-guard";
 import { usedToday } from "@/lib/sending";
 
@@ -40,7 +41,9 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   return (
     <div className="grid max-w-3xl gap-6">
       <div className="grid gap-1">
-        <h1 className="truncate text-xl font-semibold tracking-tight">{mailbox.email}</h1>
+        <h1 className="truncate text-xl font-semibold tracking-tight">
+          <MorphName name={`mailbox-${mailbox.id}`}>{mailbox.email}</MorphName>
+        </h1>
         <Link href={`/domains/${mailbox.domainId}`} className="text-sm text-text-secondary underline-offset-2 hover:underline">
           {t("mailboxes.detail.domainLink", { domain: mailbox.domain })}
         </Link>
