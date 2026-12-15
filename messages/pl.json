@@ -287,7 +287,7 @@
       "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
       "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Pozostałe wiersze spróbuj później.",
       "microsoft_signin": "Skrzynka Microsoft 365: połącz ją przyciskiem „Połącz z Microsoft”.",
-      "microsoft_not_configured": "Aplikacja Microsoft nie jest jeszcze ustawiona: dodaj jej ID i sekret w Integracjach → Klucze API.",
+      "microsoft_not_configured": "Aplikacja Microsoft nie jest jeszcze ustawiona: dodaj jej ID i sekret w Integracjach → Microsoft 365.",
       "not_microsoft": "Ten adres nie jest skrzynką Microsoft 365 ani Outlook.com.",
       "microsoft_signin_expired": "Logowanie w Microsoft trwało za długo albo zaczęło się gdzie indziej. Zacznij jeszcze raz.",
       "microsoft_denied": "Logowanie w Microsoft zostało anulowane albo niedozwolone. Administrator może musieć zatwierdzić aplikację dla organizacji.",
@@ -837,7 +837,7 @@
       "send_contact": "Serwer nie przyjął tej wiadomości dla tego odbiorcy. Spróbuj później lub zmień treść.",
       "send_sender": "Serwer odrzuca tę skrzynkę jako nadawcę. Sprawdź jej stan u dostawcy.",
       "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut.",
-      "apify_not_configured": "LinkedIn i Google Maps wymagają klucza Apify: dodaj go w Integracjach → Klucze API.",
+      "apify_not_configured": "LinkedIn i Google Maps wymagają klucza Apify: dodaj go w Integracjach → Szukanie leadów.",
       "personalize_rate_limited": "Za dużo zleceń generowania w tej godzinie. Spróbuj później.",
       "invalid_line": "Zdanie ma od 1 do 300 znaków.",
       "unsupported_file": "Ten typ pliku nie jest obsługiwany. Dodaj PNG, JPG, GIF albo PDF.",
@@ -1064,7 +1064,7 @@
         "linkedin_company": "Z linku linkedin.com/company/… albo wyszukiwana po nazwie firmy. Dochodzą ostatnie posty.",
         "google_maps": "Kategoria, ocena i opinie; pole własne city/miasto poprawia trafienia."
       },
-      "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: dodaj jego klucz w Integracjach → Klucze API.",
+      "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: dodaj jego klucz w Integracjach → Szukanie leadów.",
       "save": "Zapisz ustawienia",
       "saved": "Ustawienia zapisane.",
       "generate": "Generuj brakujące zdania",
@@ -1318,7 +1318,7 @@
   "integrations": {
     "title": "Integracje",
     "intro": "Leady z CRM trafiają do HubSpota jako kontakty z jedną szansą sprzedaży (deal) każdy; zmiany etapu, kwoty i opiekuna wracają co 5 minut. Notatki, odpowiedzi i nasze odpowiedzi trafiają do kontaktu w HubSpocie. Zimne kontakty zostają w MailOcean.",
-    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i dodaj go wyżej w sekcji Klucze API.",
+    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i zapisz go wyżej.",
     "status": {
       "missing": "Nie połączono",
       "on": "Synchronizacja włączona",
@@ -1340,7 +1340,7 @@
     "syncNow": "Synchronizuj teraz",
     "synced": "Zsynchronizowano: {pulled} z HubSpota, {pushed} do HubSpota, {notes, plural, one {# notatka} few {# notatki} many {# notatek} other {# notatki}}.",
     "errors": {
-      "hubspot_not_configured": "Nie ma jeszcze klucza HubSpot: dodaj go w sekcji Klucze API.",
+      "hubspot_not_configured": "Nie ma jeszcze klucza HubSpot: dodaj go w sekcji HubSpot.",
       "hubspot_unauthorized": "HubSpot odrzucił klucz: sprawdź go i jego uprawnienia.",
       "hubspot_failed": "HubSpot nie odpowiedział. Spróbuj później.",
       "invalid_mapping": "Wybierz lejek i etap dla każdego etapu MailOcean.",
@@ -1350,7 +1350,6 @@
       "busy": "Synchronizacja już trwa. Spróbuj za chwilę."
     },
     "keys": {
-      "title": "Klucze API",
       "intro": "Wszystkie klucze usług są tutaj, zaszyfrowane: ustawienia serwera nie są używane. Przed zapisem każdy klucz jest sprawdzany u dostawcy, a potem widać tylko jego cztery ostatnie znaki.",
       "names": {
         "openai": "OpenAI",
@@ -1456,6 +1455,30 @@
         "heading": "Poczta systemowa działa",
         "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa."
       }
+    },
+    "groups": {
+      "nav": "Grupy integracji",
+      "ai": {
+        "title": "AI",
+        "intro": "OpenAI kategoryzuje odpowiedzi, pisze szkice i spersonalizowane pierwsze zdania."
+      },
+      "leads": {
+        "title": "Szukanie leadów",
+        "intro": "Apollo wyszukuje osoby, Apify uruchamia wyszukiwania w Google Maps i czyta strony oraz LinkedIn do personalizacji."
+      },
+      "crm": {
+        "title": "CRM"
+      },
+      "deliverability": {
+        "title": "Dostarczalność",
+        "intro": "Weryfikacja adresów przed pierwszą wiadomością i sprawdzanie domen na czarnych listach."
+      },
+      "microsoft": {
+        "title": "Microsoft 365"
+      },
+      "mail": {
+        "title": "Poczta systemowa"
+      }
     }
   },
   "prospects": {
@@ -1476,8 +1499,8 @@
     "next": "Następna",
     "page": "Strona {page} z {pages}",
     "errors": {
-      "apollo_not_configured": "Nie ma jeszcze klucza Apollo: dodaj go w Integracjach → Klucze API.",
-      "apify_not_configured": "Nie ma jeszcze klucza Apify: dodaj go w Integracjach → Klucze API.",
+      "apollo_not_configured": "Nie ma jeszcze klucza Apollo: dodaj go w Integracjach → Szukanie leadów.",
+      "apify_not_configured": "Nie ma jeszcze klucza Apify: dodaj go w Integracjach → Szukanie leadów.",
       "invalid_filters": "Sprawdź filtry.",
       "invalid_selection": "Wybierz osoby lub firmy i listę.",
       "rate_limited": "Za dużo zapytań. Spróbuj później.",
@@ -1485,12 +1508,13 @@
       "apollo_rate_limited": "Limit Apollo na teraz jest wyczerpany. Spróbuj później.",
       "apollo_invalid": "Apollo odrzuciło filtry (za dużo stanowisk?).",
       "apollo_failed": "Apollo nie odpowiedziało. Spróbuj później.",
-      "maps_running": "Twoje poprzednie wyszukiwanie w Maps jeszcze trwa.",
-      "maps_failed": "Nie udało się uruchomić wyszukiwania w Maps (kredyt lub limity Apify?)."
+      "maps_running": "Masz już 5 trwających wyszukiwań w Maps: poczekaj, aż któreś się skończy.",
+      "maps_failed": "Nie udało się uruchomić wyszukiwania w Maps (kredyt lub limity Apify?).",
+      "maps_apify_busy": "Apify nie ma wolnej pamięci na kolejne uruchomienie, dopóki trwają inne: poczekaj, aż któreś się skończy, albo podnieś plan w Apify."
     },
     "apollo": {
       "setupTitle": "Połącz Apollo",
-      "setup": "Utwórz klucz API w Apollo (Settings → Integrations → API) z endpointami People Search i Bulk People Enrichment i dodaj go w Integracjach → Klucze API.",
+      "setup": "Utwórz klucz API w Apollo (Settings → Integrations → API) z endpointami People Search i Bulk People Enrichment i dodaj go w Integracjach → Szukanie leadów.",
       "filters": "Kogo szukasz?",
       "filtersHelp": "Wyszukiwanie jest darmowe. E-maile są odsłaniane (1 kredyt Apollo za osobę) tylko dla osób, które dodasz do listy.",
       "titles": "Stanowiska",
@@ -1544,7 +1568,7 @@
     },
     "maps": {
       "setupTitle": "Połącz Apify",
-      "setup": "Wyszukiwanie w Mapach Google działa przez Apify: dodaj klucz Apify w Integracjach → Klucze API.",
+      "setup": "Wyszukiwanie w Mapach Google działa przez Apify: dodaj klucz Apify w Integracjach → Szukanie leadów.",
       "title": "Szukaj firm w Google Maps",
       "terms": "Czego szukać",
       "termsHelp": "Jedna fraza w linii, np. biuro rachunkowe, software house (do 10).",
@@ -1575,7 +1599,12 @@
       "select": "Zaznacz: {name}",
       "noEmail": "brak e-maila",
       "confirmTitle": "Dodać {count, plural, one {# firmę} few {# firmy} many {# firm} other {# firmy}} do listy?",
-      "confirmBody": "Każda firma stanie się kontaktem z adresem w jej własnej domenie (albo pierwszym znalezionym) i danymi z Map."
+      "confirmBody": "Każda firma stanie się kontaktem z adresem w jej własnej domenie (albo pierwszym znalezionym) i danymi z Map.",
+      "searchStatus": {
+        "running": "trwa",
+        "failed": "nieudane",
+        "done": "{count, plural, one {# miejsce} few {# miejsca} other {# miejsc}}"
+      }
     },
     "showAdded": "Pokaż je w kontaktach →"
   },

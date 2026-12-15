@@ -6,7 +6,7 @@ import type { Apollo } from "@/lib/apollo";
 import type { ApifyClient } from "@/lib/apify";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { addApolloPeople, addMapsPlaces, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
+import { addApolloPeople, addMapsPlaces, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -98,6 +98,10 @@ describe("lead finder", { timeout: 60_000 }, () => {
     const first = await startMapsSearch(actor, input, apify);
     if (!first.ok) throw new Error(first.error);
     expect(started[0]).toMatchObject({ input: { searchStringsArray: ["biuro rachunkowe"], locationQuery: "Kraków", placeMinimumStars: "four", website: "withWebsite", scrapeContacts: true }, caps: { maxUsd: 0.5 } });
+    // Several searches may run at once, up to the cap.
+    const more = [];
+    for (let i = 1; i < MAX_RUNNING_MAPS; i++) more.push(await startMapsSearch(actor, input, apify));
+    expect(more.every((r) => r.ok)).toBe(true);
     expect(await startMapsSearch(actor, input, apify)).toEqual({ ok: false, error: "maps_running" });
 
     expect((await refreshMapsSearch(first.id, apify))?.status).toBe("running");

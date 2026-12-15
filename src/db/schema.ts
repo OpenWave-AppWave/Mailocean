@@ -894,7 +894,7 @@ export const mapsSearch = pgTable(
   (table) => [
     index("maps_search_created_idx").on(table.createdAt),
     // One running search per member: the row is reserved before Apify is paid.
-    uniqueIndex("maps_search_running_idx").on(table.createdById).where(sql`${table.status} = 'running'`),
+    index("maps_search_member_idx").on(table.createdById, table.status),
   ],
 );
 

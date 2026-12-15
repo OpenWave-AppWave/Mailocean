@@ -287,7 +287,7 @@
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
       "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later.",
       "microsoft_signin": "A Microsoft 365 mailbox: connect it with “Connect with Microsoft”.",
-      "microsoft_not_configured": "The Microsoft app is not set up yet: add its ID and secret in Integrations → API keys.",
+      "microsoft_not_configured": "The Microsoft app is not set up yet: add its ID and secret in Integrations → Microsoft 365.",
       "not_microsoft": "This address is not a Microsoft 365 or Outlook.com mailbox.",
       "microsoft_signin_expired": "The Microsoft sign-in took too long or was started elsewhere. Start it again.",
       "microsoft_denied": "The sign-in at Microsoft was cancelled or not allowed. An administrator may need to approve the app for the organisation.",
@@ -837,7 +837,7 @@
       "send_contact": "The server did not accept this message for this recipient. Try later or change the content.",
       "send_sender": "The server refuses this mailbox as a sender. Check it with the provider.",
       "send_transient": "A temporary mail server problem. Try again in a few minutes.",
-      "apify_not_configured": "LinkedIn and Google Maps need an Apify key: add it in Integrations → API keys.",
+      "apify_not_configured": "LinkedIn and Google Maps need an Apify key: add it in Integrations → Lead finder.",
       "personalize_rate_limited": "Too many generation requests this hour. Try again later.",
       "invalid_line": "A line has 1 to 300 characters.",
       "unsupported_file": "This file type is not supported. Add a PNG, JPG, GIF or PDF.",
@@ -1064,7 +1064,7 @@
         "linkedin_company": "From a linkedin.com/company/… link or found by company name. Recent posts are included.",
         "google_maps": "Category, rating and reviews; add a city/miasto custom field for better matches."
       },
-      "apifyMissing": "LinkedIn and Google Maps need an Apify account: add its key in Integrations → API keys.",
+      "apifyMissing": "LinkedIn and Google Maps need an Apify account: add its key in Integrations → Lead finder.",
       "save": "Save settings",
       "saved": "Settings saved.",
       "generate": "Generate missing lines",
@@ -1318,7 +1318,7 @@
   "integrations": {
     "title": "Integrations",
     "intro": "Leads from the CRM go to HubSpot as contacts with one deal each; stage, amount and owner changes come back every 5 minutes. Notes, replies and answers are added to the HubSpot contact. Cold prospects stay in MailOcean.",
-    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and add it above under API keys.",
+    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and save it above.",
     "status": {
       "missing": "Not connected",
       "on": "Syncing",
@@ -1340,7 +1340,7 @@
     "syncNow": "Sync now",
     "synced": "Synced: {pulled} from HubSpot, {pushed} to HubSpot, {notes, plural, one {# note} other {# notes}}.",
     "errors": {
-      "hubspot_not_configured": "No HubSpot key yet: add it under API keys.",
+      "hubspot_not_configured": "No HubSpot key yet: add it in the HubSpot section.",
       "hubspot_unauthorized": "HubSpot refused the key: check it and its scopes.",
       "hubspot_failed": "HubSpot did not answer. Try again later.",
       "invalid_mapping": "Choose a pipeline and a stage for every MailOcean stage.",
@@ -1350,7 +1350,6 @@
       "busy": "A sync is already running. Try again in a moment."
     },
     "keys": {
-      "title": "API keys",
       "intro": "Every service key lives here, encrypted: the server settings are not used. Each key is checked with its provider before it is saved, and only its last four characters are shown afterwards.",
       "names": {
         "openai": "OpenAI",
@@ -1456,6 +1455,30 @@
         "heading": "System mail works",
         "footer": "Sent from MailOcean › Integrations › System mail."
       }
+    },
+    "groups": {
+      "nav": "Integration groups",
+      "ai": {
+        "title": "AI",
+        "intro": "OpenAI writes reply categories, drafts and personalised opening lines."
+      },
+      "leads": {
+        "title": "Lead finder",
+        "intro": "Apollo finds people, Apify runs Google Maps searches and reads websites and LinkedIn for personalisation."
+      },
+      "crm": {
+        "title": "CRM"
+      },
+      "deliverability": {
+        "title": "Deliverability",
+        "intro": "Address verification before the first message and blocklist checks of your domains."
+      },
+      "microsoft": {
+        "title": "Microsoft 365"
+      },
+      "mail": {
+        "title": "System mail"
+      }
     }
   },
   "prospects": {
@@ -1476,8 +1499,8 @@
     "next": "Next",
     "page": "Page {page} of {pages}",
     "errors": {
-      "apollo_not_configured": "No Apollo key yet: add it in Integrations → API keys.",
-      "apify_not_configured": "No Apify key yet: add it in Integrations → API keys.",
+      "apollo_not_configured": "No Apollo key yet: add it in Integrations → Lead finder.",
+      "apify_not_configured": "No Apify key yet: add it in Integrations → Lead finder.",
       "invalid_filters": "Check the filters.",
       "invalid_selection": "Choose people or businesses and a list.",
       "rate_limited": "Too many requests. Try again later.",
@@ -1485,12 +1508,13 @@
       "apollo_rate_limited": "Apollo's limit for now is used up. Try again later.",
       "apollo_invalid": "Apollo refused the filters (too many titles?).",
       "apollo_failed": "Apollo did not answer. Try again later.",
-      "maps_running": "Your previous Maps search is still running.",
-      "maps_failed": "The Maps search could not start (Apify credit or limits?)."
+      "maps_running": "You already have 5 Maps searches running: wait until one of them finishes.",
+      "maps_failed": "The Maps search could not start (Apify credit or limits?).",
+      "maps_apify_busy": "Apify has no memory left for another run while the others are going: wait for one to finish or raise the Apify plan."
     },
     "apollo": {
       "setupTitle": "Connect Apollo",
-      "setup": "Create an API key in Apollo (Settings → Integrations → API) with the People Search and Bulk People Enrichment endpoints and add it in Integrations → API keys.",
+      "setup": "Create an API key in Apollo (Settings → Integrations → API) with the People Search and Bulk People Enrichment endpoints and add it in Integrations → Lead finder.",
       "filters": "Who are you looking for?",
       "filtersHelp": "Searching is free. Emails are revealed (1 Apollo credit per person) only for the people you add to a list.",
       "titles": "Job titles",
@@ -1544,7 +1568,7 @@
     },
     "maps": {
       "setupTitle": "Connect Apify",
-      "setup": "Google Maps search runs on Apify: add the Apify key in Integrations → API keys.",
+      "setup": "Google Maps search runs on Apify: add the Apify key in Integrations → Lead finder.",
       "title": "Find businesses in Google Maps",
       "terms": "What to search",
       "termsHelp": "One phrase per line, e.g. biuro rachunkowe, software house (up to 10).",
@@ -1575,7 +1599,12 @@
       "select": "Select {name}",
       "noEmail": "no email",
       "confirmTitle": "Add {count, plural, one {# business} other {# businesses}} to the list?",
-      "confirmBody": "Each business becomes a contact with its own-domain address (or the first one found) and the data from Maps."
+      "confirmBody": "Each business becomes a contact with its own-domain address (or the first one found) and the data from Maps.",
+      "searchStatus": {
+        "running": "running",
+        "failed": "failed",
+        "done": "{count, plural, one {# place} other {# places}}"
+      }
     },
     "showAdded": "Show them in contacts →"
   },

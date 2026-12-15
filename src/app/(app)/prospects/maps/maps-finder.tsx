@@ -138,14 +138,16 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
               >
                 {searches.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {`${s.terms.join(", ")} · ${s.location} · ${format.dateTime(new Date(s.createdAt), { dateStyle: "short", timeStyle: "short" })}`}
+                    {`${s.terms.join(", ")} · ${s.location} · ${format.dateTime(new Date(s.createdAt), { dateStyle: "short", timeStyle: "short" })} · ${t(`searchStatus.${s.status}`, { count: s.places })}`}
                   </option>
                 ))}
               </NativeSelect>
             </div>
           </div>
           {!active ? null : active.status === "running" ? (
-            <p role="status" className="animate-pulse text-sm text-text-secondary">
+            <p role="status" className="flex items-center gap-2 text-sm text-text-secondary">
+              {/* The dot pulses, not the text: fading text drops below the contrast minimum. */}
+              <span aria-hidden className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />
               {t("running")}
             </p>
           ) : active.status === "failed" ? (
