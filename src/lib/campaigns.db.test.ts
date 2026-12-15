@@ -12,6 +12,7 @@ import {
   getCampaign,
   getReadiness,
   listCampaigns,
+  getSequenceTemplate,
   listSequenceTemplates,
   mailboxCampaigns,
   previewCampaign,
@@ -284,7 +285,8 @@ describe("sequence templates", () => {
     expect(listed?.name).toBe(name);
     expect(listed?.createdBy).toBe("Actor");
     // The first step always starts at launch.
-    expect(listed?.steps).toEqual([{ ...steps[0], delayDays: 0 }, steps[1]]);
+    expect(listed?.steps).toBe(2);
+    expect((await getSequenceTemplate(saved.id))?.steps).toEqual([{ ...steps[0], delayDays: 0 }, steps[1]]);
 
     expect(await deleteSequenceTemplate(saved.id)).toEqual({ ok: true });
     expect(await deleteSequenceTemplate(saved.id)).toEqual({ ok: false, error: "not_found" });

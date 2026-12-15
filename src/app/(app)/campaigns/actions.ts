@@ -21,6 +21,7 @@ import {
   saveProduct,
   saveSchedule,
   saveSequence,
+  getSequenceTemplate,
   saveSequenceTemplate,
   saveValueMessage,
   searchAudience,
@@ -208,8 +209,16 @@ export async function duplicateCampaignAction(campaignId: string) {
 
 // ---- Sequence templates
 
+/** One template's steps, loaded when a member uses it. */
+export async function templateStepsAction(templateId: string) {
+  await requireMember();
+  if (!id.safeParse(templateId).success) return null;
+  return getSequenceTemplate(templateId);
+}
+
 export async function saveTemplateAction(templateName: string, steps: SequenceFormInput) {
   const { user } = await requireMember();
+  if (!allow(`template:${user.id}`, 20, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
   const parsedName = name(100).safeParse(templateName);
   if (!parsedName.success) return { ok: false, error: "invalid_template" } as const;
   const parsed = sequenceInput.safeParse(steps);

@@ -24,11 +24,11 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
 import { MediaThumb } from "@/components/media-thumb";
-import type { TemplateStep } from "@/db/schema";
 import { AI_FIELDS, checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
 import type { DraftValue, RewriteMode, Tone } from "@/lib/ai-draft";
 import { scoreStep } from "@/lib/draft-score";
-import { saveSequenceAction, saveTemplateAction, saveValueMessageAction } from "../actions";
+import { saveSequenceAction, saveTemplateAction,
+  templateStepsAction, saveValueMessageAction } from "../actions";
 import { LivePreview } from "./preview";
 import { SectionError, useSavedForm } from "./save-bar";
 
@@ -69,7 +69,7 @@ export function SequenceEditor({
   images: { id: string; name: string; alt: string | null }[];
   /** The campaign already has a value message (feature 020): a draft replaces it only when asked to. */
   hasValue: boolean;
-  templates: { id: string; name: string; steps: TemplateStep[] }[];
+  templates: { id: string; name: string }[];
   /** The campaign's mailboxes, for the live preview's sender. */
   mailboxes: { id: string; email: string }[];
 }) {
@@ -205,9 +205,12 @@ export function SequenceEditor({
   /** Replaces the editor's steps with the template's; memes no longer in the library are left out. */
   const applyTemplate = () => {
     if (!chosenTemplate) return;
+    startTransition(async () => {
+    const template = await templateStepsAction(chosenTemplate.id);
+    if (!template) return setMessage({ error: t("campaigns.errors.not_found") });
     const library = new Set(images.map((i) => i.id));
     setSteps(
-      chosenTemplate.steps.map((s, i) => ({
+      template.steps.map((s, i) => ({
         key: newKey(),
         delayDays: i === 0 ? 0 : s.delayDays,
         active: 0,
@@ -216,6 +219,7 @@ export function SequenceEditor({
     );
     setConfirmTemplate(false);
     setMessage({ success: t("campaigns.templates.applied", { name: chosenTemplate.name }) });
+    });
   };
   const saveTemplate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

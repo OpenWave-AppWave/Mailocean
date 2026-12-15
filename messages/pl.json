@@ -961,6 +961,7 @@
       "invalid_media": "Wybrany plik nie istnieje już w bibliotece. Odśwież stronę.",
       "meme_first_step": "Pierwsza wiadomość nie może zawierać mema. Przenieś go do follow-upu albo usuń.",
       "template_exists": "Szablon o tej nazwie już istnieje.",
+      "templates_full": "Jest już 100 szablonów: usuń któryś, zanim zapiszesz nowy.",
       "invalid_template": "Nadaj szablonowi nazwę (do 100 znaków)."
     },
     "products": {
