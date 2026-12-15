@@ -5,8 +5,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { CategoryBadge } from "@/components/category-badge";
+import { EmptyState } from "@/components/empty-state";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
+import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { REPLY_CATEGORIES } from "@/db/schema";
 import { campaignNames } from "@/lib/campaigns";
@@ -35,7 +37,13 @@ export async function InboxView({ query, selectedId, children }: { query: Record
   // Opening a conversation keeps the list's filters.
   const kept = new URLSearchParams(FILTER_KEYS.flatMap((k) => (one(query[k]) ? [[k, one(query[k])]] : [])));
   const qs = kept.size ? `?${kept}` : "";
-  const [replies, campaigns, t, format] = await Promise.all([withoutQueryValues(listReplies(filter)), campaignNames(), getTranslations("inbox"), getFormatter()]);
+  const [replies, campaigns, t, te, format] = await Promise.all([
+    withoutQueryValues(listReplies(filter)),
+    campaignNames(),
+    getTranslations("inbox"),
+    getTranslations("emptyStates"),
+    getFormatter(),
+  ]);
 
   return (
     <div className="group/live grid gap-4">
@@ -97,8 +105,17 @@ export async function InboxView({ query, selectedId, children }: { query: Record
             {t("title")}
           </h2>
           {replies.length === 0 ? (
-            /* EmptyState (VisualPolish) */
-            <p className="p-3 text-sm text-muted-foreground">{t("empty")}</p>
+            <EmptyState
+              compact
+              headingLevel={3}
+              title={t("empty")}
+              description={te("inboxBody")}
+              action={
+                <Link href="/inbox?handled=1" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  {te("inboxAction")}
+                </Link>
+              }
+            />
           ) : (
             <ul className="grid">
               {replies.map((r, i) => (

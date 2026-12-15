@@ -5,7 +5,9 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, useState, useTransition } from "react";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { FormMessage } from "@/components/form-message";
+import { MorphName } from "@/components/morph-name";
 import { NativeSelect } from "@/components/native-select";
 import {
   AlertDialog,
@@ -202,7 +204,8 @@ export function ContactsTable({
         </div>
       )}
       <FormMessage error={message.error} success={message.success} />
-      <Table>
+      {/* A height limit gives the sticky header a scroll box to stick in. */}
+      <Table containerClassName="max-h-[max(24rem,calc(100dvh-16rem))]">
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
@@ -241,11 +244,16 @@ export function ContactsTable({
                   onChange={() => toggle(r.id)}
                 />
               </TableCell>
-              <TableCell className="max-w-64">
-                <Link href={`/contacts/${r.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                  {r.name || r.email}
-                </Link>
-                {r.name && <div className="truncate text-xs text-muted-foreground">{r.email}</div>}
+              <TableCell className="max-w-72">
+                <div className="flex min-w-0 items-center gap-3">
+                  <BlobAvatar seed={r.id} label={r.name || r.email} />
+                  <div className="min-w-0">
+                    <Link href={`/contacts/${r.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
+                      <MorphName name={`contact-${r.id}`}>{r.name || r.email}</MorphName>
+                    </Link>
+                    {r.name && <div className="truncate text-xs text-muted-foreground">{r.email}</div>}
+                  </div>
+                </div>
               </TableCell>
               <TableCell className="max-w-48">
                 <div className="truncate text-sm">{r.company}</div>

@@ -17,6 +17,12 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        // Status badges (DESIGN.md): tint + text from the classification tokens, always with a dot and a label.
+        success: "bg-cls-interested-bg text-cls-interested-fg",
+        warning: "bg-cls-ooo-bg text-cls-ooo-fg",
+        info: "bg-cls-other-bg text-cls-other-fg",
+        neutral: "bg-cls-not-interested-bg text-cls-not-interested-fg",
+        danger: "bg-destructive/6 text-destructive dark:bg-destructive/12",
       },
     },
     defaultVariants: {
@@ -29,19 +35,26 @@ function Badge({
   className,
   variant = "default",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"span"> &
   VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot.Root : "span"
+  const status = variant !== null && variant in STATUS
 
   return (
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      className={cn(badgeVariants({ variant }), status && "h-5 gap-1.5", className)}
       {...props}
-    />
+    >
+      {status && !asChild && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
+      {children}
+    </Comp>
   )
 }
+
+const STATUS = { success: true, warning: true, info: true, neutral: true, danger: true }
 
 export { Badge, badgeVariants }

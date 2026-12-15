@@ -10,6 +10,7 @@ import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
 import { MemberActions } from "./member-actions";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { PageHeader } from "@/components/page-header";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("team"))("title") };
@@ -21,7 +22,7 @@ export default async function TeamPage() {
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t("team.title")}</h1>
+      <PageHeader title={t("team.title")} description={t("pageHeader.team")} />
 
       <section aria-labelledby="invite-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="grid gap-1">
@@ -64,14 +65,7 @@ export default async function TeamPage() {
                   </div>
                 </TableCell>
                 <TableCell>
-                  {member.deactivatedAt ? (
-                    <Badge variant="secondary">{t("team.members.deactivated")}</Badge>
-                  ) : (
-                    <Badge variant="outline" className="gap-1.5">
-                      <span className="size-1.5 rounded-full bg-brand-ink" aria-hidden="true" />
-                      {t("team.members.active")}
-                    </Badge>
-                  )}
+                  {member.deactivatedAt ? <Badge variant="neutral">{t("team.members.deactivated")}</Badge> : <Badge variant="success">{t("team.members.active")}</Badge>}
                 </TableCell>
                 <TableCell className="text-sm text-text-secondary tabular-nums">
                   {member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}

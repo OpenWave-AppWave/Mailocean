@@ -2,6 +2,30 @@
   "meta": {
     "description": "Wewnętrzne narzędzie do kampanii e-mail"
   },
+  "pageHeader": {
+    "dashboard": "Jak idzie wysyłka: wiadomości, odpowiedzi i co z nich wynikło.",
+    "campaigns": "Sekwencje, które zespół wysyła z podłączonych skrzynek.",
+    "contacts": "Wszyscy, do których możesz napisać: listy, etapy i weryfikacja adresów.",
+    "mailboxes": "Adresy, z których wychodzą kampanie, ich stan i dzienne limity.",
+    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont."
+  },
+  "emptyStates": {
+    "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
+    "campaignsAction": "Nazwij pierwszą kampanię",
+    "crmTitle": "W lejku nie ma jeszcze leadów",
+    "crmBody": "Kontakty trafiają tu po pozytywnej odpowiedzi albo gdy ustawisz im etap na karcie kontaktu.",
+    "crmAction": "Otwórz odpowiedzi",
+    "inboxBody": "Zmień filtry albo pokaż też obsłużone odpowiedzi.",
+    "inboxAction": "Pokaż wszystkie odpowiedzi"
+  },
+  "authBrand": {
+    "title": "Cold maile, które docierają, i odpowiedzi, które nie giną.",
+    "points": {
+      "mailboxes": "Własne skrzynki, rozgrzane i sprawdzone",
+      "sequences": "Sekwencje z wariantami A/B i bezpiecznymi limitami",
+      "replies": "Każda odpowiedź posortowana przez AI, jedna wspólna skrzynka"
+    }
+  },
   "common": {
     "appName": "MailOcean",
     "email": "E-mail",

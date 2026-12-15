@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { EmptyState } from "@/components/empty-state";
+import { buttonVariants } from "@/components/ui/button";
 import { BOARD_LIMIT, leadBoard, stageTotals, todayIn } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
@@ -11,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) {
-  const [{ user }, query, t, format] = await Promise.all([requireMember(), searchParams, getTranslations("crm"), getFormatter()]);
+  const [{ user }, query, t, te, format] = await Promise.all([requireMember(), searchParams, getTranslations("crm"), getTranslations("emptyStates"), getFormatter()]);
   const mine = query.owner === "me";
   const [leads, totals] = await Promise.all([withoutQueryValues(leadBoard(mine ? user.id : undefined)), stageTotals(mine ? user.id : undefined)]);
   const all = totals.reduce((sum, s) => sum + s.count, 0);
@@ -48,7 +50,15 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
       </div>
       {all > BOARD_LIMIT && <p className="text-sm text-warning">{t("limited", { shown: BOARD_LIMIT, total: all })}</p>}
       {leads.length === 0 ? (
-        <p className="glass-dense rounded-lg p-5 text-sm text-muted-foreground">{t("empty")}</p>
+        <EmptyState
+          title={te("crmTitle")}
+          description={te("crmBody")}
+          action={
+            <Link href="/inbox" className={buttonVariants()}>
+              {te("crmAction")}
+            </Link>
+          }
+        />
       ) : (
         <Board
           today={todayIn()}

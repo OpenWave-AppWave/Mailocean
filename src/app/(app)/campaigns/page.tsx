@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { EmptyState } from "@/components/empty-state";
+import { MorphName } from "@/components/morph-name";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listCampaigns, listProducts } from "@/lib/campaigns";
 import { requireMember } from "@/lib/session";
@@ -13,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CampaignsPage() {
   await requireMember();
-  const [campaigns, products, t] = await Promise.all([listCampaigns(), listProducts(), getTranslations("campaigns")]);
+  const [campaigns, products, t, te] = await Promise.all([listCampaigns(), listProducts(), getTranslations("campaigns"), getTranslations("emptyStates")]);
   return (
     <div className="grid max-w-5xl gap-4">
       <NewCampaignForm products={products.map((p) => ({ id: p.id, name: p.name }))} />
@@ -22,7 +25,18 @@ export default async function CampaignsPage() {
           {t("list")}
         </h2>
         {campaigns.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          <EmptyState
+            compact
+            headingLevel={3}
+            title={t("empty")}
+            description={te("campaignsBody")}
+            action={
+              // The form above is the way to create one; this jumps to its first field.
+              <a href="#campaign-name" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                {te("campaignsAction")}
+              </a>
+            }
+          />
         ) : (
           <Table>
             <TableHeader>
@@ -41,13 +55,13 @@ export default async function CampaignsPage() {
                 <TableRow key={c.id}>
                   <TableCell className="max-w-64">
                     <Link href={`/campaigns/${c.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                      {c.name}
+                      <MorphName name={`campaign-${c.id}`}>{c.name}</MorphName>
                     </Link>
                     <div className="truncate text-xs text-muted-foreground">{c.createdBy}</div>
                   </TableCell>
                   <TableCell className="max-w-48 truncate text-sm">{c.product ?? "—"}</TableCell>
                   <TableCell>
-                    <Badge variant="secondary">{t(`status.${c.status}`)}</Badge>
+                    <Badge variant={c.status === "active" ? "success" : c.status === "paused" ? "warning" : "neutral"}>{t(`status.${c.status}`)}</Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{c.audience}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.mailboxes}</TableCell>

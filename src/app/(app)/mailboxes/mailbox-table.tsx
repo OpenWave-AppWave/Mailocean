@@ -4,8 +4,11 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { BlobAvatar } from "@/components/blob-avatar";
+import { EmptyState } from "@/components/empty-state";
 import { FormMessage } from "@/components/form-message";
-import { Button } from "@/components/ui/button";
+import { MorphName } from "@/components/morph-name";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { DnsSummary } from "../domains/dns-summary";
@@ -59,7 +62,20 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
     });
   };
 
-  if (rows.length === 0) return <p className="glass-dense rounded-lg p-5 text-sm text-muted-foreground">{t("filters.none")}</p>;
+  if (rows.length === 0)
+    return (
+      <div className="glass-dense rounded-lg">
+        <EmptyState
+          compact
+          title={t("filters.none")}
+          action={
+            <Link href="/mailboxes" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              {t("filters.clear")}
+            </Link>
+          }
+        />
+      </div>
+    );
 
   return (
     <section aria-label={t("title")} className="glass-dense grid gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
@@ -120,12 +136,17 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                   }
                 />
               </TableCell>
-              <TableCell className="max-w-72">
-                <Link href={`/mailboxes/${m.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                  {m.email}
-                </Link>
-                <div className="truncate text-xs text-muted-foreground">
-                  {m.displayName} · {t("columns.addedBy")}: {m.createdBy}
+              <TableCell className="max-w-80">
+                <div className="flex min-w-0 items-center gap-3">
+                  <BlobAvatar seed={m.id} label={m.displayName || m.email} />
+                  <div className="min-w-0">
+                    <Link href={`/mailboxes/${m.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
+                      <MorphName name={`mailbox-${m.id}`}>{m.email}</MorphName>
+                    </Link>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {m.displayName} · {t("columns.addedBy")}: {m.createdBy}
+                    </div>
+                  </div>
                 </div>
               </TableCell>
               <TableCell>

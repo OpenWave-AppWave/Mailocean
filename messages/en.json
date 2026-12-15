@@ -2,6 +2,30 @@
   "meta": {
     "description": "Internal email campaign tool"
   },
+  "pageHeader": {
+    "dashboard": "How your outreach is doing: sends, replies and what came of them.",
+    "campaigns": "Sequences your team sends from connected mailboxes.",
+    "contacts": "Everyone you can reach, with lists, stages and address checks.",
+    "mailboxes": "The addresses campaigns send from, their health and daily limits.",
+    "team": "Who can sign in, open invites and a log of account changes."
+  },
+  "emptyStates": {
+    "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
+    "campaignsAction": "Name your first campaign",
+    "crmTitle": "No leads in the pipeline yet",
+    "crmBody": "Contacts arrive here after a positive reply, or when you set a stage on the contact page.",
+    "crmAction": "Open replies",
+    "inboxBody": "Change the filters or include handled replies.",
+    "inboxAction": "Show all replies"
+  },
+  "authBrand": {
+    "title": "Cold email that lands, replies that don't get lost.",
+    "points": {
+      "mailboxes": "Your own mailboxes, warmed up and checked",
+      "sequences": "Sequences with A/B variants and safe daily limits",
+      "replies": "Every reply sorted by AI, one shared inbox"
+    }
+  },
   "common": {
     "appName": "MailOcean",
     "email": "Email",
