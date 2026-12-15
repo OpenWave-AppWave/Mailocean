@@ -190,6 +190,13 @@
       "when": 1797319553808,
       "tag": "0026_illegal_mentallo",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797325676747,
+      "tag": "0027_short_professor_monster",
+      "breakpoints": true
     }
   ]
 }

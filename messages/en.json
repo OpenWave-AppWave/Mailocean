@@ -1003,14 +1003,7 @@
       }
     },
     "abResults": {
-      "title": "Step and variant results",
-      "empty": "Results appear after the first sends.",
-      "stepVariant": "Step and variant",
-      "sent": "Sent",
-      "replied": "Replies",
-      "rate": "Reply rate",
-      "label": "Step {step}, variant {letter}",
-      "best": "best"
+      "seeStats": "Results, A/B tests and timing: Statistics tab →"
     },
     "personalization": {
       "title": "Personalization",
@@ -1207,37 +1200,9 @@
   },
   "dashboard": {
     "greeting": "Hi, {name}",
-    "filters": "Statistics filters",
-    "period": "Period",
-    "lastDays": "{count, plural, one {Last day} other {Last # days}}",
-    "campaign": "Campaign",
-    "allCampaigns": "All campaigns",
-    "totals": "Period summary",
-    "sent": "Sent",
-    "contacted": "New contacts",
-    "replied": "Replies",
-    "positive": "Positive",
-    "bounced": "Bounced",
-    "unsubscribed": "Unsubscribed",
-    "replyRate": "Reply rate",
-    "bounceRate": "Bounce rate",
-    "contactedNote": "{count, plural, one {# new contact} other {# new contacts}}",
-    "rateNote": "{rate} of sent",
-    "positiveNote": "{rate} of replies",
-    "unsubscribedNote": "link or reply",
-    "chartTitle": "Sent and replies by day",
-    "day": "Day",
-    "categories": "Reply categories",
-    "noReplies": "No replies in this period.",
-    "byCampaign": "Campaigns",
-    "byMailbox": "Mailboxes",
-    "mailbox": "Mailbox",
-    "noActivity": "Nothing sent in this period.",
-    "highBounce": "(too many bounces)",
     "emptyTitle": "Start with your first campaign",
     "emptyBody": "Connect a mailbox, add contacts and launch a campaign. Sends, replies and A/B results will show up here.",
-    "emptyAction": "Go to campaigns",
-    "replyNote": "{rate} of new contacts"
+    "emptyAction": "Go to campaigns"
   },
   "crm": {
     "title": "CRM",
@@ -1600,5 +1565,174 @@
       "fallback": "Button not working? Paste this address into your browser:",
       "ignore": "If it wasn't you, ignore this email: your password stays the same."
     }
+  },
+  "stats": {
+    "title": "Statistics",
+    "period": "Period",
+    "lastDays": "{count, plural, one {Last day} other {Last # days}}",
+    "custom": "Custom range",
+    "from": "From",
+    "to": "To",
+    "tabs": {
+      "campaign": "Campaign sections",
+      "mailbox": "Mailbox sections",
+      "settings": "Overview",
+      "stats": "Statistics"
+    },
+    "totals": "Period summary",
+    "tiles": {
+      "sent": "Sent",
+      "replied": "Replies",
+      "positive": "Positive",
+      "bounced": "Bounced",
+      "unsubscribed": "Unsubscribed"
+    },
+    "contactedNote": "{count, plural, one {# new contact} other {# new contacts}}",
+    "ofContacted": "{rate} of new contacts",
+    "ofReplies": "{rate} of replies",
+    "bounceNote": "{rate} of sent · {hard} hard, {soft} soft",
+    "unsubscribedNote": "link or reply",
+    "new": "new",
+    "up": "up",
+    "down": "down",
+    "comparedWith": "Arrows compare with the {days, plural, one {day} other {# days}} before.",
+    "overTime": "Over time",
+    "byDay": "by day",
+    "byWeek": "by week",
+    "day": "Day",
+    "week": "Week of",
+    "series": {
+      "sent": "Sent",
+      "replied": "Replies",
+      "bounced": "Bounces"
+    },
+    "funnel": {
+      "title": "Funnel",
+      "enrolled": "In campaigns",
+      "contacted": "First email sent",
+      "replied": "Replied",
+      "positive": "Positive",
+      "meetings": "Meeting or later",
+      "won": "Won",
+      "value": "Won value: {value}"
+    },
+    "categories": "Reply categories",
+    "noReplies": "No replies in this period.",
+    "noActivity": "Nothing in this period.",
+    "deliverability": {
+      "title": "Deliverability",
+      "hard": "Hard bounces",
+      "soft": "Soft bounces",
+      "failed": "Failed sends",
+      "unsubscribed": "Unsubscribed",
+      "warmup": "Warm-up arrivals: {inbox} in the inbox · {spam} in spam · {missing} missing",
+      "note": "Spam complaints are not reported to senders by most providers, so they are not counted."
+    },
+    "timing": {
+      "title": "When people reply",
+      "median": "Median time to the first reply: {time}",
+      "noMedian": "No replies to measure yet.",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "heatmap": "Replies by weekday and hour (Warsaw time)",
+      "day": "Day",
+      "dow": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      }
+    },
+    "variants": {
+      "title": "Steps and A/B variants",
+      "stepVariant": "Step / variant",
+      "sent": "Sent",
+      "replied": "Replies",
+      "replyRate": "Reply rate",
+      "positive": "Positive",
+      "label": "Step {step} · {letter}",
+      "winner": "Winner",
+      "winnerHelp": "Better than the other variants with p = {p}",
+      "note": "A winner is marked when it beats the other variants of its step with at least 30 sends each and less than a 5% chance that the difference is luck."
+    },
+    "campaigns": "Campaigns",
+    "mailboxes": "Mailboxes",
+    "columns": {
+      "campaign": "Campaign",
+      "mailbox": "Mailbox",
+      "trend": "Trend",
+      "sent": "Sent",
+      "contacted": "New contacts",
+      "replied": "Replies",
+      "replyRate": "Reply rate",
+      "positive": "Positive",
+      "bounced": "Bounced",
+      "bounceRate": "Bounce rate",
+      "warmupInbox": "Warm-up in inbox"
+    },
+    "members": {
+      "title": "Team",
+      "member": "Member",
+      "sent": "Sent",
+      "contacted": "New contacts",
+      "replied": "Replies",
+      "positive": "Positive",
+      "answers": "Answers written",
+      "won": "Won",
+      "note": "Sends and replies count for the member who created the campaign; wins for the lead owner."
+    },
+    "segments": {
+      "title": "Job title",
+      "industry": "Industry",
+      "country": "Country",
+      "source": "Source",
+      "value": "Group",
+      "other": "Other or unknown",
+      "sources": {
+        "apollo": "Apollo",
+        "maps": "Google Maps",
+        "import": "CSV import",
+        "manual": "Added by hand"
+      },
+      "heading": "Who replies"
+    },
+    "alerts": {
+      "title": "Needs attention",
+      "bounceRate": "{rate} of {sent} sent messages bounced: above 3% providers start filtering. Check the lists and mailboxes.",
+      "replyDrop": "The reply rate fell to {now} from {before} in the period before.",
+      "mailboxBounce": "{email}: {rate} of its sends bounced.",
+      "mailboxSpam": "{email}: {rate} of warm-up messages landed in spam or did not arrive.",
+      "thisMailboxSpam": "{rate} of warm-up messages to this mailbox landed in spam or did not arrive.",
+      "pause": "Pause mailbox",
+      "pauseFor": "Pause {email}"
+    },
+    "csv": {
+      "download": "CSV",
+      "bucket": "Day or week",
+      "sent": "Sent",
+      "contacted": "New contacts",
+      "replied": "Replies",
+      "positive": "Positive",
+      "bounced": "Bounced",
+      "campaign": "Campaign",
+      "mailbox": "Mailbox",
+      "warmupInbox": "Warm-up inbox",
+      "warmupSpam": "Warm-up spam",
+      "warmupMissing": "Warm-up missing",
+      "step": "Step",
+      "variant": "Variant",
+      "winner": "Winner",
+      "member": "Member",
+      "answers": "Answers written",
+      "won": "Won",
+      "wonValue": "Won value (PLN)",
+      "segment": "Segment",
+      "value": "Group",
+      "other": "Other or unknown"
+    },
+    "filters": "Statistics period"
   }
 }

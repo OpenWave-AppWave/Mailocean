@@ -1003,14 +1003,7 @@
       }
     },
     "abResults": {
-      "title": "Wyniki kroków i wariantów",
-      "empty": "Wyniki pojawią się po pierwszych wysyłkach.",
-      "stepVariant": "Krok i wariant",
-      "sent": "Wysłane",
-      "replied": "Odpowiedzi",
-      "rate": "Odsetek odpowiedzi",
-      "label": "Krok {step}, wariant {letter}",
-      "best": "najlepszy"
+      "seeStats": "Wyniki, testy A/B i godziny odpowiedzi: zakładka Statystyki →"
     },
     "personalization": {
       "title": "Personalizacja",
@@ -1207,37 +1200,9 @@
   },
   "dashboard": {
     "greeting": "Cześć, {name}",
-    "filters": "Filtry statystyk",
-    "period": "Okres",
-    "lastDays": "{count, plural, one {Ostatni dzień} few {Ostatnie # dni} many {Ostatnie # dni} other {Ostatnie # dni}}",
-    "campaign": "Kampania",
-    "allCampaigns": "Wszystkie kampanie",
-    "totals": "Podsumowanie okresu",
-    "sent": "Wysłane",
-    "contacted": "Nowe kontakty",
-    "replied": "Odpowiedzi",
-    "positive": "Pozytywne",
-    "bounced": "Odbite",
-    "unsubscribed": "Wypisani",
-    "replyRate": "Odsetek odpowiedzi",
-    "bounceRate": "Odsetek odbić",
-    "contactedNote": "{count, plural, one {# nowy kontakt} few {# nowe kontakty} many {# nowych kontaktów} other {# nowego kontaktu}}",
-    "rateNote": "{rate} wysłanych",
-    "positiveNote": "{rate} odpowiedzi",
-    "unsubscribedNote": "link lub odpowiedź",
-    "chartTitle": "Wysłane i odpowiedzi dzień po dniu",
-    "day": "Dzień",
-    "categories": "Kategorie odpowiedzi",
-    "noReplies": "Brak odpowiedzi w tym okresie.",
-    "byCampaign": "Kampanie",
-    "byMailbox": "Skrzynki",
-    "mailbox": "Skrzynka",
-    "noActivity": "Brak wysyłek w tym okresie.",
-    "highBounce": "(za dużo odbić)",
     "emptyTitle": "Zacznij od pierwszej kampanii",
     "emptyBody": "Podłącz skrzynkę, dodaj kontakty i uruchom kampanię. Tutaj zobaczysz wysyłki, odpowiedzi i wyniki testów A/B.",
-    "emptyAction": "Przejdź do kampanii",
-    "replyNote": "{rate} nowych kontaktów"
+    "emptyAction": "Przejdź do kampanii"
   },
   "crm": {
     "title": "CRM",
@@ -1600,5 +1565,174 @@
       "fallback": "Przycisk nie działa? Wklej ten adres do przeglądarki:",
       "ignore": "Jeśli to nie Ty, zignoruj tę wiadomość: hasło się nie zmieni."
     }
+  },
+  "stats": {
+    "title": "Statystyki",
+    "period": "Okres",
+    "lastDays": "{count, plural, one {Ostatni dzień} few {Ostatnie # dni} other {Ostatnie # dni}}",
+    "custom": "Własny zakres",
+    "from": "Od",
+    "to": "Do",
+    "tabs": {
+      "campaign": "Sekcje kampanii",
+      "mailbox": "Sekcje skrzynki",
+      "settings": "Przegląd",
+      "stats": "Statystyki"
+    },
+    "totals": "Podsumowanie okresu",
+    "tiles": {
+      "sent": "Wysłane",
+      "replied": "Odpowiedzi",
+      "positive": "Pozytywne",
+      "bounced": "Odbicia",
+      "unsubscribed": "Wypisani"
+    },
+    "contactedNote": "{count, plural, one {# nowy kontakt} few {# nowe kontakty} many {# nowych kontaktów} other {# nowego kontaktu}}",
+    "ofContacted": "{rate} nowych kontaktów",
+    "ofReplies": "{rate} odpowiedzi",
+    "bounceNote": "{rate} wysłanych · {hard} twardych, {soft} miękkich",
+    "unsubscribedNote": "link lub odpowiedź",
+    "new": "nowe",
+    "up": "wzrost",
+    "down": "spadek",
+    "comparedWith": "Strzałki porównują z {days, plural, one {dniem} other {# dniami}} wcześniej.",
+    "overTime": "W czasie",
+    "byDay": "dziennie",
+    "byWeek": "tygodniowo",
+    "day": "Dzień",
+    "week": "Tydzień od",
+    "series": {
+      "sent": "Wysłane",
+      "replied": "Odpowiedzi",
+      "bounced": "Odbicia"
+    },
+    "funnel": {
+      "title": "Lejek",
+      "enrolled": "W kampaniach",
+      "contacted": "Wysłany pierwszy mail",
+      "replied": "Odpowiedzieli",
+      "positive": "Pozytywne",
+      "meetings": "Spotkanie lub dalej",
+      "won": "Wygrane",
+      "value": "Wartość wygranych: {value}"
+    },
+    "categories": "Kategorie odpowiedzi",
+    "noReplies": "Brak odpowiedzi w tym okresie.",
+    "noActivity": "Nic w tym okresie.",
+    "deliverability": {
+      "title": "Dostarczalność",
+      "hard": "Odbicia twarde",
+      "soft": "Odbicia miękkie",
+      "failed": "Nieudane wysyłki",
+      "unsubscribed": "Wypisani",
+      "warmup": "Rozgrzewka: {inbox} w skrzynce odbiorczej · {spam} w spamie · {missing} nie dotarło",
+      "note": "Większość dostawców nie przekazuje nadawcom zgłoszeń spamu, więc ich nie liczymy."
+    },
+    "timing": {
+      "title": "Kiedy odpowiadają",
+      "median": "Mediana czasu do pierwszej odpowiedzi: {time}",
+      "noMedian": "Jeszcze brak odpowiedzi do zmierzenia.",
+      "hours": "{count, plural, one {# godzina} few {# godziny} many {# godzin} other {# godziny}}",
+      "days": "{count, plural, one {# dzień} other {# dni}}",
+      "heatmap": "Odpowiedzi według dnia tygodnia i godziny (czas warszawski)",
+      "day": "Dzień",
+      "dow": {
+        "1": "Pn",
+        "2": "Wt",
+        "3": "Śr",
+        "4": "Cz",
+        "5": "Pt",
+        "6": "So",
+        "7": "Nd"
+      }
+    },
+    "variants": {
+      "title": "Kroki i warianty A/B",
+      "stepVariant": "Krok / wariant",
+      "sent": "Wysłane",
+      "replied": "Odpowiedzi",
+      "replyRate": "% odpowiedzi",
+      "positive": "Pozytywne",
+      "label": "Krok {step} · {letter}",
+      "winner": "Zwycięzca",
+      "winnerHelp": "Lepszy od pozostałych wariantów, p = {p}",
+      "note": "Zwycięzcę oznaczamy, gdy wygrywa z pozostałymi wariantami kroku przy co najmniej 30 wysyłkach każdego i szansie poniżej 5%, że różnica jest przypadkiem."
+    },
+    "campaigns": "Kampanie",
+    "mailboxes": "Skrzynki",
+    "columns": {
+      "campaign": "Kampania",
+      "mailbox": "Skrzynka",
+      "trend": "Trend",
+      "sent": "Wysłane",
+      "contacted": "Nowe kontakty",
+      "replied": "Odpowiedzi",
+      "replyRate": "% odpowiedzi",
+      "positive": "Pozytywne",
+      "bounced": "Odbicia",
+      "bounceRate": "% odbić",
+      "warmupInbox": "Rozgrzewka w inbox"
+    },
+    "members": {
+      "title": "Zespół",
+      "member": "Osoba",
+      "sent": "Wysłane",
+      "contacted": "Nowe kontakty",
+      "replied": "Odpowiedzi",
+      "positive": "Pozytywne",
+      "answers": "Napisane odpowiedzi",
+      "won": "Wygrane",
+      "note": "Wysyłki i odpowiedzi liczą się osobie, która utworzyła kampanię; wygrane opiekunowi leada."
+    },
+    "segments": {
+      "title": "Stanowisko",
+      "industry": "Branża",
+      "country": "Kraj",
+      "source": "Źródło",
+      "value": "Grupa",
+      "other": "Inne lub nieznane",
+      "sources": {
+        "apollo": "Apollo",
+        "maps": "Mapy Google",
+        "import": "Import CSV",
+        "manual": "Dodane ręcznie"
+      },
+      "heading": "Kto odpowiada"
+    },
+    "alerts": {
+      "title": "Wymaga uwagi",
+      "bounceRate": "Odbiło się {rate} z {sent} wysłanych: powyżej 3% dostawcy zaczynają filtrować. Sprawdź listy i skrzynki.",
+      "replyDrop": "Odsetek odpowiedzi spadł do {now} z {before} w poprzednim okresie.",
+      "mailboxBounce": "{email}: odbiło się {rate} wysyłek.",
+      "mailboxSpam": "{email}: {rate} wiadomości rozgrzewki trafiło do spamu albo nie dotarło.",
+      "thisMailboxSpam": "{rate} wiadomości rozgrzewki do tej skrzynki trafiło do spamu albo nie dotarło.",
+      "pause": "Wstrzymaj skrzynkę",
+      "pauseFor": "Wstrzymaj {email}"
+    },
+    "csv": {
+      "download": "CSV",
+      "bucket": "Dzień lub tydzień",
+      "sent": "Wysłane",
+      "contacted": "Nowe kontakty",
+      "replied": "Odpowiedzi",
+      "positive": "Pozytywne",
+      "bounced": "Odbicia",
+      "campaign": "Kampania",
+      "mailbox": "Skrzynka",
+      "warmupInbox": "Rozgrzewka inbox",
+      "warmupSpam": "Rozgrzewka spam",
+      "warmupMissing": "Rozgrzewka nie dotarło",
+      "step": "Krok",
+      "variant": "Wariant",
+      "winner": "Zwycięzca",
+      "member": "Osoba",
+      "answers": "Napisane odpowiedzi",
+      "won": "Wygrane",
+      "wonValue": "Wartość wygranych (PLN)",
+      "segment": "Segment",
+      "value": "Grupa",
+      "other": "Inne lub nieznane"
+    },
+    "filters": "Okres statystyk"
   }
 }

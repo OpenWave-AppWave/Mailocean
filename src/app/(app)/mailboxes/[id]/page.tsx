@@ -12,6 +12,7 @@ import { MicrosoftReconnect } from "../microsoft-connect";
 import { EditMailboxForm, MailboxControls } from "./mailbox-forms";
 import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
+import { MailboxTabs } from "./tabs";
 import { AutoRefresh } from "@/components/auto-refresh";
 
 export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">): Promise<Metadata> {
@@ -40,6 +41,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           {t("mailboxes.detail.domainLink", { domain: mailbox.domain })}
         </Link>
       </div>
+      <MailboxTabs id={mailbox.id} />
       <section aria-labelledby="health-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <h2 id="health-title" className="text-base font-semibold">
           {t("mailboxes.detail.health")}
