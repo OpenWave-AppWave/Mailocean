@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { connectMailbox } from "@/lib/mailboxes";
 import type { OutgoingMail, Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
-import { type Inspector, runWarmupTick, setWarmup, warmupQuota, warmupStatus } from "@/lib/warmup";
+import { type Inspector, requestWarmup, runWarmupTick, saveWarmup, startRequestedWarmups, stopWarmup, warmupQuota, warmupStatus } from "@/lib/warmup";
 import { warmupMessage as composeWarmup, warmupReply } from "@/lib/warmup-content";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -25,6 +25,12 @@ afterAll(async () => {
   await db.update(mailbox).set({ warmupEnabled: false }).where(inArray(mailbox.id, boxes));
   await db.$client.end();
 });
+
+/** Turns warm-up on the way members do: queued, then started by the worker's run with the given probe. */
+async function enable(ids: string[], limits: { dailyMax: number; replyRate: number }, at: Date, check: (box: typeof mailbox.$inferSelect) => Promise<boolean>) {
+  for (const id of ids) await saveWarmup(id, { enabled: true, ...limits }, at);
+  return startRequestedWarmups(check, () => at, ids);
+}
 
 async function addMailbox(domain: string) {
   const box = await connectMailbox(
@@ -83,7 +89,7 @@ describe("runWarmupTick", () => {
     const a1 = await addMailbox(domainA);
     const a2 = await addMailbox(domainA);
     const b = await addMailbox(`b-${tag()}.example`);
-    for (const id of [a1, a2, b]) await setWarmup(id, { enabled: true, dailyMax: 20, replyRate: 30 }, noon, owned);
+    await enable([a1, a2, b], { dailyMax: 20, replyRate: 30 }, noon, owned);
     const ours = new Set([a1, a2, b]);
     const emails = new Map((await db.select({ id: mailbox.id, email: mailbox.email }).from(mailbox).where(inArray(mailbox.id, [...ours]))).map((r) => [r.email, r.id]));
 
@@ -125,7 +131,7 @@ describe("runWarmupTick", () => {
     const x = await addMailbox(`x-${tag()}.example`);
     const y = await addMailbox(`y-${tag()}.example`);
     await db.update(mailbox).set({ warmupEnabled: false }).where(and(inArray(mailbox.id, boxes), eq(mailbox.warmupEnabled, true)));
-    for (const id of [x, y]) await setWarmup(id, { enabled: true, dailyMax: 10, replyRate: 0 }, noon, owned);
+    await enable([x, y], { dailyMax: 10, replyRate: 0 }, noon, owned);
     await runWarmupTick({ sender, inspector: async () => new Map(), now: noon, random: () => 0.5, anyTime: true });
     // 21:00 in Warsaw: past the sending hours, so this run only checks arrivals.
     const later = new Date(noon.getTime() + 9 * 60 * 60_000);
@@ -133,11 +139,12 @@ describe("runWarmupTick", () => {
     const placements = await db.select({ placement: warmupMessage.placement }).from(warmupMessage).where(inArray(warmupMessage.fromMailboxId, [x, y]));
     expect(placements.every((p) => p.placement === "missing")).toBe(true);
 
-    await setWarmup(x, { enabled: false, dailyMax: 10, replyRate: 0 }, later, owned);
-    // An address the login does not receive cannot join.
-    expect(await setWarmup(x, { enabled: true, dailyMax: 10, replyRate: 0 }, later, async () => false)).toEqual({ ok: false, error: "warmup_unverified" });
+    await stopWarmup([x], later);
+    // An address the login does not receive cannot join; the reason stays for the mailbox page.
+    expect(await enable([x], { dailyMax: 10, replyRate: 0 }, later, async () => false)).toEqual({ claimed: 1, started: 0 });
+    expect((await db.select({ enabled: mailbox.warmupEnabled, error: mailbox.warmupError, requested: mailbox.warmupRequestedAt }).from(mailbox).where(eq(mailbox.id, x)))[0]).toEqual({ enabled: false, error: "warmup_unverified", requested: null });
     const restart = new Date("2026-12-20T10:00:00Z");
-    await setWarmup(x, { enabled: true, dailyMax: 10, replyRate: 0 }, restart, owned);
+    expect(await enable([x], { dailyMax: 10, replyRate: 0 }, restart, owned)).toEqual({ claimed: 1, started: 1 });
     expect((await warmupStatus(x, restart))?.quota).toBe(2);
   });
 });
@@ -147,7 +154,7 @@ describe("unreachable recipients", () => {
     const p = await addMailbox(`p-${tag()}.example`);
     const q = await addMailbox(`q-${tag()}.example`);
     await db.update(mailbox).set({ warmupEnabled: false }).where(inArray(mailbox.id, boxes));
-    for (const id of [p, q]) await setWarmup(id, { enabled: true, dailyMax: 40, replyRate: 0 }, noon, owned);
+    await enable([p, q], { dailyMax: 40, replyRate: 0 }, noon, owned);
     // Five days of one message each from p to q, none of them ever found.
     for (let day = 0; day < 5; day++) {
       const at = new Date(noon.getTime() + day * 86_400_000);
@@ -156,5 +163,33 @@ describe("unreachable recipients", () => {
     }
     const [row] = await db.select({ enabled: mailbox.warmupEnabled }).from(mailbox).where(eq(mailbox.id, q));
     expect(row.enabled).toBe(false);
+  });
+});
+
+describe("queued start", () => {
+  it("never blocks the member, skips broken mailboxes and lets a stop during the probe win", async () => {
+    const ok = await addMailbox(`ok-${tag()}.example`);
+    const broken = await addMailbox(`br-${tag()}.example`);
+    const stopped = await addMailbox(`st-${tag()}.example`);
+    await db.update(mailbox).set({ status: "connection_failed" }).where(eq(mailbox.id, broken));
+    expect(await requestWarmup([ok, broken, stopped], noon)).toBe(3);
+    // Requesting again changes nothing for a mailbox already queued or on.
+    const probe = async (box: typeof mailbox.$inferSelect) => {
+      if (box.id === stopped) await stopWarmup([stopped]);
+      return true;
+    };
+    expect(await startRequestedWarmups(probe, () => noon, [ok, broken, stopped])).toEqual({ claimed: 3, started: 1 });
+    const rows = await db.select({ id: mailbox.id, enabled: mailbox.warmupEnabled, error: mailbox.warmupError, requested: mailbox.warmupRequestedAt }).from(mailbox).where(inArray(mailbox.id, [ok, broken, stopped]));
+    expect(rows.find((r) => r.id === ok)).toMatchObject({ enabled: true, error: null, requested: null });
+    expect(rows.find((r) => r.id === broken)).toMatchObject({ enabled: false, error: "mailbox_unavailable", requested: null });
+    expect(rows.find((r) => r.id === stopped)).toMatchObject({ enabled: false, error: null, requested: null });
+    expect(await requestWarmup([ok], noon)).toBe(0);
+    await db.update(mailbox).set({ warmupEnabled: false }).where(inArray(mailbox.id, [ok]));
+    // A second request while one is queued keeps the first (a running check is not restarted).
+    const first = new Date(noon.getTime() + 1000);
+    expect(await requestWarmup([ok], first)).toBe(1);
+    expect(await requestWarmup([ok], new Date(noon.getTime() + 2000))).toBe(0);
+    expect((await db.select({ at: mailbox.warmupRequestedAt }).from(mailbox).where(eq(mailbox.id, ok)))[0].at).toEqual(first);
+    await stopWarmup([ok]);
   });
 });

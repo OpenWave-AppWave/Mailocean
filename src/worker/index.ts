@@ -9,7 +9,7 @@ import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
-import { runWarmupTick } from "@/lib/warmup";
+import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -58,6 +58,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async (signal) => {
       const s = await withoutQueryValues(runWarmupTick({ signal }));
       return s.sent + s.replied + s.inspected + s.failed ? `sent ${s.sent}, replied ${s.replied}, checked ${s.inspected}, failed ${s.failed}` : null;
+    },
+  },
+  // Warm-up starts members asked for, every minute: each address is proved with a probe (up to a minute), five at once.
+  {
+    name: "warmup-start",
+    cron: "* * * * *",
+    expireInSeconds: 600,
+    run: async () => {
+      const s = await withoutQueryValues(startRequestedWarmups());
+      return s.claimed ? `warm-up started ${s.started} of ${s.claimed}` : null;
     },
   },
   // AI opening lines every minute: sources are fetched in batches, a few lines are written per run.

@@ -153,6 +153,11 @@ export const mailbox = pgTable(
     warmupDailyMax: integer("warmup_daily_max").notNull().default(20),
     warmupReplyRate: integer("warmup_reply_rate").notNull().default(30),
     warmupNextAt: timestamp("warmup_next_at"),
+    // Feature 022: turning warm-up on is queued; the worker proves the address (probe) and switches it on.
+    // checkingAt marks a claimed request; warmupError keeps why the last start failed.
+    warmupRequestedAt: timestamp("warmup_requested_at"),
+    warmupCheckingAt: timestamp("warmup_checking_at"),
+    warmupError: text("warmup_error"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),

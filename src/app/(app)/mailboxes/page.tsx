@@ -1,24 +1,50 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { LiveFilterForm } from "@/components/live-filter-form";
+import { NativeSelect } from "@/components/native-select";
 import { buttonVariants } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { WaveMark } from "@/components/wave-mark";
-import { listMailboxes } from "@/lib/mailboxes";
+import { MAILBOX_PROVIDERS } from "@/db/schema";
+import { toStorable } from "@/lib/contact-import";
+import { withoutQueryValues } from "@/lib/db";
+import { listMailboxes, MAILBOX_STATES, type MailboxFilters, mailboxDomains, WARMUP_STATES } from "@/lib/mailboxes";
 import { sentTodayByMailbox } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
-import { DnsSummary } from "../domains/dns-summary";
-import { MailboxStatusBadge } from "./status-badge";
+import { MailboxTable } from "./mailbox-table";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("mailboxes"))("title") };
 }
 
-export default async function MailboxesPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function MailboxesPage({ searchParams }: PageProps<"/mailboxes">) {
   await requireMember();
-  const [mailboxes, sentToday, t, format] = await Promise.all([listMailboxes(), sentTodayByMailbox(), getTranslations(), getFormatter()]);
+  const params = await searchParams;
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const filters: MailboxFilters = {
+    q: toStorable(one(params.q)).slice(0, 100) || undefined,
+    state: MAILBOX_STATES.find((s) => s === one(params.state)),
+    warmup: WARMUP_STATES.find((s) => s === one(params.warmup)),
+    provider: MAILBOX_PROVIDERS.find((p) => p === one(params.provider)),
+    domainId: UUID.test(one(params.domain)) ? one(params.domain) : undefined,
+  };
+  const filtered = Object.values(filters).some(Boolean);
+  const [mailboxes, domains, sentToday, t, format] = await Promise.all([
+    withoutQueryValues(listMailboxes(filters)),
+    mailboxDomains(),
+    sentTodayByMailbox(),
+    getTranslations(),
+    getFormatter(),
+  ]);
+  const empty = mailboxes.length === 0 && !filtered;
+
   return (
-    <div className="grid gap-6">
+    <div className="group/live grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">{t("mailboxes.title")}</h1>
         <div className="flex flex-wrap gap-2">
@@ -30,55 +56,87 @@ export default async function MailboxesPage() {
           </Link>
         </div>
       </div>
-      {mailboxes.length === 0 ? (
+      {empty ? (
         <section className="glass-panel mx-auto mt-8 grid max-w-md justify-items-center gap-3 rounded-xl p-8 text-center">
           <WaveMark className="h-5 w-12" />
           <h2 className="text-base font-semibold">{t("mailboxes.empty")}</h2>
           <p className="text-sm text-text-secondary">{t("mailboxes.emptyBody")}</p>
         </section>
       ) : (
-        <section className="glass-dense rounded-lg p-5">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("mailboxes.columns.mailbox")}</TableHead>
-                <TableHead>{t("mailboxes.columns.status")}</TableHead>
-                <TableHead className="text-right">{t("mailboxes.columns.usage")}</TableHead>
-                <TableHead>{t("mailboxes.columns.domain")}</TableHead>
-                <TableHead>{t("mailboxes.columns.checked")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mailboxes.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="max-w-72">
-                    <Link href={`/mailboxes/${m.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                      {m.email}
-                    </Link>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {m.displayName} · {t("mailboxes.columns.addedBy")}: {m.createdBy}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <MailboxStatusBadge status={m.status} paused={m.paused} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {sentToday.get(m.id) ?? 0} / {m.dailyLimit}
-                  </TableCell>
-                  <TableCell>
-                    <Link href={`/domains/${m.domainId}`} className="grid gap-1 underline-offset-2 hover:underline">
-                      <span className="text-sm">{m.domain}</span>
-                      <DnsSummary check={m.dnsCheck} />
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-sm text-text-secondary tabular-nums">
-                    {m.checkedAt ? format.dateTime(m.checkedAt, { dateStyle: "short", timeStyle: "short" }) : t("mailboxes.status.never")}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
+        <>
+          <LiveFilterForm className="flex flex-wrap items-end gap-2" aria-label={t("mailboxes.filters.label")}>
+            <div className="grid min-w-56 flex-1 gap-1 sm:max-w-72">
+              <Label htmlFor="mailbox-q">{t("mailboxes.filters.search")}</Label>
+              <Input id="mailbox-q" name="q" type="search" defaultValue={filters.q ?? ""} placeholder={t("mailboxes.filters.searchPlaceholder")} autoComplete="off" />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="mailbox-state">{t("mailboxes.filters.state")}</Label>
+              <NativeSelect id="mailbox-state" name="state" defaultValue={filters.state ?? ""}>
+                <option value="">{t("mailboxes.filters.any")}</option>
+                {MAILBOX_STATES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`mailboxes.filters.states.${s}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="mailbox-warmup">{t("mailboxes.filters.warmup")}</Label>
+              <NativeSelect id="mailbox-warmup" name="warmup" defaultValue={filters.warmup ?? ""}>
+                <option value="">{t("mailboxes.filters.any")}</option>
+                {WARMUP_STATES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`mailboxes.filters.warmups.${s}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="mailbox-provider">{t("mailboxes.filters.provider")}</Label>
+              <NativeSelect id="mailbox-provider" name="provider" defaultValue={filters.provider ?? ""}>
+                <option value="">{t("mailboxes.filters.any")}</option>
+                {MAILBOX_PROVIDERS.map((p) => (
+                  <option key={p} value={p}>
+                    {t(`mailboxes.providers.${p}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="mailbox-domain">{t("mailboxes.filters.domain")}</Label>
+              <NativeSelect id="mailbox-domain" name="domain" defaultValue={filters.domainId ?? ""}>
+                <option value="">{t("mailboxes.filters.allDomains")}</option>
+                {domains.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {filtered && (
+              <Link href="/mailboxes" className="pb-2 text-sm text-text-secondary underline-offset-2 hover:underline">
+                {t("mailboxes.filters.clear")}
+              </Link>
+            )}
+          </LiveFilterForm>
+          {mailboxes.some((m) => m.warmupRequestedAt) && <AutoRefresh />}
+          <MailboxTable
+            rows={mailboxes.map((m) => ({
+              id: m.id,
+              email: m.email,
+              displayName: m.displayName,
+              createdBy: m.createdBy,
+              status: m.status,
+              paused: m.paused,
+              usage: `${sentToday.get(m.id) ?? 0} / ${m.dailyLimit}`,
+              domain: m.domain,
+              domainId: m.domainId,
+              dnsCheck: m.dnsCheck,
+              checked: m.checkedAt ? format.dateTime(m.checkedAt, { dateStyle: "short", timeStyle: "short" }) : t("mailboxes.status.never"),
+              warmup: m.warmupEnabled ? "on" : m.warmupRequestedAt ? "starting" : m.warmupError ? "failed" : "off",
+            }))}
+          />
+        </>
       )}
     </div>
   );

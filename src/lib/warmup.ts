@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { mailbox, warmupMessage } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
 import { db } from "@/lib/db";
@@ -262,37 +262,127 @@ export const probeOwnAddress: OwnershipCheck = async (box) => {
   return false;
 };
 
-export async function setWarmup(
-  id: string,
-  input: { enabled: boolean; dailyMax: number; replyRate: number },
-  now = new Date(),
-  checkOwnership: OwnershipCheck = probeOwnAddress,
-): Promise<Result> {
-  const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
-  if (!current) return { ok: false, error: "not_found" };
-  const turningOn = input.enabled && !current.warmupEnabled;
-  if (turningOn) {
-    if (current.status !== "ok") return { ok: false, error: "mailbox_unavailable" };
-    if (!(await checkOwnership(current).catch(() => false))) return { ok: false, error: "warmup_unverified" };
-  }
-  await db
+/**
+ * The mailbox page's form: limits are saved at once; turning on is queued (the worker proves the address), turning
+ * off is immediate. `queued` tells the page to show "starting".
+ */
+export async function saveWarmup(id: string, input: { enabled: boolean; dailyMax: number; replyRate: number }, now = new Date()): Promise<Result<{ queued: boolean }>> {
+  const [current] = await db
     .update(mailbox)
-    .set({
-      warmupEnabled: input.enabled,
-      warmupDailyMax: input.dailyMax,
-      warmupReplyRate: input.replyRate,
-      // Turning it on (again) restarts the ramp: a long pause loses the reputation built before.
-      ...(turningOn && { warmupStartedAt: now, warmupNextAt: null }),
-      updatedAt: now,
-    })
-    .where(eq(mailbox.id, id));
-  return { ok: true };
+    .set({ warmupDailyMax: input.dailyMax, warmupReplyRate: input.replyRate, updatedAt: now })
+    .where(eq(mailbox.id, id))
+    .returning({ enabled: mailbox.warmupEnabled, requestedAt: mailbox.warmupRequestedAt });
+  if (!current) return { ok: false, error: "not_found" };
+  if (!input.enabled) {
+    await stopWarmup([id], now);
+    return { ok: true, queued: false };
+  }
+  if (current.enabled) return { ok: true, queued: false };
+  if (!current.requestedAt) await requestWarmup([id], now);
+  return { ok: true, queued: true };
+}
+
+// ---- Queued start (feature 022): the probe takes up to a minute, so members never wait for it.
+
+// Longer than a whole run (25 probes, five at a time) and its job expiry, so a live claim is never taken twice.
+const CLAIM_STALE_MS = 15 * 60_000;
+
+/**
+ * Turns warm-up on for mailboxes in the background: the worker proves each address (`startRequestedWarmups`).
+ * Mailboxes already warming up are left as they are. Returns how many were queued.
+ */
+export async function requestWarmup(ids: string[], now = new Date()) {
+  if (!ids.length) return 0;
+  const queued = await db
+    .update(mailbox)
+    .set({ warmupRequestedAt: now, warmupCheckingAt: null, warmupError: null, updatedAt: now })
+    // A mailbox already queued keeps its request: asking again must not restart a running check.
+    .where(and(inArray(mailbox.id, ids), eq(mailbox.warmupEnabled, false), isNull(mailbox.warmupRequestedAt)))
+    .returning({ id: mailbox.id });
+  return queued.length;
+}
+
+/** Turns warm-up off at once (and drops a queued start). Returns how many changed. */
+export async function stopWarmup(ids: string[], now = new Date()) {
+  if (!ids.length) return 0;
+  const stopped = await db
+    .update(mailbox)
+    .set({ warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null, warmupError: null, updatedAt: now })
+    .where(and(inArray(mailbox.id, ids), or(eq(mailbox.warmupEnabled, true), isNotNull(mailbox.warmupRequestedAt))))
+    .returning({ id: mailbox.id });
+  return stopped.length;
+}
+
+/**
+ * Worker job: claims queued starts (a claim older than 5 minutes is taken again after a crash), probes five at a
+ * time and switches warm-up on or records why it could not.
+ */
+export async function startRequestedWarmups(checkOwnership: OwnershipCheck = probeOwnAddress, now = () => new Date(), only?: string[]) {
+  const claimed = await db
+    .update(mailbox)
+    .set({ warmupCheckingAt: now() })
+    .where(
+      inArray(
+        mailbox.id,
+        db
+          .select({ id: mailbox.id })
+          .from(mailbox)
+          .where(
+            and(
+              isNotNull(mailbox.warmupRequestedAt),
+              or(isNull(mailbox.warmupCheckingAt), lt(mailbox.warmupCheckingAt, new Date(now().getTime() - CLAIM_STALE_MS))),
+              only && inArray(mailbox.id, only),
+            ),
+          )
+          .orderBy(mailbox.warmupRequestedAt)
+          .limit(25)
+          .for("update", { skipLocked: true }),
+      ),
+    )
+    .returning({ id: mailbox.id, requestedAt: mailbox.warmupRequestedAt });
+  let started = 0;
+  let next = 0;
+  const lane = async () => {
+    while (next < claimed.length) {
+      const claim = claimed[next++];
+      // Only the request this run claimed is closed: a member who stopped or re-requested meanwhile wins.
+      if (!claim.requestedAt) continue;
+      const same = and(eq(mailbox.id, claim.id), eq(mailbox.warmupRequestedAt, claim.requestedAt));
+      const [box] = await db.select().from(mailbox).where(same);
+      if (!box) continue;
+      let error: string | null = null;
+      if (box.status !== "ok") error = "mailbox_unavailable";
+      else if (!(await checkOwnership(box).catch(() => false))) error = "warmup_unverified";
+      const at = now();
+      const [done] = await db
+        .update(mailbox)
+        .set({
+          warmupRequestedAt: null,
+          warmupCheckingAt: null,
+          warmupError: error,
+          // Turning it on restarts the ramp, as in setWarmup.
+          ...(!error && { warmupEnabled: true, warmupStartedAt: at, warmupNextAt: null, updatedAt: at }),
+        })
+        .where(and(same, eq(mailbox.warmupEnabled, false)))
+        .returning({ id: mailbox.id });
+      if (done && !error) started++;
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, lane));
+  return { claimed: claimed.length, started };
 }
 
 /** Warm-up settings and health of one mailbox: today's progress and where its messages landed in 7 days. */
 export async function warmupStatus(id: string, now = new Date()) {
   const [box] = await db
-    .select({ enabled: mailbox.warmupEnabled, startedAt: mailbox.warmupStartedAt, dailyMax: mailbox.warmupDailyMax, replyRate: mailbox.warmupReplyRate })
+    .select({
+      enabled: mailbox.warmupEnabled,
+      startedAt: mailbox.warmupStartedAt,
+      dailyMax: mailbox.warmupDailyMax,
+      replyRate: mailbox.warmupReplyRate,
+      starting: sql<boolean>`${mailbox.warmupRequestedAt} is not null`,
+      error: mailbox.warmupError,
+    })
     .from(mailbox)
     .where(eq(mailbox.id, id));
   if (!box) return null;
