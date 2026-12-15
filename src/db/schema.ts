@@ -253,7 +253,14 @@ export const contact = pgTable(
     check("contact_verification_check", sql`${table.verification} is null or ${table.verification} in ('ok', 'catch_all', 'unknown', 'invalid', 'disposable')`),
     check("contact_lead_value_check", sql`${table.leadValue} is null or ${table.leadValue} between 0 and 1000000000`),
     index("contact_lead_idx").on(table.leadStatus).where(sql`${table.leadStatus} is not null`),
-    index("contact_created_at_idx").on(table.createdAt),
+    // Matches the default list order (newest first, then email), so a page is an index range, not a sort.
+    index("contact_added_idx").on(table.createdAt.desc().nullsLast(), table.email),
+    // Substring search (ilike '%q%') on the contacts page; needs pg_trgm (created in the migration).
+    index("contact_email_trgm_idx").using("gin", table.email.op("gin_trgm_ops")),
+    index("contact_first_name_trgm_idx").using("gin", table.firstName.op("gin_trgm_ops")),
+    index("contact_last_name_trgm_idx").using("gin", table.lastName.op("gin_trgm_ops")),
+    index("contact_company_trgm_idx").using("gin", table.company.op("gin_trgm_ops")),
+    index("contact_title_trgm_idx").using("gin", table.title.op("gin_trgm_ops")),
   ],
 );
 

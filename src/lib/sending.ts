@@ -15,7 +15,7 @@ import {
   unsubscribeLink,
   user,
 } from "@/db/schema";
-import { audienceWhere, getReadiness, getSequence, readyLine, valuesFor } from "@/lib/campaigns";
+import { audienceWhere, getReadiness, getSequence, getSequences, readyLine, valuesFor } from "@/lib/campaigns";
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -235,8 +235,9 @@ export async function runSendTick(sender: Sender = smtpSender, now?: Date, signa
   if (active.length === 0) return summary;
   // Campaigns with {{aiLine}}: contacts wait for their line, or (fallbacks everywhere) for it to be settled.
   const gates: LineGates = { ready: [], settled: [] };
+  const sequences = await getSequences(active.map((c) => c.id));
   for (const c of active) {
-    const usage = aiLineUsage((await getSequence(c.id)).flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body])));
+    const usage = aiLineUsage((sequences.get(c.id) ?? []).flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body])));
     if (usage === "required") gates.ready.push(c.id);
     else if (usage === "fallback") gates.settled.push(c.id);
   }
