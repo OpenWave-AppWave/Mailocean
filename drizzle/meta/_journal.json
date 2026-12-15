@@ -218,6 +218,13 @@
       "when": 1797362712918,
       "tag": "0030_high_sue_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797367616980,
+      "tag": "0031_orange_wolverine",
+      "breakpoints": true
     }
   ]
 }

@@ -211,8 +211,18 @@ export async function saveSequence(id: string, steps: SequenceInput): Promise<Re
 }
 
 export async function getSequence(id: string) {
+  return (await getSequences([id])).get(id) ?? [];
+}
+
+type Sequence = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] }[];
+
+/** Steps with their variants for several campaigns in one query. */
+export async function getSequences(ids: string[]) {
+  const sequences = new Map<string, Sequence>();
+  if (ids.length === 0) return sequences;
   const rows = await db
     .select({
+      campaignId: campaignStep.campaignId,
       stepId: campaignStep.id,
       delayDays: campaignStep.delayDays,
       variantId: campaignVariant.id,
@@ -222,15 +232,16 @@ export async function getSequence(id: string) {
     })
     .from(campaignStep)
     .leftJoin(campaignVariant, eq(campaignVariant.stepId, campaignStep.id))
-    .where(eq(campaignStep.campaignId, id))
-    .orderBy(asc(campaignStep.position), asc(campaignVariant.position));
-  const steps: { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] }[] = [];
+    .where(inArray(campaignStep.campaignId, ids))
+    .orderBy(asc(campaignStep.campaignId), asc(campaignStep.position), asc(campaignVariant.position));
   for (const r of rows) {
+    let steps = sequences.get(r.campaignId);
+    if (!steps) sequences.set(r.campaignId, (steps = []));
     let step = steps.at(-1);
     if (step?.id !== r.stepId) steps.push((step = { id: r.stepId, delayDays: r.delayDays, variants: [] }));
     if (r.variantId) step.variants.push({ id: r.variantId, subject: r.subject ?? "", body: r.body ?? "", imageId: r.imageId });
   }
-  return steps;
+  return sequences;
 }
 
 /** The message offered after a "no": its template (null switches it off), meme and PDF. */
@@ -403,19 +414,11 @@ export async function missingValueCounts(campaignId: string, variables: string[]
 
 export type ReadinessItem = { key: string; ok: boolean; required: boolean; params?: Record<string, string | number> };
 
-export async function getReadiness(campaignId: string) {
-  const data = await getCampaign(campaignId);
-  if (!data) return null;
-  const [known, size, boxes] = await Promise.all([
-    knownVariables(campaignId),
-    audienceSize(campaignId),
-    data.mailboxIds.length
-      ? db.select({ paused: mailbox.paused, status: mailbox.status }).from(mailbox).where(inArray(mailbox.id, data.mailboxIds))
-      : Promise.resolve([]),
-  ]);
+/** The required checks every readiness view shares: steps, templates, audience, mailboxes. */
+function baseReadiness(steps: Sequence, known: Set<string>, size: number, boxes: { paused: boolean; status: string }[], productId: string | null) {
   const issues: TemplateIssue[] = [];
   const withoutFallback = new Set<string>();
-  for (const step of data.steps) {
+  for (const step of steps) {
     for (const v of step.variants) {
       for (const text of [v.subject, v.body]) {
         const checked = checkTemplate(text, known);
@@ -426,28 +429,47 @@ export async function getReadiness(campaignId: string) {
   }
   const working = boxes.filter((b) => !b.paused && b.status === "ok").length;
   const items: ReadinessItem[] = [
-    { key: "steps", ok: data.steps.length > 0, required: true },
-    { key: "firstSubject", ok: Boolean(data.steps[0]?.variants.every((v) => v.subject.trim())), required: true },
-    { key: "bodies", ok: data.steps.every((s) => s.variants.length > 0 && s.variants.every((v) => v.body.trim())), required: true },
+    { key: "steps", ok: steps.length > 0, required: true },
+    { key: "firstSubject", ok: Boolean(steps[0]?.variants.every((v) => v.subject.trim())), required: true },
+    { key: "bodies", ok: steps.every((s) => s.variants.length > 0 && s.variants.every((v) => v.body.trim())), required: true },
     { key: "templates", ok: issues.length === 0, required: true, params: { count: issues.length } },
     { key: "audience", ok: size > 0, required: true, params: { count: size } },
     { key: "mailboxes", ok: working > 0, required: true, params: { count: working, total: boxes.length } },
-    { key: "product", ok: data.productId !== null, required: false },
+    { key: "product", ok: productId !== null, required: false },
   ];
   if (working < boxes.length) items.push({ key: "brokenMailboxes", ok: false, required: false, params: { count: boxes.length - working } });
-  const lineUsage = aiLineUsage(data.steps.flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body])));
+  return { items, withoutFallback, lineUsage: aiLineUsage(steps.flatMap((s) => s.variants.flatMap((v) => [v.subject, v.body]))) };
+}
+
+/** Contacts in the audience still without a personalization row, and failed rows. */
+async function lineCounts(campaignId: string) {
+  const [[{ missing }], [{ failed }]] = await Promise.all([
+    db
+      .select({ missing: count() })
+      .from(contact)
+      .where(and(audienceWhere(campaignId), sql`not exists (select 1 from ${personalization} p where p.campaign_id = ${campaignId} and p.contact_id = "contact"."id")`)),
+    db
+      .select({ failed: count() })
+      .from(personalization)
+      .where(and(eq(personalization.campaignId, campaignId), eq(personalization.status, "failed"))),
+  ]);
+  return { missing, failed };
+}
+
+export async function getReadiness(campaignId: string) {
+  const data = await getCampaign(campaignId);
+  if (!data) return null;
+  const [known, size, boxes] = await Promise.all([
+    knownVariables(campaignId),
+    audienceSize(campaignId),
+    data.mailboxIds.length
+      ? db.select({ paused: mailbox.paused, status: mailbox.status }).from(mailbox).where(inArray(mailbox.id, data.mailboxIds))
+      : Promise.resolve([]),
+  ]);
+  const { items, withoutFallback, lineUsage } = baseReadiness(data.steps, known, size, boxes, data.productId);
   if (lineUsage !== "none") {
     // Every audience contact needs a requested line; failed lines block only where no fallback covers them.
-    const [[{ missing }], [{ failed }]] = await Promise.all([
-      db
-        .select({ missing: count() })
-        .from(contact)
-        .where(and(audienceWhere(campaignId), sql`not exists (select 1 from ${personalization} p where p.campaign_id = ${campaignId} and p.contact_id = "contact"."id")`)),
-      db
-        .select({ failed: count() })
-        .from(personalization)
-        .where(and(eq(personalization.campaignId, campaignId), eq(personalization.status, "failed"))),
-    ]);
+    const { missing, failed } = await lineCounts(campaignId);
     items.push({ key: "personalization", ok: missing === 0, required: true, params: { count: missing } });
     if (lineUsage === "required" && failed > 0) items.push({ key: "personalizationFailed", ok: false, required: false, params: { count: failed } });
   }
@@ -551,6 +573,7 @@ export async function listCampaigns() {
         product: product.name,
         createdBy: user.name,
         updatedAt: campaign.updatedAt,
+        productId: campaign.productId,
         mailboxes: sql<number>`(select count(*)::int from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id")`,
         steps: sql<number>`(select count(*)::int from ${campaignStep} cs where cs.campaign_id = "campaign"."id")`,
       })
@@ -567,9 +590,43 @@ export async function listCampaigns() {
       .groupBy(campaignList.campaignId),
   ]);
   const audience = new Map(sizes.map((r) => [r.campaignId, r.total]));
-  return Promise.all(
-    rows.map(async (r) => ({ ...r, audience: audience.get(r.id) ?? 0, ready: r.status === "draft" ? Boolean((await getReadiness(r.id))?.ready) : null })),
+  const ready = await draftsReady(
+    rows.filter((r) => r.status === "draft"),
+    audience,
   );
+  return rows.map((r) => ({ ...r, audience: audience.get(r.id) ?? 0, ready: r.status === "draft" ? (ready.get(r.id) ?? false) : null }));
+}
+
+/** Required readiness of many drafts in four queries (plus one per draft that uses {{aiLine}}). */
+async function draftsReady(drafts: { id: string; productId: string | null }[], sizes: Map<string, number>) {
+  const ready = new Map<string, boolean>();
+  if (drafts.length === 0) return ready;
+  const ids = drafts.map((d) => d.id);
+  const [sequences, keys, boxes] = await Promise.all([
+    getSequences(ids),
+    db.execute<{ campaign_id: string; key: string }>(
+      sql`select distinct cl.campaign_id, jsonb_object_keys(c.custom_fields) as key from ${contact} c join ${contactListMember} m on m.contact_id = c.id join ${campaignList} cl on cl.list_id = m.list_id where cl.campaign_id in ${ids}`,
+    ),
+    db
+      .select({ campaignId: campaignMailbox.campaignId, paused: mailbox.paused, status: mailbox.status })
+      .from(campaignMailbox)
+      .innerJoin(mailbox, eq(mailbox.id, campaignMailbox.mailboxId))
+      .where(inArray(campaignMailbox.campaignId, ids)),
+  ]);
+  for (const d of drafts) {
+    const known = new Set<string>([...CONTACT_FIELDS, ...SENDER_FIELDS, ...AI_FIELDS, ...keys.rows.filter((k) => k.campaign_id === d.id).map((k) => k.key)]);
+    const base = baseReadiness(
+      sequences.get(d.id) ?? [],
+      known,
+      sizes.get(d.id) ?? 0,
+      boxes.filter((b) => b.campaignId === d.id),
+      d.productId,
+    );
+    let ok = base.items.every((i) => i.ok || !i.required);
+    if (ok && base.lineUsage !== "none") ok = (await lineCounts(d.id)).missing === 0;
+    ready.set(d.id, ok);
+  }
+  return ready;
 }
 
 /** Id and name of every campaign, for filter menus. */
@@ -579,14 +636,19 @@ export function campaignNames() {
 
 /** Lists with their sendable sizes and every mailbox with its state, for the audience section. */
 export async function audienceOptions() {
+  // One grouped pass over sendable members instead of a count per list.
+  const sizes = db
+    .select({ listId: contactListMember.listId, size: sql<number>`count(*)::int`.as("size") })
+    .from(contactListMember)
+    .innerJoin(contact, eq(contact.id, contactListMember.contactId))
+    .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`))
+    .groupBy(contactListMember.listId)
+    .as("sizes");
   const [lists, boxes] = await Promise.all([
     db
-      .select({
-        id: contactList.id,
-        name: contactList.name,
-        size: sql<number>`(select count(*)::int from ${contactListMember} m join ${contact} on "contact"."id" = m.contact_id where m.list_id = "contact_list"."id" and "contact"."email_status" = 'valid' and not ${blockedSql})`,
-      })
+      .select({ id: contactList.id, name: contactList.name, size: sql<number>`coalesce(${sizes.size}, 0)` })
       .from(contactList)
+      .leftJoin(sizes, eq(sizes.listId, contactList.id))
       .orderBy(asc(sql`lower(${contactList.name})`)),
     db
       .select({ id: mailbox.id, email: mailbox.email, displayName: mailbox.displayName, paused: mailbox.paused, status: mailbox.status, dailyLimit: mailbox.dailyLimit })
