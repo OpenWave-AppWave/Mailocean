@@ -15,8 +15,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:db": "VITEST_DB=1 vitest run",
-    "test:smoke": "playwright test e2e/smoke.spec.ts",
-    "test:e2e": "playwright test"
+    "test:smoke": "playwright test -c e2e/playwright.config.ts smoke.spec.ts",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "better-auth": "1.7.30",
