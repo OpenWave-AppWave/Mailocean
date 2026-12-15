@@ -265,6 +265,9 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
 export type WarmupPlacement = "inbox" | "spam";
 export const WARMUP_FOLDER = "MailOcean Warmup";
 const JUNK_NAMES = /^(spam|junk|junk e-?mail|bulk mail|wiadomości-śmieci)$/i;
+// Warm-up arrivals are checked within hours (missing after 6 h): two days back and the newest 500 cover them.
+const RECENT_DAYS = 2;
+const RECENT_LIMIT = 500;
 
 /**
  * Finds our warm-up messages in INBOX and the junk folder. The server's search is only a hint: a message
@@ -293,21 +296,27 @@ export async function inspectWarmup(server: MailServer, credentials: Credentials
             filed = null;
           }
         }
+        const wanted = new Set(ids);
         for (const [path, placement] of [...(junk ? [[junk.path, "spam"] as const] : []), ["INBOX", "inbox"] as const]) {
           const lock = await client.getMailboxLock(path);
           try {
-            for (const id of ids) {
-              const hinted = ((await client.search({ header: { "message-id": id } }, { uid: true })) || []).slice(0, 5);
-              if (hinted.length === 0) continue;
-              const exact: number[] = [];
-              for await (const m of client.fetch(hinted.join(","), { uid: true, envelope: true }, { uid: true })) if (m.envelope?.messageId === id) exact.push(m.uid);
-              if (exact.length === 0) continue;
-              if (!found.has(id)) found.set(id, placement);
-              const range = exact.join(",");
-              await client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
-              if (placement === "spam") await client.messageMove(range, "INBOX", { uid: true });
-              else if (filed) await client.messageMove(range, filed, { uid: true });
+            // Header SEARCH is unreliable (Dovecot with a full-text index, e.g. home.pl, finds nothing): read the
+            // envelopes of the newest messages from the last days instead and compare Message-IDs here.
+            const recent = ((await client.search({ since: new Date(Date.now() - RECENT_DAYS * 86_400_000) }, { uid: true })) || []).slice(-RECENT_LIMIT);
+            const matched: number[] = [];
+            if (recent.length) {
+              for await (const m of client.fetch(recent.join(","), { uid: true, envelope: true }, { uid: true })) {
+                const id = m.envelope?.messageId;
+                if (!id || !wanted.has(id)) continue;
+                matched.push(m.uid);
+                if (!found.has(id)) found.set(id, placement);
+              }
             }
+            if (matched.length === 0) continue;
+            const range = matched.join(",");
+            await client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
+            if (placement === "spam") await client.messageMove(range, "INBOX", { uid: true });
+            else if (filed) await client.messageMove(range, filed, { uid: true });
           } finally {
             lock.release();
           }
