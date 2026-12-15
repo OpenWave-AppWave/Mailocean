@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, sendTick } from "./mail";
 
 test("a reply in the thread appears in the inbox, gets answered from MailOcean and stops the sequence", async ({ page }) => {
@@ -24,31 +24,17 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await expect(page.getByRole("heading", { name: recipient })).toBeVisible();
   await addGreenMailMailbox(page, sender);
 
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(`Odp ${r}`);
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name: `Odp ${r}` })).toBeVisible();
+  await createCampaign(page, `Odp ${r}`);
+  await chooseAudience(page, [`Odp ${r}`], [sender]);
+  await sendAnyTime(page);
+  await openCampaignPage(page, "sequence");
   await page.getByLabel("Subject — step 1, variant A").fill("Pytanie {{firstName}}");
   await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry, czy rozmawiamy?");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByLabel("Send after (days) — step 2").fill("0");
   await page.getByLabel("Body — step 2, variant A").fill("Przypominam się.");
-  await page.getByRole("button", { name: "Save sequence" }).click();
-  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
-  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
-  await audience.getByLabel(`Odp ${r}`).check();
-  await audience.getByLabel(sender).check();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
-  const schedule = page.getByRole("region", { name: "Schedule" });
-  await schedule.getByLabel("Saturday").check();
-  await schedule.getByLabel("Sunday").check();
-  await schedule.getByLabel("From", { exact: true }).fill("00:00");
-  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
-  await schedule.getByRole("button", { name: "Save" }).click();
-  await expect(schedule.getByText("Saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Launch campaign" }).click();
-  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+  await saveChanges(page);
+  await launchCampaign(page);
 
   sendTick();
   await expect.poll(async () => (await inbox(recipient)).length).toBe(1);

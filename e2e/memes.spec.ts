@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { samplePng } from "../src/test/media-samples";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, sendTick, sql } from "./mail";
 
 test("a meme goes out inline in the follow-up, and a no gets the value message with the meme and PDF after approval", async ({ page }) => {
@@ -38,10 +38,10 @@ test("a meme goes out inline in the follow-up, and a no gets the value message w
   await expect(page.getByRole("heading", { name: recipient })).toBeVisible();
   await addGreenMailMailbox(page, sender);
 
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(`Mem ${r}`);
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name: `Mem ${r}` })).toBeVisible();
+  await createCampaign(page, `Mem ${r}`);
+  await chooseAudience(page, [`Mem ${r}`], [sender]);
+  await sendAnyTime(page);
+  await openCampaignPage(page, "sequence");
   await expect(page.getByLabel("Meme in step 1, variant A")).toHaveCount(0);
   await page.getByLabel("Subject — step 1, variant A").fill("Pytanie {{firstName}}");
   await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry, czy rozmawiamy?");
@@ -50,30 +50,18 @@ test("a meme goes out inline in the follow-up, and a no gets the value message w
   await page.getByLabel("Body — step 2, variant A").fill("Tak wygląda mój kalendarz, gdy czekam na odpowiedź:");
   await page.getByLabel("Meme in step 2, variant A").selectOption({ label: `kot-${r}.png` });
   await expect(page.getByRole("img", { name: "Kot patrzący w kalendarz" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Save sequence" }).click();
-  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
 
+  // The sequence and the value message are saved together by the one save bar.
   const value = page.getByRole("region", { name: "Value message after a no" });
   await value.getByLabel("Text").fill("Mam dla Ciebie darmowy poradnik o zimnym mailingu, w załączniku.");
   await value.getByLabel("Meme (optional)").selectOption({ label: `kot-${r}.png` });
   await value.getByLabel("PDF attachment (optional)").selectOption({ label: `poradnik-${r}.pdf` });
-  await value.getByRole("button", { name: "Save value message" }).click();
-  await expect(value.getByText("Saved.")).toBeVisible();
+  await saveChanges(page);
+  await page.reload();
+  await expect(value.getByLabel("PDF attachment (optional)")).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(page.getByLabel("Body — step 2, variant A")).toHaveValue("Tak wygląda mój kalendarz, gdy czekam na odpowiedź:");
 
-  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
-  await audience.getByLabel(`Mem ${r}`).check();
-  await audience.getByLabel(sender).check();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
-  const schedule = page.getByRole("region", { name: "Schedule" });
-  await schedule.getByLabel("Saturday").check();
-  await schedule.getByLabel("Sunday").check();
-  await schedule.getByLabel("From", { exact: true }).fill("00:00");
-  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
-  await schedule.getByRole("button", { name: "Save" }).click();
-  await expect(schedule.getByText("Saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Launch campaign" }).click();
-  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+  await launchCampaign(page);
 
   // Step 1 is plain text; the follow-up carries the meme inline (CID), in an HTML part.
   sendTick();

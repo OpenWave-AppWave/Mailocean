@@ -900,7 +900,8 @@
       "label": "Sekcje kampanii",
       "campaigns": "Kampanie",
       "products": "Produkty",
-      "media": "Biblioteka"
+      "media": "Biblioteka",
+      "templates": "Szablony"
     },
     "list": "Wszystkie kampanie",
     "empty": "Nie ma jeszcze kampanii.",
@@ -958,7 +959,9 @@
       "library_full": "Biblioteka jest pełna (200 plików). Usuń nieużywane pliki.",
       "media_in_use": "Ten plik jest używany w kampanii. Najpierw usuń go z kroków i wiadomości z wartością.",
       "invalid_media": "Wybrany plik nie istnieje już w bibliotece. Odśwież stronę.",
-      "meme_first_step": "Pierwsza wiadomość nie może zawierać mema. Przenieś go do follow-upu albo usuń."
+      "meme_first_step": "Pierwsza wiadomość nie może zawierać mema. Przenieś go do follow-upu albo usuń.",
+      "template_exists": "Szablon o tej nazwie już istnieje.",
+      "invalid_template": "Nadaj szablonowi nazwę (do 100 znaków)."
     },
     "products": {
       "title": "Produkty i usługi",
@@ -987,7 +990,8 @@
       "audience": "Do kogo piszemy",
       "audienceHelp": "Krótki opis odbiorców, np. „właściciele sklepów internetowych w Polsce”. Używa go szkic z AI.",
       "unsubscribeText": "Tekst przed linkiem wypisu",
-      "unsubscribeHelp": "Dopisywany na końcu każdej wiadomości, zaraz pod nim osobisty link wypisu. Puste pole oznacza tekst domyślny."
+      "unsubscribeHelp": "Dopisywany na końcu każdej wiadomości, zaraz pod nim osobisty link wypisu. Puste pole oznacza tekst domyślny.",
+      "actions": "Działania na kampanii"
     },
     "readiness": {
       "title": "Gotowość",
@@ -996,7 +1000,6 @@
       "done": "Spełnione",
       "missing": "Brakuje",
       "warning": "Uwaga",
-      "launchLater": "Gdy wszystko jest gotowe, uruchom kampanię przyciskiem „Uruchom” powyżej.",
       "items": {
         "steps": "Sekwencja ma co najmniej jeden krok",
         "firstSubject": "Pierwszy krok ma temat w każdym wariancie",
@@ -1035,7 +1038,6 @@
       "senderName": "Nazwa nadawcy",
       "syntaxHelp": "Zmienne: '{{firstName}}' lub z wartością zastępczą '{{firstName|Szanowni Państwo}}'. Zdanie AI: '{{aiLine|zdanie zastępcze}}'. Warunki: '{{#if company}}…{{else}}…{{/if}}'. Spintax: '{Cześć|Dzień dobry}' — każdy kontakt dostaje jedną wersję. Podpis skrzynki dodaje się automatycznie.",
       "addStep": "Dodaj krok",
-      "save": "Zapisz sekwencję",
       "issues": {
         "unknown_variable": "Nieznana zmienna {name}.",
         "unbalanced_braces": "Niedomknięty nawias klamrowy.",
@@ -1094,7 +1096,16 @@
       "meme": "Mem w kroku {number}, wariant {letter}",
       "noMeme": "Bez mema",
       "memeHelp": "Jeden obrazek pod tekstem wiadomości. Wariant z memem i bez mema to dobry test A/B.",
-      "memeEmpty": "Biblioteka jest pusta. Dodaj memy i pliki w zakładce Biblioteka."
+      "memeEmpty": "Biblioteka jest pusta. Dodaj memy i pliki w zakładce Biblioteka.",
+      "hasMeme": "z memem",
+      "timeline": {
+        "label": "Kroki sekwencji",
+        "start": "Dzień 0",
+        "after": "+{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}} · dzień {day}",
+        "afterBusiness": "+{count, plural, one {# dzień roboczy} few {# dni robocze} many {# dni roboczych} other {# dnia roboczego}} · dzień roboczy {day}",
+        "drag": "Przeciągnij, aby zmienić kolejność (albo użyj strzałek)",
+        "moved": "Krok {from} przeniesiony na pozycję {to}."
+      }
     },
     "audience": {
       "title": "Odbiorcy i skrzynki",
@@ -1158,7 +1169,14 @@
       "unsubscribeNote": "Link do wypisu zostanie dodany automatycznie przy wysyłce.",
       "sendTest": "Wyślij test do mnie",
       "sendTestLabel": "Wyślij test kroku {number}, wariant {letter}, na mój adres",
-      "testSent": "Wysłano test na Twój adres."
+      "testSent": "Wysłano test na Twój adres.",
+      "live": {
+        "title": "Podgląd na żywo",
+        "search": "Znajdź odbiorcę",
+        "contact": "Podgląd dla",
+        "noAudience": "Wybierz odbiorców w kroku Odbiorcy, aby zobaczyć krok dla prawdziwego kontaktu.",
+        "loading": "Renderowanie…"
+      }
     },
     "launch": {
       "title": "Wysyłka",
@@ -1213,8 +1231,6 @@
         "google_maps": "Kategoria, ocena i opinie; pole własne city/miasto poprawia trafienia."
       },
       "apifyMissing": "LinkedIn i Google Maps wymagają konta Apify: dodaj jego klucz w Integracjach → Szukanie leadów.",
-      "save": "Zapisz ustawienia",
-      "saved": "Ustawienia zapisane.",
       "generate": "Generuj brakujące zdania",
       "regenerateAll": "Wygeneruj wszystkie od nowa",
       "confirmTitle": "Wygenerować zdania dla {count, plural, one {# kontaktu} other {# kontaktów}}?",
@@ -1249,7 +1265,8 @@
       "regenerateFor": "Wygeneruj ponownie zdanie dla: {name}",
       "previous": "Poprzednia",
       "next": "Następna",
-      "page": "Strona {page} z {pages}"
+      "page": "Strona {page} z {pages}",
+      "saveFirst": "Zapisz zmiany przed generowaniem zdań: korzysta ono z zapisanej instrukcji i źródeł."
     },
     "media": {
       "title": "Biblioteka memów i plików",
@@ -1286,10 +1303,80 @@
       "bodyHelp": "Daj coś przydatnego za darmo: poradnik, checklistę, case study. Bez kolejnej oferty. Te same zmienne co w sekwencji; podpis skrzynki i link wypisu dodają się automatycznie. Puste pole wyłącza tę wiadomość.",
       "image": "Mem (opcjonalnie)",
       "pdf": "Załącznik PDF (opcjonalnie)",
-      "noPdf": "Bez załącznika",
-      "save": "Zapisz wiadomość z wartością",
-      "saved": "Zapisano.",
-      "off": "Wiadomość z wartością jest wyłączona."
+      "noPdf": "Bez załącznika"
+    },
+    "nav": {
+      "setup": "Konfiguracja kampanii",
+      "steps": "Kroki konfiguracji",
+      "sections": "Sekcje kampanii",
+      "audience": "Odbiorcy",
+      "sequence": "Sekwencja",
+      "schedule": "Harmonogram",
+      "review": "Przegląd i start",
+      "overview": "Przegląd",
+      "settings": "Ustawienia",
+      "stats": "Statystyki",
+      "back": "Wstecz: {step}",
+      "next": "Dalej: {step}",
+      "state": {
+        "done": "gotowe",
+        "current": "bieżący krok",
+        "todo": "do zrobienia"
+      }
+    },
+    "header": {
+      "readiness": "Gotowość",
+      "count": "{done}/{total}",
+      "allDone": "Niczego nie brakuje."
+    },
+    "saveBar": {
+      "label": "Zapisywanie zmian",
+      "unsaved": "Niezapisane zmiany",
+      "discard": "Odrzuć",
+      "save": "Zapisz",
+      "saving": "Zapisywanie…",
+      "leaveTitle": "Wyjść bez zapisywania?",
+      "leaveBody": "Zmiany w sekcjach: {sections} nie są jeszcze zapisane.",
+      "stay": "Zostań",
+      "leave": "Odrzuć i wyjdź",
+      "saveAndLeave": "Zapisz i przejdź dalej",
+      "launchBlocked": "Zapisz lub odrzuć zmiany przed uruchomieniem."
+    },
+    "review": {
+      "launchTitle": "Uruchomienie",
+      "launchHelp": "Pierwsze wiadomości wyjdą w najbliższym oknie wysyłki. Kampanię możesz w każdej chwili wstrzymać."
+    },
+    "duplicate": {
+      "button": "Duplikuj kampanię",
+      "help": "Kopiuje sekwencję z wariantami i memami, wiadomość z wartością, personalizację, harmonogram i skrzynki do nowego szkicu. Listy kontaktów nie są kopiowane.",
+      "suffix": " (kopia)"
+    },
+    "templates": {
+      "title": "Szablony sekwencji",
+      "choose": "Szablon",
+      "use": "Użyj szablonu",
+      "none": "Nie ma jeszcze szablonów. Zapisz tę sekwencję jako szablon, aby użyć jej ponownie.",
+      "applied": "Wstawiono szablon {name}. Zapisz, aby go zachować.",
+      "replaceTitle": "Zastąpić sekwencję szablonem {name}?",
+      "replaceBody": "Kroki w edytorze zostaną zastąpione szablonem. Nic nie zapisze się, dopóki nie zapiszesz strony.",
+      "saveAs": "Zapisz jako szablon",
+      "saveTitle": "Zapisz sekwencję jako szablon",
+      "saveBody": "Kroki, warianty i memy w obecnej postaci z edytora. Odbiorcy i harmonogram nie wchodzą do szablonu.",
+      "name": "Nazwa szablonu",
+      "saveButton": "Zapisz szablon",
+      "saved": "Szablon zapisany.",
+      "empty": "Nie ma jeszcze szablonów. W kroku Sekwencja kampanii użyj „Zapisz jako szablon”.",
+      "columns": {
+        "name": "Szablon",
+        "steps": "Kroki",
+        "createdBy": "Autor",
+        "createdAt": "Utworzono",
+        "actions": "Działania"
+      },
+      "delete": "Usuń",
+      "deleteLabel": "Usuń szablon {name}",
+      "deleteTitle": "Usunąć szablon {name}?",
+      "deleteBody": "Kampanie utworzone z tego szablonu zachowują swoje sekwencje."
     }
   },
   "unsubscribe": {
@@ -1814,7 +1901,6 @@
     "from": "Od",
     "to": "Do",
     "tabs": {
-      "campaign": "Sekcje kampanii",
       "mailbox": "Sekcje skrzynki",
       "settings": "Przegląd",
       "stats": "Statystyki"

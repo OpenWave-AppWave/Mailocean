@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { chooseAudience, createCampaign, createMember, expect, openCampaignPage, saveChanges, signIn, test } from "./fixtures";
 import { addGreenMailMailbox } from "./mail";
 
 const run = () => randomBytes(4).toString("hex");
@@ -37,16 +37,19 @@ test("a campaign is built for a product with three steps, a list, two mailboxes 
   await addGreenMailMailbox(page, `a.${r}@mo-${r}.example.test`);
   await addGreenMailMailbox(page, `b.${r}@mo-${r}.example.test`);
 
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(`Kampania ${r}`);
-  await page.getByLabel("Product").selectOption({ label: product });
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name: `Kampania ${r}` })).toBeVisible();
+  await createCampaign(page, `Kampania ${r}`, product);
+  await chooseAudience(page, [list], [`a.${r}@mo-${r}.example.test`, `b.${r}@mo-${r}.example.test`]);
+  await expect(page.getByRole("region", { name: "Recipients and mailboxes" }).getByText(/Total to email .*: 2$/)).toBeVisible();
 
+  await page.getByRole("link", { name: "Next: Sequence" }).click();
+  await expect(page).toHaveURL(/\/sequence$/);
   await page.getByLabel("Subject — step 1, variant A").fill("{{company|Twoja firma}}: audyt");
   await page.getByLabel("Body — step 1, variant A").fill("{Cześć|Cześć} {{firstName}}, sprawdzimy Twój sklep. {{nieznana}}");
   await expect(page.getByText("Unknown variable nieznana.")).toBeVisible();
   await page.getByLabel("Body — step 1, variant A").fill("{Cześć|Cześć} {{firstName}}, sprawdzimy Twój sklep.");
+  // The live preview follows the step being edited, for the first recipient.
+  const live = page.getByRole("complementary", { name: "Live preview" });
+  await expect(live).toContainText("sprawdzimy Twój sklep.");
   await page.getByRole("button", { name: "Add variant" }).click();
   await page.getByLabel("Subject — step 1, variant B").fill("Pytanie do {{company|Ciebie}}");
   for (const [number, delay, body] of [
@@ -57,26 +60,28 @@ test("a campaign is built for a product with three steps, a list, two mailboxes 
     await page.getByLabel(`Send after (days) — step ${number}`).fill(delay);
     await page.getByLabel(`Body — step ${number}, variant A`).fill(body);
   }
-  await page.getByRole("button", { name: "Save sequence" }).click();
-  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
+  // Keyboard-accessible reordering: step 3 up and back down.
+  await page.getByRole("button", { name: "Move step 3 up" }).click();
+  await expect(page.getByLabel("Body — step 2, variant A")).toHaveValue("Ostatnia wiadomość.");
+  await page.getByRole("button", { name: "Move step 2 down" }).click();
+  await expect(page.getByLabel("Body — step 3, variant A")).toHaveValue("Ostatnia wiadomość.");
+  // Leaving with unsaved changes asks first; "Save and continue" saves the sequence.
+  await page.getByRole("link", { name: "Next: Schedule" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save and continue" }).click();
+  await expect(page).toHaveURL(/\/schedule$/);
 
-  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
-  await audience.getByLabel(list).check();
-  await audience.getByLabel(`a.${r}@mo-${r}.example.test`).check();
-  await audience.getByLabel(`b.${r}@mo-${r}.example.test`).check();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
-  await expect(audience.getByText(/Total to email .*: 2$/)).toBeVisible();
-
+  await page.getByRole("link", { name: "Next: Review and launch" }).click();
   const readiness = page.getByRole("region", { name: "Readiness" });
   await expect(readiness.getByText("Ready to launch")).toBeVisible();
   await expect(readiness.getByText("No value for firstName and no fallback: 1 contact")).toBeVisible();
   await expect(readiness.getByText("Working mailboxes: 2 of 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Readiness 6/6" })).toBeVisible();
 
-  await page.reload();
+  await openCampaignPage(page, "sequence");
   await expect(page.getByLabel("Send after (days) — step 3")).toHaveValue("5");
-  await expect(page.getByRole("button", { name: "Variant B" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Variant B" })).toBeVisible();
 
+  await openCampaignPage(page, "review");
   const preview = page.getByRole("region", { name: "Preview" });
   await preview.getByLabel("Contact from the recipients").fill(r);
   await preview.getByRole("button", { name: "Search" }).click();
@@ -112,10 +117,7 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   const name = `Skrzynki ${r}`;
   await addGreenMailMailbox(page, `a.${r}@${domain}`);
   await addGreenMailMailbox(page, `b.${r}@${domain}`);
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(name);
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await createCampaign(page, name);
 
   const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
   await audience.getByLabel("Find mailboxes").fill(r);
@@ -126,8 +128,7 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   await expect(audience.getByLabel(`Whole domain ${domain}`)).not.toBeChecked();
   await audience.getByLabel("Find mailboxes").fill("no-such-mailbox");
   await expect(audience.getByText("No mailbox matches.")).toBeVisible();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
+  await saveChanges(page);
 
   await page.goto("/mailboxes");
   await page.getByRole("link", { name: `b.${r}@${domain}` }).click();
@@ -142,4 +143,40 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   await page.goBack();
   await campaigns.getByRole("button", { name: `Remove from ${name}` }).click();
   await expect(campaigns.getByText("Not in any campaign yet.")).toBeVisible();
+});
+
+test("a sequence is saved as a template and reused, the campaign is duplicated, and the template deleted", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, createMember("templates"));
+  const r = run();
+  await createCampaign(page, `Wzór ${r}`);
+  await openCampaignPage(page, "sequence");
+  await page.getByLabel("Subject — step 1, variant A").fill("Szablonowy temat");
+  await page.getByLabel("Body — step 1, variant A").fill("Szablonowa treść.");
+  await page.getByRole("button", { name: "Save as template" }).click();
+  await page.getByLabel("Template name").fill(`Szablon ${r}`);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByText("Template saved.")).toBeVisible();
+  await saveChanges(page);
+
+  await openCampaignPage(page, "settings");
+  const original = page.url();
+  await page.getByRole("button", { name: "Duplicate campaign" }).click();
+  await expect(page.getByRole("heading", { name: `Wzór ${r} (copy)` })).toBeVisible();
+  expect(page.url()).not.toBe(original);
+  await openCampaignPage(page, "sequence");
+  await expect(page.getByLabel("Body — step 1, variant A")).toHaveValue("Szablonowa treść.");
+
+  await createCampaign(page, `Z szablonu ${r}`);
+  await openCampaignPage(page, "sequence");
+  await page.getByLabel("Template", { exact: true }).selectOption({ label: `Szablon ${r}` });
+  await page.getByRole("button", { name: "Use template" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Use template" }).click();
+  await expect(page.getByLabel("Subject — step 1, variant A")).toHaveValue("Szablonowy temat");
+  await saveChanges(page);
+
+  await page.goto("/campaigns/templates");
+  await page.getByRole("button", { name: `Delete template Szablon ${r}` }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("cell", { name: `Szablon ${r}` })).toHaveCount(0);
 });

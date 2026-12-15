@@ -31,14 +31,15 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/mailboxes/import", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/campaigns/media", "/inbox", "/crm", "/crm/tasks", "/integrations", "/prospects", "/prospects/maps", "/?days=custom&from=2026-11-01&to=2026-12-01"]) await audit(page, path);
+    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/mailboxes/import", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/campaigns/templates", "/campaigns/media", "/inbox", "/crm", "/crm/tasks", "/integrations", "/prospects", "/prospects/maps", "/?days=custom&from=2026-11-01&to=2026-12-01"]) await audit(page, path);
     for (const prefix of ["/domains/", "/contacts/", "/campaigns/", "/mailboxes/"]) {
       await page.goto(prefix.slice(0, -1));
-      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"]):not([href*="/media"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
+      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"]):not([href*="/media"]):not([href*="/templates"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
       if (href) {
         await audit(page, href);
-        // Campaign and mailbox statistics tabs.
+        // Campaign and mailbox statistics tabs; every step of the campaign builder.
         if (prefix === "/campaigns/" || prefix === "/mailboxes/") await audit(page, `${href}/stats`);
+        if (prefix === "/campaigns/") for (const step of ["audience", "sequence", "schedule", "review", "settings"]) await audit(page, `${href}/${step}`);
         if (prefix === "/mailboxes/") await audit(page, `${href}/messages`);
       }
     }

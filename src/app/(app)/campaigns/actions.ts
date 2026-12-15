@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { draftSequence, REWRITE_MODES, rewriteStep, TONES } from "@/lib/ai-draft";
 import { bestVariants } from "@/lib/draft-examples";
@@ -10,6 +10,8 @@ import {
   createCampaign,
   deleteCampaign,
   deleteProduct,
+  deleteSequenceTemplate,
+  duplicateCampaign,
   getCampaign,
   getProduct,
   getSequence,
@@ -18,6 +20,7 @@ import {
   saveProduct,
   saveSchedule,
   saveSequence,
+  saveSequenceTemplate,
   saveValueMessage,
   searchAudience,
   updateCampaignSettings,
@@ -181,12 +184,52 @@ export async function searchAudienceAction(campaignId: string, q: string) {
   return withoutQueryValues(searchAudience(campaignId, String(q).trim().slice(0, 100)));
 }
 
-export async function previewAction(campaignId: string, contactId: string, mailboxId: string | null) {
+/** Renders the saved sequence, or `steps` (the editor's unsaved content) for the live preview. */
+export async function previewAction(campaignId: string, contactId: string, mailboxId: string | null, steps?: SequenceFormInput) {
   const { user } = await requireMember();
-  // Rendering every step and variant is the most expensive read here.
-  if (!allow(`preview:${user.id}`, 60, 60_000)) return null;
+  // Rendering every step and variant is the most expensive read here; the live preview asks at most every 700 ms.
+  if (!allow(`preview:${user.id}`, 120, 60_000)) return null;
   if (!id.safeParse(campaignId).success || !id.safeParse(contactId).success || (mailboxId !== null && !id.safeParse(mailboxId).success)) return null;
-  return withoutQueryValues(previewCampaign(campaignId, contactId, mailboxId));
+  const draft = steps === undefined ? undefined : sequenceInput.safeParse(steps);
+  if (draft && !draft.success) return null;
+  return withoutQueryValues(previewCampaign(campaignId, contactId, mailboxId, draft?.data));
+}
+
+/** A draft copy without lists; the caller opens it. */
+export async function duplicateCampaignAction(campaignId: string) {
+  const { user } = await requireMember();
+  if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  const suffix = (await getTranslations("campaigns.duplicate"))("suffix");
+  const result = await withoutQueryValues(duplicateCampaign(user.id, campaignId, suffix));
+  refresh();
+  return result;
+}
+
+// ---- Sequence templates
+
+export async function saveTemplateAction(templateName: string, steps: SequenceFormInput) {
+  const { user } = await requireMember();
+  const parsedName = name(100).safeParse(templateName);
+  if (!parsedName.success) return { ok: false, error: "invalid_template" } as const;
+  const parsed = sequenceInput.safeParse(steps);
+  if (!parsed.success) return { ok: false, error: "invalid_sequence" } as const;
+  const result = await withoutQueryValues(
+    saveSequenceTemplate(
+      user.id,
+      parsedName.data,
+      parsed.data.map((s) => ({ delayDays: s.delayDays, variants: s.variants.map((v) => ({ subject: v.subject, body: v.body, imageId: v.imageId ?? null })) })),
+    ),
+  );
+  refresh();
+  return result;
+}
+
+export async function deleteTemplateAction(templateId: string) {
+  await requireMember();
+  if (!id.safeParse(templateId).success) return { ok: false, error: "not_found" } as const;
+  const result = await deleteSequenceTemplate(templateId);
+  refresh();
+  return result;
 }
 
 /** The campaign's product as AI input: its lead magnet is the offer, its proof the only results the AI may cite. */

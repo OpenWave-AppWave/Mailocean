@@ -21,34 +21,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteCampaignAction, launchCampaignAction, pauseCampaignAction, saveAudienceAction, saveScheduleAction, type ScheduleFormInput, updateCampaignSettingsAction } from "../actions";
+import {
+  deleteCampaignAction,
+  duplicateCampaignAction,
+  launchCampaignAction,
+  pauseCampaignAction,
+  saveAudienceAction,
+  saveScheduleAction,
+  type ScheduleFormInput,
+  updateCampaignSettingsAction,
+} from "../actions";
+import { SectionError, useSavedForm, useUnsaved } from "./save-bar";
 
 type Outcome = { ok: boolean; error?: string };
-
-/** Shared submit handling: pending state, translated error or "Saved.", and a refresh of server data. */
-function useSave() {
-  const t = useTranslations();
-  const router = useRouter();
-  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
-  const save = (action: () => Promise<Outcome>) =>
-    startTransition(async () => {
-      setMessage({});
-      const result = await action();
-      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error ?? "generic"}`) });
-      setMessage({ success: t("campaigns.saved") });
-      router.refresh();
-    });
-  const footer = (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button pending={pending} type="submit">
-        {pending ? t("common.saving") : t("common.save")}
-      </Button>
-      <FormMessage error={message.error} success={message.success} />
-    </div>
-  );
-  return { save, footer };
-}
 
 export function SettingsForm({
   campaignId,
@@ -62,16 +47,17 @@ export function SettingsForm({
   defaultUnsubscribeText: string;
 }) {
   const t = useTranslations("campaigns.settings");
-  const [values, setValues] = useState(initial);
-  const { save, footer } = useSave();
+  const { value: values, setValue: setValues, error, submit } = useSavedForm({
+    id: "settings",
+    label: t("title"),
+    initial,
+    save: (value) => updateCampaignSettingsAction(campaignId, value),
+  });
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    <form className="grid gap-4" onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        save(() => updateCampaignSettingsAction(campaignId, values));
-      }}
-    >
+        submit();
+      }}>
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field id="settings-name" label={t("name")} required maxLength={120} value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} />
         <div className="grid gap-1.5">
@@ -105,10 +91,14 @@ export function SettingsForm({
         value={values.unsubscribeText}
         onChange={(e) => setValues({ ...values, unsubscribeText: e.target.value })}
       />
-      {footer}
+      <SectionError code={error} />
     </form>
   );
 }
+
+// Ticking a box off and on again is no change.
+const sortedIds = (v: { listIds: string[]; mailboxIds: string[] }) => ({ listIds: v.listIds.toSorted(), mailboxIds: v.mailboxIds.toSorted() });
+const sortedDays = (v: ScheduleFormInput) => ({ ...v, sendDays: v.sendDays.toSorted() });
 
 type Options = {
   lists: { id: string; name: string; size: number }[];
@@ -117,19 +107,15 @@ type Options = {
 
 export function AudienceForm({ campaignId, options, initial, size }: { campaignId: string; options: Options; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
   const t = useTranslations("campaigns.audience");
-  const [values, setValues] = useState(initial);
-  const { save, footer } = useSave();
+  const { value: values, setValue: setValues, error, submit } = useSavedForm({ id: "audience", label: t("title"), initial, save: (value) => saveAudienceAction(campaignId, value), project: sortedIds });
   const toggle = (key: "listIds" | "mailboxIds", id: string, on: boolean) =>
     setValues({ ...values, [key]: on ? [...values[key], id] : values[key].filter((x) => x !== id) });
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    <form className="grid gap-5" onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        save(() => saveAudienceAction(campaignId, values));
-      }}
-    >
-      <fieldset className="grid gap-2">
+        submit();
+      }}>
+      <fieldset id="lists" className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">{t("lists")}</legend>
         {options.lists.length === 0 && <p className="text-sm text-muted-foreground">{t("noLists")}</p>}
         {options.lists.map((l) => (
@@ -141,7 +127,7 @@ export function AudienceForm({ campaignId, options, initial, size }: { campaignI
         <p className="text-sm font-medium tabular-nums">{t("total", { count: size })}</p>
       </fieldset>
       <MailboxPicker mailboxes={options.mailboxes} selected={values.mailboxIds} onChange={(mailboxIds) => setValues({ ...values, mailboxIds })} />
-      {footer}
+      <SectionError code={error} />
     </form>
   );
 }
@@ -168,7 +154,7 @@ function MailboxPicker({ mailboxes, selected, onChange }: { mailboxes: PickerMai
   };
 
   return (
-    <fieldset className="grid gap-3">
+    <fieldset id="mailboxes" className="grid gap-3">
       <legend className="mb-1 text-sm font-medium">{t("mailboxes")}</legend>
       <p className="text-xs text-muted-foreground">{t("mailboxesHelp")}</p>
       {mailboxes.length === 0 ? (
@@ -249,16 +235,12 @@ const toMinutes = (time: string) => {
 
 export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: string; timeZones: string[]; initial: ScheduleFormInput }) {
   const t = useTranslations("campaigns.schedule");
-  const [values, setValues] = useState(initial);
-  const { save, footer } = useSave();
+  const { value: values, setValue: setValues, error, submit } = useSavedForm({ id: "schedule", label: t("title"), initial, save: (value) => saveScheduleAction(campaignId, value), project: sortedDays });
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+    <form className="grid gap-5" onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        save(() => saveScheduleAction(campaignId, values));
-      }}
-    >
+        submit();
+      }}>
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">{t("days")}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -311,7 +293,7 @@ export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: s
         {t("stopOnCompanyReply")}
       </label>
       <p className="text-xs text-muted-foreground">{t("stopOnReply")}</p>
-      {footer}
+      <SectionError code={error} />
     </form>
   );
 }
@@ -351,30 +333,80 @@ export function DeleteCampaign({ campaignId, name }: { campaignId: string; name:
   );
 }
 
-export function LaunchControls({ campaignId, status, ready }: { campaignId: string; status: "draft" | "active" | "paused"; ready: boolean }) {
-  const t = useTranslations();
+/** A command, not an edit: copies the saved campaign as a new draft (without lists) and opens it. */
+export function DuplicateCampaign({ campaignId }: { campaignId: string }) {
+  const t = useTranslations("campaigns");
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const run = (action: () => Promise<Outcome>) =>
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          pending={pending}
+          onClick={() =>
+            startTransition(async () => {
+              const result = await duplicateCampaignAction(campaignId);
+              if (!result.ok) return setError(t(`errors.${result.error}`));
+              router.push(`/campaigns/${result.id}`);
+            })
+          }
+        >
+          {t("duplicate.button")}
+        </Button>
+        {error && <FormMessage error={error} />}
+      </div>
+      <p className="text-xs text-muted-foreground">{t("duplicate.help")}</p>
+    </div>
+  );
+}
+
+/**
+ * Launch, pause or resume. Launching with unsaved changes would send the saved version, so it waits for the save
+ * bar; after a launch the campaign opens on its overview.
+ */
+export function LaunchControls({ campaignId, status, ready, compact = false }: { campaignId: string; status: "draft" | "active" | "paused"; ready: boolean; compact?: boolean }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const unsaved = useUnsaved();
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  const run = (action: () => Promise<Outcome>, then: () => void) =>
     startTransition(async () => {
       setError(undefined);
       const result = await action();
       if (!result.ok) return setError(t(`campaigns.errors.${result.error ?? "generic"}`));
-      router.refresh();
+      then();
     });
+  const hint = status === "active" ? null : unsaved ? t("campaigns.saveBar.launchBlocked") : ready ? null : t("campaigns.launch.notReady");
   return (
     <div className="flex flex-wrap items-center gap-3">
       {status === "active" ? (
-        <Button variant="secondary" disabled={pending} onClick={() => run(() => pauseCampaignAction(campaignId))}>
+        <Button variant="secondary" size={compact ? "sm" : "default"} pending={pending} onClick={() => run(() => pauseCampaignAction(campaignId), router.refresh)}>
           {t("campaigns.launch.pause")}
         </Button>
       ) : (
-        <Button disabled={pending || !ready} onClick={() => run(() => launchCampaignAction(campaignId))}>
+        <Button
+          size={compact ? "sm" : "default"}
+          pending={pending}
+          disabled={!ready || unsaved}
+          title={compact ? (hint ?? undefined) : undefined}
+          onClick={() =>
+            run(
+              () => launchCampaignAction(campaignId),
+              () => {
+                router.push(`/campaigns/${campaignId}`);
+                router.refresh();
+              },
+            )
+          }
+        >
           {status === "paused" ? t("campaigns.launch.resume") : t("campaigns.launch.launch")}
         </Button>
       )}
-      {!ready && status !== "active" && <span className="text-sm text-text-secondary">{t("campaigns.launch.notReady")}</span>}
+      {!compact && hint && <span className="text-sm text-text-secondary">{hint}</span>}
       {error && <FormMessage error={error} />}
     </div>
   );
