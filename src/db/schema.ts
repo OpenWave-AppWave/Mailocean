@@ -111,6 +111,9 @@ export const sendingDomain = pgTable("sending_domain", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+/** What the sending guard saw when it paused a mailbox or campaign (feature 025). */
+export type AutoPause = { at: string; reason: "rate" | "streak"; sent: number; bounced: number };
+
 export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic", "microsoft"] as const;
 export const MAILBOX_STATUSES = ["ok", "auth_failed", "connection_failed"] as const;
 
@@ -158,6 +161,10 @@ export const mailbox = pgTable(
     warmupRequestedAt: timestamp("warmup_requested_at"),
     warmupCheckingAt: timestamp("warmup_checking_at"),
     warmupError: text("warmup_error"),
+    // Feature 025: why the sending guard paused the mailbox (cleared when a member resumes it).
+    autoPause: jsonb("auto_pause").$type<AutoPause>(),
+    // Resuming after an automatic pause starts the guard's count afresh from here.
+    guardSince: timestamp("guard_since"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -208,6 +215,7 @@ export const contactImport = pgTable("contact_import", {
 });
 
 export const EMAIL_STATUSES = ["valid", "invalid"] as const;
+export const VERIFICATIONS = ["ok", "catch_all", "unknown", "invalid", "disposable"] as const;
 // The sales pipeline (feature 010): open stages in order, then the two outcomes.
 export const LEAD_STATUSES = ["new", "in_progress", "meeting", "proposal", "won", "lost"] as const;
 
@@ -229,6 +237,9 @@ export const contact = pgTable(
     // CRM (feature 010): who works the lead and what it is worth (whole PLN).
     leadOwnerId: text("lead_owner_id").references(() => user.id, { onDelete: "set null" }),
     leadValue: integer("lead_value"),
+    // Feature 025: the address check by the verification service (MillionVerifier) and when it ran.
+    verification: text("verification", { enum: VERIFICATIONS }),
+    verifiedAt: timestamp("verified_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
     createdById: text("created_by_id")
       .notNull()
@@ -239,6 +250,7 @@ export const contact = pgTable(
   (table) => [
     check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
     check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
+    check("contact_verification_check", sql`${table.verification} is null or ${table.verification} in ('ok', 'catch_all', 'unknown', 'invalid', 'disposable')`),
     check("contact_lead_value_check", sql`${table.leadValue} is null or ${table.leadValue} between 0 and 1000000000`),
     index("contact_lead_idx").on(table.leadStatus).where(sql`${table.leadStatus} is not null`),
     index("contact_created_at_idx").on(table.createdAt),
@@ -351,6 +363,10 @@ export const campaign = pgTable(
     valueBody: text("value_body"),
     valueImageId: uuid("value_image_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
     valueAttachmentId: uuid("value_attachment_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
+    // Feature 025: set when the sending guard paused the campaign (cleared on resume).
+    autoPause: jsonb("auto_pause").$type<AutoPause>(),
+    // Resuming after an automatic pause starts the guard's count afresh from here.
+    guardSince: timestamp("guard_since"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -771,7 +787,7 @@ export const personalization = pgTable(
 
 export type HubspotConfig = { pipelineId?: string; stageMap?: Partial<Record<(typeof LEAD_STATUSES)[number], string>> };
 
-export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus", "microsoft_client_id", "microsoft_client_secret"] as const;
+export const SECRET_NAMES = ["openai", "apify", "apollo", "hubspot", "spamhaus", "microsoft_client_id", "microsoft_client_secret", "millionverifier"] as const;
 
 /** API keys saved in the panel (features 016, 017): the only source of service keys. */
 export const appSecret = pgTable(
@@ -784,10 +800,10 @@ export const appSecret = pgTable(
     updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus', 'microsoft_client_id', 'microsoft_client_secret')`)],
+  (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus', 'microsoft_client_id', 'microsoft_client_secret', 'millionverifier')`)],
 );
 
-export const SETTING_NAMES = ["openai_model", "env_imported", "system_smtp"] as const;
+export const SETTING_NAMES = ["openai_model", "env_imported", "system_smtp", "verifier_error"] as const;
 
 /** Plain (non-secret) settings changed from the panel, such as the AI model (feature 017). */
 export const appSetting = pgTable(
@@ -798,7 +814,7 @@ export const appSetting = pgTable(
     updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported', 'system_smtp')`)],
+  (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported', 'system_smtp', 'verifier_error')`)],
 );
 
 /** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in `app_secret` or the environment. */
@@ -849,6 +865,9 @@ export type MapsPlace = {
   reviews?: number;
   address?: string;
   city?: string;
+  state?: string;
+  // ISO code (feature 025: picks the time zone).
+  country?: string;
   website?: string;
   phone?: string;
   url?: string;
@@ -877,4 +896,26 @@ export const mapsSearch = pgTable(
     // One running search per member: the row is reserved before Apify is paid.
     uniqueIndex("maps_search_running_idx").on(table.createdById).where(sql`${table.status} = 'running'`),
   ],
+);
+
+// ---- DMARC aggregate reports (feature 025)
+
+export type DmarcRow = { ip: string; count: number; disposition: string; dkim: "pass" | "fail"; spf: "pass" | "fail"; headerFrom: string };
+
+/** One aggregate (rua) report a receiver sent about a domain, read from the report mailbox. */
+export const dmarcReport = pgTable(
+  "dmarc_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    domainId: uuid("domain_id")
+      .notNull()
+      .references(() => sendingDomain.id, { onDelete: "cascade" }),
+    orgName: text("org_name").notNull(),
+    reportId: text("report_id").notNull(),
+    beginAt: timestamp("begin_at").notNull(),
+    endAt: timestamp("end_at").notNull(),
+    rows: jsonb("rows").$type<DmarcRow[]>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("dmarc_report_unique_idx").on(table.domainId, table.orgName, table.reportId), index("dmarc_report_domain_idx").on(table.domainId, table.endAt)],
 );

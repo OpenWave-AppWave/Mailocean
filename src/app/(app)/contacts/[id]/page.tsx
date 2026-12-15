@@ -12,6 +12,7 @@ import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { contactTimeZone } from "@/lib/time-zones";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,6 +39,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
     getFormatter(),
   ]);
   if (!contact || !lead) notFound();
+  const zone = contactTimeZone(contact.customFields);
   return (
     <div className="grid max-w-3xl gap-5">
     <section aria-labelledby="contact-title" className="glass-dense grid gap-4 rounded-lg p-5">
@@ -47,7 +49,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
           <h2 id="contact-title" className="min-w-0 max-w-full truncate text-base font-semibold">
             {contact.email}
           </h2>
-          <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} />
+          <ContactStatus status={contact.blocked ? "blocked" : contact.emailStatus} verification={contact.verification} />
         </div>
         <p className="text-sm text-text-secondary">
           {t(contact.importFile ? "addedFromImport" : "addedBy", {
@@ -56,10 +58,17 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             file: contact.importFile ?? "",
           })}
         </p>
+        <p className="text-sm text-text-secondary">
+          {zone
+            ? t("timeZone.known", { zone: zone.zone, source: zone.source, time: format.dateTime(new Date(), { timeZone: zone.zone, hour: "2-digit", minute: "2-digit" }) })
+            : t("timeZone.unknown")}
+          {contact.verifiedAt && ` · ${t(`verification.${contact.verification ?? "ok"}`, { date: format.dateTime(contact.verifiedAt, { dateStyle: "medium" }) })}`}
+        </p>
       </div>
       <ContactForm
         contactId={contact.id}
         lists={lists.map((l) => ({ id: l.id, name: l.name }))}
+        timeZones={Intl.supportedValuesOf("timeZone")}
         initial={{
           email: contact.email,
           firstName: contact.firstName ?? "",

@@ -92,8 +92,8 @@ async function scenario() {
   const toAla = await send(ala, a, 0, daysAgo(2));
   await send(ola, b, 0, daysAgo(2));
   await send(ola, followUp, 1, daysAgo(1));
-  await send(ewa, a, 0, daysAgo(1), "failed", "bounce");
-  await send(ewa, b, 0, daysAgo(1), "failed", "transient");
+  await send(ewa, a, 0, daysAgo(1), "failed", "smtp_550");
+  await send(ewa, b, 0, daysAgo(1), "failed", "connection_timeout");
   // Outside a 30-day period, inside 90 days.
   await send(ewa, a, 0, daysAgo(40));
 

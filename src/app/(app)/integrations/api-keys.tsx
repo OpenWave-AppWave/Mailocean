@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import type { SecretName } from "@/lib/app-secrets";
 import { clearSecretAction } from "./actions";
 
-export type KeyStatus = { name: SecretName; set: boolean; last4: string | null; changed: string | null };
+export type KeyStatus = { name: SecretName; set: boolean; last4: string | null; changed: string | null; warning?: string | null };
 
 /** One key: where it comes from now, a field to replace it, and removal of the panel copy. */
 export function ApiKeyCard({ status }: { status: KeyStatus }) {
@@ -52,6 +52,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
       </div>
       <p className="text-sm text-text-secondary">{t(`purpose.${status.name}`)}</p>
       {status.changed && <p className="text-xs text-muted-foreground">{status.changed}</p>}
+      {status.warning && <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">{status.warning}</p>}
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {

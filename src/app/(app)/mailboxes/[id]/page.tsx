@@ -14,6 +14,8 @@ import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
 import { MailboxTabs } from "./tabs";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { rampedLimit } from "@/lib/send-guard";
+import { usedToday } from "@/lib/sending";
 
 export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -31,6 +33,8 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [mailbox, warmup, campaigns, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), mailboxCampaigns(id), getTranslations(), getFormatter()]);
   if (!mailbox || !warmup) notFound();
+  const now = new Date();
+  const [ramp, used] = await Promise.all([rampedLimit(mailbox, now), usedToday(mailbox.id, now)]);
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
   return (
@@ -59,6 +63,14 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
             })}
           </span>
         </div>
+        {mailbox.paused && mailbox.autoPause && (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
+            {t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })}
+          </p>
+        )}
+        <p className="text-sm text-text-secondary tabular-nums">
+          {ramp.ramping ? t("guard.ramp.ramping", { used, limit: ramp.limit, day: ramp.day, max: mailbox.dailyLimit }) : t("guard.ramp.full", { used, limit: ramp.limit })}
+        </p>
         <MailboxControls id={mailbox.id} email={mailbox.email} paused={mailbox.paused} />
         {mailbox.provider === "microsoft" && <MicrosoftReconnect mailboxId={mailbox.id} email={mailbox.email} result={microsoftResult} />}
       </section>

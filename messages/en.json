@@ -491,7 +491,24 @@
     },
     "policy": "policy: {policy}",
     "mailboxes": "Mailboxes on this domain",
-    "microsoftDkimHelp": "Mailboxes on this domain send through Microsoft 365, which signs with its own DKIM keys. Turn DKIM on in the Microsoft Defender portal (Email & collaboration → Policies → Email authentication settings → DKIM): it shows two CNAME records, selector1 and selector2, to add at your DNS provider."
+    "microsoftDkimHelp": "Mailboxes on this domain send through Microsoft 365, which signs with its own DKIM keys. Turn DKIM on in the Microsoft Defender portal (Email & collaboration → Policies → Email authentication settings → DKIM): it shows two CNAME records, selector1 and selector2, to add at your DNS provider.",
+    "reportAuth": "DMARC report permission",
+    "reportAuthHelp": "Publish this record in the DNS of {domain}: receivers only send reports to another domain when it agrees.",
+    "dmarc": {
+      "title": "DMARC reports (30 days)",
+      "latest": "latest report {date}",
+      "notConnected": "Reports go to {email}, which is not a mailbox in MailOcean: set the report address to one of your connected mailboxes to see them here.",
+      "noAddress": "Set the DMARC report address to one of your connected mailboxes (above) and publish the DMARC record below: receivers such as Google and Microsoft then send daily reports, and MailOcean reads them.",
+      "empty": "No reports from the last 30 days yet. The first ones usually arrive within two days of publishing the record.",
+      "summary": "{messages} messages reported, {passed} passed DMARC, from {reports, plural, one {# report} other {# reports}}.",
+      "caption": "Servers that sent mail as this domain",
+      "ip": "Sending server (IP)",
+      "messages": "Messages",
+      "passed": "DMARC pass",
+      "reporters": "Reported by",
+      "unknownSender": "unknown sender?",
+      "help": "A server whose mail fails both SPF and DKIM is either a service you use that is not set up for this domain yet, or someone sending in your name. Reports are not authenticated: check an address with your provider before adding it to SPF."
+    }
   },
   "contacts": {
     "title": "Contacts",
@@ -578,7 +595,8 @@
     "status": {
       "valid": "Valid",
       "invalid": "Invalid address",
-      "blocked": "Blocked"
+      "blocked": "Blocked",
+      "risky": "Unconfirmed"
     },
     "columns": {
       "contact": "Contact",
@@ -750,6 +768,20 @@
       "new": "Never contacted",
       "replied": "Replied",
       "leads": "Leads"
+    },
+    "timeZone": {
+      "label": "Time zone",
+      "automatic": "Automatic (from country)",
+      "help": "Campaign sending hours count in this time zone. Automatic uses the country and state; without them, the campaign's zone.",
+      "known": "Time zone {zone} ({source, select, manual {set by hand} region {from the state} other {from the country}}), now {time} there",
+      "unknown": "Time zone unknown: the campaign's zone applies"
+    },
+    "verification": {
+      "ok": "address verified {date}",
+      "catch_all": "catch-all domain (checked {date}): the address cannot be confirmed",
+      "unknown": "the server did not answer the check ({date})",
+      "invalid": "address does not exist (checked {date})",
+      "disposable": "disposable address (checked {date})"
     }
   },
   "campaigns": {
@@ -1000,7 +1032,8 @@
           "failed": "Send errors",
           "replied": "Replied"
         }
-      }
+      },
+      "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume."
     },
     "abResults": {
       "seeStats": "Results, A/B tests and timing: Statistics tab →"
@@ -1326,7 +1359,8 @@
         "hubspot": "HubSpot",
         "spamhaus": "Spamhaus DQS",
         "microsoft_client_id": "Microsoft app (client) ID",
-        "microsoft_client_secret": "Microsoft app secret"
+        "microsoft_client_secret": "Microsoft app secret",
+        "millionverifier": "MillionVerifier"
       },
       "purpose": {
         "openai": "Reply classification, AI drafts and personalised opening lines.",
@@ -1335,7 +1369,8 @@
         "hubspot": "Two-way sync of leads and deals (Service Key with the contacts, deals, owners and notes scopes).",
         "spamhaus": "Optional: blocklist checks in domain health.",
         "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes: the Application (client) ID of the app registered in Microsoft Entra (see the steps below).",
-        "microsoft_client_secret": "The client secret's value of that app (Certificates & secrets). Secrets expire: replace it here before the date Entra shows."
+        "microsoft_client_secret": "The client secret's value of that app (Certificates & secrets). Secrets expire: replace it here before the date Entra shows.",
+        "millionverifier": "Optional: checks that addresses exist before the first message (new contacts and contacts about to be mailed, again after 90 days)."
       },
       "source": {
         "panel": "Saved in the panel: ••••{last4}",
@@ -1355,7 +1390,13 @@
         "rate_limited": "Too many attempts. Wait a minute.",
         "not_found": "There is no key saved in the panel."
       },
-      "system": "system"
+      "system": "system",
+      "verifierErrors": {
+        "no_credits": "No credits left at MillionVerifier ({date}): mail goes out unchecked until you top up.",
+        "invalid_key": "MillionVerifier rejected the key ({date}): save a new one.",
+        "unreachable": "MillionVerifier did not answer ({date}); the check will be retried.",
+        "failed": "MillionVerifier could not check addresses ({date}); the check will be retried."
+      }
     },
     "model": {
       "title": "AI model",
@@ -1626,7 +1667,8 @@
       "failed": "Failed sends",
       "unsubscribed": "Unsubscribed",
       "warmup": "Warm-up arrivals: {inbox} in the inbox · {spam} in spam · {missing} missing",
-      "note": "Spam complaints are not reported to senders by most providers, so they are not counted."
+      "note": "Spam complaints are not reported to senders by most providers, so they are not counted.",
+      "risky": "To unconfirmed addresses (catch-all, unknown): {sent} sent, {bounced} bounced ({rate})."
     },
     "timing": {
       "title": "When people reply",
@@ -1707,7 +1749,9 @@
       "mailboxSpam": "{email}: {rate} of warm-up messages landed in spam or did not arrive.",
       "thisMailboxSpam": "{rate} of warm-up messages to this mailbox landed in spam or did not arrive.",
       "pause": "Pause mailbox",
-      "pauseFor": "Pause {email}"
+      "pauseFor": "Pause mailbox {email}",
+      "dmarcFail": "Domain {domain}: {failed} of {messages} messages failed DMARC in the last 7 days.",
+      "openDomain": "Open domain"
     },
     "csv": {
       "download": "CSV",
@@ -1734,5 +1778,35 @@
       "other": "Other or unknown"
     },
     "filters": "Statistics period"
+  },
+  "guard": {
+    "mail": {
+      "mailbox": {
+        "subject": "Mailbox {name} was paused: too many bounces",
+        "body": "MailOcean stopped sending from {name} to protect its reputation."
+      },
+      "campaign": {
+        "subject": "Campaign {name} was paused: too many bounces",
+        "body": "MailOcean stopped the campaign {name}: its list seems to contain many addresses that do not exist."
+      },
+      "rate": "{bounced} of its last {sent} messages bounced (the limit is 5%).",
+      "streak": "Its last {bounced, plural, one {# message} other {# messages}} in a row bounced.",
+      "next": "Check the addresses (verification in Integrations helps), then resume it in MailOcean.",
+      "open": "Open in MailOcean",
+      "footer": "You get this because you added it to MailOcean."
+    },
+    "banner": {
+      "title": "Paused automatically",
+      "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
+      "campaign": "campaign: {bounced} of its last {sent} messages bounced. Clean the list, then resume it."
+    },
+    "mailbox": {
+      "rate": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Resuming starts the count afresh.",
+      "streak": "Paused automatically: {bounced} messages in a row bounced. Resuming starts the count afresh."
+    },
+    "ramp": {
+      "ramping": "Today {used} of {limit} sent: day {day} of the ramp, which adds 5 a day up to {max}.",
+      "full": "Today {used} of {limit} sent."
+    }
   }
 }

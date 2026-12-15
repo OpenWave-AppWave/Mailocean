@@ -49,7 +49,7 @@ describe("lead finder", { timeout: 60_000 }, () => {
         const emails: Record<string, string | null> = { [ids[0]]: `anna.${t}@gmail.com`, [ids[1]]: null, [ids[2]]: blocked, [ids[3]]: existing, [ids[4]]: "email_not_unlocked@domain.com" };
         return {
           credits: chunk.length,
-          matches: chunk.map((id) => ({ id, firstName: "Anna", lastName: "Kowalska", title: "CEO", email: emails[id] ?? null, emailStatus: "verified", linkedinUrl: "https://www.linkedin.com/in/anna", city: "Kraków", country: "Poland", company: "Acme\u0000", website: "javascript:alert(1)", industry: "logistics", employees: 40 })),
+          matches: chunk.map((id) => ({ id, firstName: "Anna", lastName: "Kowalska", title: "CEO", email: emails[id] ?? null, emailStatus: "verified", linkedinUrl: "https://www.linkedin.com/in/anna", city: "Kraków", state: null, country: "Poland", company: "Acme\u0000", website: "javascript:alert(1)", industry: "logistics", employees: 40 })),
         };
       },
     };

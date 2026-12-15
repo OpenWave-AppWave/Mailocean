@@ -491,7 +491,24 @@
     },
     "policy": "polityka: {policy}",
     "mailboxes": "Skrzynki w domenie",
-    "microsoftDkimHelp": "Skrzynki z tej domeny wysyłają przez Microsoft 365, który podpisuje własnymi kluczami DKIM. Włącz DKIM w portalu Microsoft Defender (Email & collaboration → Policies → Email authentication settings → DKIM): pokaże dwa rekordy CNAME, selector1 i selector2, do dodania u dostawcy DNS."
+    "microsoftDkimHelp": "Skrzynki z tej domeny wysyłają przez Microsoft 365, który podpisuje własnymi kluczami DKIM. Włącz DKIM w portalu Microsoft Defender (Email & collaboration → Policies → Email authentication settings → DKIM): pokaże dwa rekordy CNAME, selector1 i selector2, do dodania u dostawcy DNS.",
+    "reportAuth": "Zgoda na raporty DMARC",
+    "reportAuthHelp": "Dodaj ten rekord w DNS domeny {domain}: odbiorcy wysyłają raporty do innej domeny tylko za jej zgodą.",
+    "dmarc": {
+      "title": "Raporty DMARC (30 dni)",
+      "latest": "ostatni raport {date}",
+      "notConnected": "Raporty trafiają na {email}, a to nie jest skrzynka w MailOcean: ustaw adres raportów na jedną z podłączonych skrzynek, żeby je tu zobaczyć.",
+      "noAddress": "Ustaw adres raportów DMARC na jedną z podłączonych skrzynek (powyżej) i opublikuj rekord DMARC poniżej: odbiorcy, np. Google i Microsoft, zaczną wysyłać codzienne raporty, a MailOcean będzie je czytał.",
+      "empty": "Brak raportów z ostatnich 30 dni. Pierwsze zwykle przychodzą w ciągu dwóch dni od opublikowania rekordu.",
+      "summary": "Zgłoszono {messages} wiadomości, DMARC przeszło {passed}, {reports, plural, one {# raport} few {# raporty} other {# raportów}}.",
+      "caption": "Serwery, które wysyłały pocztę jako ta domena",
+      "ip": "Serwer wysyłający (IP)",
+      "messages": "Wiadomości",
+      "passed": "DMARC OK",
+      "reporters": "Zgłosił",
+      "unknownSender": "obcy nadawca?",
+      "help": "Serwer, którego poczta nie przechodzi ani SPF, ani DKIM, to usługa, której jeszcze nie skonfigurowano dla tej domeny, albo ktoś, kto podszywa się pod domenę. Raporty nie są uwierzytelnione: zanim dodasz adres do SPF, sprawdź go u swojego dostawcy."
+    }
   },
   "contacts": {
     "title": "Kontakty",
@@ -578,7 +595,8 @@
     "status": {
       "valid": "Poprawny",
       "invalid": "Nieprawidłowy adres",
-      "blocked": "Zablokowany"
+      "blocked": "Zablokowany",
+      "risky": "Niepotwierdzony"
     },
     "columns": {
       "contact": "Kontakt",
@@ -750,6 +768,20 @@
       "new": "Jeszcze nie pisaliśmy",
       "replied": "Odpisali",
       "leads": "Leady"
+    },
+    "timeZone": {
+      "label": "Strefa czasowa",
+      "automatic": "Automatycznie (z kraju)",
+      "help": "Godziny wysyłki kampanii liczą się w tej strefie. Automatycznie: z kraju i stanu, a bez nich strefa kampanii.",
+      "known": "Strefa {zone} ({source, select, manual {ustawiona ręcznie} region {ze stanu} other {z kraju}}), u kontaktu jest {time}",
+      "unknown": "Strefa nieznana: obowiązuje strefa kampanii"
+    },
+    "verification": {
+      "ok": "adres zweryfikowany {date}",
+      "catch_all": "domena catch-all (sprawdzono {date}): adresu nie da się potwierdzić",
+      "unknown": "serwer nie odpowiedział na weryfikację ({date})",
+      "invalid": "adres nie istnieje (sprawdzono {date})",
+      "disposable": "adres jednorazowy (sprawdzono {date})"
     }
   },
   "campaigns": {
@@ -1000,7 +1032,8 @@
           "failed": "Błędy wysyłki",
           "replied": "Odpowiedzieli"
         }
-      }
+      },
+      "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów."
     },
     "abResults": {
       "seeStats": "Wyniki, testy A/B i godziny odpowiedzi: zakładka Statystyki →"
@@ -1326,7 +1359,8 @@
         "hubspot": "HubSpot",
         "spamhaus": "Spamhaus DQS",
         "microsoft_client_id": "ID aplikacji Microsoft (client ID)",
-        "microsoft_client_secret": "Sekret aplikacji Microsoft"
+        "microsoft_client_secret": "Sekret aplikacji Microsoft",
+        "millionverifier": "MillionVerifier"
       },
       "purpose": {
         "openai": "Klasyfikacja odpowiedzi, szkice AI i spersonalizowane zdania otwierające.",
@@ -1335,7 +1369,8 @@
         "hubspot": "Dwustronna synchronizacja leadów i dealów (klucz serwisowy z uprawnieniami do kontaktów, dealów, właścicieli i notatek).",
         "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen.",
         "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com: „Application (client) ID” aplikacji zarejestrowanej w Microsoft Entra (kroki poniżej).",
-        "microsoft_client_secret": "Wartość sekretu klienta tej aplikacji (Certificates & secrets). Sekrety wygasają: podmień go tutaj przed datą widoczną w Entra."
+        "microsoft_client_secret": "Wartość sekretu klienta tej aplikacji (Certificates & secrets). Sekrety wygasają: podmień go tutaj przed datą widoczną w Entra.",
+        "millionverifier": "Opcjonalnie: sprawdza, czy adres istnieje, przed pierwszą wiadomością (nowe kontakty i te, do których zaraz wyjdzie mail; ponownie po 90 dniach)."
       },
       "source": {
         "panel": "Zapisany w panelu: ••••{last4}",
@@ -1355,7 +1390,13 @@
         "rate_limited": "Za dużo prób. Odczekaj minutę.",
         "not_found": "W panelu nie ma zapisanego klucza."
       },
-      "system": "system"
+      "system": "system",
+      "verifierErrors": {
+        "no_credits": "Brak kredytów w MillionVerifier ({date}): do czasu doładowania maile wychodzą bez weryfikacji.",
+        "invalid_key": "MillionVerifier odrzucił klucz ({date}): zapisz nowy.",
+        "unreachable": "MillionVerifier nie odpowiedział ({date}); weryfikacja zostanie powtórzona.",
+        "failed": "MillionVerifier nie zweryfikował adresów ({date}); weryfikacja zostanie powtórzona."
+      }
     },
     "model": {
       "title": "Model AI",
@@ -1626,7 +1667,8 @@
       "failed": "Nieudane wysyłki",
       "unsubscribed": "Wypisani",
       "warmup": "Rozgrzewka: {inbox} w skrzynce odbiorczej · {spam} w spamie · {missing} nie dotarło",
-      "note": "Większość dostawców nie przekazuje nadawcom zgłoszeń spamu, więc ich nie liczymy."
+      "note": "Większość dostawców nie przekazuje nadawcom zgłoszeń spamu, więc ich nie liczymy.",
+      "risky": "Do niepotwierdzonych adresów (catch-all, nieznane): wysłano {sent}, odbiło się {bounced} ({rate})."
     },
     "timing": {
       "title": "Kiedy odpowiadają",
@@ -1707,7 +1749,9 @@
       "mailboxSpam": "{email}: {rate} wiadomości rozgrzewki trafiło do spamu albo nie dotarło.",
       "thisMailboxSpam": "{rate} wiadomości rozgrzewki do tej skrzynki trafiło do spamu albo nie dotarło.",
       "pause": "Wstrzymaj skrzynkę",
-      "pauseFor": "Wstrzymaj {email}"
+      "pauseFor": "Wstrzymaj skrzynkę {email}",
+      "dmarcFail": "Domena {domain}: {failed} z {messages} wiadomości nie przeszło DMARC w ostatnich 7 dniach.",
+      "openDomain": "Otwórz domenę"
     },
     "csv": {
       "download": "CSV",
@@ -1734,5 +1778,35 @@
       "other": "Inne lub nieznane"
     },
     "filters": "Okres statystyk"
+  },
+  "guard": {
+    "mail": {
+      "mailbox": {
+        "subject": "Skrzynka {name} wstrzymana: za dużo odbić",
+        "body": "MailOcean przestał wysyłać z {name}, żeby chronić jej reputację."
+      },
+      "campaign": {
+        "subject": "Kampania {name} wstrzymana: za dużo odbić",
+        "body": "MailOcean zatrzymał kampanię {name}: na jej liście jest chyba dużo nieistniejących adresów."
+      },
+      "rate": "Odbiło się {bounced} z ostatnich {sent} wiadomości (limit to 5%).",
+      "streak": "Odbiło się {bounced, plural, one {# ostatnia wiadomość} few {# ostatnie wiadomości} other {# ostatnich wiadomości}} z rzędu.",
+      "next": "Sprawdź adresy (pomoże weryfikacja w Integracjach), potem wznów wysyłkę w MailOcean.",
+      "open": "Otwórz w MailOcean",
+      "footer": "Dostajesz tę wiadomość, bo to Ty dodałeś to w MailOcean."
+    },
+    "banner": {
+      "title": "Wstrzymane automatycznie",
+      "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
+      "campaign": "kampania: odbiło się {bounced} z ostatnich {sent} wiadomości. Wyczyść listę i wznów."
+    },
+    "mailbox": {
+      "rate": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wznowienie zaczyna liczenie od nowa.",
+      "streak": "Wstrzymana automatycznie: {bounced} wiadomości z rzędu się odbiły. Wznowienie zaczyna liczenie od nowa."
+    },
+    "ramp": {
+      "ramping": "Dziś wysłano {used} z {limit}: dzień {day} rozkręcania, limit rośnie o 5 dziennie do {max}.",
+      "full": "Dziś wysłano {used} z {limit}."
+    }
   }
 }

@@ -81,6 +81,8 @@ function apolloFields(m: ApolloMatch) {
     custom: custom({
       linkedin: webUrl(m.linkedinUrl),
       city: m.city,
+      // The state picks the time zone in countries that span several (feature 025).
+      state: m.state,
       country: m.country,
       industry: m.industry,
       employees: m.employees,
@@ -196,6 +198,8 @@ export function compactPlaces(items: unknown[]): MapsPlace[] {
       reviews: num(item.reviewsCount),
       address: text(typeof item.address === "string" ? item.address : ""),
       city: text(typeof item.city === "string" ? item.city : ""),
+      state: text(typeof item.state === "string" ? item.state : ""),
+      country: text(typeof item.countryCode === "string" ? item.countryCode : "", 2),
       website: webUrl(typeof item.website === "string" ? item.website : ""),
       phone: text(typeof item.phone === "string" ? item.phone : "", 50),
       url: webUrl(typeof item.url === "string" ? item.url : ""),
@@ -207,7 +211,7 @@ export function compactPlaces(items: unknown[]): MapsPlace[] {
   return places;
 }
 
-const MAPS_FIELDS = ["placeId", "title", "categoryName", "totalScore", "reviewsCount", "address", "city", "website", "phone", "url", "emails", "linkedIns"];
+const MAPS_FIELDS = ["placeId", "title", "categoryName", "totalScore", "reviewsCount", "address", "city", "state", "countryCode", "website", "phone", "url", "emails", "linkedIns"];
 
 /** Collects a finished run's places (a running one is only checked); the raw dataset is then deleted at Apify. */
 export async function refreshMapsSearch(id: string, apify: ApifyClient = apifyClient()) {
@@ -274,6 +278,8 @@ export async function addMapsPlaces(actorId: string, searchId: string, placeIds:
         phone: place.phone,
         custom: custom({
           city: place.city,
+          state: place.state,
+          country: place.country,
           address: place.address,
           category: place.category,
           rating: place.rating,

@@ -13,6 +13,67 @@ export function isAutoReply(headers: { autoSubmitted?: string; autoReply?: boole
 
 export const isBounceSender = (address: string) => /^(mailer-daemon|postmaster)@/i.test(address);
 
+// Whole month names and abbreviations in English, Polish (both cases) and German; prefixes would read "list" as November.
+const MONTHS = [
+  "january jan styczeń stycznia sty januar",
+  "february feb luty lutego lut februar",
+  "march mar marzec marca märz",
+  "april apr kwiecień kwietnia kwi",
+  "may maj maja mai",
+  "june jun czerwiec czerwca cze juni",
+  "july jul lipiec lipca lip juli",
+  "august aug sierpień sierpnia sie",
+  "september sep sept wrzesień września wrz",
+  "october oct październik października paź oktober okt",
+  "november nov listopad listopada lis",
+  "december dec grudzień grudnia gru dezember dez",
+].map((forms) => new Set(forms.split(" ")));
+const month = (word: string) => {
+  const index = MONTHS.findIndex((forms) => forms.has(word.toLowerCase()));
+  return index < 0 ? undefined : index + 1;
+};
+const MONTH_WORD = "([A-Za-zÄäÖöÜüĄąĆćĘęŁłŃńÓóŚśŹźŻż]{3,12})";
+const DATE_PATTERNS: [RegExp, (m: RegExpMatchArray) => [number, number, number | undefined] | null][] = [
+  [/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m) => [Number(m[3]), Number(m[2]), Number(m[1])]],
+  // Day first (Europe); a first number above 12 can only be a day, a second one above 12 means US order.
+  [/\b(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?\b/g, (m) => (Number(m[2]) > 12 ? [Number(m[2]), Number(m[1]), year(m[3])] : [Number(m[1]), Number(m[2]), year(m[3])])],
+  [new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\.?\\s+(?:of\\s+)?${MONTH_WORD}\\.?(?:,?\\s+(\\d{4}))?`, "g"), (m) => (month(m[2]) ? [Number(m[1]), month(m[2]) as number, year(m[3])] : null)],
+  [new RegExp(`\\b${MONTH_WORD}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`, "g"), (m) => (month(m[1]) ? [Number(m[2]), month(m[1]) as number, year(m[3])] : null)],
+];
+function year(text: string | undefined) {
+  if (!text) return undefined;
+  const value = Number(text);
+  return text.length === 2 ? 2000 + value : value;
+}
+const DAY_MS = 86_400_000;
+
+/**
+ * When an out-of-office reply says its sender is back: the business day after the latest date in its new text that
+ * lies within 120 days of arrival, capped at 30 days after arrival. Null without such a date. Dates are UTC midnights.
+ */
+export function returnDate(text: string, receivedAt: Date): Date | null {
+  const body = stripQuoted(text).slice(0, 4000);
+  const today = Date.UTC(receivedAt.getUTCFullYear(), receivedAt.getUTCMonth(), receivedAt.getUTCDate());
+  let latest: number | null = null;
+  for (const [pattern, read] of DATE_PATTERNS) {
+    for (const match of body.matchAll(pattern)) {
+      const parts = read(match);
+      if (!parts) continue;
+      const [day, monthNumber, explicitYear] = parts;
+      if (monthNumber < 1 || monthNumber > 12 || day < 1 || day > 31) continue;
+      let at = Date.UTC(explicitYear ?? receivedAt.getUTCFullYear(), monthNumber - 1, day);
+      // A date without a year that already passed means next year (back on 5 January, written in December).
+      if (explicitYear === undefined && at < today - DAY_MS) at = Date.UTC(receivedAt.getUTCFullYear() + 1, monthNumber - 1, day);
+      if (new Date(at).getUTCDate() !== day || at < today || at > today + 120 * DAY_MS) continue;
+      if (latest === null || at > latest) latest = at;
+    }
+  }
+  if (latest === null) return null;
+  let resume = latest + DAY_MS;
+  while ([0, 6].includes(new Date(resume).getUTCDay())) resume += DAY_MS;
+  return new Date(Math.min(resume, today + 30 * DAY_MS));
+}
+
 /** Permanent (5.x.x), temporary (4.x.x) or unknown delivery status in a bounce report. */
 export function bounceStatus(raw: string): "permanent" | "temporary" | "unknown" {
   const status = raw.match(/^Status:\s*([245])\.\d{1,3}\.\d{1,3}/im)?.[1];

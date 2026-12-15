@@ -20,12 +20,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/native-select";
 import { type ContactInput, deleteContactAction } from "./actions";
 
 const FIELDS = ["firstName", "lastName", "company", "title", "website", "phone"] as const;
 type Values = Omit<ContactInput, "custom"> & { custom: { key: string; value: string }[] };
 
-export function ContactForm({ contactId, initial, lists }: { contactId: string | null; initial: Values; lists: { id: string; name: string }[] }) {
+// The time zone is kept as the custom field "timezone" (feature 025), edited through its own select.
+const ZONE_KEY = "timezone";
+
+export function ContactForm({ contactId, initial, lists, timeZones }: { contactId: string | null; initial: Values; lists: { id: string; name: string }[]; timeZones?: string[] }) {
   const t = useTranslations();
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -48,6 +53,11 @@ export function ContactForm({ contactId, initial, lists }: { contactId: string |
 
   const setCustom = (index: number, patch: Partial<{ key: string; value: string }>) =>
     setValues({ ...values, custom: values.custom.map((c, i) => (i === index ? { ...c, ...patch } : c)) });
+  const zone = values.custom.find((c) => c.key === ZONE_KEY)?.value ?? "";
+  const setZone = (value: string) => {
+    const others = values.custom.filter((c) => c.key !== ZONE_KEY);
+    setValues({ ...values, custom: value ? [...others, { key: ZONE_KEY, value }] : others });
+  };
 
   return (
     <form onSubmit={save} className="grid gap-5">
@@ -65,10 +75,27 @@ export function ContactForm({ contactId, initial, lists }: { contactId: string |
         ))}
       </div>
 
+      {timeZones && (
+        <div className="grid gap-1.5 sm:max-w-sm">
+          <Label htmlFor="contact-time-zone">{t("contacts.timeZone.label")}</Label>
+          <NativeSelect id="contact-time-zone" value={zone} onChange={(e) => setZone(e.target.value)}>
+            <option value="">{t("contacts.timeZone.automatic")}</option>
+            {/* A zone typed into a file but missing from this list stays selectable. */}
+            {(zone && !timeZones.includes(zone) ? [zone, ...timeZones] : timeZones).map((tz) => (
+              <option key={tz} value={tz}>
+                {tz}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="text-xs text-muted-foreground">{t("contacts.timeZone.help")}</p>
+        </div>
+      )}
+
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">{t("contacts.customFields")}</legend>
         <p className="text-xs text-muted-foreground">{t("contacts.customFieldsHelp")}</p>
-        {values.custom.map((c, index) => (
+        {values.custom.map((c, index) =>
+          timeZones && c.key === ZONE_KEY ? null : (
           <div key={index} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-2">
             <Input aria-label={t("contacts.customKey", { n: index + 1 })} maxLength={40} value={c.key} onChange={(e) => setCustom(index, { key: e.target.value })} />
             <Input aria-label={t("contacts.customValue", { n: index + 1 })} maxLength={500} value={c.value} onChange={(e) => setCustom(index, { value: e.target.value })} />
@@ -76,7 +103,8 @@ export function ContactForm({ contactId, initial, lists }: { contactId: string |
               {t("contacts.removeField")}
             </Button>
           </div>
-        ))}
+          ),
+        )}
         {values.custom.length < 30 && (
           <Button type="button" variant="secondary" size="sm" className="justify-self-start" onClick={() => setValues({ ...values, custom: [...values.custom, { key: "", value: "" }] })}>
             {t("contacts.addField")}

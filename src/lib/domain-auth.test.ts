@@ -21,6 +21,15 @@ describe("DKIM keys and suggested records", () => {
   });
 });
 
+it("asks the report address's domain to accept reports when it differs", () => {
+  expect(suggestedRecords("firma.pl", { publicKey: "K", provider: "generic", dmarcReportEmail: "raporty@inna.pl" }).at(-1)).toEqual({
+    kind: "dmarc_report",
+    type: "TXT",
+    name: "firma.pl._report._dmarc.inna.pl",
+    value: "v=DMARC1",
+  });
+});
+
 describe("checkDomainDns", () => {
   const key = "MIIBIjANBgkqh";
 

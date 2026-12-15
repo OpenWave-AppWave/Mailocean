@@ -281,8 +281,15 @@ export async function checkAllMailboxes(tester: Tester = testConnection) {
   );
 }
 
+/** Resuming clears an automatic pause and restarts the sending guard's count (feature 025). */
+const pauseChange = (paused: boolean) => ({
+  paused,
+  updatedAt: new Date(),
+  ...(!paused && { autoPause: null, guardSince: sql`case when ${mailbox.autoPause} is null then ${mailbox.guardSince} else now() end` }),
+});
+
 export async function setMailboxPaused(id: string, paused: boolean): Promise<Result> {
-  const [updated] = await db.update(mailbox).set({ paused, updatedAt: new Date() }).where(eq(mailbox.id, id)).returning({ id: mailbox.id });
+  const [updated] = await db.update(mailbox).set(pauseChange(paused)).where(eq(mailbox.id, id)).returning({ id: mailbox.id });
   return updated ? { ok: true } : { ok: false, error: "not_found" };
 }
 
@@ -290,7 +297,7 @@ export async function setMailboxPaused(id: string, paused: boolean): Promise<Res
 export async function setMailboxesPaused(ids: string[], paused: boolean) {
   const changed = await db
     .update(mailbox)
-    .set({ paused, updatedAt: new Date() })
+    .set(pauseChange(paused))
     .where(and(inArray(mailbox.id, ids), ne(mailbox.paused, paused)))
     .returning({ id: mailbox.id });
   return changed.length;
@@ -334,6 +341,8 @@ const publicColumns = {
   warmupEnabled: mailbox.warmupEnabled,
   warmupRequestedAt: mailbox.warmupRequestedAt,
   warmupError: mailbox.warmupError,
+  warmupStartedAt: mailbox.warmupStartedAt,
+  autoPause: mailbox.autoPause,
 };
 
 export const MAILBOX_STATES = ["working", "broken", "paused"] as const;

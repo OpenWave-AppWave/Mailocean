@@ -16,6 +16,7 @@ export const SECRET_ENV: Record<SecretName, string> = {
   spamhaus: "SPAMHAUS_DQS_KEY",
   microsoft_client_id: "MICROSOFT_CLIENT_ID",
   microsoft_client_secret: "MICROSOFT_CLIENT_SECRET",
+  millionverifier: "MILLIONVERIFIER_API_KEY",
 };
 
 // Provider names are the same in every language; they label history entries.
@@ -27,6 +28,7 @@ const LABEL: Record<SecretName, string> = {
   spamhaus: "Spamhaus DQS",
   microsoft_client_id: "Microsoft app ID",
   microsoft_client_secret: "Microsoft app secret",
+  millionverifier: "MillionVerifier",
 };
 const aad = (name: SecretName) => `app_secret:${name}:value`;
 // Web and worker are separate processes: a change made in the panel reaches the worker within this time.
@@ -106,6 +108,13 @@ const CHECKS: Record<SecretName, Check> = {
   // The Microsoft app is only proven by a sign-in (it needs a user); check the shapes Entra issues.
   microsoft_client_id: async (v) => (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? "ok" : "invalid"),
   microsoft_client_secret: async (v) => (/^\S{20,200}$/.test(v) ? "ok" : "invalid"),
+  // The credits call is free; an unknown key answers 200 with an error field.
+  millionverifier: async (v, f) => {
+    const response = await answer(f, `https://api.millionverifier.com/api/v3/credits?api=${encodeURIComponent(v)}`, {});
+    if (!response || !response.ok) return byStatus(response);
+    const body = (await response.json().catch(() => null)) as { credits?: unknown } | null;
+    return typeof body?.credits === "number" ? "ok" : "invalid";
+  },
 };
 
 export const verifyKey = (name: SecretName, value: string, f: typeof fetch = fetch) => CHECKS[name](value, f);
