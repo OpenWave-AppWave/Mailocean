@@ -74,6 +74,7 @@ export function LiveFilterForm({ keep = [], children, ...props }: Omit<Component
   return (
     <form
       role="search"
+      data-live-filter=""
       {...props}
       ref={formRef}
       data-pending={pending ? "" : undefined}

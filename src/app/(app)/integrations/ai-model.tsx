@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -7,7 +8,6 @@ import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { saveModelAction } from "./actions";
 
 /** Picks the OpenAI model every AI feature uses; the server tests it before switching. */
 export function AiModelForm({ current, models }: { current: string; models: string[] }) {
@@ -26,7 +26,7 @@ export function AiModelForm({ current, models }: { current: string; models: stri
         e.preventDefault();
         startTransition(async () => {
           setMessage({});
-          const result = await saveModelAction(model);
+          const result = await runLong("saveModel", model);
           if (!result.ok) return setMessage({ error: t(`errors.${result.error}`) });
           setMessage({ success: t("saved", { model }) });
           router.refresh();

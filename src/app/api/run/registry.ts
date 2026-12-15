@@ -1,0 +1,36 @@
+import { aiDraftAction, regenerateLineAction, sendTestAction } from "@/app/(app)/campaigns/actions";
+import { importChunkAction, saveContactAction } from "@/app/(app)/contacts/actions";
+import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
+import { saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, syncHubspotAction } from "@/app/(app)/integrations/actions";
+import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMailboxAction, testMailboxAction, updateMailboxAction } from "@/app/(app)/mailboxes/actions";
+import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
+
+/**
+ * Server Actions that wait on the network (AI, SMTP/IMAP, DNS, Apollo, HubSpot). The browser calls them through
+ * `/api/run/<name>` (`runLong`), because Next.js runs Server Actions one at a time per tab: a 20-second test would
+ * hold up every other click. Each still starts with `requireMember()` and validates its input.
+ */
+export const LONG_ACTIONS = {
+  aiDraft: aiDraftAction,
+  regenerateLine: regenerateLineAction,
+  sendTest: sendTestAction,
+  importChunk: importChunkAction,
+  saveContact: saveContactAction,
+  draftReply: draftReplyAction,
+  sendReply: sendReplyAction,
+  saveModel: saveModelAction,
+  saveSecret: saveSecretAction,
+  saveSmtp: saveSmtpAction,
+  sendSmtpTest: sendSmtpTestAction,
+  syncHubspot: syncHubspotAction,
+  checkDomain: checkDomainAction,
+  createMailbox: createMailboxAction,
+  discoverMailbox: discoverMailboxAction,
+  importMailbox: importMailboxAction,
+  testMailbox: testMailboxAction,
+  updateMailbox: updateMailboxAction,
+  searchApollo: searchApolloAction,
+  addApollo: addApolloAction,
+  addMaps: addMapsAction,
+};
+export type LongActions = typeof LONG_ACTIONS;

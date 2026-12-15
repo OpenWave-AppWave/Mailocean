@@ -1,12 +1,13 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
-import { clearSmtpAction, saveSmtpAction, sendSmtpTestAction, type SmtpInput } from "./actions";
+import { clearSmtpAction, type SmtpInput } from "./actions";
 
 type Saved = { host: string; port: number; username: string; fromEmail: string; fromName: string } | null;
 
@@ -37,7 +38,7 @@ export function SmtpForm({ saved }: { saved: Saved }) {
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
-          const result = await saveSmtpAction(values);
+          const result = await runLong("saveSmtp", values);
           if (result.ok) {
             setValues({ ...values, password: "" });
             router.refresh();
@@ -81,7 +82,7 @@ export function SmtpForm({ saved }: { saved: Saved }) {
               disabled={pending}
               onClick={() =>
                 run(async () => {
-                  const result = await sendSmtpTestAction();
+                  const result = await runLong("sendSmtpTest");
                   if (result.ok) return { success: t("integrations.smtp.test.sent", { email: result.to }) };
                   return { error: result.error === "rate_limited" ? t("errors.rate_limited") : t("integrations.smtp.connection", { reason: t(`mailboxes.connection.${result.error}`) }) };
                 })

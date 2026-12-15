@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
@@ -21,7 +22,7 @@ import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
 import { MediaThumb } from "@/components/media-thumb";
 import { AI_FIELDS, checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
-import { aiDraftAction, saveSequenceAction } from "../actions";
+import { saveSequenceAction } from "../actions";
 
 type Variant = { key: string; id?: string; subject: string; body: string; imageId?: string | null };
 type ServerStep = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] };
@@ -103,7 +104,7 @@ export function SequenceEditor({
   function writeDraft() {
     startTransition(async () => {
       setMessage({});
-      const result = await aiDraftAction(campaignId, ai);
+      const result = await runLong("aiDraft", campaignId, ai);
       if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
       const drafted = result.steps.map((s) => ({ key: newKey(), delayDays: s.delayDays, active: 0, variants: [{ key: newKey(), subject: s.subject, body: s.body }] }));
       if (steps.some((s) => s.variants.some((v) => v.body.trim() || v.subject.trim()))) setDraft(drafted);

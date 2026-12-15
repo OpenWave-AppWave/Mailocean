@@ -7,7 +7,7 @@ import { LiveFilterForm } from "@/components/live-filter-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { WaveMark } from "@/components/wave-mark";
-import { listCampaigns } from "@/lib/campaigns";
+import { campaignNames } from "@/lib/campaigns";
 import { requireMember } from "@/lib/session";
 import { dashboard, type Period, PERIODS } from "@/lib/stats";
 
@@ -21,7 +21,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const [{ user }, t, query] = await Promise.all([requireMember(), getTranslations("dashboard"), searchParams]);
   const days = (PERIODS as readonly number[]).includes(Number(query.days)) ? (Number(query.days) as Period) : 30;
   const campaignId = typeof query.campaign === "string" && UUID.test(query.campaign) ? query.campaign : null;
-  const [data, campaigns] = await Promise.all([dashboard(days, campaignId), listCampaigns()]);
+  const [data, campaigns] = await Promise.all([dashboard(days, campaignId), campaignNames()]);
   const percent = (value: number | null) => (value === null ? "—" : `${(value * 100).toFixed(value < 0.1 && value > 0 ? 1 : 0)}%`);
   const { totals } = data;
   const tiles = [

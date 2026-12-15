@@ -1,15 +1,18 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
-import { checkDomainAction, updateDomainAction } from "../../mailboxes/actions";
+import { updateDomainAction } from "../../mailboxes/actions";
 import { errorText } from "../../mailboxes/error-text";
 
 export function DomainControls({ id, dmarcReportEmail }: { id: string; dmarcReportEmail: string }) {
   const t = useTranslations();
+  const router = useRouter();
   const [email, setEmail] = useState(dmarcReportEmail);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, startTransition] = useTransition();
@@ -18,11 +21,12 @@ export function DomainControls({ id, dmarcReportEmail }: { id: string; dmarcRepo
       setMessage({});
       const result = await action();
       setMessage(result.ok ? { success } : { error: errorText(t, result.error ?? "generic") });
+      if (result.ok) router.refresh();
     });
 
   return (
     <div className="grid gap-4">
-      <Button pending={pending} variant="secondary" className="justify-self-start" onClick={() => run(() => checkDomainAction(id))}>
+      <Button pending={pending} variant="secondary" className="justify-self-start" onClick={() => run(() => runLong("checkDomain", id))}>
         {pending ? t("domains.checking") : t("domains.check")}
       </Button>
       <form

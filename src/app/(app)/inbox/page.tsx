@@ -6,7 +6,7 @@ import { NativeSelect } from "@/components/native-select";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { Label } from "@/components/ui/label";
 import { REPLY_CATEGORIES } from "@/db/schema";
-import { listCampaigns } from "@/lib/campaigns";
+import { campaignNames } from "@/lib/campaigns";
 import { withoutQueryValues } from "@/lib/db";
 import { type InboxFilter, listReplies } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
@@ -31,7 +31,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     showHandled: one(params.handled) === "1",
     valuePending: one(params.value) === "1",
   };
-  const [replies, campaigns, t, format] = await Promise.all([withoutQueryValues(listReplies(filter)), listCampaigns(), getTranslations("inbox"), getFormatter()]);
+  const [replies, campaigns, t, format] = await Promise.all([withoutQueryValues(listReplies(filter)), campaignNames(), getTranslations("inbox"), getFormatter()]);
 
   return (
     <div className="group/live grid gap-4">

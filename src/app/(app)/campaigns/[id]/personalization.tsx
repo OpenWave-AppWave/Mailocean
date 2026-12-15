@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
-import { estimateLinesAction, listLinesAction, regenerateLineAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
+import { estimateLinesAction, listLinesAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
 
 type Page = NonNullable<Awaited<ReturnType<typeof listLinesAction>>>;
 type Estimate = NonNullable<Awaited<ReturnType<typeof estimateLinesAction>>>;
@@ -309,7 +310,7 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
                 disabled={row.status === "pending"}
                 onClick={() =>
                   startTransition(async () => {
-                    const result = await regenerateLineAction(campaignId, row.contactId);
+                    const result = await runLong("regenerateLine", campaignId, row.contactId);
                     if (!result.ok) return setError(te(result.error));
                     await onChange();
                   })

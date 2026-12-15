@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -7,7 +8,7 @@ import { FormMessage } from "@/components/form-message";
 import { Textarea } from "@/components/textarea";
 import { Button } from "@/components/ui/button";
 import { EMAIL_STATUSES, EMPLOYEE_RANGES, SENIORITIES } from "@/lib/apollo-filters";
-import { addApolloAction, type FilterInput, searchApolloAction } from "./actions";
+import { type FilterInput } from "./actions";
 import { AddToList, type Summary, SummaryText } from "./add-to-list";
 
 type Person = { id: string; firstName: string; lastName: string; title: string | null; company: string | null; hasEmail: boolean; saved: boolean };
@@ -69,7 +70,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
         setError(undefined);
         setSummary(null);
       }
-      const result = await searchApolloAction(filters(), page);
+      const result = await runLong("searchApollo", filters(), page);
       if (!result.ok) return setError(tp(`errors.${result.error}`));
       setResults({ people: result.people, total: result.total, page });
       setSelected(new Set());
@@ -226,7 +227,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
             onAdd={(listId) =>
               startAdding(async () => {
                 setError(undefined);
-                const result = await addApolloAction([...selected], listId);
+                const result = await runLong("addApollo", [...selected], listId);
                 if (!result.ok) return setError(tp(`errors.${result.error}`));
                 setSummary(result.summary);
                 setAddedTo(listId);

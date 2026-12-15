@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -16,12 +17,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteMailboxAction, setMailboxPausedAction, updateMailboxAction } from "../actions";
+import { deleteMailboxAction, setMailboxPausedAction } from "../actions";
 import { errorText } from "../error-text";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
 
 export function EditMailboxForm({ id, cap, initial, connection = true }: { id: string; cap: number; initial: SettingsValues & { password: string }; connection?: boolean }) {
   const t = useTranslations();
+  const router = useRouter();
   const [values, setValues] = useState(initial);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, setPending] = useState(false);
@@ -30,11 +32,12 @@ export function EditMailboxForm({ id, cap, initial, connection = true }: { id: s
     event.preventDefault();
     setPending(true);
     setMessage({});
-    const result = await updateMailboxAction(id, values);
+    const result = await runLong("updateMailbox", id, values);
     setPending(false);
     if (!result.ok) return setMessage({ error: errorText(t, result.error) });
     setValues({ ...values, password: "" });
     setMessage({ success: t("mailboxes.detail.saved") });
+    router.refresh();
   }
 
   return (
@@ -70,14 +73,12 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
       if (success) setMessage({ success });
       after?.();
     });
-  // The test takes up to 20 s: its own state and a route handler, so pausing or leaving the page stays possible.
+  // The test takes up to 20 s: its own state, so pausing or leaving the page stays possible.
   const [testing, setTesting] = useState(false);
   const test = async () => {
     setTesting(true);
     setMessage({});
-    const result: { ok: boolean; error?: string } = await fetch(`/api/mailboxes/${id}/test`, { method: "POST" })
-      .then((r) => r.json())
-      .catch(() => ({ ok: false, error: "generic" }));
+    const result: { ok: boolean; error?: string } = await runLong("testMailbox", id).catch(() => ({ ok: false, error: "generic" }));
     setTesting(false);
     setMessage(result.ok ? { success: t("mailboxes.detail.tested") } : { error: errorText(t, result.error ?? "generic") });
     router.refresh();

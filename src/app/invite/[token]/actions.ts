@@ -3,9 +3,9 @@
 import { z } from "zod";
 import { validateNewPassword } from "@/lib/passwords";
 import { getSession } from "@/lib/session";
-import { acceptInvite, findOpenInvite } from "@/lib/team";
+import { acceptInvite, findOpenInvite, memberName } from "@/lib/team";
 
-const input = z.object({ token: z.string().min(1).max(100), name: z.string().trim().min(1).max(100), password: z.string().max(1024) });
+const input = z.object({ token: z.string().min(1).max(100), name: memberName, password: z.string().max(1024) });
 
 export async function acceptInviteAction(token: string, name: string, password: string) {
   if (await getSession()) return { ok: false, error: "signed_in" } as const;

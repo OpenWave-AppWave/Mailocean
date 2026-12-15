@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -10,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { LEAD_STATUSES } from "@/db/schema";
 import type { Pipeline } from "@/lib/hubspot";
 import { suggestStageMap } from "@/lib/hubspot-stages";
-import { saveHubspotAction, syncHubspotAction } from "./actions";
+import { saveHubspotAction } from "./actions";
 
 type Stage = (typeof LEAD_STATUSES)[number];
 
@@ -89,7 +90,7 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
           onClick={() =>
             startSyncing(async () => {
               setMessage({});
-              const result = await syncHubspotAction();
+              const result = await runLong("syncHubspot");
               setMessage(result.ok ? { success: t("synced", { pulled: result.summary.pulled + result.summary.created, pushed: result.summary.pushed, notes: result.summary.notes }) } : { error: t(`errors.${result.error}`) });
               router.refresh();
             })

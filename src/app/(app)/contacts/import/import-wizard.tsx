@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import Papa from "papaparse";
@@ -21,7 +22,7 @@ import {
   STANDARD_FIELDS,
   type StandardField,
 } from "@/lib/contact-import";
-import { finishImportAction, importChunkAction, startImportAction } from "../actions";
+import { finishImportAction, startImportAction } from "../actions";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 // Server Actions accept 1 MB bodies; stay well below.
@@ -104,7 +105,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
     let chunk: ReturnType<typeof toRow>[] = [];
     let size = 0;
     const send = async () => {
-      const result = await importChunkAction(started.importId, chunk);
+      const result = await runLong("importChunk", started.importId, chunk);
       if (!result.ok) throw new Error(result.error);
       total.created += result.created;
       total.updated += result.updated;

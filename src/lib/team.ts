@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { account, accountEvent, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
@@ -15,6 +16,18 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/**
+ * A member's display name: one line, no links. It appears in invite mail sent from the system address, so it must
+ * not be usable to make that mail say something else (feature 023).
+ */
+export const memberName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^[^\p{Cc}]+$/u)
+  .refine((name) => !/https?:|www\.|:\/\/|\.(?:com|net|org|io|pl|xyz|top|ru)\b/i.test(name));
 
 export const isUniqueViolation = (error: unknown): boolean =>
   typeof error === "object" &&

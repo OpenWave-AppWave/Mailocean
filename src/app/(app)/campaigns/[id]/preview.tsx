@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState, useTransition } from "react";
 import { NativeSelect } from "@/components/native-select";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MISSING_CLOSE, MISSING_OPEN } from "@/lib/template";
-import { previewAction, searchAudienceAction, sendTestAction } from "../actions";
+import { previewAction, searchAudienceAction } from "../actions";
 import { FormMessage } from "@/components/form-message";
 import { MediaThumb } from "@/components/media-thumb";
 
@@ -44,7 +45,7 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
     startTransition(async () => {
       if (!contactId) return;
       const key = `${stepIndex}:${variantIndex}`;
-      const result = await sendTestAction({ campaignId, contactId, mailboxId, stepIndex, variantIndex });
+      const result = await runLong("sendTest", { campaignId, contactId, mailboxId, stepIndex, variantIndex });
       setTestResult(result.ok ? { key, success: t("testSent") } : { key, error: tAll(`campaigns.errors.${result.error}`) });
     });
 

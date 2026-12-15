@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/native-select";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useTransition } from "react";
@@ -17,7 +18,7 @@ export function LocaleSwitcher({ withLabel = false }: { withLabel?: boolean }) {
       <label htmlFor={id} className={withLabel ? "text-sm font-medium" : "sr-only"}>
         {t("label")}
       </label>
-      <select
+      <NativeSelect
         id={id}
         value={locale}
         disabled={pending}
@@ -28,14 +29,13 @@ export function LocaleSwitcher({ withLabel = false }: { withLabel?: boolean }) {
             router.refresh();
           });
         }}
-        className="h-9 rounded-md border border-input bg-field px-2 text-sm text-foreground"
       >
         {LOCALES.map((value) => (
           <option key={value} value={value}>
             {t(value)}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }

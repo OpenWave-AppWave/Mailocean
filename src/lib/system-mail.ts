@@ -2,7 +2,9 @@ import { eq } from "drizzle-orm";
 import { accountEvent, appSetting, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createSmtpTransport, mapConnectionError, testSmtp, type ConnectionError } from "@/lib/mail-connection";
+import { MAIL_LOGO_CID, MAIL_LOGO_PNG } from "@/lib/mail-logo";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
+import { type SystemMailContent, systemMailHtml } from "@/lib/system-mail-html";
 import type { Result } from "@/lib/team";
 
 /**
@@ -68,8 +70,11 @@ export async function clearSmtp(memberId: string): Promise<Result> {
   return removed ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-/** Sends one plain-text message through the system SMTP server. Returns an error code instead of throwing. */
-export async function sendSystemMail(message: { to: string; subject: string; text: string }): Promise<"not_configured" | ConnectionError | null> {
+/**
+ * Sends one message through the system SMTP server: plain text plus, when `html` is given, a branded HTML part with
+ * the logo inline. Returns an error code instead of throwing.
+ */
+export async function sendSystemMail(message: { to: string; subject: string; text: string; html?: SystemMailContent }): Promise<"not_configured" | ConnectionError | null> {
   const settings = await load();
   if (!settings) return "not_configured";
   try {
@@ -78,7 +83,15 @@ export async function sendSystemMail(message: { to: string; subject: string; tex
       { username: settings.username, password: decryptSecret(settings.password, AAD) },
     );
     try {
-      await transport.sendMail({ from: { name: settings.fromName, address: settings.fromEmail }, ...message });
+      const { html, ...plain } = message;
+      await transport.sendMail({
+        from: { name: settings.fromName, address: settings.fromEmail },
+        ...plain,
+        ...(html && {
+          html: systemMailHtml(html),
+          attachments: [{ filename: "mailocean.png", content: MAIL_LOGO_PNG, cid: MAIL_LOGO_CID, contentType: "image/png", contentDisposition: "inline" as const }],
+        }),
+      });
     } finally {
       transport.close();
     }

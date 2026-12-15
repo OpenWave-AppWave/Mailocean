@@ -6,7 +6,7 @@ import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
-import { createMember } from "@/lib/team";
+import { createMember, memberName } from "@/lib/team";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 
 const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll\n       warmup-tick [--any-time]\n       warmup-start\n       personalize-tick\n       hubspot-sync";
@@ -99,7 +99,7 @@ async function main(): Promise<number> {
     return 1;
   }
   const email = z.email().max(254).safeParse(values.email?.trim());
-  const name = z.string().trim().min(1).max(100).safeParse(values.name);
+  const name = memberName.safeParse(values.name);
   if (!email.success || !name.success) {
     console.error(`invalid ${email.success ? "name" : "email"}\n${USAGE}`);
     return 1;

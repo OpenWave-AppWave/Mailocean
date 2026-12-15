@@ -8,6 +8,7 @@ import {
   deleteProduct,
   getCampaign,
   getReadiness,
+  listCampaigns,
   mailboxCampaigns,
   previewCampaign,
   saveAudience,
@@ -166,6 +167,8 @@ describe("audience, readiness and preview", () => {
     ]);
     readiness = await getReadiness(id);
     expect(readiness?.ready).toBe(true);
+    // The campaigns page counts every audience in one query; it must agree with the per-campaign count.
+    expect((await listCampaigns()).find((c) => c.id === id)).toMatchObject({ audience: 2, ready: true });
     expect(readiness?.items.filter((i) => i.key === "missingValues").map((i) => i.params)).toEqual([
       { name: "company", count: 1 },
       { name: "firstName", count: 1 },
