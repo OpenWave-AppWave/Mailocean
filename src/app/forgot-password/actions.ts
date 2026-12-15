@@ -29,7 +29,12 @@ export async function requestResetAction(email: string) {
       // The overall cap counts only mails to members, so made-up addresses cannot switch reset off for the team.
       if (!link || !allow("reset-all", 100, 60 * 60_000)) return;
       const url = new URL(`/reset-password/${link.token}`, process.env.BETTER_AUTH_URL).toString();
-      const failure = await sendSystemMail({ to: link.email, subject: t("subject"), text: t("body", { url }) });
+      const failure = await sendSystemMail({
+        to: link.email,
+        subject: t("subject"),
+        text: t("body", { url }),
+        html: { preheader: t("preheader"), heading: t("heading"), paragraphs: [t("intro")], button: { label: t("button"), url }, after: [t("fallback"), url], footer: t("ignore") },
+      });
       if (failure) console.error(`password reset mail not sent: ${failure}`);
     } catch {
       console.error("password reset mail not sent: internal error");

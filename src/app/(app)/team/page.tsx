@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireMember } from "@/lib/session";
+import { smtpConfigured } from "@/lib/system-mail";
 import { getTeam } from "@/lib/team";
 import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
@@ -15,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function TeamPage() {
-  const [{ user }, team, t, format] = await Promise.all([requireMember(), getTeam(), getTranslations(), getFormatter()]);
+  const [{ user }, team, canEmail, t, format] = await Promise.all([requireMember(), getTeam(), smtpConfigured(), getTranslations(), getFormatter()]);
   const when = (date: Date) => format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -27,9 +28,9 @@ export default async function TeamPage() {
           <h2 id="invite-title" className="text-base font-semibold">
             {t("team.invite.title")}
           </h2>
-          <p className="text-sm text-text-secondary">{t("team.invite.help")}</p>
+          <p className="text-sm text-text-secondary">{canEmail ? t("team.invite.helpMail") : t("team.invite.help")}</p>
         </div>
-        <InviteForm />
+        <InviteForm canEmail={canEmail} />
       </section>
 
       <section aria-labelledby="members-title" className="glass-dense grid gap-3 rounded-lg p-5">

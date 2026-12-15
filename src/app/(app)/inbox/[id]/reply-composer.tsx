@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { FileText, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,7 @@ import { FormMessage } from "@/components/form-message";
 import { MediaThumb } from "@/components/media-thumb";
 import { Textarea } from "@/components/textarea";
 import { Button } from "@/components/ui/button";
-import { dismissValueAction, draftReplyAction, sendReplyAction } from "../actions";
+import { dismissValueAction } from "../actions";
 
 /**
  * Writes an answer in the thread. One message id per draft: a double click or a retried request never
@@ -55,7 +56,7 @@ export function ReplyComposer({
   const send = () =>
     startSending(async () => {
       setMessage({});
-      const result = await sendReplyAction(draftId, replyId, body, value ? { keepImage: keep.image, keepAttachment: keep.attachment } : undefined);
+      const result = await runLong("sendReply", draftId, replyId, body, value ? { keepImage: keep.image, keepAttachment: keep.attachment } : undefined);
       if (!result.ok) {
         // The message may have arrived: a second click is a new, deliberate send (a value message keeps its id).
         if (result.error === "send_uncertain" && !value) setDraftId(crypto.randomUUID());
@@ -78,7 +79,7 @@ export function ReplyComposer({
   const draft = () =>
     startDrafting(async () => {
       setMessage({});
-      const result = await draftReplyAction(replyId);
+      const result = await runLong("draftReply", replyId);
       if (!result.ok) return setMessage({ error: errorText(result.error) });
       setBody(result.body);
     });

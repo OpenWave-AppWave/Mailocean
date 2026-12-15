@@ -52,7 +52,7 @@
   "errors": {
     "generic": "Coś poszło nie tak. Spróbuj ponownie.",
     "invalid_email": "Podaj poprawny adres e-mail.",
-    "invalid_name": "Podaj imię i nazwisko (do 100 znaków).",
+    "invalid_name": "Podaj imię i nazwisko (do 100 znaków, bez linków).",
     "invalid_locale": "Nieobsługiwany język.",
     "password_too_short": "Hasło musi mieć co najmniej 12 znaków.",
     "password_too_long": "Hasło może mieć najwyżej 128 znaków.",
@@ -85,10 +85,24 @@
     "title": "Zespół",
     "invite": {
       "title": "Zaproś osobę",
-      "help": "Link jest jednorazowy i ważny 48 godzin. Wyślij go samodzielnie.",
+      "help": "Link działa raz, przez 48 godzin. Wyślij go sam albo skonfiguruj pocztę systemową w Integracjach, a MailOcean wyśle zaproszenie mailem.",
       "submit": "Utwórz link",
       "created": "Link zaproszenia dla {email}",
-      "shownOnce": "Link widać tylko teraz. Ważny do {date}."
+      "shownOnce": "Link widać tylko teraz. Ważny do {date}.",
+      "helpMail": "MailOcean wyśle zaproszenie mailem przez pocztę systemową. Link działa raz, przez 48 godzin, i pokażemy go też tutaj.",
+      "submitMail": "Wyślij zaproszenie",
+      "mailed": "Wysłano zaproszenie na {email}.",
+      "mailFailed": "Mail nie wyszedł ({reason}). Wyślij link sam.",
+      "mail": {
+        "subject": "{name} zaprasza Cię do MailOcean",
+        "preheader": "Załóż konto: link działa raz, przez 48 godzin.",
+        "heading": "Dołącz do MailOcean",
+        "intro": "{name} zaprasza Cię do zespołowego MailOcean: kampanie cold mailowe, odpowiedzi i leady w jednym miejscu. Załóż konto przyciskiem poniżej.",
+        "button": "Załóż konto",
+        "fallback": "Przycisk nie działa? Wklej ten adres do przeglądarki:",
+        "footer": "Link działa raz, przez 48 godzin. Nie spodziewasz się zaproszenia? Zignoruj tę wiadomość.",
+        "body": "{name} zaprasza Cię do zespołowego MailOcean.\n\nZałóż konto tutaj. Link działa raz, przez 48 godzin:\n{url}\n\nNie spodziewasz się zaproszenia? Zignoruj tę wiadomość."
+      }
     },
     "members": {
       "title": "Członkowie",
@@ -1432,7 +1446,9 @@
         "send": "Wyślij mi test",
         "sent": "Wysłano test na {email}.",
         "subject": "Wiadomość testowa MailOcean",
-        "body": "To test z MailOcean. Poczta systemowa (linki do resetu hasła) wychodzi przez ten serwer."
+        "body": "To test z MailOcean. Poczta systemowa (linki do resetu hasła) wychodzi przez ten serwer.",
+        "heading": "Poczta systemowa działa",
+        "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa."
       }
     }
   },
@@ -1576,7 +1592,13 @@
     "again": "Poproś o nowy link",
     "mail": {
       "subject": "Reset hasła do MailOcean",
-      "body": "Ktoś (mamy nadzieję, że Ty) poprosił o reset hasła do Twojego konta MailOcean.\n\nUstaw nowe hasło tutaj. Link działa raz, przez 1 godzinę:\n{url}\n\nJeśli to nie Ty, zignoruj tę wiadomość: hasło się nie zmieni."
+      "body": "Ktoś (mamy nadzieję, że Ty) poprosił o reset hasła do Twojego konta MailOcean.\n\nUstaw nowe hasło tutaj. Link działa raz, przez 1 godzinę:\n{url}\n\nJeśli to nie Ty, zignoruj tę wiadomość: hasło się nie zmieni.",
+      "preheader": "Link do ustawienia nowego hasła, ważny 1 godzinę.",
+      "heading": "Ustaw nowe hasło",
+      "intro": "Ktoś (mamy nadzieję, że Ty) poprosił o reset hasła do Twojego konta MailOcean. Link poniżej działa raz, przez 1 godzinę.",
+      "button": "Ustaw nowe hasło",
+      "fallback": "Przycisk nie działa? Wklej ten adres do przeglądarki:",
+      "ignore": "Jeśli to nie Ty, zignoruj tę wiadomość: hasło się nie zmieni."
     }
   }
 }

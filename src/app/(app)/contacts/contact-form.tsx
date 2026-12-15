@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type ContactInput, deleteContactAction, saveContactAction } from "./actions";
+import { type ContactInput, deleteContactAction } from "./actions";
 
 const FIELDS = ["firstName", "lastName", "company", "title", "website", "phone"] as const;
 type Values = Omit<ContactInput, "custom"> & { custom: { key: string; value: string }[] };
@@ -35,13 +36,14 @@ export function ContactForm({ contactId, initial, lists }: { contactId: string |
     event.preventDefault();
     setPending(true);
     setMessage({});
-    const result = await saveContactAction(contactId, values);
+    const result = await runLong("saveContact", contactId, values);
     setPending(false);
     if (!result.ok) {
       return setMessage({ error: t(`contacts.errors.${result.error}`), existingId: "existingId" in result ? String(result.existingId) : undefined });
     }
     if (contactId === null && "id" in result) return router.push(`/contacts/${result.id}`);
     setMessage({ success: t("contacts.saved") });
+    router.refresh();
   }
 
   const setCustom = (index: number, patch: Partial<{ key: string; value: string }>) =>

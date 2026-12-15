@@ -52,7 +52,7 @@
   "errors": {
     "generic": "Something went wrong. Try again.",
     "invalid_email": "Enter a valid email address.",
-    "invalid_name": "Enter a name (up to 100 characters).",
+    "invalid_name": "Enter a name (up to 100 characters, no links).",
     "invalid_locale": "Unsupported language.",
     "password_too_short": "The password needs at least 12 characters.",
     "password_too_long": "The password can have at most 128 characters.",
@@ -85,10 +85,24 @@
     "title": "Team",
     "invite": {
       "title": "Invite someone",
-      "help": "The link works once and for 48 hours. Send it yourself.",
+      "help": "The link works once and for 48 hours. Send it yourself, or set up System mail in Integrations to have MailOcean email it.",
       "submit": "Create link",
       "created": "Invite link for {email}",
-      "shownOnce": "This link is shown only now. Valid until {date}."
+      "shownOnce": "This link is shown only now. Valid until {date}.",
+      "helpMail": "MailOcean emails the invite through System mail. The link works once and for 48 hours and is also shown here.",
+      "submitMail": "Send invite",
+      "mailed": "Invite emailed to {email}.",
+      "mailFailed": "The email did not go out ({reason}). Send the link yourself.",
+      "mail": {
+        "subject": "{name} invited you to MailOcean",
+        "preheader": "Create your account: the link works once, for 48 hours.",
+        "heading": "Join MailOcean",
+        "intro": "{name} invited you to the team’s MailOcean: cold email campaigns, replies and leads in one place. Create your account with the button below.",
+        "button": "Create my account",
+        "fallback": "Button not working? Paste this address into your browser:",
+        "footer": "The link works once and for 48 hours. Not expecting this? Ignore this email.",
+        "body": "{name} invited you to the team’s MailOcean.\n\nCreate your account here. The link works once, for 48 hours:\n{url}\n\nNot expecting this? Ignore this email."
+      }
     },
     "members": {
       "title": "Members",
@@ -1432,7 +1446,9 @@
         "send": "Send me a test",
         "sent": "Test sent to {email}.",
         "subject": "MailOcean test message",
-        "body": "This is a test from MailOcean. System mail (password reset links) goes out through this server."
+        "body": "This is a test from MailOcean. System mail (password reset links) goes out through this server.",
+        "heading": "System mail works",
+        "footer": "Sent from MailOcean › Integrations › System mail."
       }
     }
   },
@@ -1576,7 +1592,13 @@
     "again": "Request a new link",
     "mail": {
       "subject": "Reset your MailOcean password",
-      "body": "Someone (hopefully you) asked to reset the password of your MailOcean account.\n\nSet a new password here. The link works once, for 1 hour:\n{url}\n\nIf it wasn't you, ignore this email: your password stays the same."
+      "body": "Someone (hopefully you) asked to reset the password of your MailOcean account.\n\nSet a new password here. The link works once, for 1 hour:\n{url}\n\nIf it wasn't you, ignore this email: your password stays the same.",
+      "preheader": "A link to set a new password, valid for 1 hour.",
+      "heading": "Reset your password",
+      "intro": "Someone (hopefully you) asked to reset the password of your MailOcean account. The link below works once, for 1 hour.",
+      "button": "Set a new password",
+      "fallback": "Button not working? Paste this address into your browser:",
+      "ignore": "If it wasn't you, ignore this email: your password stays the same."
     }
   }
 }

@@ -19,6 +19,21 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
 
+  // With system mail set up, invites go out by email too.
+  const invitee = `invitee.${Date.now()}@example.com`;
+  await page.goto("/team");
+  await page.getByLabel("Email").fill(invitee);
+  await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page.getByText(`Invite emailed to ${invitee}.`)).toBeVisible();
+  const inviteMail = async () => (await inbox(invitee).catch(() => [])).find((m) => /invited you to MailOcean$/.test(m.subject));
+  await expect.poll(async () => Boolean(await inviteMail()), { timeout: 30_000 }).toBe(true);
+  const invited = decodedBody((await inviteMail())!.source).match(/\/invite\/[A-Za-z0-9_-]{40,}/)?.[0];
+  expect(invited).toBeTruthy();
+  expect((await inviteMail())!.source).toMatch(/Content-Type: text\/html/i);
+  const guest = await newUserPage(browser);
+  await guest.goto(invited!);
+  await expect(guest.getByRole("heading", { name: "Join MailOcean" })).toBeVisible();
+
   const forgetful = createMember("forgetful");
   const visitor = await newUserPage(browser);
   await visitor.goto("/sign-in");

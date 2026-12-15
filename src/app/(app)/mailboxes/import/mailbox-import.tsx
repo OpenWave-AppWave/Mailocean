@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { decodeCsv } from "@/lib/contact-import";
 import { MAX_MAILBOX_ROWS, type MailboxRow, readMailboxRows } from "@/lib/mailbox-import";
 import { useRouter } from "next/navigation";
+import { runLong } from "@/lib/run-long";
 import { errorText } from "../error-text";
 import { signInInPopup } from "../microsoft-connect";
 
@@ -25,16 +26,6 @@ const MAX_FILE_BYTES = 1024 * 1024;
 // Four logins tested at a time: quick, and still polite to the providers.
 const PARALLEL = 4;
 
-type RowResult = { ok: true; id: string } | { ok: false; error: string };
-/** A route handler, not a Server Action: those run one at a time per tab and would hold up every other click. */
-async function importRow(row: object, options: object): Promise<RowResult> {
-  try {
-    const response = await fetch("/api/mailboxes/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ row, options }) });
-    return response.status === 401 ? { ok: false, error: "unauthorized" } : await response.json();
-  } catch {
-    return { ok: false, error: "generic" };
-  }
-}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function MailboxImport() {
@@ -92,7 +83,7 @@ export function MailboxImport() {
       for (let row = queue.shift(); row; row = queue.shift()) {
         settle(row.line, { state: "working" });
         const payload = { email: row.email, password: row.password, username: row.username, displayName: row.displayName, smtpHost: row.smtpHost, smtpPort: row.smtpPort, imapHost: row.imapHost, imapPort: row.imapPort, dailyLimit: row.dailyLimit };
-        const send = () => importRow(payload, options);
+        const send = () => runLong("importMailbox", payload, options).catch(() => ({ ok: false, error: "generic" }) as const);
         let result = await send();
         // The server's budget for bulk tests ran out: wait and try the same row again.
         while (!result.ok && result.error === "rate_limited") {

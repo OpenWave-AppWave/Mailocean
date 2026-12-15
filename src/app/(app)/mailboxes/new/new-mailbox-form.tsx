@@ -1,12 +1,13 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
-import { createMailboxAction, discoverMailboxAction } from "../actions";
+import type { discoverMailboxAction } from "../actions";
 import { errorText } from "../error-text";
 import { MicrosoftConnect } from "../microsoft-connect";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
@@ -29,7 +30,7 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
     event.preventDefault();
     setPending(true);
     setError(null);
-    const result = await discoverMailboxAction(email);
+    const result = await runLong("discoverMailbox", email);
     setPending(false);
     if (!result.ok) return setError(errorText(t, result.error));
     if (result.microsoft) return setMicrosoft(result);
@@ -53,7 +54,7 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
     if (!found || !values) return;
     setPending(true);
     setError(null);
-    const result = await createMailboxAction({ ...values, email: found.email });
+    const result = await runLong("createMailbox", { ...values, email: found.email });
     if (!result.ok) {
       setPending(false);
       return setError(errorText(t, result.error));

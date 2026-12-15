@@ -4,7 +4,7 @@ import { createMember, expect, newPassword, newUserPage, signIn, test, uniqueEma
 async function createInvite(page: Page, email: string) {
   await page.goto("/team");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Create link" }).click();
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   const link = page.getByRole("textbox", { name: `Invite link for ${email}` });
   await expect(link).toBeVisible();
   return link.inputValue();
@@ -38,11 +38,11 @@ test("duplicate and existing-member invites are refused", async ({ page }) => {
   const email = uniqueEmail("dup");
   await createInvite(page, email);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Create link" }).click();
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   await expect(page.getByText("There is already an open invite for this address.")).toBeVisible();
 
   await page.getByLabel("Email").fill(owner.email);
-  await page.getByRole("button", { name: "Create link" }).click();
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
   await expect(page.getByText("This person already has an account.")).toBeVisible();
 });
 

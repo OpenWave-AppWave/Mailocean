@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { MapsPlace } from "@/db/schema";
 import { mapsMaxUsd } from "@/lib/maps-cost";
-import { addMapsAction, type MapsFormInput, refreshMapsAction, startMapsAction } from "../actions";
+import { type MapsFormInput, refreshMapsAction, startMapsAction } from "../actions";
 import { AddToList, type Summary, SummaryText } from "../add-to-list";
 
 type Search = { id: string; terms: string[]; location: string; status: "running" | "done" | "failed"; places: number; createdAt: string };
@@ -203,7 +204,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                 onAdd={(listId) =>
                   startAdding(async () => {
                     setMessage({});
-                    const result = await addMapsAction(activeId, [...selected], listId);
+                    const result = await runLong("addMaps", activeId, [...selected], listId);
                     if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
                     setSummary(result.summary);
                 setAddedTo(listId);

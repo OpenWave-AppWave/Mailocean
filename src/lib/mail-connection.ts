@@ -270,8 +270,8 @@ const RECENT_DAYS = 2;
 const RECENT_LIMIT = 500;
 
 /**
- * Finds our warm-up messages in INBOX and the junk folder. The server's search is only a hint: a message
- * is touched only when its own Message-ID equals ours. A message in junk is moved to INBOX first (the "not
+ * Finds our warm-up messages in INBOX and the junk folder by the Message-IDs in the envelopes of the newest
+ * messages (header SEARCH is unreliable on some servers). A message in junk is moved to INBOX first (the "not
  * spam" signal); every found one is marked read and filed in the warm-up folder. Bounded to 50 ids, 5
  * matches per id and a deadline.
  */
@@ -304,10 +304,13 @@ export async function inspectWarmup(server: MailServer, credentials: Credentials
             // envelopes of the newest messages from the last days instead and compare Message-IDs here.
             const recent = ((await client.search({ since: new Date(Date.now() - RECENT_DAYS * 86_400_000) }, { uid: true })) || []).slice(-RECENT_LIMIT);
             const matched: number[] = [];
+            // At most five copies per id are touched: a sender who forges a known id cannot pull many mails out of spam.
+            const perId = new Map<string, number>();
             if (recent.length) {
               for await (const m of client.fetch(recent.join(","), { uid: true, envelope: true }, { uid: true })) {
                 const id = m.envelope?.messageId;
-                if (!id || !wanted.has(id)) continue;
+                if (!id || !wanted.has(id) || (perId.get(id) ?? 0) >= 5) continue;
+                perId.set(id, (perId.get(id) ?? 0) + 1);
                 matched.push(m.uid);
                 if (!found.has(id)) found.set(id, placement);
               }

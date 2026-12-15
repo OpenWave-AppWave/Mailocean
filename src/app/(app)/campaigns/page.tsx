@@ -49,11 +49,11 @@ export default async function CampaignsPage() {
                   <TableCell>
                     <Badge variant="secondary">{t(`status.${c.status}`)}</Badge>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{c.readiness?.audience ?? 0}</TableCell>
+                  <TableCell className="text-right tabular-nums">{c.audience}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.mailboxes}</TableCell>
                   <TableCell className="text-right tabular-nums">{c.steps}</TableCell>
-                  <TableCell className={c.readiness?.ready ? "text-sm text-success" : "text-sm text-text-secondary"}>
-                    {c.readiness?.ready ? t("ready") : t("notReady")}
+                  <TableCell className={c.ready ? "text-sm text-success" : "text-sm text-text-secondary"}>
+                    {c.ready === null ? "—" : c.ready ? t("ready") : t("notReady")}
                   </TableCell>
                 </TableRow>
               ))}

@@ -1,16 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { validateNewPassword } from "@/lib/passwords";
 import { requireMember } from "@/lib/session";
-import { changeOwnPassword, updateProfile } from "@/lib/team";
+import { changeOwnPassword, memberName, updateProfile } from "@/lib/team";
 
 export type FormState = { ok?: boolean; error?: string };
 
 export async function updateProfileAction(_state: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireMember();
-  const name = z.string().trim().min(1).max(100).safeParse(form.get("name"));
+  const name = memberName.safeParse(form.get("name"));
   if (!name.success) return { error: "invalid_name" };
   await updateProfile(user.id, { name: name.data });
   revalidatePath("/", "layout");

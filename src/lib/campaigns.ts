@@ -439,23 +439,44 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
 
 // ---- Listing
 
+/**
+ * The campaigns page: audience sizes for all campaigns in one query, full readiness only for drafts (launched
+ * campaigns were ready when they started). Was one readiness check per campaign: thousands of queries per visit.
+ */
 export async function listCampaigns() {
-  const rows = await db
-    .select({
-      id: campaign.id,
-      name: campaign.name,
-      status: campaign.status,
-      product: product.name,
-      createdBy: user.name,
-      updatedAt: campaign.updatedAt,
-      mailboxes: sql<number>`(select count(*)::int from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id")`,
-      steps: sql<number>`(select count(*)::int from ${campaignStep} cs where cs.campaign_id = "campaign"."id")`,
-    })
-    .from(campaign)
-    .innerJoin(user, eq(user.id, campaign.createdById))
-    .leftJoin(product, eq(product.id, campaign.productId))
-    .orderBy(asc(sql`lower(${campaign.name})`));
-  return Promise.all(rows.map(async (r) => ({ ...r, readiness: await getReadiness(r.id) })));
+  const [rows, sizes] = await Promise.all([
+    db
+      .select({
+        id: campaign.id,
+        name: campaign.name,
+        status: campaign.status,
+        product: product.name,
+        createdBy: user.name,
+        updatedAt: campaign.updatedAt,
+        mailboxes: sql<number>`(select count(*)::int from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id")`,
+        steps: sql<number>`(select count(*)::int from ${campaignStep} cs where cs.campaign_id = "campaign"."id")`,
+      })
+      .from(campaign)
+      .innerJoin(user, eq(user.id, campaign.createdById))
+      .leftJoin(product, eq(product.id, campaign.productId))
+      .orderBy(asc(sql`lower(${campaign.name})`)),
+    db
+      .select({ campaignId: campaignList.campaignId, total: sql<number>`count(distinct "contact"."id")::int` })
+      .from(contact)
+      .innerJoin(contactListMember, eq(contactListMember.contactId, contact.id))
+      .innerJoin(campaignList, eq(campaignList.listId, contactListMember.listId))
+      .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`))
+      .groupBy(campaignList.campaignId),
+  ]);
+  const audience = new Map(sizes.map((r) => [r.campaignId, r.total]));
+  return Promise.all(
+    rows.map(async (r) => ({ ...r, audience: audience.get(r.id) ?? 0, ready: r.status === "draft" ? Boolean((await getReadiness(r.id))?.ready) : null })),
+  );
+}
+
+/** Id and name of every campaign, for filter menus. */
+export function campaignNames() {
+  return db.select({ id: campaign.id, name: campaign.name }).from(campaign).orderBy(asc(sql`lower(${campaign.name})`));
 }
 
 /** Lists with their sendable sizes and every mailbox with its state, for the audience section. */

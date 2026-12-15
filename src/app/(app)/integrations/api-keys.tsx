@@ -1,5 +1,6 @@
 "use client";
 
+import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SecretName } from "@/lib/app-secrets";
-import { clearSecretAction, saveSecretAction } from "./actions";
+import { clearSecretAction } from "./actions";
 
 export type KeyStatus = { name: SecretName; set: boolean; last4: string | null; changed: string | null };
 
@@ -25,7 +26,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
   const save = () =>
     startTransition(async () => {
       setMessage({});
-      const result = await saveSecretAction({ name: status.name, value });
+      const result = await runLong("saveSecret", { name: status.name, value });
       if (!result.ok) return setMessage({ error: t(`errors.${result.error}`, { name: label }) });
       setValue("");
       setMessage({ success: t("saved") });

@@ -121,6 +121,6 @@ export async function sendSmtpTestAction() {
   const { user } = await requireMember();
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const t = await getTranslations("integrations.smtp.test");
-  const failure = await withoutQueryValues(sendSystemMail({ to: user.email, subject: t("subject"), text: t("body") }));
+  const failure = await withoutQueryValues(sendSystemMail({ to: user.email, subject: t("subject"), text: t("body"), html: { preheader: t("body"), heading: t("heading"), paragraphs: [t("body")], footer: t("footer") } }));
   return failure ? ({ ok: false, error: failure } as const) : ({ ok: true, to: user.email } as const);
 }
