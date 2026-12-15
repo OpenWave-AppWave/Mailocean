@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { secret } from "@/lib/app-secrets";
 import { draftSequence, REWRITE_MODES, rewriteStep, TONES } from "@/lib/ai-draft";
 import { bestVariants } from "@/lib/draft-examples";
 import { mediaOptions } from "@/lib/media";
@@ -251,6 +252,8 @@ export async function aiDraftAction(campaignId: string, input: { steps: number; 
   // Each draft is a paid model call.
   if (!allow(`ai-draft:${user.id}`, 10, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
   // Names, alt texts and AI descriptions let the model pick memes and a lead-magnet PDF (no file content is sent).
+  // No key: answer at once instead of scanning send history for examples.
+  if (!(await secret("openai"))) return { ok: false, error: "ai_not_configured" } as const;
   const [media, examples] = await Promise.all([mediaOptions(), bestVariants(campaignId)]);
   return draftSequence({
     product,

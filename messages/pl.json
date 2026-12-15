@@ -1290,8 +1290,8 @@
       "aiDescription": "AI:",
       "describe": "Opisz z AI",
       "describeAgain": "Opisz ponownie",
-      "describeLabel": "Opisz {name} z AI",
-      "describeAgainLabel": "Opisz {name} ponownie z AI",
+      "describeLabel": "Opisz z AI: {name}",
+      "describeAgainLabel": "Opisz ponownie: {name}",
       "describing": "Opisuję…",
       "delete": "Usuń",
       "deleteLabel": "Usuń {name}"

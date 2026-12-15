@@ -30,7 +30,8 @@ test("a mailbox's messages tab lists its traffic with filters in the address", a
   const email = `msgs.${randomBytes(3).toString("hex")}@greenmail.test`;
   await addGreenMailMailbox(page, email);
   await page.getByRole("link", { name: email }).click();
-  await page.getByRole("link", { name: "Messages" }).click();
+  await expect(page).toHaveURL(/\/mailboxes\/[0-9a-f-]{36}$/);
+  await page.getByRole("main").getByRole("link", { name: "Messages", exact: true }).click();
   await expect(page).toHaveURL(/\/messages$/);
   await page.getByLabel("Warm-up", { exact: true }).selectOption("only");
   await expect(page).toHaveURL(/warmup=only/);

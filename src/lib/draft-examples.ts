@@ -9,7 +9,7 @@ export const MIN_EXAMPLE_SENDS = 30;
 /**
  * The best variants of other campaigns, as style examples for AI drafts: at least 30 sends, ranked by replies
  * per send with positive replies (interested, meeting, question) counting three times. Each contact's first
- * reply counts once, for the message it answered (as in `variantStats`).
+ * reply counts once, for the message it answered (as in `variantStats`). Only the last 180 days: recent copy, bounded scan.
  */
 export async function bestVariants(excludeCampaignId: string, limit = 3): Promise<DraftExample[]> {
   const positive = sql.join(
@@ -19,7 +19,7 @@ export async function bestVariants(excludeCampaignId: string, limit = 3): Promis
   const query: SQL = sql`
     with sent as (
       select s.variant_id, count(*)::int as sent from sent_message s
-      where s.status = 'sent' and s.variant_id is not null and s.campaign_id <> ${excludeCampaignId}
+      where s.status = 'sent' and s.variant_id is not null and s.campaign_id <> ${excludeCampaignId} and s.sent_at > now() - interval '180 days'
       group by 1 having count(*) >= ${MIN_EXAMPLE_SENDS}
     ), first_reply as (
       select distinct on (r.campaign_contact_id) r.category,
@@ -29,7 +29,7 @@ export async function bestVariants(excludeCampaignId: string, limit = 3): Promis
           order by s.sent_at desc limit 1
         )) as sent_id
       from reply r
-      where r.kind = 'reply' and r.campaign_contact_id is not null and r.campaign_id <> ${excludeCampaignId}
+      where r.kind = 'reply' and r.campaign_contact_id is not null and r.campaign_id <> ${excludeCampaignId} and r.received_at > now() - interval '180 days'
       order by r.campaign_contact_id, r.received_at
     ), replies as (
       select s.variant_id, count(*)::int as replied, (count(*) filter (where f.category in (${positive})))::int as positive
