@@ -136,3 +136,11 @@ describe("draftSequence", () => {
     expect(fake).not.toHaveBeenCalled();
   });
 });
+
+describe("withoutForeignLinks", () => {
+  it("keeps the product link and drops every other one", async () => {
+    const { withoutForeignLinks } = await import("./ai-draft");
+    expect(withoutForeignLinks("See https://example.com/ and reply at http://evil.example/x or www.evil.example.", "https://example.com")).toBe("See https://example.com/ and reply at or ");
+    expect(withoutForeignLinks("Visit https://evil.example now", null)).toBe("Visit now");
+  });
+});

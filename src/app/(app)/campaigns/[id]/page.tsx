@@ -158,8 +158,6 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
           {t("value.title")}
         </h3>
         <ValueMessage
-          // Remounts when the saved message changes elsewhere (an AI draft saves it), so the form shows it.
-          key={`${data.valueImageId}:${data.valueAttachmentId}:${data.valueBody?.length ?? 0}:${data.valueBody?.slice(0, 40)}`}
           campaignId={id}
           initial={{ body: data.valueBody ?? "", imageId: data.valueImageId, attachmentId: data.valueAttachmentId }}
           known={[...known]}
