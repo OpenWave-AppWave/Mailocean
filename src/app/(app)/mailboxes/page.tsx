@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { WaveMark } from "@/components/wave-mark";
 import { MAILBOX_PROVIDERS } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
@@ -47,23 +48,30 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
 
   return (
     <div className="group/live grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">{t("mailboxes.title")}</h1>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/mailboxes/import" className={buttonVariants({ variant: "secondary" })}>
-            {t("mailboxes.addMany")}
-          </Link>
-          <Link href="/mailboxes/new" className={buttonVariants()}>
-            {t("mailboxes.add")}
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title={t("mailboxes.title")}
+        description={t("pageHeader.mailboxes")}
+        actions={
+          <>
+            <Link href="/mailboxes/import" className={buttonVariants({ variant: "secondary" })}>
+              {t("mailboxes.addMany")}
+            </Link>
+            <Link href="/mailboxes/new" className={buttonVariants()}>
+              {t("mailboxes.add")}
+            </Link>
+          </>
+        }
+      />
       {empty ? (
-        <section className="glass-panel mx-auto mt-8 grid max-w-md justify-items-center gap-3 rounded-xl p-8 text-center">
-          <WaveMark className="h-5 w-12" />
-          <h2 className="text-base font-semibold">{t("mailboxes.empty")}</h2>
-          <p className="text-sm text-text-secondary">{t("mailboxes.emptyBody")}</p>
-        </section>
+        <EmptyState
+          title={t("mailboxes.empty")}
+          description={t("mailboxes.emptyBody")}
+          action={
+            <Link href="/mailboxes/new" className={buttonVariants()}>
+              {t("mailboxes.add")}
+            </Link>
+          }
+        />
       ) : (
         <>
           <LiveFilterForm className="flex flex-wrap items-end gap-2" aria-label={t("mailboxes.filters.label")}>

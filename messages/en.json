@@ -2,6 +2,30 @@
   "meta": {
     "description": "Internal email campaign tool"
   },
+  "pageHeader": {
+    "dashboard": "How your outreach is doing: sends, replies and what came of them.",
+    "campaigns": "Sequences your team sends from connected mailboxes.",
+    "contacts": "Everyone you can reach, with lists, stages and address checks.",
+    "mailboxes": "The addresses campaigns send from, their health and daily limits.",
+    "team": "Who can sign in, open invites and a log of account changes."
+  },
+  "emptyStates": {
+    "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
+    "campaignsAction": "Name your first campaign",
+    "crmTitle": "No leads in the pipeline yet",
+    "crmBody": "Contacts arrive here after a positive reply, or when you set a stage on the contact page.",
+    "crmAction": "Open replies",
+    "inboxBody": "Change the filters or include handled replies.",
+    "inboxAction": "Show all replies"
+  },
+  "authBrand": {
+    "title": "Cold email that lands, replies that don't get lost.",
+    "points": {
+      "mailboxes": "Your own mailboxes, warmed up and checked",
+      "sequences": "Sequences with A/B variants and safe daily limits",
+      "replies": "Every reply sorted by AI, one shared inbox"
+    }
+  },
   "common": {
     "appName": "MailOcean",
     "email": "Email",
@@ -18,6 +42,12 @@
     "required": "required",
     "skipToContent": "Skip to content",
     "loading": "Loading…"
+  },
+  "toast": {
+    "label": "Notifications",
+    "undo": "Undo",
+    "undoAlt": "Undo is available in the notifications (F8).",
+    "close": "Close"
   },
   "nav": {
     "label": "Main navigation",
@@ -293,7 +323,9 @@
       "deleteBody": "The mailbox and its stored password are deleted. The domain and its DKIM key stay.",
       "saved": "Saved.",
       "tested": "Test finished.",
-      "domainLink": "Authentication of {domain}"
+      "domainLink": "Authentication of {domain}",
+      "pausedToast": "{email} paused.",
+      "resumedToast": "{email} resumed."
     },
     "connection": {
       "wrong_password": "wrong login or password (for Google use an app password)",
@@ -1431,6 +1463,21 @@
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
     "block": "Block the address",
     "fromMember": "Us · {name}",
+    "handledToast": "Marked as handled.",
+    "unhandledToast": "Moved back to unhandled.",
+    "back": "All replies",
+    "pick": "No conversation open",
+    "pickHint": "Choose a reply from the list, or press j.",
+    "shortcuts": {
+      "button": "Shortcuts",
+      "title": "Keyboard shortcuts",
+      "next": "Next conversation",
+      "prev": "Previous conversation",
+      "handled": "Mark handled or unhandled",
+      "reply": "Write an answer",
+      "help": "Show or hide this help",
+      "typing": "Shortcuts pause while you type in a field or a menu is open; j, k and e also wait while an answer is unsent."
+    },
     "composer": {
       "title": "Reply",
       "route": "From {from} to {to}",
@@ -1553,6 +1600,9 @@
       "not_found": "Contact or team member not found."
     },
     "moveFailed": "Could not change the stage.",
+    "changedMeanwhile": "Not undone: someone changed this lead's stage in the meantime.",
+    "moved": "{name} moved to {stage}.",
+    "removed": "{name} left the pipeline.",
     "formerOwner": "Previous (deactivated)",
     "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them.",
     "asList": "Sort and filter as a list →"

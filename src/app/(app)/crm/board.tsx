@@ -1,67 +1,137 @@
 "use client";
 
 import { cn } from "cn";
+import { GripVertical } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type DragEvent, useOptimistic, useState, useTransition } from "react";
+import { type DragEvent, type PointerEvent, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { LEAD_STATUSES } from "@/db/schema";
 import { setStageAction } from "./actions";
 import { LeadStageSelect } from "./lead-stage-select";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { useToast } from "@/components/toast";
+
+type Stage = (typeof LEAD_STATUSES)[number];
+
+/** The stage column at a screen point (touch drags have no drop events); short columns count down to the bottom. */
+function stageAt(x: number, y: number): Stage | undefined {
+  const column = [...document.querySelectorAll<HTMLElement>("[data-stage]")].find((el) => {
+    const box = el.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top;
+  });
+  return LEAD_STATUSES.find((s) => s === column?.dataset.stage);
+}
 
 export type BoardLead = {
   id: string;
   email: string;
   name: string;
   company: string | null;
-  stage: (typeof LEAD_STATUSES)[number];
+  stage: Stage;
   value: number | null;
   owner: string | null;
   nextDue: string | null;
+  /** When the lead entered the pipeline (ISO): an Undo of a removal restores it. */
+  leadAt: string | null;
 };
 
 /**
- * The pipeline: one column per stage. Cards move by drag and drop, or with each card's stage select (the
- * keyboard and screen-reader path).
+ * The pipeline: one column per stage. Cards move by drag and drop (HTML5 with a mouse, the grip with touch or pen),
+ * or with each card's stage select (the keyboard and screen-reader path). Every move shows at once, rolls back when
+ * the server refuses it and offers Undo.
  */
 export function Board({ leads, today, totals }: { leads: BoardLead[]; today: string; totals: Record<string, { count: number; value: number }> }) {
   const t = useTranslations("crm");
   const format = useFormatter();
   const router = useRouter();
   // The move shows at once; once the server answers, the refreshed `leads` take over (or undo a refused move).
-  const [items, moveOptimistic] = useOptimistic(leads, (state, moved: { id: string; stage: BoardLead["stage"] | null }) =>
+  const [items, moveOptimistic] = useOptimistic(leads, (state, moved: { id: string; stage: Stage | null }) =>
     // Out of the pipeline (null): the card leaves the board.
     state.flatMap((l) => (l.id !== moved.id ? [l] : moved.stage ? [{ ...l, stage: moved.stage }] : [])),
   );
-  const [over, setOver] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const toast = useToast();
+  const [over, setOver] = useState<Stage | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
+  // Touch drag: the finger's position for the floating label; the ref blocks a parallel HTML5 drag.
+  const [ghost, setGhost] = useState<{ name: string; x: number; y: number } | null>(null);
+  const touchDrag = useRef<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastStep = useRef(0);
   const [, startTransition] = useTransition();
 
   const money = (value: number) => format.number(value, { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
-  function move(id: string, stage: BoardLead["stage"] | null) {
+  type Moving = Pick<BoardLead, "id" | "name" | "stage" | "leadAt">;
+  /** `undoOf`: this move reverts one to `undoOf` (the stage the lead should still be in); the server refuses otherwise. */
+  function move(lead: Moving, stage: Stage | null, undoOf?: Stage | null) {
+    const undo = undoOf !== undefined;
+    setMoved(lead.id);
     startTransition(async () => {
-      setFailure(null);
-      moveOptimistic({ id, stage });
-      const result = await setStageAction(id, stage ?? "");
-      if (!result.ok) setFailure(t("moveFailed"));
+      moveOptimistic({ id: lead.id, stage });
+      const result = await setStageAction(lead.id, stage ?? "", undo ? { stage: undoOf ?? "", leadAt: lead.leadAt } : undefined);
+      if (!result.ok) toast({ variant: "error", title: t(result.error === "changed" ? "changedMeanwhile" : "moveFailed") });
+      else
+        toast({
+          title: stage ? t("moved", { name: lead.name, stage: t(`stages.${stage}`) }) : t("removed", { name: lead.name }),
+          // The lead is expected in `stage` now; going back restores its original pipeline start too.
+          undo: undo ? undefined : () => move(lead, lead.stage, stage),
+        });
       router.refresh();
     });
   }
-  const drop = (stage: BoardLead["stage"]) => (e: DragEvent) => {
-    e.preventDefault();
-    setOver(null);
+  const dropOn = (stage: Stage, id: string) => {
     // Only cards from this board: dropped text that happens to be some contact's id moves nothing.
-    const lead = items.find((l) => l.id === e.dataTransfer.getData("text/plain"));
-    if (lead && lead.stage !== stage) move(lead.id, stage);
+    const lead = items.find((l) => l.id === id);
+    if (lead && lead.stage !== stage) move(lead, stage);
   };
+  const endDrag = () => {
+    touchDrag.current = null;
+    setDragging(null);
+    setGhost(null);
+    setOver(null);
+  };
+  const drop = (stage: Stage) => (e: DragEvent) => {
+    e.preventDefault();
+    // The moved card remounts in its new column, so its own dragend never reaches React: reset here.
+    endDrag();
+    dropOn(stage, e.dataTransfer.getData("text/plain"));
+  };
+  const grip = (lead: BoardLead) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      // A mouse drags the whole card with HTML5 drag and drop.
+      if (e.pointerType === "mouse") return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      touchDrag.current = lead.id;
+      setDragging(lead.id);
+      setGhost({ name: lead.name, x: e.clientX, y: e.clientY });
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      if (touchDrag.current !== lead.id) return;
+      setGhost({ name: lead.name, x: e.clientX, y: e.clientY });
+      setOver(stageAt(e.clientX, e.clientY) ?? null);
+      // Near an edge the board steps one column (it snaps per column), at most every 500 ms.
+      // shortcut: steps only while the finger moves; a timer-driven scroll if members ask for it.
+      const box = scroller.current?.getBoundingClientRect();
+      const edge = box && (e.clientX < box.left + 48 ? -1 : e.clientX > box.right - 48 ? 1 : 0);
+      if (edge && e.timeStamp - lastStep.current > 500) {
+        lastStep.current = e.timeStamp;
+        scroller.current?.scrollBy({ left: edge * 300, behavior: "smooth" });
+      }
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => {
+      if (touchDrag.current !== lead.id) return;
+      const stage = stageAt(e.clientX, e.clientY);
+      endDrag();
+      if (stage) dropOn(stage, lead.id);
+    },
+    onPointerCancel: endDrag,
+  });
 
   return (
     <>
-      <p role="status" className="text-sm text-destructive empty:hidden">
-        {failure}
-      </p>
-      <div className="-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
+      <div ref={scroller} className="-mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
         {LEAD_STATUSES.map((stage) => {
           const inStage = items.filter((l) => l.stage === stage);
           // Counts and value come from the whole pipeline, not only the cards on the board, adjusted for moves in flight.
@@ -69,9 +139,11 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
           const sum = (list: BoardLead[]) => list.reduce((acc, l) => acc + (l.value ?? 0), 0);
           const count = (totals[stage]?.count ?? before.length) + inStage.length - before.length;
           const total = (totals[stage]?.value ?? 0) + sum(inStage) - sum(before);
+          const target = over === stage && dragging !== null && items.find((l) => l.id === dragging)?.stage !== stage;
           return (
             <section
               key={stage}
+              data-stage={stage}
               aria-labelledby={`stage-${stage}`}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -81,7 +153,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
               onDrop={drop(stage)}
               className={cn(
                 "glass-dense grid w-72 shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-[120ms]",
-                over === stage && "border-brand-ink",
+                target && "border-brand-ink ring-2 ring-brand/40",
               )}
             >
               <header className="flex items-baseline justify-between gap-2 px-1">
@@ -99,10 +171,17 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                       key={lead.id}
                       draggable
                       onDragStart={(e) => {
+                        if (touchDrag.current) return e.preventDefault();
                         e.dataTransfer.setData("text/plain", lead.id);
                         e.dataTransfer.effectAllowed = "move";
+                        setDragging(lead.id);
                       }}
-                      className="grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color] duration-[120ms] hover:border-input active:cursor-grabbing"
+                      onDragEnd={endDrag}
+                      className={cn(
+                        "grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color,opacity] duration-[120ms] hover:border-input active:cursor-grabbing",
+                        dragging === lead.id && "opacity-50",
+                        moved === lead.id && "flash",
+                      )}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <BlobAvatar seed={lead.id} label={lead.name} size={30} />
@@ -112,6 +191,14 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                           </Link>
                           {lead.company && <span className="truncate text-xs text-text-secondary">{lead.company}</span>}
                         </div>
+                        {/* Touch and pen drag from the grip (the card itself keeps scrolling); the stage select is the accessible path. */}
+                        <span
+                          aria-hidden="true"
+                          {...grip(lead)}
+                          className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          <GripVertical className="size-4" />
+                        </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
                         {lead.value !== null && <span className="font-medium text-foreground tabular-nums">{money(lead.value)}</span>}
@@ -126,18 +213,30 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                         contactId={lead.id}
                         stage={lead.stage}
                         label={t("card.stageFor", { name: lead.name })}
-                        onMove={(next) => move(lead.id, next)}
+                        onMove={(next) => move(lead, next)}
                         className="h-7 justify-self-start border-transparent bg-transparent px-2 text-xs text-text-secondary shadow-none hover:border-input focus-visible:border-ring"
                       />
                     </li>
                   );
                 })}
               </ol>
+              {target && <div aria-hidden="true" className="h-14 rounded-md border-2 border-dashed border-brand-ink/50" />}
               {inStage.length === 0 && <p className="px-1 text-xs text-muted-foreground">{t("emptyStage")}</p>}
             </section>
           );
         })}
       </div>
+      {ghost &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="glass-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium shadow-lg"
+            style={{ left: ghost.x, top: ghost.y, transform: "translate(-50%, calc(-100% - 16px))" }}
+          >
+            {ghost.name}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

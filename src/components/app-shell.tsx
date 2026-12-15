@@ -7,6 +7,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ToastProvider } from "@/components/toast";
 import { Wordmark } from "@/components/wave-mark";
 import { dueTaskCount } from "@/lib/crm";
 import { navStats } from "@/lib/nav-stats";
@@ -20,6 +21,7 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
   const badges = { mailboxes: meter.broken, inbox: unhandled, crm: due };
   const account = { name: user.name, email: user.email };
   return (
+    <ToastProvider>
     <div className="flex min-h-dvh">
       <a
         href="#main"
@@ -61,5 +63,6 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
         </main>
       </div>
     </div>
+    </ToastProvider>
   );
 }

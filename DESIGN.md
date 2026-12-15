@@ -24,30 +24,30 @@ colors:
   amber-light: "#92400e"
 typography:
   display:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "1.875rem"
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "-0.02em"
     fontFeature: "tnum"
   headline:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "-0.01em"
   title:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.5
   body:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
   label:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Geist, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.33
@@ -99,7 +99,7 @@ Frosted, worn-smooth panels floating over deep ink water, with AppWave's mint as
 **Key characteristics**
 - Monochrome ink/white actions from AppWave (white primary on ink). Mint `#6ee7b7` is the one brand colour, used sparingly.
 - Three glass levels. Opacity rises with text density and with how likely content is to scroll underneath.
-- One typeface (Inter, as on appwave.dev) with tabular numerals for all figures.
+- One typeface (Geist) with tabular numerals for all figures.
 - A 1px specular top edge on every glass surface (AppWave's `inset 0 1px 0 white/6`).
 - Signature: the **wave**. AppWave's logo underline appears as the progress glyph (sending, syncing, AI classifying) and the empty-state mark, and nowhere else.
 - Brand voice from appwave.dev is plain, direct, no jargon. UI copy follows it: sentence case, verb-first actions ("Pause campaign", "Mark as interested").
@@ -202,7 +202,7 @@ Contrast is against `--glass-dense` (non-text minimum 3:1). shadcn ships `--char
 
 ## Typography
 
-**Family:** Inter (AppWave's only face) via `next/font/google`, `subsets: ["latin", "latin-ext"]` (Polish diacritics), weights 400/500/600, exposed as `--font-inter`. Fallback is `system-ui, sans-serif`.
+**Family:** Geist (Vercel, SIL OFL 1.1) via `next/font/google` as the variable font, `subsets: ["latin", "latin-ext"]` (Polish diacritics), exposed as `--font-geist` and mapped to `--font-sans`. Fallback is `system-ui, sans-serif`; `next/font` generates a metric-adjusted fallback face, so the swap does not shift layout. Geist replaced Inter (AppWave's face) in December 2026: a slightly more technical grotesk that reads well in dense tables and has crisper figures.
 **Mono:** the system stack `ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` (AppWave's `--font-mono`). Use it only for DNS records (SPF/DKIM/DMARC), message IDs, raw headers and API keys.
 
 **Character:** a single neutral grotesk lets the glass and the data carry the identity. Hierarchy comes from weight and colour, not extra faces.
@@ -212,13 +212,14 @@ Use the Tailwind 4 default type scale unchanged (shadcn assumes it):
 | Role | Utility | Size / line | Weight | Tracking | Use |
 |---|---|---|---|---|---|
 | Display | `text-3xl` | 30 / 36 | 600 | -0.02em | Stat values (always `tabular-nums`) |
-| Headline | `text-xl` | 20 / 28 | 600 | -0.01em | Page titles |
+| Page title | `text-2xl` | 24 / 32 | 600 | -0.02em | The one h1 per page, in `PageHeader` |
+| Headline | `text-xl` | 20 / 28 | 600 | -0.01em | Standalone page titles (sign-in card), secondary stat values |
 | Title | `text-base` | 16 / 24 | 600 | 0 | Card and dialog titles, reading-pane subject |
 | Body | `text-sm` | 14 / 20 | 400 | 0 | Default UI, table cells, forms |
 | Reading | `text-base` | 16 / 24 | 400 | 0 | Email bodies in the reading pane, max `68ch` (brand `--measure`) |
 | Label | `text-xs` | 12 / 16 | 500 | 0 | Badges, table headers, captions, timestamps. Nothing below 12px |
 
-- **Tabular numerals** (`tabular-nums`) on every stat, numeric table column, date/time, percentage, count badge and chart axis.
+- **Tabular numerals** (`tabular-nums`) on every stat, numeric table column, date/time, percentage, count badge and chart axis. Geist's figures are proportional by default, so `globals.css` sets `font-variant-numeric: tabular-nums` on every `<table>` and `<time>`; elsewhere add the utility.
 - Weight 500 for nav, buttons and labels; 600 for headings, stat values and the sender of an unread message. No 700.
 - Sentence case everywhere, with no all-caps headers. Use `text-wrap: balance` on headings and `truncate` with `min-w-0` on table and list text.
 
@@ -316,20 +317,31 @@ Rules:
 ### App shell
 - Backdrop layer, then sidebar (Panel, full height, sticky) and main column. The top bar (Float, 56px, sticky, bottom `--border`) holds the page title or breadcrumb, a search/command trigger (⌘K), the theme toggle and the account menu.
 - Nav item: 36px tall, `md` radius, 16px icon, 14/500 `--text-secondary`. Hover uses `--accent`. Active is `--accent` + `--foreground` + a 2px `--brand-ink` **tide line** on the inner left edge, plus `aria-current="page"`.
-- Wordmark: the MailOcean mark followed by "mailocean" in lowercase Inter 600, echoing AppWave's lowercase wordmark. The AppWave logo does not appear in the app.
+- Wordmark: the MailOcean mark followed by "mailocean" in lowercase Geist 600, echoing AppWave's lowercase wordmark. The AppWave logo does not appear in the app.
 - Mark (`LogoMark` in `src/components/wave-mark.tsx`, static copies in `src/app/icon.svg`, `favicon.ico`, `apple-icon.png`): a 32-unit tile with radius 9 in `--logo-tile` (ink `#0b0b10`; `#16161c` with a `white/14` edge in dark). It holds a white envelope flap (`M8.5 10.5 16 16l7.5-5.5`, stroke 2.2) over two periods of the mint wave, clipped to a 16-unit window. While the wordmark is hovered, the wave drifts one period per 1.6s. `large` (40px mark, `text-2xl`) is used on the standalone pages.
 
+### Page header
+- `PageHeader` (`src/components/page-header.tsx`) opens every top-level page: the h1 (Page title, 24/600), one line of `--text-secondary` saying what the page is for (max `2xl`), and the page's primary actions right-aligned (primary button last). Below `sm` the actions wrap under the text. Section tabs, when present, follow 16px below.
+
 ### Data table
-- Container is Dense, `lg` radius, with toolbar (search, filters, column menu) inside its top padding. The header row is sticky Float with 12/500 `--muted-foreground` sentence case and sort icons.
-- Rows are 40px with 12px horizontal cell padding and 1px `--border` separators, no zebra striping. Hover uses `--accent`. Selected rows get `rgb(110 231 183 / .08)` plus the tide line on the first cell.
+- Container is Dense, `lg` radius, with toolbar (search, filters, column menu) inside its top padding. The header row (`TableHeader`) is sticky with an opaque `--glass-dense-solid` fill (`bg-dense-solid`, not Float: it sits inside Dense, and glass never nests), a 1px `--border` shadow line, 12/500 `--muted-foreground` sentence case and sort icons. It sticks inside the table's own scroll box, so long tables pass `containerClassName` with a height limit (contacts: `max-h-[max(24rem,calc(100dvh-16rem))]`).
+- Rows are 40px with 12px horizontal cell padding and 1px `--border` separators, no zebra striping. Hover uses `--accent` at 70% over 120ms. Selected rows get `--brand` at 8% plus the 2px `--brand-ink` tide line on the first cell.
+- The first text column of a person or mailbox shows a 32px `BlobAvatar` (seeded by the row id) before the name and a muted second line.
+- Status cells use `Badge` status variants (below), never bare coloured text.
 - Numeric columns are right-aligned and `tabular-nums`. Text truncates with the full value in a tooltip. The first column is a 40px checkbox.
 - Selecting rows shows a Float bulk-action bar pinned to the bottom of the panel ("3 selected · Pause · Move to campaign · Delete").
 - Loading shows skeleton rows at real row height (`--muted`). Errors show an inline message in the table body with a retry action.
 
+### Status badges
+- `Badge` variants `success`, `warning`, `danger`, `info`, `neutral`: 20px, `full` radius, 12/500, a 6px dot in `currentColor` plus the label. Tints and text reuse the classification tokens (`success` = `--cls-interested-*`, `warning` = `--cls-ooo-*`, `info` = `--cls-other-*`, `neutral` = `--cls-not-interested-*`); `danger` is `--destructive` on its own 6% (light) / 12% (dark) tint, 4.6:1 / 4.9:1 on Dense.
+- Mapping: mailbox working = success, failing = danger, paused = neutral; contact valid = success, risky = warning, invalid = danger, blocked = neutral; campaign active = success, paused = warning, draft = neutral; member active = success, deactivated = neutral.
+
 ### Stat cards
-- Panel, `lg` radius, 20px padding, grid `repeat(auto-fit, minmax(13rem, 1fr))` with 16px gaps.
-- Label 12/500 muted, value `text-3xl` 600 tabular, delta below: arrow icon + signed % in `--success` or `--destructive`. The sign and arrow carry the meaning, not colour alone.
-- Optional sparkline: 2px `--chart-1`, no axes, `aria-hidden`, with the value restated in text.
+- Panel, `lg` radius, 20px padding. Hierarchy: the outcomes (sent, replies, positive) are large tiles; the warning counts (bounces, opt-outs) are compact tiles stacked in a narrower fourth column (`lg`: `repeat(3, 1fr) .8fr`; two columns below `lg`), 16px gaps.
+- Large tile: label 12/500 muted with a 8px dot in its chart series colour, delta top right (arrow icon + % in `--success` or `--destructive`; the arrow and the screen-reader word carry the meaning, not colour alone), value `text-3xl` 600 tabular, then a mini trend filling the spare height (40–64px), then the note in 12 `--text-secondary`. Compact tile: label, value `text-xl` 600 with the delta inline, note.
+- Mini trend (`Sparkline`): 1.5px line in the series colour over an area at 30% that fades to transparent towards the baseline (CSS mask on its own `<svg>` layer), no axes, `aria-hidden`; the value is restated in text. Positive shows its share of replies as a 6px bar instead.
+- Values use `AnimatedNumber` (`src/components/animated-number.tsx`): the first render prints the final value; when it changes (new range, refresh) it counts to the new value over 600ms (ease-out quart) and glows mint (`value-flash`, `--brand` 28% fading out over 1.2s). Screen readers get only the final value; with reduced motion the number swaps without counting.
+- Charts: bars fill with a vertical gradient from the series colour to 35% at the baseline, dashed `--border` gridlines at quarters, the hovered day gets an `--accent` column. Funnel and share bars run from the series colour at 45–50% to full.
 
 ### Inbox / replies
 - Two panes, both Dense: list (24–26rem) and reading pane.
@@ -355,9 +367,13 @@ Rules:
 - Menus and popovers: Float, `md` radius, items 32px. Toasts: Float, bottom-right, auto-dismiss 5s, pause on hover, and announced with `aria-live="polite"`.
 
 ### Empty states
-- Panel, `xl` radius, centred in the content area, max-width 26rem.
-- Static wave mark (40px, `--text-decor`), Title-size heading saying what is missing ("No campaigns yet"), one line of `--text-secondary` saying what to do, and one primary action ("Create campaign").
-- Filtered-empty states offer "Clear filters" instead of a create action.
+- `EmptyState` (`src/components/empty-state.tsx`): Panel, `xl` radius, centred in the content area, max-width 28rem, 40px vertical padding. `compact` drops the surface for use inside a Dense panel (empty table, filtered list).
+- Illustration: a 120×80 inline SVG drawn only in tokens: an envelope (`--glass-dense-solid` fill, `--text-decor` stroke) with a `--brand` unread dot, floating (`animate-float`, 3px over 6s) above a `--brand-ink` wave and a fainter `--text-decor` swell on a `--brand` 15% shadow. Decorative (`aria-hidden`).
+- Title-size heading saying what is missing ("No campaigns yet"), one line of `--text-secondary` saying what to do, and one primary action ("Create campaign"). Secondary routes, if any, are ghost buttons after it.
+- Filtered-empty states offer "Clear filters" (secondary, `sm`) instead of a create action.
+
+### Sign-in and other public pages
+- `AuthLayout`: from `lg`, a brand panel (Panel, `xl` radius, min 30rem tall) beside the form card (Dense, max 24rem). The panel holds the large wordmark, a 30/600 brand line (a paragraph, not a heading: the form title is the h1), three benefits with mint check discs (`--brand` 20% with a `--brand-ink` check) and a calm tide of two wave swells at the bottom (`--brand` 10% fills, `--brand-ink` 60% and `--text-decor` 60% lines). Below `lg` only the wordmark and the card show. Locale switcher and theme toggle sit under the card.
 
 ## Do's and Don'ts
 
@@ -366,7 +382,7 @@ Rules:
 - **Do** use `tabular-nums` for every number a user compares.
 - **Do** keep primary actions ink-on-white or white-on-ink, as AppWave does.
 - **Do** ship the opaque fallback with the glass. It is part of the component, not an afterthought.
-- **Do** define the Tailwind mapping in `@theme inline` (`--color-background: var(--background)`, … `--color-chart-6`, `--color-cls-*`, `--font-sans: var(--font-inter)`), with `@custom-variant dark (&:is(.dark *))` and blur/shadow/ease tokens in `@theme`.
+- **Do** define the Tailwind mapping in `@theme inline` (`--color-background: var(--background)`, … `--color-chart-6`, `--color-cls-*`, `--color-dense-solid`, `--font-sans: var(--font-geist)`), with `@custom-variant dark (&:is(.dark *))` and blur/shadow/ease tokens in `@theme`.
 
 ### Don't:
 - **Don't** confuse shadcn's `--accent` (hover tint) with the brand mint (`--brand` / `--brand-ink`).

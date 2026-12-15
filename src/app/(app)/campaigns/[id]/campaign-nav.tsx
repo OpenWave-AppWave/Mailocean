@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Settings, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { MorphName } from "@/components/morph-name";
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
@@ -77,7 +78,9 @@ export function CampaignHeader({
   const chosen = useRef<string | null>(null);
   return (
     <header data-campaign-header className="glass-float sticky top-16 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-2.5">
-      <h2 className="min-w-0 flex-1 basis-48 truncate text-base font-semibold">{name}</h2>
+      <h2 className="min-w-0 flex-1 basis-48 truncate text-base font-semibold">
+        <MorphName name={`campaign-${id}`}>{name}</MorphName>
+      </h2>
       <span className={cn("inline-flex items-center gap-2 text-sm", status === "active" ? "font-medium text-success" : "text-text-secondary")}>
         {status === "active" && (
           <span aria-hidden="true" className="relative inline-flex size-2">

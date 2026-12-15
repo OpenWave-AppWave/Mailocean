@@ -2,6 +2,30 @@
   "meta": {
     "description": "Wewnętrzne narzędzie do kampanii e-mail"
   },
+  "pageHeader": {
+    "dashboard": "Jak idzie wysyłka: wiadomości, odpowiedzi i co z nich wynikło.",
+    "campaigns": "Sekwencje, które zespół wysyła z podłączonych skrzynek.",
+    "contacts": "Wszyscy, do których możesz napisać: listy, etapy i weryfikacja adresów.",
+    "mailboxes": "Adresy, z których wychodzą kampanie, ich stan i dzienne limity.",
+    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont."
+  },
+  "emptyStates": {
+    "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
+    "campaignsAction": "Nazwij pierwszą kampanię",
+    "crmTitle": "W lejku nie ma jeszcze leadów",
+    "crmBody": "Kontakty trafiają tu po pozytywnej odpowiedzi albo gdy ustawisz im etap na karcie kontaktu.",
+    "crmAction": "Otwórz odpowiedzi",
+    "inboxBody": "Zmień filtry albo pokaż też obsłużone odpowiedzi.",
+    "inboxAction": "Pokaż wszystkie odpowiedzi"
+  },
+  "authBrand": {
+    "title": "Cold maile, które docierają, i odpowiedzi, które nie giną.",
+    "points": {
+      "mailboxes": "Własne skrzynki, rozgrzane i sprawdzone",
+      "sequences": "Sekwencje z wariantami A/B i bezpiecznymi limitami",
+      "replies": "Każda odpowiedź posortowana przez AI, jedna wspólna skrzynka"
+    }
+  },
   "common": {
     "appName": "MailOcean",
     "email": "E-mail",
@@ -18,6 +42,12 @@
     "required": "wymagane",
     "skipToContent": "Przejdź do treści",
     "loading": "Ładowanie…"
+  },
+  "toast": {
+    "label": "Powiadomienia",
+    "undo": "Cofnij",
+    "undoAlt": "Cofnięcie jest dostępne w powiadomieniach (F8).",
+    "close": "Zamknij"
   },
   "nav": {
     "label": "Nawigacja główna",
@@ -293,7 +323,9 @@
       "deleteBody": "Skrzynka i zapisane hasło zostaną usunięte. Domena i jej klucz DKIM zostają.",
       "saved": "Zapisano.",
       "tested": "Test zakończony.",
-      "domainLink": "Uwierzytelnianie domeny {domain}"
+      "domainLink": "Uwierzytelnianie domeny {domain}",
+      "pausedToast": "Wstrzymano {email}.",
+      "resumedToast": "Wznowiono {email}."
     },
     "connection": {
       "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",
@@ -1431,6 +1463,21 @@
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres",
     "fromMember": "My · {name}",
+    "handledToast": "Oznaczono jako obsłużone.",
+    "unhandledToast": "Przywrócono do nieobsłużonych.",
+    "back": "Wszystkie odpowiedzi",
+    "pick": "Żadna rozmowa nie jest otwarta",
+    "pickHint": "Wybierz odpowiedź z listy albo naciśnij j.",
+    "shortcuts": {
+      "button": "Skróty",
+      "title": "Skróty klawiszowe",
+      "next": "Następna rozmowa",
+      "prev": "Poprzednia rozmowa",
+      "handled": "Oznacz jako obsłużone lub nieobsłużone",
+      "reply": "Napisz odpowiedź",
+      "help": "Pokaż lub ukryj tę pomoc",
+      "typing": "Skróty nie działają, gdy piszesz w polu lub otwarte jest menu; j, k i e czekają też, dopóki odpowiedź nie zostanie wysłana."
+    },
     "composer": {
       "title": "Odpowiedz",
       "route": "Z {from} do {to}",
@@ -1553,6 +1600,9 @@
       "not_found": "Nie znaleziono kontaktu lub osoby z zespołu."
     },
     "moveFailed": "Nie udało się zmienić etapu.",
+    "changedMeanwhile": "Nie cofnięto: ktoś w międzyczasie zmienił etap tego leada.",
+    "moved": "Przeniesiono {name} do etapu „{stage}”.",
+    "removed": "{name} poza lejkiem.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
     "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie.",
     "asList": "Sortuj i filtruj na liście →"

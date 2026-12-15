@@ -85,7 +85,12 @@ export function ReplyComposer({
     });
 
   return (
-    <section aria-labelledby="composer-title" className="glass-dense grid min-w-0 grid-cols-1 gap-3 rounded-lg p-5">
+    // Unsent text the member wrote (not an untouched value message): j/k/e shortcuts pause so it is never lost.
+    <section
+      aria-labelledby="composer-title"
+      data-draft={body.trim() && body !== (value?.body ?? "") ? "" : undefined}
+      className="glass-dense grid min-w-0 grid-cols-1 gap-3 rounded-lg p-5"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="composer-title" className="text-base font-semibold">
           {value ? t("value.title") : t("title")}

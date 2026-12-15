@@ -7,7 +7,7 @@ import { NativeSelect } from "@/components/native-select";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { WaveMark } from "@/components/wave-mark";
+import { EmptyState } from "@/components/empty-state";
 import { LEAD_STATUSES } from "@/db/schema";
 import {
   ADDED,
@@ -70,22 +70,23 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
 
   if (!filtered && result.total === 0) {
     return (
-      <section className="glass-panel mx-auto mt-4 grid max-w-md justify-items-center gap-3 rounded-xl p-8 text-center">
-        <WaveMark className="h-5 w-12" />
-        <h2 className="text-base font-semibold">{t("empty")}</h2>
-        <p className="text-sm text-text-secondary">{t("emptyBody")}</p>
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link href="/contacts/import" className={buttonVariants()}>
-            {t("tabs.import")}
-          </Link>
-          <Link href="/contacts/new" className={buttonVariants({ variant: "secondary" })}>
-            {t("add")}
-          </Link>
-          <Link href="/prospects" className={buttonVariants({ variant: "secondary" })}>
-            {t("findLeads")}
-          </Link>
-        </div>
-      </section>
+      <EmptyState
+        title={t("empty")}
+        description={t("emptyBody")}
+        action={
+          <>
+            <Link href="/contacts/import" className={buttonVariants()}>
+              {t("tabs.import")}
+            </Link>
+            <Link href="/contacts/new" className={buttonVariants({ variant: "ghost" })}>
+              {t("add")}
+            </Link>
+            <Link href="/prospects" className={buttonVariants({ variant: "ghost" })}>
+              {t("findLeads")}
+            </Link>
+          </>
+        }
+      />
     );
   }
 
@@ -218,12 +219,16 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
           {t("count", { count: result.total })}
         </h2>
         {result.total === 0 ? (
-          <div className="grid justify-items-start gap-2 py-6">
-            <p className="text-sm">{t("noResults")}</p>
-            <Link href={href(sorting)} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-              {t("filters.clear")}
-            </Link>
-          </div>
+          <EmptyState
+            compact
+            headingLevel={3}
+            title={t("noResults")}
+            action={
+              <Link href={href(sorting)} scroll={false} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                {t("filters.clear")}
+              </Link>
+            }
+          />
         ) : (
           <ContactsTable
             // A new view starts with an empty selection.

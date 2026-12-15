@@ -2,9 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { startTransition as startUndo, useOptimistic, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
+import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LEAD_STATUSES, REPLY_CATEGORIES } from "@/db/schema";
@@ -33,6 +34,32 @@ export function ReplyControls(props: {
       if (!result.ok) return setError(t("error"));
       router.refresh();
     });
+  // Handled flips at once and rolls back when the server refuses; its own transition keeps the selects usable.
+  const toast = useToast();
+  const [handled, setHandled] = useOptimistic(props.handled);
+  const [, startHandled] = useTransition();
+  const save = async (replyId: string, to: boolean) => {
+    const result = await setHandledAction(replyId, to);
+    if (!result.ok) toast({ variant: "error", title: t("error") });
+    return result.ok;
+  };
+  const toggleHandled = () => {
+    const to = !handled;
+    const replyId = props.replyId;
+    startHandled(async () => {
+      setHandled(to);
+      if (!(await save(replyId, to))) return;
+      // Undo targets this reply even after j/k opened another one.
+      toast({
+        title: t(to ? "handledToast" : "unhandledToast"),
+        undo: () =>
+          startUndo(async () => {
+            if (await save(replyId, !to)) router.refresh();
+          }),
+      });
+      router.refresh();
+    });
+  };
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-end gap-3">
@@ -60,8 +87,8 @@ export function ReplyControls(props: {
             ))}
           </NativeSelect>
         </div>
-        <Button variant={props.handled ? "secondary" : "default"} disabled={pending} onClick={() => run(() => setHandledAction(props.replyId, !props.handled))}>
-          {props.handled ? t("markUnhandled") : t("markHandled")}
+        <Button variant={handled ? "secondary" : "default"} data-shortcut="handled" aria-keyshortcuts="e" onClick={toggleHandled}>
+          {handled ? t("markUnhandled") : t("markHandled")}
         </Button>
       </div>
       {props.blockable && (

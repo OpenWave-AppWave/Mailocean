@@ -34,15 +34,27 @@ async function isActiveMember(id: string) {
   return Boolean(row);
 }
 
-/** Moves a lead to a stage, or out of the pipeline with null, and records the change in its history. */
-export async function setLeadStage(contactId: string, stage: LeadStage | null, actorId: string | null): Promise<Result> {
+/**
+ * Moves a lead to a stage, or out of the pipeline with null, and records the change in its history. With `expected`
+ * (an Undo) the move applies only while the lead is still in `expected.stage` (null = out of the pipeline), else
+ * `changed`; a lead brought back into the pipeline gets `expected.leadAt`, its pipeline age before the removal.
+ */
+export async function setLeadStage(
+  contactId: string,
+  stage: LeadStage | null,
+  actorId: string | null,
+  expected?: { stage: LeadStage | null; leadAt?: Date | null },
+): Promise<Result> {
   return db.transaction(async (tx) => {
     const [current] = await tx.select({ stage: contact.leadStatus }).from(contact).where(eq(contact.id, contactId)).for("update");
     if (!current) return { ok: false, error: "not_found" };
+    if (expected && current.stage !== expected.stage) return { ok: false, error: "changed" };
     if (current.stage === stage) return { ok: true };
+    // Encoded like the column (timestamp without time zone), not as a raw Date parameter.
+    const since = expected?.leadAt ? sql.param(expected.leadAt, contact.leadAt) : sql`now()`;
     await tx
       .update(contact)
-      .set({ leadStatus: stage, leadAt: stage ? sql`coalesce(${contact.leadAt}, now())` : null, updatedAt: new Date() })
+      .set({ leadStatus: stage, leadAt: stage ? sql`coalesce(${contact.leadAt}, ${since})` : null, updatedAt: new Date() })
       .where(eq(contact.id, contactId));
     await tx.insert(leadEvent).values({ contactId, actorId, fromStage: current.stage, toStage: stage });
     return { ok: true };
@@ -132,6 +144,7 @@ export function leadBoard(ownerId?: string) {
       value: contact.leadValue,
       owner: owner.name,
       nextDue,
+      leadAt: contact.leadAt,
     })
     .from(contact)
     .leftJoin(owner, eq(owner.id, contact.leadOwnerId))

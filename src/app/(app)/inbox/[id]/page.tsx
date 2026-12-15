@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryBadge } from "@/components/category-badge";
@@ -7,6 +8,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { getConversation } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
 import { pendingValue } from "@/lib/value-message";
+import { InboxView } from "../inbox-view";
 import { ReplyComposer } from "./reply-composer";
 import { ReplyControls } from "./reply-controls";
 
@@ -17,15 +19,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("inbox"))("conversation") };
 }
 
-export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
+export default async function ReplyPage({ params, searchParams }: PageProps<"/inbox/[id]">) {
   await requireMember();
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const [data, value, t, format] = await Promise.all([withoutQueryValues(getConversation(id)), pendingValue(id), getTranslations("inbox"), getFormatter()]);
   if (!data) notFound();
   const name = [data.contact.firstName, data.contact.lastName].filter(Boolean).join(" ");
+  const back = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   return (
-    <div className="grid max-w-3xl min-w-0 grid-cols-1 gap-5">
+    <InboxView query={query} selectedId={id}>
+    <div key={id} className="grid min-w-0 grid-cols-1 gap-5">
+      <Link href={back.size ? `/inbox?${back}` : "/inbox"} className="inline-flex items-center gap-1.5 justify-self-start text-sm text-text-secondary underline-offset-2 hover:underline lg:hidden">
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        {t("back")}
+      </Link>
       <section aria-labelledby="reply-title" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="reply-title" className="min-w-0 truncate text-base font-semibold">
@@ -93,5 +101,6 @@ export default async function ReplyPage({ params }: PageProps<"/inbox/[id]">) {
         <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={data.reply.fromEmail} contactEmail={data.contact.email} value={value} />
       )}
     </div>
+    </InboxView>
   );
 }

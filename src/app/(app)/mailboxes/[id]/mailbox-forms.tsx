@@ -3,8 +3,9 @@
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, startTransition as startUndo, useOptimistic, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { useToast } from "@/components/toast";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,6 +74,30 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
       if (success) setMessage({ success });
       after?.();
     });
+  // Pause and resume show at once and roll back when the server refuses; a toast confirms with Undo.
+  const toast = useToast();
+  const [shownPaused, setShownPaused] = useOptimistic(paused);
+  const [, startPause] = useTransition();
+  const savePaused = async (to: boolean) => {
+    const result = await setMailboxPausedAction(id, to);
+    if (!result.ok) toast({ variant: "error", title: errorText(t, result.error ?? "generic") });
+    return result.ok;
+  };
+  const togglePaused = () => {
+    const to = !shownPaused;
+    startPause(async () => {
+      setShownPaused(to);
+      if (!(await savePaused(to))) return;
+      toast({
+        title: t(to ? "mailboxes.detail.pausedToast" : "mailboxes.detail.resumedToast", { email }),
+        undo: () =>
+          startUndo(async () => {
+            if (await savePaused(!to)) router.refresh();
+          }),
+      });
+      router.refresh();
+    });
+  };
   // The test takes up to 20 s: its own state, so pausing or leaving the page stays possible.
   const [testing, setTesting] = useState(false);
   const test = async () => {
@@ -90,8 +115,8 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
         <Button pending={testing} variant="secondary" onClick={test}>
           {testing ? t("mailboxes.detail.testing") : t("mailboxes.detail.test")}
         </Button>
-        <Button variant="secondary" disabled={pending} onClick={() => run(() => setMailboxPausedAction(id, !paused))}>
-          {paused ? t("mailboxes.detail.resume") : t("mailboxes.detail.pause")}
+        <Button variant="secondary" disabled={pending} onClick={togglePaused}>
+          {shownPaused ? t("mailboxes.detail.resume") : t("mailboxes.detail.pause")}
         </Button>
         <AlertDialog>
           <AlertDialogTrigger asChild>

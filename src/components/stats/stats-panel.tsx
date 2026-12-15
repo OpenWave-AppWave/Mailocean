@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Download } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { CategoryBadge } from "@/components/category-badge";
 import { SEGMENTS, type Range, type Scope, statsQuery, type StatsReport, type Totals } from "@/lib/stats";
 import { PauseMailbox } from "./pause-mailbox";
@@ -11,17 +12,26 @@ import { StatsChart } from "./stats-chart";
 const rate = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 const pct = (value: number | null) => (value === null ? "—" : `${(value * 100).toFixed(value > 0 && value < 0.1 ? 1 : 0)}%`);
 
-/** Small line of sends over the period for a table row. */
-function Sparkline({ values }: { values: number[] }) {
+/**
+ * Small trend over the period (table rows, stat tiles): a line over an area that fades out towards the baseline.
+ * The colour comes from `currentColor` (`text-chart-*`); a CSS mask makes the gradient, so no SVG ids are needed.
+ */
+function Sparkline({ values, className = "h-5 w-[72px] text-chart-2" }: { values: number[]; className?: string }) {
   if (values.length < 2 || values.every((v) => v === 0)) return <span className="text-xs text-muted-foreground">—</span>;
   const max = Math.max(...values);
   const w = 72;
   const h = 20;
   const points = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 1 - (v / max) * (h - 2)).toFixed(1)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-5 w-[72px] overflow-visible" aria-hidden>
-      <polyline points={points} fill="none" className="stroke-chart-2" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <span aria-hidden className={cn("relative block", className)}>
+      {/* Masks work reliably on the outer <svg> box, not on shapes inside it: the area gets its own layer. */}
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 size-full [mask-image:linear-gradient(to_bottom,black,transparent)]">
+        <polygon points={`0,${h} ${points} ${w},${h}`} fill="currentColor" fillOpacity={0.3} />
+      </svg>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </span>
   );
 }
 
@@ -132,18 +142,46 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         <h2 id="stats-totals" className="sr-only">
           {t("totals")}
         </h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] sm:gap-4">
-          {tiles.map((tile, i) => (
-            <div key={tile.key} className="glass-panel grid animate-enter gap-1 rounded-lg p-5" style={{ animationDelay: `${i * 40}ms` }}>
-              <dt className="text-xs font-medium text-muted-foreground">{t(`tiles.${tile.key}`)}</dt>
-              <dd className="flex items-baseline gap-2">
-                <span className="text-3xl font-semibold tracking-tight tabular-nums">{format.number(tile.value)}</span>
-                {delta(tile.value, tile.was, tile.lowerIsBetter)}
+        {/* Outcomes first and large, with their trend; the warning counts sit beside them, smaller. */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
+          {tiles.slice(0, 3).map((tile, i) => (
+            <dl key={tile.key} className="glass-panel grid animate-enter grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2 rounded-lg p-5" style={{ animationDelay: `${i * 40}ms` }}>
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span aria-hidden className={cn("size-2 rounded-full", tile.key === "sent" ? "bg-chart-2" : "bg-chart-1")} />
+                {t(`tiles.${tile.key}`)}
+              </dt>
+              <dd>{delta(tile.value, tile.was, tile.lowerIsBetter)}</dd>
+              <dd className="col-span-2 text-3xl leading-none font-semibold tracking-tight">
+                <AnimatedNumber value={tile.value} />
               </dd>
-              <dd className={tile.warn ? "text-xs font-medium text-destructive" : "text-xs text-text-secondary"}>{tile.note}</dd>
-            </div>
+              <dd className="col-span-2 flex items-end self-stretch">
+                {tile.key === "positive" ? (
+                  // Share of replies that were positive, as a bar under the number.
+                  <div className="w-full pb-1">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full origin-left animate-tide-in rounded-full bg-linear-to-r from-chart-1/50 to-chart-1" style={{ width: `${(rate(now.positive, now.replied) ?? 0) * 100}%` }} />
+                    </div>
+                  </div>
+                ) : (
+                  <Sparkline values={report.series.map((p) => (tile.key === "sent" ? p.sent : p.replied))} className={cn("h-full max-h-16 min-h-10 w-full", tile.key === "sent" ? "text-chart-2" : "text-chart-1")} />
+                )}
+              </dd>
+              <dd className="col-span-2 text-xs text-text-secondary">{tile.note}</dd>
+            </dl>
           ))}
-        </dl>
+          <div className="grid gap-3 sm:gap-4">
+            {tiles.slice(3).map((tile, i) => (
+              <dl key={tile.key} className="glass-panel grid animate-enter content-center gap-1 rounded-lg px-5 py-4" style={{ animationDelay: `${(i + 3) * 40}ms` }}>
+                <dt className="text-xs font-medium text-muted-foreground">{t(`tiles.${tile.key}`)}</dt>
+                <dd className="flex items-baseline gap-2">
+                  <AnimatedNumber value={tile.value} className={cn("text-xl font-semibold tracking-tight", tile.warn && "text-destructive")} />
+                  {delta(tile.value, tile.was, tile.lowerIsBetter)}
+                </dd>
+                <dd className={tile.warn ? "text-xs font-medium text-destructive" : "text-xs text-text-secondary"}>{tile.note}</dd>
+              </dl>
+            ))}
+          </div>
+        </div>
         <p className="text-xs text-text-secondary">{t("comparedWith", { days: range.days })}</p>
       </section>
 
@@ -163,7 +201,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full origin-left animate-tide-in rounded-full bg-chart-1" style={{ width: `${(value / funnelMax) * 100}%`, animationDelay: `${i * 60}ms` }} />
+                  <div className="h-full origin-left animate-tide-in rounded-full bg-linear-to-r from-chart-1/45 to-chart-1" style={{ width: `${(value / funnelMax) * 100}%`, animationDelay: `${i * 60}ms` }} />
                 </div>
               </li>
             ))}

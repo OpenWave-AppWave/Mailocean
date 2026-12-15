@@ -61,7 +61,8 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await expect(page.getByRole("region", { name: "Conversation" }).getByRole("listitem")).toHaveCount(2);
   await expect(page.getByText("Tak, zadzwońmy w czwartek o 10.")).toBeVisible();
 
-  await page.getByLabel("Category").selectOption("meeting");
+  // The filter bar beside the conversation has its own "Category": pick the reply's control.
+  await page.locator("#reply-category").selectOption("meeting");
   await expect(page.getByLabel("Lead status")).toHaveValue("new");
 
   // Answer from MailOcean: same mailbox, same thread; sending marks the reply handled.

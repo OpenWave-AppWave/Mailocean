@@ -1,13 +1,13 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 type Point = { bucket: string; sent: number; replied: number; bounced: number };
 const SERIES = [
-  { key: "sent", color: "fill-chart-2", swatch: "bg-chart-2" },
-  { key: "replied", color: "fill-chart-1", swatch: "bg-chart-1" },
-  { key: "bounced", color: "fill-chart-5", swatch: "bg-chart-5" },
+  { key: "sent", color: "var(--chart-2)", swatch: "bg-chart-2" },
+  { key: "replied", color: "var(--chart-1)", swatch: "bg-chart-1" },
+  { key: "bounced", color: "var(--chart-5)", swatch: "bg-chart-5" },
 ] as const;
 type Key = (typeof SERIES)[number]["key"];
 
@@ -15,6 +15,7 @@ type Key = (typeof SERIES)[number]["key"];
 export function StatsChart({ points, weekly }: { points: Point[]; weekly: boolean }) {
   const t = useTranslations("stats");
   const format = useFormatter();
+  const id = useId();
   const [shown, setShown] = useState<Record<Key, boolean>>({ sent: true, replied: true, bounced: false });
   const active = SERIES.filter((s) => shown[s.key]);
   const max = Math.max(1, ...points.flatMap((p) => active.map((s) => p[s.key])));
@@ -40,16 +41,28 @@ export function StatsChart({ points, weekly }: { points: Point[]; weekly: boolea
         ))}
         <span className="ml-auto text-text-secondary">{weekly ? t("byWeek") : t("byDay")}</span>
       </figcaption>
-      <svg viewBox={`0 0 ${points.length * slot} ${height}`} preserveAspectRatio="none" className="h-40 w-full overflow-visible" aria-hidden>
+      <svg viewBox={`0 0 ${points.length * slot} ${height}`} preserveAspectRatio="none" className="h-44 w-full overflow-visible" aria-hidden>
+        <defs>
+          {/* Bars fade into the glass towards the baseline; the top stays at full strength for contrast. */}
+          {SERIES.map((s) => (
+            <linearGradient key={s.key} id={`${id}-${s.key}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" style={{ stopColor: s.color }} />
+              <stop offset="1" style={{ stopColor: s.color, stopOpacity: 0.35 }} />
+            </linearGradient>
+          ))}
+        </defs>
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1={0} x2={points.length * slot} y1={height * f} y2={height * f} className="stroke-border" strokeWidth={1} strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
+        ))}
         <line x1={0} x2={points.length * slot} y1={height - 0.5} y2={height - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {points.map((p, i) => (
-          <g key={p.bucket} className="transition-opacity duration-[120ms] hover:opacity-80">
+          <g key={p.bucket} className="group/bar">
             <title>{`${label(p.bucket)}: ${active.map((s) => `${t(`series.${s.key}`)} ${p[s.key]}`).join(", ")}`}</title>
-            <rect x={i * slot} y={0} width={slot} height={height} className="fill-transparent" />
+            <rect x={i * slot} y={0} width={slot} height={height} rx={2} className="fill-transparent transition-colors duration-120 group-hover/bar:fill-accent" />
             <g className="origin-bottom animate-tide-rise [transform-box:fill-box]" style={{ animationDelay: `${Math.min(i * 10, 300)}ms` }}>
               {active.map((s, j) => {
                 const h = (p[s.key] / max) * (height - 4);
-                return <rect key={s.key} x={i * slot + 1.5 + j * bar} y={height - h} width={Math.max(1, bar - 1)} height={h} rx={1.5} className={s.color} />;
+                return <rect key={s.key} x={i * slot + 1.5 + j * bar} y={height - h} width={Math.max(1, bar - 1)} height={h} rx={1.5} fill={`url(#${id}-${s.key})`} />;
               })}
             </g>
           </g>

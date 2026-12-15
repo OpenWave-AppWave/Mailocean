@@ -13,11 +13,20 @@ const memberId = z.string().min(1).max(100);
 const refresh = () => revalidatePath("/", "layout");
 const notFound = { ok: false, error: "not_found" } as const;
 
-export async function setStageAction(contactId: string, stage: string) {
+const stageInput = z.enum(LEAD_STATUSES).or(z.literal(""));
+// Undo: the stage the member last saw ("" = out of the pipeline) and the pipeline start it had, never in the future.
+const expectedInput = z
+  .object({ stage: stageInput, leadAt: z.iso.datetime().nullable().optional() })
+  .refine((e) => !e.leadAt || Date.parse(e.leadAt) <= Date.now())
+  .optional();
+
+export async function setStageAction(contactId: string, stage: string, expected?: { stage: string; leadAt?: string | null }) {
   const { user } = await requireMember();
-  const parsed = z.enum(LEAD_STATUSES).or(z.literal("")).safeParse(stage);
-  if (!id.safeParse(contactId).success || !parsed.success) return notFound;
-  const result = await setLeadStage(contactId, parsed.data || null, user.id);
+  const parsed = stageInput.safeParse(stage);
+  const guard = expectedInput.safeParse(expected);
+  if (!id.safeParse(contactId).success || !parsed.success || !guard.success) return notFound;
+  const condition = guard.data && { stage: guard.data.stage || null, leadAt: guard.data.leadAt ? new Date(guard.data.leadAt) : null };
+  const result = await setLeadStage(contactId, parsed.data || null, user.id, condition);
   refresh();
   return result;
 }
