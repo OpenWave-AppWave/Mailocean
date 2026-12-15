@@ -24,13 +24,15 @@ for (const variant of VARIANTS) {
     const visitor = await newUserPage(browser, variant);
     await audit(visitor, "/sign-in");
     await audit(visitor, "/invite/not-a-real-token");
+    await audit(visitor, "/forgot-password");
+    await audit(visitor, "/reset-password/not-a-real-token");
 
     const member = createMember("a11y");
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
     for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/mailboxes/import", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/campaigns/media", "/inbox", "/crm", "/crm/tasks", "/integrations", "/prospects", "/prospects/maps"]) await audit(page, path);
-    for (const prefix of ["/domains/", "/contacts/", "/campaigns/"]) {
+    for (const prefix of ["/domains/", "/contacts/", "/campaigns/", "/mailboxes/"]) {
       await page.goto(prefix.slice(0, -1));
       const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"]):not([href*="/media"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
       if (href) await audit(page, href);

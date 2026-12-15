@@ -35,6 +35,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 - Validate action input with zod at the boundary. Actions return `{ ok: true, ... } | { ok: false, error: <code> }` (or a state with `error`); codes are translated via `errors.<code>` in the messages files.
 - Member, invite and password changes go only through `src/lib/team.ts`: one transaction per change, session revocation and an `account_event` row inside it. `account_event` is append-only (DB trigger).
 - Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the rate limiter. Other better-auth endpoints are disabled (`disabledPaths`).
+- Password reset by email (feature 021) goes only through `team.ts` (`requestPasswordReset`, `resetPassword`); the public action does the lookup and the mail in `after()` so answers do not reveal members. System mail (reset links) goes only through `sendSystemMail` (`src/lib/system-mail.ts`, SMTP set in Integrations), never through a cold-email mailbox. Public actions rate-limit by `clientIp` (rightmost X-Forwarded-For, IPv6 per /64).
 - New passwords always pass `validateNewPassword` (12–128 chars, breach check that fails open).
 - UI: tokens and glass utilities (`glass-panel`, `glass-dense`, `glass-float`) from `src/app/globals.css`, which mirrors DESIGN.md. Dense data sits on `glass-dense`. No hard-coded strings.
 - Links that leave the app (invites) are built from `BETTER_AUTH_URL`, never from the Host header.

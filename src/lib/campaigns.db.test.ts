@@ -8,11 +8,13 @@ import {
   deleteProduct,
   getCampaign,
   getReadiness,
+  mailboxCampaigns,
   previewCampaign,
   saveAudience,
   saveProduct,
   saveSequence,
   searchAudience,
+  setCampaignMailbox,
 } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList, deleteList } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -182,5 +184,24 @@ describe("audience, readiness and preview", () => {
     await deleteList(listB.id);
     const row = await getCampaign(id);
     expect(row?.listIds).toEqual([listA.id]);
+  });
+});
+
+describe("assigning a mailbox from its page", () => {
+  it("adds it to and takes it out of a campaign, the same as the campaign's checkbox", async () => {
+    const id = await newCampaign();
+    const other = await newMailbox();
+    const box = await newMailbox();
+    await saveAudience(id, [], [other]);
+    const assigned = async () => (await mailboxCampaigns(box)).find((c) => c.id === id)?.assigned;
+
+    expect(await assigned()).toBe(false);
+    expect(await setCampaignMailbox(id, box, true)).toEqual({ ok: true });
+    expect(await setCampaignMailbox(id, box, true)).toEqual({ ok: true });
+    expect(await assigned()).toBe(true);
+    expect((await getCampaign(id))?.mailboxIds.sort()).toEqual([box, other].sort());
+    expect(await setCampaignMailbox(id, box, false)).toEqual({ ok: true });
+    expect((await getCampaign(id))?.mailboxIds).toEqual([other]);
+    expect(await setCampaignMailbox(id, "00000000-0000-4000-8000-000000000000", true)).toEqual({ ok: false, error: "not_found" });
   });
 });

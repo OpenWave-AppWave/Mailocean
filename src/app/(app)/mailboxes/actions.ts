@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { setCampaignMailbox } from "@/lib/campaigns";
 import { DAILY_CAP, discoverMailSettings } from "@/lib/mail-discovery";
 import { toStorable } from "@/lib/contact-import";
 import { nameFromEmail } from "@/lib/mailbox-import";
@@ -20,6 +21,7 @@ import {
   updateMailbox,
 } from "@/lib/mailboxes";
 import { withoutQueryValues } from "@/lib/db";
+import { HOSTNAME } from "@/lib/net-guard";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { setWarmup, WARMUP_LIMITS } from "@/lib/warmup";
@@ -29,7 +31,7 @@ const hostname = z
   .trim()
   .toLowerCase()
   .max(253)
-  .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/);
+  .regex(HOSTNAME);
 const port = z.coerce.number().int().min(1).max(65535);
 // Free text from a form or a CSV cell: no NUL or broken surrogates before Postgres.
 const text = (max: number) => z.string().transform(toStorable).pipe(z.string().trim().min(1).max(max));
@@ -283,4 +285,14 @@ export async function startMicrosoftSignInAction(input: z.input<typeof signInInp
     maxAge: PENDING_TTL_MS / 1000,
   });
   return { ok: true, url: authorizeUrl(app.clientId, signIn, address) } as const;
+}
+
+/** Adds this mailbox to a campaign's sending mailboxes, or takes it out. */
+export async function setMailboxCampaignAction(mailboxId: string, campaignId: string, assigned: boolean) {
+  await requireMember();
+  if (!id.safeParse(mailboxId).success || !id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
+  const result = await setCampaignMailbox(campaignId, mailboxId, assigned === true);
+  revalidatePath(`/mailboxes/${mailboxId}`);
+  revalidatePath(`/campaigns/${campaignId}`);
+  return result;
 }

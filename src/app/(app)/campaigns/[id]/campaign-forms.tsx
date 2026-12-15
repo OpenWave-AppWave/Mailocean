@@ -19,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { deleteCampaignAction, launchCampaignAction, pauseCampaignAction, saveAudienceAction, saveScheduleAction, type ScheduleFormInput, updateCampaignSettingsAction } from "../actions";
 
@@ -139,24 +140,103 @@ export function AudienceForm({ campaignId, options, initial, size }: { campaignI
         ))}
         <p className="text-sm font-medium tabular-nums">{t("total", { count: size })}</p>
       </fieldset>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">{t("mailboxes")}</legend>
-        <p className="text-xs text-muted-foreground">{t("mailboxesHelp")}</p>
-        {options.mailboxes.length === 0 && <p className="text-sm text-muted-foreground">{t("noMailboxes")}</p>}
-        {options.mailboxes.map((m) => {
-          const state = m.paused ? "paused" : m.status === "ok" ? null : "broken";
-          return (
-            <label key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={values.mailboxIds.includes(m.id)} onChange={(e) => toggle("mailboxIds", m.id, e.target.checked)} />
-              {m.email}
-              <span className="text-text-secondary">· {t("perDay", { count: m.dailyLimit })}</span>
-              {state && <span className="text-destructive">· {t(state)}</span>}
-            </label>
-          );
-        })}
-      </fieldset>
+      <MailboxPicker mailboxes={options.mailboxes} selected={values.mailboxIds} onChange={(mailboxIds) => setValues({ ...values, mailboxIds })} />
       {footer}
     </form>
+  );
+}
+
+type PickerMailbox = Options["mailboxes"][number];
+const usable = (m: PickerMailbox) => !m.paused && m.status === "ok";
+
+/** Sending mailboxes grouped by domain, with search, a whole-domain checkbox and select all / none for what is shown. */
+function MailboxPicker({ mailboxes, selected, onChange }: { mailboxes: PickerMailbox[]; selected: string[]; onChange: (ids: string[]) => void }) {
+  const t = useTranslations("campaigns.audience");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = q ? mailboxes.filter((m) => m.email.toLowerCase().includes(q) || m.displayName.toLowerCase().includes(q)) : mailboxes;
+  const chosen = new Set(selected);
+  const groups = Map.groupBy(shown, (m) => m.email.split("@")[1] ?? "");
+  const perDay = mailboxes.filter((m) => chosen.has(m.id) && usable(m)).reduce((sum, m) => sum + m.dailyLimit, 0);
+  const setMany = (ids: string[], on: boolean) => {
+    const next = new Set(selected);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    onChange([...next]);
+  };
+
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-1 text-sm font-medium">{t("mailboxes")}</legend>
+      <p className="text-xs text-muted-foreground">{t("mailboxesHelp")}</p>
+      {mailboxes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("noMailboxes")}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grid min-w-56 flex-1 gap-1.5">
+              <Label htmlFor="mailbox-search">{t("search")}</Label>
+              <Input id="mailbox-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchPlaceholder")} autoComplete="off" />
+            </div>
+            <Button type="button" size="sm" variant="secondary" disabled={shown.length === 0} onClick={() => setMany(shown.map((m) => m.id), true)}>
+              {q ? t("selectShown") : t("selectAll")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={!shown.some((m) => chosen.has(m.id))} onClick={() => setMany(shown.map((m) => m.id), false)}>
+              {q ? t("clearShown") : t("clearAll")}
+            </Button>
+          </div>
+          <p className="text-sm font-medium tabular-nums" aria-live="polite">
+            {t("selected", { count: selected.length, perDay })}
+          </p>
+          <div className="grid max-h-96 gap-3 overflow-y-auto pr-1">
+            {shown.length === 0 && <p className="text-sm text-muted-foreground">{t("noMatch")}</p>}
+            {[...groups].map(([domain, boxes]) => {
+              const on = boxes.filter((b) => chosen.has(b.id)).length;
+              return (
+                <div key={domain} role="group" aria-label={domain} className="grid gap-1.5">
+                  <label className="flex items-start gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 shrink-0 accent-[var(--brand-ink)]"
+                      ref={(el) => {
+                        if (el) el.indeterminate = on > 0 && on < boxes.length;
+                      }}
+                      checked={on === boxes.length}
+                      onChange={(e) => setMany(
+                        boxes.map((b) => b.id),
+                        e.target.checked,
+                      )}
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {t("wholeDomain", { domain })}{" "}
+                      <span className="font-normal text-text-secondary tabular-nums">
+                        {on}/{boxes.length}
+                      </span>
+                    </span>
+                  </label>
+                  <div className="grid gap-1.5 pl-6">
+                    {boxes.map((m) => {
+                      const state = m.paused ? "paused" : m.status === "ok" ? null : "broken";
+                      return (
+                        <label key={m.id} className="flex items-start gap-2 text-sm">
+                          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--brand-ink)]" checked={chosen.has(m.id)} onChange={(e) => setMany([m.id], e.target.checked)} />
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {m.email} <span className="text-text-secondary">· {t("perDay", { count: m.dailyLimit })}</span>
+                            {state && <span className="text-destructive"> · {t(state)}</span>}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </fieldset>
   );
 }
 

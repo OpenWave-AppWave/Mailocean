@@ -11,6 +11,8 @@ import { CopyField } from "@/components/copy-field";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
+import { SmtpForm } from "./smtp-form";
+import { smtpStatus } from "@/lib/system-mail";
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireMember();
@@ -19,7 +21,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [settings, keys, model, models, t, format] = await Promise.all([hubspotSettings(), secretStatus(), aiModelStatus(), listModels(), getTranslations("integrations"), getFormatter()]);
+  const [settings, keys, model, models, smtp, t, format] = await Promise.all([
+    hubspotSettings(),
+    secretStatus(),
+    aiModelStatus(),
+    listModels(),
+    smtpStatus(),
+    getTranslations("integrations"),
+    getFormatter(),
+  ]);
   const openaiSet = keys.some((k) => k.name === "openai" && k.set);
   let pipelines: Pipeline[] = [];
   let problem: string | null = null;
@@ -56,6 +66,26 @@ export default async function IntegrationsPage() {
             />
           ))}
         </ul>
+      </section>
+      <section aria-labelledby="smtp-title" className="glass-dense grid gap-4 rounded-lg p-5">
+        <div className="grid gap-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="smtp-title" className="text-base font-semibold">
+              {t("smtp.title")}
+            </h2>
+            <span className={smtp ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
+              {smtp && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
+              {smtp ? t("smtp.on") : t("smtp.off")}
+            </span>
+          </div>
+          <p className="text-sm text-text-secondary">{t("smtp.intro")}</p>
+          {smtp?.updatedAt && (
+            <p className="text-xs text-muted-foreground">
+              {t("keys.changed", { name: smtp.updatedBy ?? t("keys.system"), date: format.dateTime(smtp.updatedAt, { dateStyle: "medium", timeStyle: "short" }) })}
+            </p>
+          )}
+        </div>
+        <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
       </section>
       <section aria-labelledby="microsoft-setup" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="grid gap-1">

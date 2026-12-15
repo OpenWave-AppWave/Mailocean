@@ -67,7 +67,10 @@
     "self": "You cannot do this to your own account.",
     "inactive": "This account is deactivated.",
     "unauthorized": "Your session has ended. Sign in again.",
-    "signed_in": "Sign out to accept the invite."
+    "signed_in": "Sign out to accept the invite.",
+    "reset_rate_limited": "Too many attempts. Try again in 15 minutes.",
+    "reset_invalid": "The link is no longer valid. Request a new one.",
+    "smtp_password_required": "Enter the password: the server or login changed."
   },
   "signIn": {
     "title": "Sign in",
@@ -75,7 +78,8 @@
     "submit": "Sign in",
     "submitting": "Signing in…",
     "invalid": "Invalid email or password.",
-    "tooMany": "Too many attempts. Try again in {seconds} s."
+    "tooMany": "Too many attempts. Try again in {seconds} s.",
+    "forgot": "Forgot your password?"
   },
   "team": {
     "title": "Team",
@@ -139,7 +143,11 @@
         "member_reactivated": "Member reactivated",
         "api_key_saved": "API key saved",
         "api_key_removed": "API key removed",
-        "ai_model_changed": "AI model changed"
+        "ai_model_changed": "AI model changed",
+        "password_reset_requested": "Password reset requested",
+        "password_reset": "Password reset by email",
+        "smtp_saved": "System mail server saved",
+        "smtp_removed": "System mail server removed"
       },
       "system": "System"
     }
@@ -251,7 +259,8 @@
       "port_not_allowed": "port not allowed",
       "connection_failed": "could not connect",
       "sender_refused": "the server refuses this mailbox as a sender (limit or account block)",
-      "oauth_expired": "the Microsoft sign-in expired or was revoked (reconnect with Microsoft); SMTP AUTH may also be off for this mailbox"
+      "oauth_expired": "the Microsoft sign-in expired or was revoked (reconnect with Microsoft); SMTP AUTH may also be off for this mailbox",
+      "not_configured": "system mail is not set up"
     },
     "errors": {
       "already_connected": "This mailbox is already connected.",
@@ -358,6 +367,16 @@
       "closeWindow": "You can close this window.",
       "notConfigured": "Microsoft 365 mailboxes need the Microsoft app (a one-time setup).",
       "toIntegrations": "Set it up in Integrations →"
+    },
+    "campaigns": {
+      "title": "Campaigns",
+      "intro": "Campaigns this mailbox sends for. Taking it out of a running campaign stops its follow-ups from this mailbox.",
+      "none": "Not in any campaign yet.",
+      "addLabel": "Add to campaign",
+      "add": "Add",
+      "remove": "Remove",
+      "removeFrom": "Remove from {name}",
+      "failed": "Could not save. Refresh the page and try again."
     }
   },
   "domains": {
@@ -836,7 +855,16 @@
       "noMailboxes": "No mailboxes yet.",
       "perDay": "{count}/day",
       "paused": "paused",
-      "broken": "not working"
+      "broken": "not working",
+      "search": "Find mailboxes",
+      "searchPlaceholder": "Address, name or domain",
+      "selectAll": "Select all",
+      "selectShown": "Select shown",
+      "clearAll": "Select none",
+      "clearShown": "Unselect shown",
+      "selected": "{count, plural, =0 {No mailbox selected} one {# mailbox selected} other {# mailboxes selected}} · up to {perDay} emails a day",
+      "wholeDomain": "Whole domain {domain}",
+      "noMatch": "No mailbox matches."
     },
     "schedule": {
       "title": "Schedule",
@@ -1320,6 +1348,34 @@
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. For your own organisation you can “Grant admin consent” right away."
       },
       "redirect": "Redirect URI"
+    },
+    "smtp": {
+      "title": "System mail (SMTP)",
+      "intro": "The server MailOcean sends its own mail through: password reset links. Use a transactional service (Postmark, Amazon SES, Brevo, Mailgun) or a mailbox meant for it, not a cold-email mailbox.",
+      "on": "Set up",
+      "off": "Not set up: password reset by email is off",
+      "fields": {
+        "host": "SMTP server",
+        "port": "Port",
+        "username": "Login",
+        "password": "Password",
+        "fromEmail": "Sender address",
+        "fromName": "Sender name"
+      },
+      "passwordKeep": "Leave empty to keep the saved password (same server and login only).",
+      "fromHelp": "The provider must allow this address (verified sender or domain).",
+      "save": "Test and save",
+      "saved": "Signed in to the server and saved.",
+      "removed": "Removed. Password reset by email is off.",
+      "remove": "Remove",
+      "connection": "Not saved: {reason}.",
+      "invalid": "Check the field “{field}”.",
+      "test": {
+        "send": "Send me a test",
+        "sent": "Test sent to {email}.",
+        "subject": "MailOcean test message",
+        "body": "This is a test from MailOcean. System mail (password reset links) goes out through this server."
+      }
     }
   },
   "prospects": {
@@ -1442,5 +1498,27 @@
       "confirmBody": "Each business becomes a contact with its own-domain address (or the first one found) and the data from Maps."
     },
     "showAdded": "Show them in contacts →"
+  },
+  "passwordReset": {
+    "title": "Reset password",
+    "subtitle": "Enter your account email. If it belongs to a member, we send a link to set a new password.",
+    "notConfigured": "Password reset by email is not set up. Ask a teammate to set a temporary password for you (Team page).",
+    "send": "Send link",
+    "sending": "Sending…",
+    "sent": "If this address belongs to a MailOcean account, a link is on its way. It works once, for 1 hour. Check spam too.",
+    "toSignIn": "Back to sign-in",
+    "resetTitle": "Set a new password",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends.",
+    "newPassword": "New password",
+    "repeat": "Repeat new password",
+    "save": "Save and sign in",
+    "saving": "Saving…",
+    "invalidTitle": "Link no longer valid",
+    "invalidBody": "The link was used, replaced by a newer one or is older than 1 hour.",
+    "again": "Request a new link",
+    "mail": {
+      "subject": "Reset your MailOcean password",
+      "body": "Someone (hopefully you) asked to reset the password of your MailOcean account.\n\nSet a new password here. The link works once, for 1 hour:\n{url}\n\nIf it wasn't you, ignore this email: your password stays the same."
+    }
   }
 }

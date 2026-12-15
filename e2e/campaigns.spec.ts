@@ -103,3 +103,43 @@ test("a campaign is built for a product with three steps, a list, two mailboxes 
   await expect(row).toContainText("—");
   await expect(row).toContainText("Draft");
 });
+
+test("sending mailboxes are picked by domain and search, and assigned from the mailbox page", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, createMember("picker"));
+  const r = run();
+  const domain = `pick-${r}.example.test`;
+  const name = `Skrzynki ${r}`;
+  await addGreenMailMailbox(page, `a.${r}@${domain}`);
+  await addGreenMailMailbox(page, `b.${r}@${domain}`);
+  await page.goto("/campaigns");
+  await page.getByLabel("Campaign name").fill(name);
+  await page.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+
+  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
+  await audience.getByLabel("Find mailboxes").fill(r);
+  await audience.getByLabel(`Whole domain ${domain}`).check();
+  await expect(audience.getByText(/^2 mailboxes selected · up to \d+ emails a day$/)).toBeVisible();
+  await audience.getByLabel(`b.${r}@${domain}`).uncheck();
+  await expect(audience.getByText(/^1 mailbox selected/)).toBeVisible();
+  await expect(audience.getByLabel(`Whole domain ${domain}`)).not.toBeChecked();
+  await audience.getByLabel("Find mailboxes").fill("no-such-mailbox");
+  await expect(audience.getByText("No mailbox matches.")).toBeVisible();
+  await audience.getByRole("button", { name: "Save" }).click();
+  await expect(audience.getByText("Saved.")).toBeVisible();
+
+  await page.goto("/mailboxes");
+  await page.getByRole("link", { name: `b.${r}@${domain}` }).click();
+  const campaigns = page.getByRole("region", { name: "Campaigns" });
+  await expect(campaigns.getByText("Not in any campaign yet.")).toBeVisible();
+  await campaigns.getByLabel("Add to campaign").selectOption({ label: `${name} · Draft` });
+  await campaigns.getByRole("button", { name: "Add" }).click();
+  await expect(campaigns.getByRole("link", { name })).toBeVisible();
+
+  await campaigns.getByRole("link", { name }).click();
+  await expect(page.getByRole("region", { name: "Recipients and mailboxes" }).getByLabel(`Whole domain ${domain}`)).toBeChecked();
+  await page.goBack();
+  await campaigns.getByRole("button", { name: `Remove from ${name}` }).click();
+  await expect(campaigns.getByText("Not in any campaign yet.")).toBeVisible();
+});

@@ -131,7 +131,7 @@ export async function saveValueMessageAction(campaignId: string, input: z.input<
 
 export async function saveAudienceAction(campaignId: string, input: { listIds: string[]; mailboxIds: string[] }) {
   await requireMember();
-  const parsed = z.object({ listIds: z.array(id).max(100), mailboxIds: z.array(id).max(50) }).safeParse(input);
+  const parsed = z.object({ listIds: z.array(id).max(100), mailboxIds: z.array(id).max(1000) }).safeParse(input);
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_list" } as const;
   const result = await saveAudience(campaignId, parsed.data.listIds, parsed.data.mailboxIds);

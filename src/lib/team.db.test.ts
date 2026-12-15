@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
-import { accountEvent, invite, session, user } from "@/db/schema";
+import { accountEvent, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import {
   acceptInvite,
@@ -9,10 +9,16 @@ import {
   createMember,
   deactivateMember,
   findOpenInvite,
+  findOpenReset,
   reactivateMember,
+  requestPasswordReset,
+  resetPassword,
   revokeInvite,
   setTemporaryPassword,
 } from "@/lib/team";
+import { hashInviteToken } from "@/lib/tokens";
+import { verifyPassword } from "better-auth/crypto";
+import { account } from "@/db/schema";
 
 const email = (label: string) => `${label}.${randomBytes(4).toString("hex")}@db-test.example`;
 const password = () => `db-test-${randomBytes(12).toString("hex")}`;
@@ -126,5 +132,74 @@ describe("invites", () => {
     if (!created.ok) throw new Error(created.error);
     expect(await acceptInvite(created.token, "Bound", password())).toEqual({ ok: true, email: invitee.toLowerCase() });
     expect(await createInvite(actor, invitee.toUpperCase())).toEqual({ ok: false, error: "already_member" });
+  });
+});
+
+describe("password reset by email", () => {
+  const credential = async (id: string) => (await db.select({ password: account.password }).from(account).where(eq(account.userId, id)))[0].password ?? "";
+
+  it("answers null for unknown and deactivated addresses and keeps one open link per member", async () => {
+    expect(await requestPasswordReset(email("nobody"))).toBeNull();
+    const admin = await member("reset-admin");
+    const address = email("reset-off");
+    const created = await createMember(address, "Off", password());
+    if (!created.ok) throw new Error(created.error);
+    await deactivateMember(admin, created.userId);
+    expect(await requestPasswordReset(address)).toBeNull();
+
+    const id = await member("reset-twice");
+    const [row] = await db.select({ email: user.email }).from(user).where(eq(user.id, id));
+    const first = await requestPasswordReset(` ${row.email.toUpperCase()} `);
+    const second = await requestPasswordReset(row.email);
+    expect(first?.email).toBe(row.email);
+    expect(await findOpenReset(first!.token)).toBeNull();
+    expect(await findOpenReset(second!.token)).toEqual({ email: row.email });
+    expect(await db.select().from(passwordReset).where(eq(passwordReset.userId, id))).toHaveLength(1);
+    const events = await db.select({ type: accountEvent.type }).from(accountEvent).where(eq(accountEvent.targetUserId, id));
+    expect(events.filter((e) => e.type === "password_reset_requested")).toHaveLength(2);
+  });
+
+  it("sets the password once, ends every session and records the event", async () => {
+    const id = await member("reset-use");
+    const [row] = await db.select({ email: user.email }).from(user).where(eq(user.id, id));
+    await db.update(user).set({ mustChangePassword: true }).where(eq(user.id, id));
+    await db.insert(session).values({ id: randomBytes(8).toString("hex"), token: randomBytes(16).toString("hex"), userId: id, expiresAt: new Date(Date.now() + 3_600_000), createdAt: new Date(), updatedAt: new Date() });
+    const link = await requestPasswordReset(row.email);
+    const next = password();
+
+    expect(await resetPassword(link!.token, next)).toEqual({ ok: true, email: row.email });
+    expect(await verifyPassword({ hash: await credential(id), password: next })).toBe(true);
+    expect(await db.select().from(session).where(eq(session.userId, id))).toHaveLength(0);
+    expect((await db.select({ must: user.mustChangePassword }).from(user).where(eq(user.id, id)))[0].must).toBe(false);
+    expect(await db.select({ type: accountEvent.type }).from(accountEvent).where(eq(accountEvent.actorId, id))).toEqual([{ type: "password_reset" }]);
+    expect(await resetPassword(link!.token, password())).toEqual({ ok: false, error: "reset_invalid" });
+  });
+
+  it("refuses expired links, links of deactivated members and links outlived by another password change", async () => {
+    const admin = await member("reset-admin2");
+    const expired = await member("reset-expired");
+    const [e] = await db.select({ email: user.email }).from(user).where(eq(user.id, expired));
+    const old = await requestPasswordReset(e.email);
+    await db.update(passwordReset).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(passwordReset.tokenHash, hashInviteToken(old!.token)));
+    expect(await findOpenReset(old!.token)).toBeNull();
+    expect(await resetPassword(old!.token, password())).toEqual({ ok: false, error: "reset_invalid" });
+
+    const off = await member("reset-deactivated");
+    const [o] = await db.select({ email: user.email }).from(user).where(eq(user.id, off));
+    const offLink = await requestPasswordReset(o.email);
+    const before = await credential(off);
+    await deactivateMember(admin, off);
+    expect(await findOpenReset(offLink!.token)).toBeNull();
+    expect(await resetPassword(offLink!.token, password())).toEqual({ ok: false, error: "reset_invalid" });
+    expect(await credential(off)).toBe(before);
+    // Reactivation does not bring the old link back.
+    await reactivateMember(admin, off);
+    expect(await findOpenReset(offLink!.token)).toBeNull();
+
+    const changed = await member("reset-changed");
+    const [c] = await db.select({ email: user.email }).from(user).where(eq(user.id, changed));
+    const stale = await requestPasswordReset(c.email);
+    await setTemporaryPassword(admin, changed);
+    expect(await findOpenReset(stale!.token)).toBeNull();
   });
 });
