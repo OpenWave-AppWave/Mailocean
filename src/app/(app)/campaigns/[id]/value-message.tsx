@@ -29,6 +29,13 @@ export function ValueMessage({
 }) {
   const t = useTranslations();
   const [value, setValue] = useState(initial);
+  // A message saved elsewhere (an AI draft) shows up here unless the member is editing this one.
+  const [seen, setSeen] = useState(initial);
+  const same = (a: typeof initial, b: typeof initial) => a.body === b.body && a.imageId === b.imageId && a.attachmentId === b.attachmentId;
+  if (!same(seen, initial)) {
+    setSeen(initial);
+    if (same(value, seen)) setValue(initial);
+  }
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, start] = useTransition();
   const knownSet = useMemo(() => new Set(known), [known]);

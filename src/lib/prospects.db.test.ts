@@ -6,7 +6,8 @@ import type { Apollo } from "@/lib/apollo";
 import type { ApifyClient } from "@/lib/apify";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { addApolloPeople, addMapsPlaces, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
+import { areasGeolocation } from "@/lib/maps-areas";
+import { addApolloPeople, addMapsPlaces, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -98,6 +99,17 @@ describe("lead finder", { timeout: 60_000 }, () => {
     const first = await startMapsSearch(actor, input, apify);
     if (!first.ok) throw new Error(first.error);
     expect(started[0]).toMatchObject({ input: { searchStringsArray: ["biuro rachunkowe"], locationQuery: "Kraków", placeMinimumStars: "four", website: "withWebsite", scrapeContacts: true }, caps: { maxUsd: 0.5 } });
+    // Several searches may run at once, up to the cap; the second one searches only map areas.
+    const areas = [
+      { lat: 50.06, lng: 19.94, radiusKm: 10 },
+      { lat: 52.23, lng: 21.01, radiusKm: 5 },
+    ];
+    const more = [];
+    for (let i = 1; i < MAX_RUNNING_MAPS; i++) more.push(await startMapsSearch(actor, i === 1 ? { ...input, location: "", areas } : input, apify));
+    expect(more.every((r) => r.ok)).toBe(true);
+    // Both circles in one run, each with its own share of places (and of the price cap).
+    expect(started[1]).toMatchObject({ input: { maxCrawledPlacesPerSearch: 40, customGeolocation: areasGeolocation(areas) }, caps: { maxUsd: 0.54 } });
+    expect(started[1]).not.toHaveProperty("input.locationQuery");
     expect(await startMapsSearch(actor, input, apify)).toEqual({ ok: false, error: "maps_running" });
 
     expect((await refreshMapsSearch(first.id, apify))?.status).toBe("running");

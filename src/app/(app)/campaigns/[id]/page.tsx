@@ -142,7 +142,15 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
         <h3 id="sequence" className="text-base font-semibold">
           {t("sequence.title")}
         </h3>
-        <SequenceEditor campaignId={id} initialSteps={data.steps} known={[...known]} hasProduct={data.productId !== null} businessDays={data.businessDays} images={media.images} />
+        <SequenceEditor
+          campaignId={id}
+          initialSteps={data.steps}
+          known={[...known]}
+          hasProduct={data.productId !== null}
+          businessDays={data.businessDays}
+          images={media.images}
+          hasValue={Boolean(data.valueBody)}
+        />
       </section>
 
       <section aria-labelledby="value" className="glass-dense grid gap-3 rounded-lg p-5">

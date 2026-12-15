@@ -31,7 +31,7 @@ export default async function MapsPage() {
     <MapsFinder
       lists={lists.map((l) => ({ id: l.id, name: l.name }))}
       first={first}
-      searches={searches.map((s) => ({ id: s.id, terms: s.input.terms, location: s.input.location, status: s.status, places: s.places, createdAt: s.createdAt.toISOString() }))}
+      searches={searches.map((s) => ({ id: s.id, terms: s.input.terms, location: s.input.location, areas: s.input.areas?.length ?? 0, status: s.status, places: s.places, createdAt: s.createdAt.toISOString() }))}
     />
   );
 }

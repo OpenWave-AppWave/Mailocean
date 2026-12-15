@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
@@ -6,11 +6,11 @@ import { isValidEmail, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import
 import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
 import { db } from "@/lib/db";
-import { mapsMaxUsd } from "@/lib/maps-cost";
+import { areasGeolocation } from "@/lib/maps-areas";
+import { MAX_MAPS_PLACES, mapsMaxUsd, mapsPerSearch } from "@/lib/maps-cost";
 
 const REVEAL_BATCH = 10;
 export const MAX_SELECTION = 100;
-const MAX_PLACES = 1000;
 const MAPS_ACTOR = "compass/crawler-google-places";
 
 const text = (value: string | null | undefined, max = 200) => {
@@ -137,6 +137,8 @@ export async function addApolloPeople(actorId: string, ids: string[], listId: st
 export type MapsInput = (typeof mapsSearch.$inferInsert)["input"];
 
 const MAPS_TIMEOUT_SECS = 1800;
+/** Searches one member may have running at once; each is capped by its own price limit at Apify. */
+export const MAX_RUNNING_MAPS = 5;
 
 export async function startMapsSearch(actorId: string, input: MapsInput, apify: ApifyClient = apifyClient()) {
   // A run past its timeout (plus a margin) is over even if nobody collected it: it no longer blocks the member.
@@ -147,16 +149,23 @@ export async function startMapsSearch(actorId: string, input: MapsInput, apify: 
     .returning({ datasetId: mapsSearch.datasetId });
   await deleteDatasets(apify, stale.map((r) => r.datasetId));
   const maxUsd = mapsMaxUsd(input);
-  // Reserved before Apify is paid: the unique running row makes a second, concurrent start fail here.
-  const [row] = await db.insert(mapsSearch).values({ createdById: actorId, input, maxUsd }).onConflictDoNothing().returning({ id: mapsSearch.id });
+  // Reserved before Apify is paid: counted and inserted under a per-member lock, so parallel starts cannot pass the cap.
+  const row = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`maps-search:${actorId}`}))`);
+    const [{ running }] = await tx.select({ running: count() }).from(mapsSearch).where(and(eq(mapsSearch.createdById, actorId), eq(mapsSearch.status, "running")));
+    if (running >= MAX_RUNNING_MAPS) return null;
+    const [inserted] = await tx.insert(mapsSearch).values({ createdById: actorId, input, maxUsd }).returning({ id: mapsSearch.id });
+    return inserted;
+  });
   if (!row) return { ok: false as const, error: "maps_running" };
   try {
     const run = await apify.startRun(
       MAPS_ACTOR,
       {
         searchStringsArray: input.terms,
-        locationQuery: input.location,
-        maxCrawledPlacesPerSearch: input.perTerm,
+        // Map areas replace the location (the actor searches one area per run); the location then only names the search.
+        ...(input.areas?.length ? { customGeolocation: areasGeolocation(input.areas) } : { locationQuery: input.location }),
+        maxCrawledPlacesPerSearch: mapsPerSearch(input),
         language: "pl",
         ...(input.minStars && { placeMinimumStars: input.minStars }),
         website: input.withWebsite ? "withWebsite" : "allPlaces",
@@ -172,7 +181,8 @@ export async function startMapsSearch(actorId: string, input: MapsInput, apify: 
   } catch (error) {
     console.error(`maps-search: could not start (${error instanceof ApifyError ? error.message : error instanceof Error ? error.name : "unknown"})`);
     await db.update(mapsSearch).set({ status: "failed", finishedAt: new Date() }).where(eq(mapsSearch.id, row.id));
-    return { ok: false as const, error: "maps_failed" };
+    // 402: the Apify plan has no memory left for one more run while others are going.
+    return { ok: false as const, error: error instanceof ApifyError && error.status === 402 ? "maps_apify_busy" : "maps_failed" };
   }
 }
 
@@ -206,7 +216,7 @@ export function compactPlaces(items: unknown[]): MapsPlace[] {
       emails: [...new Set(strings(item.emails).map((e) => e.trim().toLowerCase()).filter(isValidEmail))].slice(0, 5),
       linkedin: webUrl(strings(item.linkedIns)[0]),
     });
-    if (places.length >= MAX_PLACES) break;
+    if (places.length >= MAX_MAPS_PLACES) break;
   }
   return places;
 }

@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { MediaThumb } from "@/components/media-thumb";
 import { listMedia } from "@/lib/media";
 import { requireMember } from "@/lib/session";
-import { DeleteMedia, UploadForm } from "./media-forms";
+import { DeleteMedia, DescribeMedia, UploadForm } from "./media-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireMember();
@@ -43,11 +43,19 @@ export default async function MediaPage() {
                   {m.name}
                 </p>
                 {m.alt && <p className="line-clamp-2 text-xs text-text-secondary">{m.alt}</p>}
+                {m.aiDescription && (
+                  <p className="text-xs text-text-secondary">
+                    <span className="font-medium">{t("aiDescription")}</span> {m.aiDescription}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {[t(`kinds.${m.kind}`), `${kb(m.size)} KB`, m.width && m.height ? `${m.width}×${m.height}` : null].filter(Boolean).join(" · ")}
                 </p>
                 <p className="text-xs text-text-secondary">{m.usage > 0 ? t("usedIn", { count: m.usage }) : t("unused")}</p>
-                <DeleteMedia id={m.id} name={m.name} used={m.usage > 0} />
+                <div className="flex flex-wrap items-start gap-1">
+                  {m.kind === "image" && <DescribeMedia id={m.id} name={m.name} described={m.aiDescription !== null} />}
+                  <DeleteMedia id={m.id} name={m.name} used={m.usage > 0} />
+                </div>
               </li>
             ))}
           </ul>

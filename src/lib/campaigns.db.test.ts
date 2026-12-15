@@ -67,9 +67,9 @@ async function newCampaign() {
 describe("products", () => {
   it("keeps names unique and leaves campaigns without a product when deleted", async () => {
     const name = `Audyt ${tag()}`;
-    const saved = await saveProduct(actor, null, { name, description: "Opis", url: null, benefits: null });
+    const saved = await saveProduct(actor, null, { name, description: "Opis", url: null, benefits: null, leadMagnet: null, proof: null });
     if (!saved.ok) throw new Error(saved.error);
-    expect(await saveProduct(actor, null, { name: name.toUpperCase(), description: "", url: null, benefits: null })).toEqual({ ok: false, error: "product_exists" });
+    expect(await saveProduct(actor, null, { name: name.toUpperCase(), description: "", url: null, benefits: null, leadMagnet: null, proof: null })).toEqual({ ok: false, error: "product_exists" });
     const created = await createCampaign(actor, `Z produktem ${tag()}`, saved.id);
     if (!created.ok) throw new Error(created.error);
     await deleteProduct(saved.id);

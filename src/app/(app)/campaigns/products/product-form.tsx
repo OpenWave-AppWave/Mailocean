@@ -59,6 +59,24 @@ export function ProductForm({ productId, initial }: { productId: string | null; 
           value={values.benefits ?? ""}
           onChange={(e) => setValues({ ...values, benefits: e.target.value })}
         />
+        <Textarea
+          id="product-lead-magnet"
+          label={t("campaigns.products.leadMagnet")}
+          help={t("campaigns.products.leadMagnetHelp")}
+          rows={3}
+          maxLength={2000}
+          value={values.leadMagnet ?? ""}
+          onChange={(e) => setValues({ ...values, leadMagnet: e.target.value })}
+        />
+        <Textarea
+          id="product-proof"
+          label={t("campaigns.products.proof")}
+          help={t("campaigns.products.proofHelp")}
+          rows={3}
+          maxLength={2000}
+          value={values.proof ?? ""}
+          onChange={(e) => setValues({ ...values, proof: e.target.value })}
+        />
         <Field id="product-url" type="url" label={t("campaigns.products.url")} maxLength={500} value={values.url ?? ""} onChange={(e) => setValues({ ...values, url: e.target.value })} />
         <div className="flex flex-wrap items-center gap-3">
           <Button pending={pending} type="submit">

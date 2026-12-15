@@ -15,7 +15,7 @@ export default async function NewProductPage() {
       <h2 id="product-title" className="text-base font-semibold">
         {t("add")}
       </h2>
-      <ProductForm productId={null} initial={{ name: "", description: "", url: "", benefits: "" }} />
+      <ProductForm productId={null} initial={{ name: "", description: "", url: "", benefits: "", leadMagnet: "", proof: "" }} />
     </section>
   );
 }

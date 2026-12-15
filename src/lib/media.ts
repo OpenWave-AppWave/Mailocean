@@ -1,9 +1,11 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { campaign, campaignVariant, MEDIA_KINDS, mediaAsset } from "@/db/schema";
+import { describeImage } from "@/lib/ai-draft";
 import { toStorable } from "@/lib/contact-import";
 import type { MessageImage, MailAttachment } from "@/lib/compose-message";
 import { db } from "@/lib/db";
 import { inspectFile, safeFileName } from "@/lib/media-file";
+import type { AiOptions } from "@/lib/openai";
 import type { Result } from "@/lib/team";
 
 const MAX_ASSETS = 200;
@@ -22,6 +24,7 @@ export function listMedia() {
       kind: mediaAsset.kind,
       name: mediaAsset.name,
       alt: mediaAsset.alt,
+      aiDescription: mediaAsset.aiDescription,
       size: mediaAsset.size,
       width: mediaAsset.width,
       height: mediaAsset.height,
@@ -32,9 +35,12 @@ export function listMedia() {
     .orderBy(desc(mediaAsset.createdAt));
 }
 
-/** Choices for pickers: images (memes) and PDFs. */
+/** Choices for pickers and AI drafts: images (memes, with their AI description) and PDFs. */
 export async function mediaOptions() {
-  const rows = await db.select({ id: mediaAsset.id, kind: mediaAsset.kind, name: mediaAsset.name, alt: mediaAsset.alt }).from(mediaAsset).orderBy(desc(mediaAsset.createdAt));
+  const rows = await db
+    .select({ id: mediaAsset.id, kind: mediaAsset.kind, name: mediaAsset.name, alt: mediaAsset.alt, aiDescription: mediaAsset.aiDescription })
+    .from(mediaAsset)
+    .orderBy(desc(mediaAsset.createdAt));
   return { images: rows.filter((r) => r.kind === "image"), pdfs: rows.filter((r) => r.kind === "pdf") };
 }
 
@@ -61,6 +67,23 @@ export async function addMedia(actorId: string, input: { name: string; alt: stri
     })
     .returning({ id: mediaAsset.id });
   return { ok: true, id: row.id };
+}
+
+/**
+ * Asks a vision model what an image shows, its joke and which follow-ups it fits, and stores the answer for AI
+ * drafts. Images only: a PDF's content is never sent.
+ */
+export async function describeMedia(id: string, language: "pl" | "en", options: AiOptions = {}): Promise<Result<{ description: string }>> {
+  const [row] = await db
+    .select({ name: mediaAsset.name, alt: mediaAsset.alt, contentType: mediaAsset.contentType, data: mediaAsset.data })
+    .from(mediaAsset)
+    .where(and(eq(mediaAsset.id, id), eq(mediaAsset.kind, "image")));
+  if (!row) return { ok: false, error: "not_found" };
+  const result = await describeImage(row, language, options);
+  if (!result.ok) return result;
+  const description = toStorable(result.description).trim();
+  await db.update(mediaAsset).set({ aiDescription: description }).where(eq(mediaAsset.id, id));
+  return { ok: true, description };
 }
 
 /** Items still used by a step or a campaign's value message stay (the foreign keys refuse it too). */

@@ -308,15 +308,6 @@ export async function deleteMailbox(id: string): Promise<Result> {
   return deleted ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-/** Mailboxes that need a member's attention (broken and not paused). */
-export async function attentionCount() {
-  const [{ count }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(mailbox)
-    .where(and(eq(mailbox.paused, false), ne(mailbox.status, "ok")));
-  return count;
-}
-
 const publicColumns = {
   id: mailbox.id,
   email: mailbox.email,

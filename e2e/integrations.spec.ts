@@ -6,7 +6,7 @@ test("the integrations page explains how to connect HubSpot when no key is set",
   await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible();
   const hubspot = page.getByRole("region", { name: "HubSpot" });
   await expect(hubspot.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect(hubspot.getByText(/add it above under API keys/)).toBeVisible();
+  await expect(hubspot.getByText(/and save it above/)).toBeVisible();
   await expect(hubspot.getByRole("button", { name: "Sync now" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "AI model" }).getByText(/^In use: /)).toBeVisible();
 });
@@ -14,7 +14,7 @@ test("the integrations page explains how to connect HubSpot when no key is set",
 test("an API key is checked, saved without being shown, and removed from the panel", async ({ page }) => {
   await signIn(page, createMember("keyholder"));
   await page.goto("/integrations");
-  const keys = page.getByRole("region", { name: "API keys" });
+  const keys = page.getByRole("main");
   // Spamhaus keys are checked by shape only, so no provider is called from the test.
   const card = keys.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Spamhaus DQS" }) });
   await expect(card.getByText("Not set")).toBeVisible();

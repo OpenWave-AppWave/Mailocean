@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { apolloConfigured, EMAIL_STATUSES, EMPLOYEE_RANGES, SENIORITIES } from "@/lib/apollo";
 import { apifyConfigured } from "@/lib/apify";
+import { MAX_AREAS, MAX_LAT, MAX_RADIUS_KM, MIN_RADIUS_KM } from "@/lib/maps-areas";
+import { MAX_MAPS_PLACES, mapsPlaces } from "@/lib/maps-cost";
 import { withoutQueryValues } from "@/lib/db";
 import { addApolloPeople, addMapsPlaces, apolloErrorCode, MAX_SELECTION, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
 import { allow } from "@/lib/rate-limit";
@@ -70,15 +72,25 @@ export async function addApolloAction(ids: string[], listId: string) {
 
 // Printable text only: control characters could never be stored, and the paid run would be lost.
 const phrase = z.string().trim().min(2).max(100).regex(/^[^\p{Cc}\p{Cs}]+$/u).transform(toStorable);
-const mapsInput = z.object({
-  terms: z.array(phrase).min(1).max(10),
-  location: phrase,
-  perTerm: z.number().int().min(1).max(200),
-  minStars: z.enum(["", "three", "threeAndHalf", "four", "fourAndHalf"]),
-  withWebsite: z.boolean(),
-  skipClosed: z.boolean(),
-  emails: z.boolean(),
-}).refine((i) => i.terms.length * i.perTerm <= 1000, { message: "too_many_places" });
+const area = z.object({
+  lat: z.number().min(-MAX_LAT).max(MAX_LAT),
+  lng: z.number().min(-180).max(180),
+  radiusKm: z.number().int().min(MIN_RADIUS_KM).max(MAX_RADIUS_KM),
+});
+const mapsInput = z
+  .object({
+    terms: z.array(phrase).min(1).max(10),
+    // Optional when map areas are given: they replace it.
+    location: z.literal("").or(phrase),
+    areas: z.array(area).max(MAX_AREAS).optional(),
+    perTerm: z.number().int().min(1).max(200),
+    minStars: z.enum(["", "three", "threeAndHalf", "four", "fourAndHalf"]),
+    withWebsite: z.boolean(),
+    skipClosed: z.boolean(),
+    emails: z.boolean(),
+  })
+  .refine((i) => i.location !== "" || (i.areas?.length ?? 0) > 0, { message: "no_location" })
+  .refine((i) => mapsPlaces(i) <= MAX_MAPS_PLACES, { message: "too_many_places" });
 export type MapsFormInput = z.input<typeof mapsInput>;
 
 export async function startMapsAction(input: MapsFormInput) {

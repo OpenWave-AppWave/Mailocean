@@ -141,7 +141,7 @@ test("many mailboxes are added from pasted CSV rows, each tested, with per-row r
 test("a Microsoft 365 address connects through Microsoft sign-in, with clear errors and no password", async ({ page }) => {
   await signIn(page, createMember("microsoft"));
   const email = `e2e.${randomBytes(4).toString("hex")}@outlook.com`;
-  const keys = page.getByRole("region", { name: "API keys" });
+  const keys = page.getByRole("main");
   const card = (name: string) => keys.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 
   await page.goto("/integrations");

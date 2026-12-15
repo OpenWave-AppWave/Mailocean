@@ -39,6 +39,7 @@ for (const variant of VARIANTS) {
         await audit(page, href);
         // Campaign and mailbox statistics tabs.
         if (prefix === "/campaigns/" || prefix === "/mailboxes/") await audit(page, `${href}/stats`);
+        if (prefix === "/mailboxes/") await audit(page, `${href}/messages`);
       }
     }
   });

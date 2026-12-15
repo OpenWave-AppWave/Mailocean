@@ -2,6 +2,7 @@
 
 import { runLong } from "@/lib/run-long";
 import { useFormatter, useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -11,11 +12,15 @@ import { Textarea } from "@/components/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { MapsPlace } from "@/db/schema";
-import { mapsMaxUsd } from "@/lib/maps-cost";
+import type { MapsArea } from "@/lib/maps-areas";
+import { MAX_MAPS_PLACES, mapsMaxUsd, mapsPlaces } from "@/lib/maps-cost";
 import { type MapsFormInput, refreshMapsAction, startMapsAction } from "../actions";
 import { AddToList, type Summary, SummaryText } from "../add-to-list";
 
-type Search = { id: string; terms: string[]; location: string; status: "running" | "done" | "failed"; places: number; createdAt: string };
+// Leaflet touches `window` when imported.
+const AreaMap = dynamic(() => import("./area-map"), { ssr: false, loading: () => <div className="h-72 rounded-md border sm:h-80" /> });
+
+type Search = { id: string; terms: string[]; location: string; areas: number; status: "running" | "done" | "failed"; places: number; createdAt: string };
 const STARS = ["", "three", "threeAndHalf", "four", "fourAndHalf"] as const;
 const POLL_MS = 5000;
 
@@ -25,6 +30,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
   const format = useFormatter();
   const router = useRouter();
   const [form, setForm] = useState({ terms: "", location: "", perTerm: "50", minStars: "" as (typeof STARS)[number], withWebsite: true, skipClosed: true, emails: true });
+  const [areas, setAreas] = useState<MapsArea[]>([]);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [starting, startRun] = useTransition();
   const [activeId, setActiveId] = useState(searches[0]?.id ?? "");
@@ -40,6 +46,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
       .map((v) => v.trim())
       .filter(Boolean),
     location: form.location.trim(),
+    areas,
     perTerm: Math.min(200, Math.max(1, Math.round(Number(form.perTerm)) || 1)),
     minStars: form.minStars,
     withWebsite: form.withWebsite,
@@ -47,6 +54,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
     emails: form.emails,
   });
   const estimate = mapsMaxUsd(input());
+  const tooMany = mapsPlaces(input()) > MAX_MAPS_PLACES;
 
   const load = useCallback(async (id: string) => {
     const search = await refreshMapsAction(id);
@@ -86,10 +94,22 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <Textarea id="maps-terms" label={t("terms")} help={t("termsHelp")} rows={3} maxLength={1100} required value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} />
           <div className="grid gap-4">
-            <Field id="maps-location" label={t("location")} help={t("locationHelp")} required maxLength={100} value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-            <Field id="maps-per-term" label={t("perTerm")} type="number" min={1} max={200} value={form.perTerm} onChange={(e) => setForm({ ...form, perTerm: e.target.value })} />
+            <Field
+              id="maps-location"
+              label={t("location")}
+              help={t(areas.length > 0 ? "locationWithAreas" : "locationHelp")}
+              required={areas.length === 0}
+              maxLength={100}
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+            />
+            <Field id="maps-per-term" label={t(areas.length > 0 ? "perTermArea" : "perTerm")} type="number" min={1} max={200} value={form.perTerm} onChange={(e) => setForm({ ...form, perTerm: e.target.value })} />
           </div>
         </div>
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">{t("areas")}</legend>
+          <AreaMap areas={areas} onChange={setAreas} />
+        </fieldset>
         <div className="grid gap-1.5 sm:max-w-xs">
           <Label htmlFor="maps-stars">{t("minStars")}</Label>
           <NativeSelect id="maps-stars" value={form.minStars} onChange={(e) => setForm({ ...form, minStars: e.target.value as (typeof STARS)[number] })}>
@@ -109,6 +129,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
           ))}
         </div>
         <p className="text-sm tabular-nums">{t("estimate", { usd: estimate.toFixed(2) })}</p>
+        {tooMany && <p className="text-sm text-destructive">{t("tooMany", { max: MAX_MAPS_PLACES })}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" pending={starting}>
             {t("run")}
@@ -138,14 +159,24 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
               >
                 {searches.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {`${s.terms.join(", ")} · ${s.location} · ${format.dateTime(new Date(s.createdAt), { dateStyle: "short", timeStyle: "short" })}`}
+                    {[
+                      s.terms.join(", "),
+                      s.location,
+                      s.areas > 0 && t("areaCount", { count: s.areas }),
+                      format.dateTime(new Date(s.createdAt), { dateStyle: "short", timeStyle: "short" }),
+                      t(`searchStatus.${s.status}`, { count: s.places }),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </option>
                 ))}
               </NativeSelect>
             </div>
           </div>
           {!active ? null : active.status === "running" ? (
-            <p role="status" className="animate-pulse text-sm text-text-secondary">
+            <p role="status" className="flex items-center gap-2 text-sm text-text-secondary">
+              {/* The dot pulses, not the text: fading text drops below the contrast minimum. */}
+              <span aria-hidden className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />
               {t("running")}
             </p>
           ) : active.status === "failed" ? (

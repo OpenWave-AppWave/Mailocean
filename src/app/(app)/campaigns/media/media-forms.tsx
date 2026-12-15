@@ -1,12 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { runLong } from "@/lib/run-long";
 import { deleteMediaAction, uploadMediaAction } from "./actions";
 
 export function UploadForm() {
@@ -39,6 +41,37 @@ export function UploadForm() {
         <FormMessage error={state && !state.ok ? errors(state.error) : null} success={state?.ok ? t("uploaded") : null} />
       </div>
     </form>
+  );
+}
+
+/** Asks the AI to describe an image again (or for the first time, e.g. after the OpenAI key was added). */
+export function DescribeMedia({ id, name, described }: { id: string; name: string; described: boolean }) {
+  const t = useTranslations("campaigns.media");
+  const errors = useTranslations("campaigns.errors");
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="grid gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="justify-self-start"
+        pending={pending}
+        aria-label={t(described ? "describeAgainLabel" : "describeLabel", { name })}
+        onClick={() =>
+          start(async () => {
+            const result = await runLong("describeMedia", id);
+            setError(result.ok ? null : errors(result.error));
+            if (result.ok) router.refresh();
+          })
+        }
+      >
+        {pending ? t("describing") : t(described ? "describeAgain" : "describe")}
+      </Button>
+      {error && <FormMessage error={error} />}
+    </div>
   );
 }
 
