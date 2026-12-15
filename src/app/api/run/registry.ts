@@ -1,4 +1,4 @@
-import { aiDraftAction, aiRewriteStepAction, regenerateLineAction, sendTestAction } from "@/app/(app)/campaigns/actions";
+import { aiDraftAction, previewAction, aiRewriteStepAction, regenerateLineAction, sendTestAction } from "@/app/(app)/campaigns/actions";
 import { describeMediaAction } from "@/app/(app)/campaigns/media/actions";
 import { importChunkAction, saveContactAction } from "@/app/(app)/contacts/actions";
 import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
@@ -13,6 +13,7 @@ import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/
  */
 export const LONG_ACTIONS = {
   aiDraft: aiDraftAction,
+  preview: previewAction,
   aiRewriteStep: aiRewriteStepAction,
   describeMedia: describeMediaAction,
   regenerateLine: regenerateLineAction,

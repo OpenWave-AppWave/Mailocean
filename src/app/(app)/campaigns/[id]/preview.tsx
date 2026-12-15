@@ -194,9 +194,10 @@ export function LivePreview({
     if (!contactId) return;
     let live = true;
     const timer = setTimeout(async () => {
-      const result = await previewAction(campaignId, contactId, mailboxes[0]?.id ?? null, JSON.parse(json));
-      // A refused render (rate limit) keeps the last one on screen.
-      if (live && result) setRendered({ for: contactId, result });
+      // Through /api/run: Server Actions run one at a time per tab, and a render every 700 ms would hold up saves.
+      const result = await runLong("preview", campaignId, contactId, mailboxes[0]?.id ?? null, JSON.parse(json));
+      // A refused or failed render keeps the last one on screen.
+      if (live && result && !("ok" in result)) setRendered({ for: contactId, result });
     }, 700);
     return () => {
       live = false;
