@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { mailboxCampaigns } from "@/lib/campaigns";
 import { DAILY_CAP } from "@/lib/mail-discovery";
 import { getMailbox } from "@/lib/mailboxes";
 import { requireMember } from "@/lib/session";
@@ -9,6 +10,7 @@ import { MailboxStatusBadge } from "../status-badge";
 import { warmupStatus } from "@/lib/warmup";
 import { MicrosoftReconnect } from "../microsoft-connect";
 import { EditMailboxForm, MailboxControls } from "./mailbox-forms";
+import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
 
 export async function generateMetadata({ params }: PageProps<"/mailboxes/[id]">): Promise<Metadata> {
@@ -25,7 +27,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const microsoftResult = typeof back === "string" && /^[a-z_]{2,40}$/.test(back) ? back : undefined;
   await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [mailbox, warmup, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), getTranslations(), getFormatter()]);
+  const [mailbox, warmup, campaigns, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), mailboxCampaigns(id), getTranslations(), getFormatter()]);
   if (!mailbox || !warmup) notFound();
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
@@ -56,6 +58,15 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         </div>
         <MailboxControls id={mailbox.id} email={mailbox.email} paused={mailbox.paused} />
         {mailbox.provider === "microsoft" && <MicrosoftReconnect mailboxId={mailbox.id} email={mailbox.email} result={microsoftResult} />}
+      </section>
+      <section aria-labelledby="campaigns-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <div className="grid gap-1">
+          <h2 id="campaigns-title" className="text-base font-semibold">
+            {t("mailboxes.campaigns.title")}
+          </h2>
+          <p className="text-sm text-text-secondary">{t("mailboxes.campaigns.intro")}</p>
+        </div>
+        <MailboxCampaigns mailboxId={mailbox.id} campaigns={campaigns} />
       </section>
       <section aria-labelledby="warmup-title" className="glass-dense grid gap-4 rounded-lg p-5">
         <div className="grid gap-1">

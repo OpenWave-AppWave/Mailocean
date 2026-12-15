@@ -1,0 +1,78 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { setMailboxCampaignAction } from "../actions";
+
+type Campaign = { id: string; name: string; status: "draft" | "active" | "paused"; assigned: boolean };
+
+/** The campaigns this mailbox sends for, with adding it to another one and taking it out. */
+export function MailboxCampaigns({ mailboxId, campaigns }: { mailboxId: string; campaigns: Campaign[] }) {
+  const t = useTranslations("mailboxes.campaigns");
+  const tc = useTranslations("campaigns.status");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const assigned = campaigns.filter((c) => c.assigned);
+  const others = campaigns.filter((c) => !c.assigned);
+  const [chosen, setChosen] = useState("");
+  const pick = others.some((c) => c.id === chosen) ? chosen : (others[0]?.id ?? "");
+  const change = (campaignId: string, on: boolean) =>
+    startTransition(async () => {
+      setError(null);
+      const result = await setMailboxCampaignAction(mailboxId, campaignId, on);
+      if (!result.ok) setError(t("failed"));
+    });
+
+  return (
+    <div className="grid gap-4">
+      {assigned.length === 0 ? (
+        <p className="text-sm text-text-secondary">{t("none")}</p>
+      ) : (
+        <ul className="grid gap-1.5">
+          {assigned.map((c) => (
+            <li key={c.id} className="flex animate-enter flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+                <Link href={`/campaigns/${c.id}`} className="truncate font-medium underline-offset-2 hover:underline">
+                  {c.name}
+                </Link>
+                <span className="text-xs text-text-secondary">{tc(c.status)}</span>
+              </span>
+              <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => change(c.id, false)} aria-label={t("removeFrom", { name: c.name })}>
+                {t("remove")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (pick) change(pick, true);
+          }}
+        >
+          <div className="grid min-w-56 flex-1 gap-1.5">
+            <Label htmlFor="mailbox-campaign">{t("addLabel")}</Label>
+            <NativeSelect id="mailbox-campaign" value={pick} onChange={(e) => setChosen(e.target.value)}>
+              {others.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {tc(c.status)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button type="submit" variant="secondary" pending={pending}>
+            {t("add")}
+          </Button>
+        </form>
+      )}
+      {error && <FormMessage error={error} />}
+    </div>
+  );
+}

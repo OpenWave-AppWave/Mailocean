@@ -176,6 +176,13 @@
       "when": 1797171908850,
       "tag": "0024_boring_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797314739322,
+      "tag": "0025_young_hawkeye",
+      "breakpoints": true
     }
   ]
 }

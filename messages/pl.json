@@ -67,7 +67,10 @@
     "self": "Tej operacji nie można wykonać na własnym koncie.",
     "inactive": "To konto jest dezaktywowane.",
     "unauthorized": "Twoja sesja wygasła. Zaloguj się ponownie.",
-    "signed_in": "Wyloguj się, aby przyjąć zaproszenie."
+    "signed_in": "Wyloguj się, aby przyjąć zaproszenie.",
+    "reset_rate_limited": "Za dużo prób. Spróbuj ponownie za 15 minut.",
+    "reset_invalid": "Link jest już nieważny. Poproś o nowy.",
+    "smtp_password_required": "Podaj hasło: zmienił się serwer albo login."
   },
   "signIn": {
     "title": "Zaloguj się",
@@ -75,7 +78,8 @@
     "submit": "Zaloguj",
     "submitting": "Logowanie…",
     "invalid": "Nieprawidłowy e-mail lub hasło.",
-    "tooMany": "Za dużo prób. Spróbuj ponownie za {seconds} s."
+    "tooMany": "Za dużo prób. Spróbuj ponownie za {seconds} s.",
+    "forgot": "Nie pamiętasz hasła?"
   },
   "team": {
     "title": "Zespół",
@@ -139,7 +143,11 @@
         "member_reactivated": "Członek przywrócony",
         "api_key_saved": "Zapisano klucz API",
         "api_key_removed": "Usunięto klucz API",
-        "ai_model_changed": "Zmieniono model AI"
+        "ai_model_changed": "Zmieniono model AI",
+        "password_reset_requested": "Prośba o reset hasła",
+        "password_reset": "Reset hasła przez e-mail",
+        "smtp_saved": "Zapisano serwer poczty systemowej",
+        "smtp_removed": "Usunięto serwer poczty systemowej"
       },
       "system": "System"
     }
@@ -251,7 +259,8 @@
       "port_not_allowed": "niedozwolony port",
       "connection_failed": "nie udało się połączyć",
       "sender_refused": "serwer odrzuca tę skrzynkę jako nadawcę (limit lub blokada konta)",
-      "oauth_expired": "logowanie Microsoft wygasło albo zostało cofnięte (połącz ponownie z Microsoft); możliwe też, że SMTP AUTH jest wyłączony dla tej skrzynki"
+      "oauth_expired": "logowanie Microsoft wygasło albo zostało cofnięte (połącz ponownie z Microsoft); możliwe też, że SMTP AUTH jest wyłączony dla tej skrzynki",
+      "not_configured": "poczta systemowa nie jest skonfigurowana"
     },
     "errors": {
       "already_connected": "Ta skrzynka jest już podłączona.",
@@ -358,6 +367,16 @@
       "closeWindow": "Możesz zamknąć to okno.",
       "notConfigured": "Skrzynki Microsoft 365 wymagają aplikacji Microsoft (jednorazowa konfiguracja).",
       "toIntegrations": "Ustaw ją w Integracjach →"
+    },
+    "campaigns": {
+      "title": "Kampanie",
+      "intro": "Kampanie, z których wysyła ta skrzynka. Usunięcie jej z trwającej kampanii zatrzymuje wysyłanie z niej kolejnych kroków.",
+      "none": "Nie jest jeszcze w żadnej kampanii.",
+      "addLabel": "Dodaj do kampanii",
+      "add": "Dodaj",
+      "remove": "Usuń",
+      "removeFrom": "Usuń z kampanii {name}",
+      "failed": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie."
     }
   },
   "domains": {
@@ -836,7 +855,16 @@
       "noMailboxes": "Nie ma jeszcze skrzynek.",
       "perDay": "{count}/dzień",
       "paused": "wstrzymana",
-      "broken": "nie działa"
+      "broken": "nie działa",
+      "search": "Szukaj skrzynek",
+      "searchPlaceholder": "Adres, nazwa lub domena",
+      "selectAll": "Zaznacz wszystkie",
+      "selectShown": "Zaznacz widoczne",
+      "clearAll": "Odznacz wszystkie",
+      "clearShown": "Odznacz widoczne",
+      "selected": "{count, plural, =0 {Nie wybrano skrzynek} one {Wybrano # skrzynkę} few {Wybrano # skrzynki} many {Wybrano # skrzynek} other {Wybrano # skrzynki}} · do {perDay} maili dziennie",
+      "wholeDomain": "Cała domena {domain}",
+      "noMatch": "Żadna skrzynka nie pasuje."
     },
     "schedule": {
       "title": "Harmonogram",
@@ -1320,6 +1348,34 @@
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. Dla własnej organizacji możesz od razu kliknąć „Grant admin consent”."
       },
       "redirect": "Redirect URI"
+    },
+    "smtp": {
+      "title": "Poczta systemowa (SMTP)",
+      "intro": "Serwer, przez który MailOcean wysyła własne wiadomości: linki do resetu hasła. Użyj usługi transakcyjnej (Postmark, Amazon SES, Brevo, Mailgun) albo skrzynki przeznaczonej do tego, nie skrzynki do cold maili.",
+      "on": "Skonfigurowano",
+      "off": "Nie skonfigurowano: reset hasła przez e-mail jest wyłączony",
+      "fields": {
+        "host": "Serwer SMTP",
+        "port": "Port",
+        "username": "Login",
+        "password": "Hasło",
+        "fromEmail": "Adres nadawcy",
+        "fromName": "Nazwa nadawcy"
+      },
+      "passwordKeep": "Zostaw puste, żeby zachować zapisane hasło (tylko dla tego samego serwera i loginu).",
+      "fromHelp": "Dostawca musi dopuszczać ten adres (zweryfikowany nadawca lub domena).",
+      "save": "Sprawdź i zapisz",
+      "saved": "Zalogowano do serwera i zapisano.",
+      "removed": "Usunięto. Reset hasła przez e-mail jest wyłączony.",
+      "remove": "Usuń",
+      "connection": "Nie zapisano: {reason}.",
+      "invalid": "Sprawdź pole „{field}”.",
+      "test": {
+        "send": "Wyślij mi test",
+        "sent": "Wysłano test na {email}.",
+        "subject": "Wiadomość testowa MailOcean",
+        "body": "To test z MailOcean. Poczta systemowa (linki do resetu hasła) wychodzi przez ten serwer."
+      }
     }
   },
   "prospects": {
@@ -1442,5 +1498,27 @@
       "confirmBody": "Każda firma stanie się kontaktem z adresem w jej własnej domenie (albo pierwszym znalezionym) i danymi z Map."
     },
     "showAdded": "Pokaż je w kontaktach →"
+  },
+  "passwordReset": {
+    "title": "Reset hasła",
+    "subtitle": "Podaj adres e-mail konta. Jeśli należy do członka zespołu, wyślemy link do ustawienia nowego hasła.",
+    "notConfigured": "Reset hasła przez e-mail nie jest skonfigurowany. Poproś kogoś z zespołu o hasło tymczasowe (strona Zespół).",
+    "send": "Wyślij link",
+    "sending": "Wysyłanie…",
+    "sent": "Jeśli ten adres należy do konta MailOcean, link jest w drodze. Działa raz, przez 1 godzinę. Sprawdź też spam.",
+    "toSignIn": "Wróć do logowania",
+    "resetTitle": "Ustaw nowe hasło",
+    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone.",
+    "newPassword": "Nowe hasło",
+    "repeat": "Powtórz nowe hasło",
+    "save": "Zapisz i zaloguj",
+    "saving": "Zapisywanie…",
+    "invalidTitle": "Link jest już nieważny",
+    "invalidBody": "Link został użyty, zastąpiony nowszym albo ma więcej niż 1 godzinę.",
+    "again": "Poproś o nowy link",
+    "mail": {
+      "subject": "Reset hasła do MailOcean",
+      "body": "Ktoś (mamy nadzieję, że Ty) poprosił o reset hasła do Twojego konta MailOcean.\n\nUstaw nowe hasło tutaj. Link działa raz, przez 1 godzinę:\n{url}\n\nJeśli to nie Ty, zignoruj tę wiadomość: hasło się nie zmieni."
+    }
   }
 }

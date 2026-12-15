@@ -125,6 +125,34 @@ export async function saveAudience(id: string, listIds: string[], mailboxIds: st
   return { ok: true };
 }
 
+/** Every campaign, marking those that send from this mailbox (feature 021: assigning from the mailbox page). */
+export async function mailboxCampaigns(mailboxId: string) {
+  return db
+    .select({
+      id: campaign.id,
+      name: campaign.name,
+      status: campaign.status,
+      assigned: sql<boolean>`exists (select 1 from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id" and cm.mailbox_id = ${mailboxId})`,
+    })
+    .from(campaign)
+    .orderBy(asc(sql`lower(${campaign.name})`));
+}
+
+/** Adds a mailbox to a campaign's sending mailboxes or takes it out; same effect as the campaign's checkbox. */
+export async function setCampaignMailbox(campaignId: string, mailboxId: string, assigned: boolean): Promise<Result> {
+  const [[found], [box]] = await Promise.all([
+    db.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, campaignId)),
+    db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.id, mailboxId)),
+  ]);
+  if (!found || !box) return { ok: false, error: "not_found" };
+  await db.transaction(async (tx) => {
+    if (assigned) await tx.insert(campaignMailbox).values({ campaignId, mailboxId }).onConflictDoNothing();
+    else await tx.delete(campaignMailbox).where(and(eq(campaignMailbox.campaignId, campaignId), eq(campaignMailbox.mailboxId, mailboxId)));
+    await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, campaignId));
+  });
+  return { ok: true };
+}
+
 /**
  * Saves the whole sequence, keeping the ids of steps and variants that still exist (sends and statistics
  * refer to them) and inserting or deleting the rest, in one transaction. Ids from another campaign are refused.

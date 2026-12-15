@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { account, accountEvent, invite, session, user } from "@/db/schema";
+import { account, accountEvent, invite, passwordReset, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
 
 const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
+const RESET_TTL_MS = 60 * 60 * 1000;
 // Serialises member status changes so two members cannot deactivate each other at the same moment.
 const MEMBER_STATUS_LOCK = 7_310_001;
 
@@ -147,6 +148,56 @@ async function setCredentialPassword(tx: Tx, userId: string, password: string) {
     .update(account)
     .set({ password: await hashPassword(password), updatedAt: new Date() })
     .where(and(eq(account.userId, userId), eq(account.providerId, "credential")));
+  // Any password change ends reset links still in someone's mailbox.
+  await tx.delete(passwordReset).where(eq(passwordReset.userId, userId));
+}
+
+/**
+ * Creates a one-hour reset link for an active member, replacing their previous one. Returns null for an unknown or
+ * deactivated address; the caller answers the same either way.
+ */
+export async function requestPasswordReset(email: string, ip = "cli"): Promise<{ token: string; email: string } | null> {
+  const normalized = normalizeEmail(email);
+  return db.transaction(async (tx) => {
+    // Locked so two requests at once still leave one open link.
+    const [member] = await tx.select({ id: user.id, deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.email, normalized)).for("update");
+    if (!member || member.deactivatedAt) return null;
+    const now = new Date();
+    await tx.delete(passwordReset).where(sql`${passwordReset.userId} = ${member.id} or ${passwordReset.expiresAt} < ${now}`);
+    const { token, tokenHash } = createInviteToken();
+    await tx.insert(passwordReset).values({ userId: member.id, tokenHash, expiresAt: new Date(now.getTime() + RESET_TTL_MS) });
+    // The visitor's address makes a reset requested by someone else traceable.
+    await tx.insert(accountEvent).values({ type: "password_reset_requested", targetUserId: member.id, email: normalized, detail: ip });
+    return { token, email: normalized };
+  });
+}
+
+/** The address behind an open, unexpired reset link of an active member, or null. */
+export async function findOpenReset(token: string) {
+  const [found] = await db
+    .select({ email: user.email })
+    .from(passwordReset)
+    .innerJoin(user, eq(user.id, passwordReset.userId))
+    .where(and(eq(passwordReset.tokenHash, hashInviteToken(token)), gt(passwordReset.expiresAt, new Date()), isNull(user.deactivatedAt)));
+  return found ?? null;
+}
+
+/** Consumes the link and sets the password; every session of the member ends (a stolen one included). */
+export async function resetPassword(token: string, password: string, ip = "cli"): Promise<Result<{ email: string }>> {
+  return db.transaction(async (tx) => {
+    const [link] = await tx
+      .delete(passwordReset)
+      .where(and(eq(passwordReset.tokenHash, hashInviteToken(token)), gt(passwordReset.expiresAt, new Date())))
+      .returning({ userId: passwordReset.userId });
+    if (!link) return { ok: false, error: "reset_invalid" };
+    const [member] = await tx.select({ email: user.email, deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, link.userId)).for("update");
+    if (!member || member.deactivatedAt) return { ok: false, error: "reset_invalid" };
+    await setCredentialPassword(tx, link.userId, password);
+    await tx.update(user).set({ mustChangePassword: false }).where(eq(user.id, link.userId));
+    await tx.delete(session).where(eq(session.userId, link.userId));
+    await tx.insert(accountEvent).values({ type: "password_reset", actorId: link.userId, targetUserId: link.userId, detail: ip });
+    return { ok: true, email: member.email };
+  });
 }
 
 /** Generates a temporary password, ends every session of the target and forces a change at next sign-in. */
@@ -181,6 +232,8 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
       .returning({ id: user.id });
     if (!target) return { ok: false, error: "not_found" };
     await tx.delete(session).where(eq(session.userId, targetId));
+    // A link requested before the deactivation must not work again after a reactivation.
+    await tx.delete(passwordReset).where(eq(passwordReset.userId, targetId));
     const revoked = await tx
       .update(invite)
       .set({ revokedAt: new Date(), revokedById: actorId })

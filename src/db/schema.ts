@@ -52,8 +52,27 @@ export const ACCOUNT_EVENT_TYPES = [
   "api_key_saved",
   "api_key_removed",
   "ai_model_changed",
+  "password_reset_requested",
+  "password_reset",
+  "smtp_saved",
+  "smtp_removed",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
+
+/** A "forgot password" link (feature 021): only the SHA-256 of the token is stored; one open link per member. */
+export const passwordReset = pgTable(
+  "password_reset",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+  },
+  (table) => [index("password_reset_user_idx").on(table.userId)],
+);
 
 /** Append-only: a trigger in the migration rejects UPDATE and DELETE. */
 export const accountEvent = pgTable(
@@ -761,7 +780,7 @@ export const appSecret = pgTable(
   (table) => [check("app_secret_name_check", sql`${table.name} in ('openai', 'apify', 'apollo', 'hubspot', 'spamhaus', 'microsoft_client_id', 'microsoft_client_secret')`)],
 );
 
-export const SETTING_NAMES = ["openai_model", "env_imported"] as const;
+export const SETTING_NAMES = ["openai_model", "env_imported", "system_smtp"] as const;
 
 /** Plain (non-secret) settings changed from the panel, such as the AI model (feature 017). */
 export const appSetting = pgTable(
@@ -772,7 +791,7 @@ export const appSetting = pgTable(
     updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported')`)],
+  (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported', 'system_smtp')`)],
 );
 
 /** One row per integration ("hubspot"): settings, sync cursors and the last result. Tokens live in `app_secret` or the environment. */

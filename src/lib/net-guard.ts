@@ -40,6 +40,9 @@ if (process.env.INSECURE_MAIL_TEST_HOSTS) {
   console.warn(`INSECURE_MAIL_TEST_HOSTS is set (${process.env.INSECURE_MAIL_TEST_HOSTS}): never use this in production`);
 }
 
+/** A DNS host name as members type it for mail servers (lower case). */
+export const HOSTNAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
 const PORTS = { smtp: [465, 587], imap: [993, 143] } as const;
 
 export function assertMailPort(kind: keyof typeof PORTS, host: string, port: number) {

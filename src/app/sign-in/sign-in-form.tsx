@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
@@ -8,7 +9,7 @@ import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
-export function SignInForm({ next }: { next: string }) {
+export function SignInForm({ next, canReset }: { next: string; canReset: boolean }) {
   const t = useTranslations();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,11 @@ export function SignInForm({ next }: { next: string }) {
       <Button pending={pending} type="submit">
         {pending ? t("signIn.submitting") : t("signIn.submit")}
       </Button>
+      {canReset && (
+        <Link href="/forgot-password" className="justify-self-center text-sm text-text-secondary underline-offset-2 hover:underline">
+          {t("signIn.forgot")}
+        </Link>
+      )}
     </form>
   );
 }

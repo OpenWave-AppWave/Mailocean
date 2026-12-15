@@ -85,9 +85,9 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
   await page.getByRole("button", { name: "Test now" }).click();
   await expect(page.getByText("Test finished.")).toBeVisible();
   await page.getByRole("button", { name: "Pause" }).click();
-  await expect(page.getByText("Paused")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Status" }).getByText("Paused")).toBeVisible();
   await page.getByRole("button", { name: "Resume" }).click();
-  await expect(page.getByText("Working")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Status" }).getByText("Working")).toBeVisible();
 
   const domain = email.split("@")[1];
   await page.getByRole("link", { name: `Authentication of ${domain}` }).click();
