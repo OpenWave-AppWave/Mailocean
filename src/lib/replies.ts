@@ -8,7 +8,11 @@ import { db } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
-import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, textForAi } from "@/lib/reply-parse";
+import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
+import { isReportMailbox, isReportSubject, parseAggregate, storeReport, unpackReport } from "@/lib/dmarc";
+import { guardAfterBounce } from "@/lib/send-guard";
+import { startOfDay } from "@/lib/time";
+import { contactTimeZone } from "@/lib/time-zones";
 import type { Result } from "@/lib/team";
 import { offerValue, VALUE_CATEGORIES, type ValueOpener, valuePendingSql, withdrawValue } from "@/lib/value-message";
 
@@ -36,13 +40,20 @@ const databaseUnavailable = (error: unknown) => /^(08|53|57)|^E(CONNREFUSED|CONN
 const CONTACT_LIMIT = 2 * 1024 * 1024;
 // Bounce reports and messages that only quote our Message-ID can come from anyone: keep them small.
 const OTHER_LIMIT = 256 * 1024;
+// DMARC aggregate reports are compressed XML attachments, a few kilobytes to a few megabytes.
+const REPORT_LIMIT = 5 * 1024 * 1024;
 
-/** Polls every working mailbox that has sent campaign mail, then classifies what is waiting. */
+/** Polls every working mailbox that has sent campaign mail or receives DMARC reports, then classifies what is waiting. */
 export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifier: Classifier = classifyReply, signal?: AbortSignal) {
   const boxes = await db
     .select({ id: mailbox.id })
     .from(mailbox)
-    .where(and(eq(mailbox.status, "ok"), sql`exists (select 1 from ${sentMessage} s where s.mailbox_id = "mailbox"."id")`));
+    .where(
+      and(
+        eq(mailbox.status, "ok"),
+        sql`(exists (select 1 from ${sentMessage} s where s.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`,
+      ),
+    );
   const summary = { mailboxes: 0, stored: 0, failed: 0 };
   let next = 0;
   const lane = async () => {
@@ -68,7 +79,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
   const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
   if (!box) return 0;
   const [first] = await db.select({ at: sql<Date>`min(${sentMessage.sentAt})` }).from(sentMessage).where(eq(sentMessage.mailboxId, boxId));
-  const since = first?.at ? new Date(first.at) : new Date();
+  const reports = await isReportMailbox(box.email);
+  // A report mailbox that never sent starts with the last week's reports.
+  const since = first?.at ? new Date(first.at) : new Date(Date.now() - (reports ? 7 * 86_400_000 : 0));
   // Addresses this mailbox wrote to and its own Message-ID domain decide what is worth downloading.
   const recipients = new Set(
     (
@@ -83,7 +96,15 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
   // Mail between our own mailboxes is warm-up (feature 009), never a reply.
   const ours = new Set((await db.select({ email: mailbox.email }).from(mailbox)).map((m) => m.email));
   const filter: MailFilter = (h) =>
-    ours.has(h.from) ? 0 : recipients.has(h.from) ? CONTACT_LIMIT : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds)) ? OTHER_LIMIT : 0;
+    ours.has(h.from)
+      ? 0
+      : reports && isReportSubject(h.subject)
+        ? REPORT_LIMIT
+        : recipients.has(h.from)
+          ? CONTACT_LIMIT
+          : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds))
+            ? OTHER_LIMIT
+            : 0;
 
   let stored = 0;
   try {
@@ -102,7 +123,12 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             return;
           }
           try {
-            if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt)) stored++;
+            if (reports && isReportSubject(parsed.subject ?? "")) {
+              for (const file of parsed.attachments.slice(0, 5)) {
+                const report = parseAggregate(unpackReport(file.content) ?? "");
+                if (report && (await storeReport(report, box.email, m.receivedAt ?? new Date()))) stored++;
+              }
+            } else if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt)) stored++;
           } catch (error) {
             // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
             // comes from the message itself and would fail forever: skip it.
@@ -164,6 +190,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       await db.update(contact).set({ emailStatus: "invalid", updatedAt: new Date() }).where(eq(contact.id, sent.contactId));
       await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(and(eq(campaignContact.contactId, sent.contactId), eq(campaignContact.status, "active")));
     }
+    // Only permanent reports count for the limits: a report can be forged, so unknown ones do not pause anything.
+    if (insert.length && status === "permanent") await guardAfterBounce({ mailboxId: sent.mailboxId, campaignId: sent.campaignId });
     return insert.length > 0;
   }
 
@@ -206,7 +234,27 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     .returning({ id: reply.id });
   if (insert.length === 0) return false;
   if (!auto) await stopForReply(enrolment.campaignId, enrolment.contactId, verified);
+  else if (enrolment.campaignContactId) await postponeUntilBack(enrolment.campaignContactId, text, receivedAt);
   return true;
+}
+
+/** An out-of-office reply with a return date moves the next step to the business day after it (feature 025). */
+async function postponeUntilBack(campaignContactId: string, text: string, receivedAt: Date) {
+  const back = returnDate(text, receivedAt);
+  if (!back) return;
+  const [row] = await db
+    .select({ zone: campaign.timeZone, fields: contact.customFields })
+    .from(campaignContact)
+    .innerJoin(campaign, eq(campaign.id, campaignContact.campaignId))
+    .innerJoin(contact, eq(contact.id, campaignContact.contactId))
+    .where(eq(campaignContact.id, campaignContactId));
+  if (!row) return;
+  // Midnight of that day where the recipient is; the campaign window then picks the hour.
+  const resume = startOfDay(contactTimeZone(row.fields)?.zone ?? row.zone, new Date(back.getTime() + 12 * 3_600_000));
+  await db
+    .update(campaignContact)
+    .set({ nextSendAt: sql`greatest(${campaignContact.nextSendAt}, ${resume})` })
+    .where(and(eq(campaignContact.id, campaignContactId), eq(campaignContact.status, "active")));
 }
 
 async function sentFor(ids: string[], mailboxId: string) {

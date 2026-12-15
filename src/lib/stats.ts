@@ -1,5 +1,6 @@
 import { asc, eq, sql, type SQL } from "drizzle-orm";
 import { campaignStep, campaignVariant } from "@/db/schema";
+import { dmarcFailures } from "@/lib/dmarc";
 import { db } from "@/lib/db";
 import { LEAD_CATEGORIES } from "@/lib/replies";
 import { startOfDay } from "@/lib/time";
@@ -116,8 +117,8 @@ async function totals(scope: Scope, from: Date, to: Date): Promise<Totals> {
   const [out] = await rows<{ sent: number; contacted: number; rejected: number; failed: number }>(sql`
     select count(*) filter (where s.status = 'sent') as sent,
       count(*) filter (where s.status = 'sent' and s.step_index = 0) as contacted,
-      count(*) filter (where s.status = 'failed' and s.error = 'bounce') as rejected,
-      count(*) filter (where s.status = 'failed' and s.error is distinct from 'bounce') as failed
+      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected,
+      count(*) filter (where s.status = 'failed' and (s.error is null or s.error not like 'smtp_5%')) as failed
     from sent_message s where s.sent_at >= ${from} and s.sent_at < ${to} ${scoped(scope, "s")}`);
   const [back] = await rows<{ replied: number; positive: number; hard: number; soft: number }>(sql`
     select count(distinct r.contact_id) filter (where r.kind = 'reply') as replied,
@@ -166,7 +167,7 @@ export async function series(scope: Scope, range: Range) {
     range.weekly ? sql`to_char(date_trunc('week', ${local(column)}), 'YYYY-MM-DD')` : sql`to_char(${local(column)}, 'YYYY-MM-DD')`;
   const out = await rows<{ b: string; sent: number; bounced: number }>(sql`
     select ${bucket("s.sent_at")} as b, count(*) filter (where s.status = 'sent') as sent,
-      count(*) filter (where s.status = 'failed' and s.error = 'bounce') as bounced
+      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as bounced
     from sent_message s where s.sent_at >= ${range.from} and s.sent_at < ${range.to} ${scoped(scope, "s")} group by 1`);
   const back = await rows<{ b: string; replied: number; bounced: number }>(sql`
     select ${bucket("r.received_at")} as b, count(*) filter (where r.kind = 'reply') as replied, count(*) filter (where r.kind = 'bounce') as bounced
@@ -210,7 +211,7 @@ export async function campaignTable(scope: Scope, range: Range) {
     select c.id, c.name, c.status,
       count(*) filter (where s.status = 'sent') as sent,
       count(*) filter (where s.status = 'sent' and s.step_index = 0) as contacted,
-      count(*) filter (where s.status = 'failed' and s.error = 'bounce') as rejected
+      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected
     from sent_message s join campaign c on c.id = s.campaign_id
     where s.sent_at >= ${range.from} and s.sent_at < ${range.to} ${scoped(scope, "s")}
     group by c.id order by 4 desc, lower(c.name) limit 200`);
@@ -246,7 +247,7 @@ export async function mailboxTable(scope: Scope, range: Range) {
   const list = await rows<{ id: string; email: string; paused: boolean; status: string; sent: number; rejected: number }>(sql`
     select m.id, m.email, m.paused, m.status,
       count(*) filter (where s.status = 'sent') as sent,
-      count(*) filter (where s.status = 'failed' and s.error = 'bounce') as rejected
+      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected
     from sent_message s join mailbox m on m.id = s.mailbox_id
     where s.sent_at >= ${range.from} and s.sent_at < ${range.to} ${scoped(scope, "s")}
     group by m.id order by 5 desc, m.email limit 500`);
@@ -430,13 +431,24 @@ export async function variantStats(campaignId: string, range?: { from: Date; to:
   return list;
 }
 
+/** Sends to addresses the verification service called catch-all or unknown, and their hard bounces (feature 025). */
+async function riskySends(scope: Scope, from: Date, to: Date) {
+  const [out] = await rows<{ sent: number; bounced: number }>(sql`
+    select count(*) filter (where s.status = 'sent') as sent,
+      count(*) filter (where (s.status = 'failed' and s.error like 'smtp_5%') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body is distinct from 'Delivery status: temporary')) as bounced
+    from sent_message s join contact c on c.id = s.contact_id
+    where c.verification in ('catch_all', 'unknown') and s.sent_at >= ${from} and s.sent_at < ${to} ${scoped(scope, "s")}`);
+  return { sent: num(out.sent), bounced: num(out.bounced) };
+}
+
 // ---- Alerts
 
 export type Alert =
   | { kind: "bounce_rate"; rate: number; sent: number }
   | { kind: "mailbox_bounce"; id: string; email: string; rate: number; paused: boolean }
   | { kind: "mailbox_spam"; id: string; email: string; rate: number; paused: boolean }
-  | { kind: "reply_drop"; now: number; before: number };
+  | { kind: "reply_drop"; now: number; before: number }
+  | { kind: "dmarc_fail"; id: string; domain: string; failed: number; messages: number };
 
 // Thresholds: mailbox providers start filtering around 2–5 % bounces; a warm-up spam share above 20 % means trouble.
 const BOUNCE_ALERT = 0.03;
@@ -483,7 +495,10 @@ export async function statsReport(scope: Scope, range: Range) {
     title: await segmentTable(scope, range, "title"),
   };
   const variants = scope.campaignId ? await variantStats(scope.campaignId, range) : [];
+  const risky = await riskySends(scope, range.from, range.to);
   const flags = alerts(current, previous, mailboxes);
+  // DMARC failures concern whole domains: the team-wide view only.
+  if (!scope.campaignId && !scope.mailboxId) for (const d of await dmarcFailures()) flags.push({ kind: "dmarc_fail", id: d.id, domain: d.name, failed: d.failed, messages: d.messages });
   if (scope.mailboxId && mailboxWarmup) {
     const placed = mailboxWarmup.inbox + mailboxWarmup.spam + mailboxWarmup.missing;
     if (placed >= 10 && (mailboxWarmup.spam + mailboxWarmup.missing) / placed > SPAM_ALERT) flags.push({ kind: "mailbox_spam", id: scope.mailboxId, email: "", rate: (mailboxWarmup.spam + mailboxWarmup.missing) / placed, paused: false });
@@ -501,6 +516,7 @@ export async function statsReport(scope: Scope, range: Range) {
     members,
     segments,
     variants,
+    risky,
     alerts: flags,
   };
 }

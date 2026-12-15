@@ -13,6 +13,7 @@ import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
 import { SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
+import { verifierError } from "@/lib/verification";
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireMember();
@@ -21,12 +22,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [settings, keys, model, models, smtp, t, format] = await Promise.all([
+  const [settings, keys, model, models, smtp, verifier, t, format] = await Promise.all([
     hubspotSettings(),
     secretStatus(),
     aiModelStatus(),
     listModels(),
     smtpStatus(),
+    verifierError(),
     getTranslations("integrations"),
     getFormatter(),
   ]);
@@ -62,6 +64,10 @@ export default async function IntegrationsPage() {
                 set: k.set,
                 last4: k.last4,
                 changed: k.updatedAt ? t("keys.changed", { name: k.updatedBy ?? t("keys.system"), date: format.dateTime(k.updatedAt, { dateStyle: "medium", timeStyle: "short" }) }) : null,
+                warning:
+                  k.name === "millionverifier" && k.set && verifier
+                    ? t(`keys.verifierErrors.${verifier.error}`, { date: format.dateTime(new Date(verifier.at), { dateStyle: "medium", timeStyle: "short" }) })
+                    : null,
               }}
             />
           ))}

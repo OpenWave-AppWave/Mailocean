@@ -40,7 +40,7 @@ test("a mailbox is stored only after both logins succeed", async ({ page }) => {
   await expect(page).toHaveURL(/\/mailboxes$/);
   const row = page.getByRole("row", { name: new RegExp(email.replace(".", "\\.")) });
   await expect(row.getByText("Working")).toBeVisible();
-  await expect(row.getByText("0 / 30")).toBeVisible();
+  await expect(row.getByText("0 / 10")).toBeVisible();
 });
 
 test("internal hosts, disallowed ports and Microsoft mailboxes are refused", async ({ page }) => {

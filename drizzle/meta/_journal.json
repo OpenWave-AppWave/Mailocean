@@ -197,6 +197,13 @@
       "when": 1797325676747,
       "tag": "0027_short_professor_monster",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797329436176,
+      "tag": "0028_wonderful_pestilence",
+      "breakpoints": true
     }
   ]
 }

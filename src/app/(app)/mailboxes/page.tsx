@@ -13,6 +13,7 @@ import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { listMailboxes, MAILBOX_STATES, type MailboxFilters, mailboxDomains, WARMUP_STATES } from "@/lib/mailboxes";
 import { sentTodayByMailbox } from "@/lib/sending";
+import { firstSends, rampFor } from "@/lib/send-guard";
 import { requireMember } from "@/lib/session";
 import { MailboxTable } from "./mailbox-table";
 
@@ -34,10 +35,11 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
     domainId: UUID.test(one(params.domain)) ? one(params.domain) : undefined,
   };
   const filtered = Object.values(filters).some(Boolean);
-  const [mailboxes, domains, sentToday, t, format] = await Promise.all([
+  const [mailboxes, domains, sentToday, started, t, format] = await Promise.all([
     withoutQueryValues(listMailboxes(filters)),
     mailboxDomains(),
     sentTodayByMailbox(),
+    firstSends(),
     getTranslations(),
     getFormatter(),
   ]);
@@ -128,7 +130,8 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
               createdBy: m.createdBy,
               status: m.status,
               paused: m.paused,
-              usage: `${sentToday.get(m.id) ?? 0} / ${m.dailyLimit}`,
+              // Today's limit, which is lower while a new mailbox ramps up (feature 025).
+              usage: `${sentToday.get(m.id) ?? 0} / ${rampFor(m, started.get(m.id) ?? null, new Date()).limit}`,
               domain: m.domain,
               domainId: m.domainId,
               dnsCheck: m.dnsCheck,

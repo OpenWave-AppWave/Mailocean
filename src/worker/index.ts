@@ -10,6 +10,7 @@ import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
+import { verifyPending } from "@/lib/verification";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -58,6 +59,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async (signal) => {
       const s = await withoutQueryValues(runWarmupTick({ signal }));
       return s.sent + s.replied + s.inspected + s.failed ? `sent ${s.sent}, replied ${s.replied}, checked ${s.inspected}, failed ${s.failed}` : null;
+    },
+  },
+  // Address verification every 5 minutes (only with a MillionVerifier key): new contacts and first messages due soon.
+  {
+    name: "verify-contacts",
+    cron: "*/5 * * * *",
+    expireInSeconds: 1800,
+    run: async (signal) => {
+      const s = await withoutQueryValues(verifyPending(undefined, signal));
+      return s && s.checked + s.failed ? `verified ${s.checked}, invalid ${s.invalid}, failed ${s.failed}` : null;
     },
   },
   // Warm-up starts members asked for, every minute: each address is proved with a probe (up to a minute), five at once.

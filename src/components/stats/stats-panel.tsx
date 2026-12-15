@@ -114,7 +114,13 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                   {a.kind === "reply_drop" && t("alerts.replyDrop", { now: pct(a.now), before: pct(a.before) })}
                   {a.kind === "mailbox_bounce" && t("alerts.mailboxBounce", { email: a.email, rate: pct(a.rate) })}
                   {a.kind === "mailbox_spam" && (a.email ? t("alerts.mailboxSpam", { email: a.email, rate: pct(a.rate) }) : t("alerts.thisMailboxSpam", { rate: pct(a.rate) }))}
+                  {a.kind === "dmarc_fail" && t("alerts.dmarcFail", { domain: a.domain, failed: a.failed, messages: a.messages })}
                 </span>
+                {a.kind === "dmarc_fail" && (
+                  <Link href={`/domains/${a.id}`} className="text-sm font-medium underline underline-offset-2">
+                    {t("alerts.openDomain")}
+                  </Link>
+                )}
                 {(a.kind === "mailbox_bounce" || a.kind === "mailbox_spam") && a.email && !a.paused && <PauseMailbox id={a.id} email={a.email} />}
               </li>
             ))}
@@ -207,6 +213,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                 missing: report.mailboxWarmup.missing,
               })}
             </p>
+          )}
+          {report.risky.sent > 0 && (
+            <p className="text-sm">{t("deliverability.risky", { sent: report.risky.sent, bounced: report.risky.bounced, rate: pct(rate(report.risky.bounced, report.risky.sent)) })}</p>
           )}
           <p className="text-xs text-text-secondary">{t("deliverability.note")}</p>
         </Section>

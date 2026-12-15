@@ -15,7 +15,7 @@ export type DnsCheck = {
   dmarc: { status: CheckStatus; detail?: "multiple_records"; policy?: string };
   blocklists: { surbl: ListStatus; spamhaus: ListStatus };
 };
-export type DnsRecord = { kind: "dkim" | "dmarc" | "spf"; type: "TXT"; name: string; value: string };
+export type DnsRecord = { kind: "dkim" | "dmarc" | "spf" | "dmarc_report"; type: "TXT"; name: string; value: string };
 
 type Dns = { resolveTxt(name: string): Promise<string[][]>; resolve4(name: string): Promise<string[]> };
 const resolver = () => new Resolver({ timeout: 5000, tries: 1 });
@@ -40,6 +40,9 @@ export function suggestedRecords(domain: string, options: { publicKey: string; p
   if (options.provider !== "microsoft") records.unshift({ kind: "dkim", type: "TXT", name: `${DKIM_SELECTOR}._domainkey.${domain}`, value: `v=DKIM1; k=rsa; p=${options.publicKey}` });
   const include = SPF_INCLUDE[options.provider];
   if (include) records.push({ kind: "spf", type: "TXT", name: domain, value: `v=spf1 include:${include} ~all` });
+  // Reports to an address in another domain are only sent when that domain agrees (RFC 7489 §7.1), in its own DNS.
+  const reportDomain = options.dmarcReportEmail?.split("@")[1]?.toLowerCase();
+  if (reportDomain && reportDomain !== domain) records.push({ kind: "dmarc_report", type: "TXT", name: `${domain}._report._dmarc.${reportDomain}`, value: "v=DMARC1" });
   return records;
 }
 

@@ -27,6 +27,7 @@ export type ApolloMatch = {
   emailStatus: string | null;
   linkedinUrl: string | null;
   city: string | null;
+  state: string | null;
   country: string | null;
   company: string | null;
   website: string | null;
@@ -65,6 +66,7 @@ const match = z.object({
   email_status: s,
   linkedin_url: s,
   city: s,
+  state: s,
   country: s,
   organization: z.object({ name: s, website_url: s, industry: s, estimated_num_employees: z.number().nullish() }).nullish(),
 });
@@ -147,6 +149,7 @@ export function apolloClient(key?: string, f: typeof fetch = fetch, wait: (ms: n
                   emailStatus: m.email_status ?? null,
                   linkedinUrl: m.linkedin_url ?? null,
                   city: m.city ?? null,
+                  state: m.state ?? null,
                   country: m.country ?? null,
                   company: m.organization?.name ?? null,
                   website: m.organization?.website_url ?? null,

@@ -8,9 +8,11 @@ import { Wordmark } from "@/components/wave-mark";
 import { dueTaskCount } from "@/lib/crm";
 import { attentionCount } from "@/lib/mailboxes";
 import { unhandledCount } from "@/lib/replies";
+import { autoPaused } from "@/lib/send-guard";
+import Link from "next/link";
 
 export async function AppShell({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
-  const [t, attention, unhandled, due] = await Promise.all([getTranslations(), attentionCount(), unhandledCount(), dueTaskCount(user.id)]);
+  const [t, attention, unhandled, due, paused] = await Promise.all([getTranslations(), attentionCount(), unhandledCount(), dueTaskCount(user.id), autoPaused()]);
   const badges = { mailboxes: attention, inbox: unhandled, crm: due };
   return (
     <div className="flex min-h-dvh">
@@ -35,6 +37,23 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
           <AccountMenu name={user.name} email={user.email} />
         </header>
         <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+          {paused.length > 0 && (
+            <section aria-labelledby="guard-banner" className="mb-5 grid gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
+              <h2 id="guard-banner" className="font-semibold">
+                {t("guard.banner.title")}
+              </h2>
+              <ul className="grid gap-1">
+                {paused.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/${p.kind === "mailbox" ? "mailboxes" : "campaigns"}/${p.id}`} className="font-medium underline underline-offset-2">
+                      {p.label}
+                    </Link>{" "}
+                    {t(`guard.banner.${p.kind}`, { sent: p.pause.sent, bounced: p.pause.bounced, reason: p.pause.reason })}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {children}
         </main>
       </div>

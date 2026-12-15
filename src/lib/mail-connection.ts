@@ -187,7 +187,7 @@ export async function appendToSent(server: MailServer, credentials: Credentials,
 }
 
 export type InboxCursor = { uidValidity: string | null; lastUid: number | null; since: Date };
-export type InboxHeaders = { from: string; messageIds: string[] };
+export type InboxHeaders = { from: string; subject: string; messageIds: string[] };
 /** How many bytes of a message to download (0 = skip it). */
 export type InboxFilter = (h: InboxHeaders) => number;
 export type InboxHandlers = {
@@ -235,7 +235,7 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
             scannedTo = Math.max(scannedTo, m.uid);
             const headerText = m.headers?.toString("utf8") ?? "";
             const ids = [m.envelope?.inReplyTo ?? "", headerText].join(" ").match(/<[^<>\s@\u0000-\u001f]{1,200}@[^<>\s\u0000-\u001f]{1,200}>/g) ?? [];
-            const limit = filter({ from: (m.envelope?.from?.[0]?.address ?? "").toLowerCase(), messageIds: ids });
+            const limit = filter({ from: (m.envelope?.from?.[0]?.address ?? "").toLowerCase(), subject: m.envelope?.subject ?? "", messageIds: ids });
             const date = m.internalDate ? new Date(m.internalDate) : null;
             if (limit > 0) picked.push({ uid: m.uid, limit, receivedAt: date && !Number.isNaN(date.getTime()) ? date : null });
           }

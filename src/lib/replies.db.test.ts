@@ -2,7 +2,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaignContact, contact, mailbox, memberMessage, reply, sentMessage, suppression, valueDraft } from "@/db/schema";
+import { gzipSync } from "node:zlib";
+import { campaignContact, contact, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
+import { dmarcSummary, storeReport } from "@/lib/dmarc";
+import { returnDate } from "@/lib/reply-parse";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, saveValueMessage } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
@@ -34,13 +37,13 @@ afterAll(async () => {
 const raw = (options: ConstructorParameters<typeof MailComposer>[0]) => new MailComposer(options).compile().build();
 
 /** Serves the given messages after the cursor, honouring the filter the way the IMAP fetcher does. */
-function fakeInbox(messages: { from: string; source: Buffer; ids?: string[] }[]) {
+function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[]) {
   const asked: InboxHeaders[] = [];
   const fetcher: Fetcher = async (_box, cursor, filter, handlers) => {
     for (const [i, m] of messages.entries()) {
       const uid = i + 1;
       if (uid <= (cursor.lastUid ?? 0)) continue;
-      const headers = { from: m.from, messageIds: m.ids ?? [] };
+      const headers = { from: m.from, subject: m.subject ?? "", messageIds: m.ids ?? [] };
       asked.push(headers);
       const limit = filter(headers);
       if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt: new Date(Date.now() + 60 * 60_000), truncated: false });
@@ -128,6 +131,45 @@ describe("pollMailbox", () => {
 
     const conversation = await getConversation(replies[0].id);
     expect(conversation?.thread.map((m) => m.from)).toEqual(["us", "them"]);
+  });
+
+  it("moves the next step to the business day after an out-of-office return date", async () => {
+    const d = `ooo-${tag()}.example`;
+    const email = `ola@${d}`;
+    const { campaignId, boxId } = await sentCampaign([email]);
+    const back = new Date(Date.now() + 10 * 86_400_000);
+    const text = `Jestem na urlopie do ${String(back.getUTCDate()).padStart(2, "0")}.${String(back.getUTCMonth() + 1).padStart(2, "0")}.${back.getUTCFullYear()}.`;
+    const { fetcher } = fakeInbox([{ from: email, source: await raw({ from: email, to: "x@y", subject: "Out of office: Pytanie", headers: { "Auto-Submitted": "auto-replied" }, text }) }]);
+    expect(await pollMailbox(boxId, fetcher)).toBe(1);
+    const [row] = await db
+      .select({ nextSendAt: campaignContact.nextSendAt })
+      .from(campaignContact)
+      .innerJoin(contact, eq(contact.id, campaignContact.contactId))
+      .where(and(eq(campaignContact.campaignId, campaignId), eq(contact.email, email)));
+    // The campaign's zone is UTC: midnight of the first business day after the return date.
+    expect(row.nextSendAt).toEqual(returnDate(text, new Date(Date.now() + 60 * 60_000)));
+    expect(row.nextSendAt.getTime()).toBeGreaterThan(back.getTime());
+  });
+
+  it("stores DMARC reports that arrive at a domain's report mailbox", async () => {
+    const { boxId } = await sentCampaign([`dm@dm-${tag()}.example`]);
+    const [box] = await db.select({ email: mailbox.email, domainId: mailbox.domainId }).from(mailbox).where(eq(mailbox.id, boxId));
+    const [domain] = await db.update(sendingDomain).set({ dmarcReportEmail: box.email }).where(eq(sendingDomain.id, box.domainId)).returning({ name: sendingDomain.name });
+    const xml = `<?xml version="1.0"?><feedback><report_metadata><org_name>google.com</org_name><report_id>${tag()}</report_id><date_range><begin>${Math.floor(Date.now() / 1000) - 86_400}</begin><end>${Math.floor(Date.now() / 1000)}</end></date_range></report_metadata><policy_published><domain>${domain.name}</domain></policy_published><record><row><source_ip>198.51.100.7</source_ip><count>12</count><policy_evaluated><disposition>none</disposition><dkim>pass</dkim><spf>fail</spf></policy_evaluated></row><identifiers><header_from>${domain.name}</header_from></identifiers></record><record><row><source_ip>203.0.113.9</source_ip><count>3</count><policy_evaluated><disposition>none</disposition><dkim>fail</dkim><spf>fail</spf></policy_evaluated></row><identifiers><header_from>${domain.name}</header_from></identifiers></record></feedback>`;
+    const subject = `Report domain: ${domain.name} Submitter: google.com Report-ID: 1`;
+    const report = await raw({ from: "noreply-dmarc-support@google.com", to: box.email, subject, text: "", attachments: [{ filename: "report.xml.gz", content: gzipSync(xml) }] });
+    const { fetcher } = fakeInbox([{ from: "noreply-dmarc-support@google.com", subject, source: report }]);
+    expect(await pollMailbox(boxId, fetcher)).toBe(1);
+    const summary = await dmarcSummary(box.domainId);
+    expect(summary).toMatchObject({ reports: 1, messages: 15, passed: 12 });
+    expect(summary.sources.map((s) => [s.ip, s.passed])).toEqual([
+      ["198.51.100.7", 12],
+      ["203.0.113.9", 0],
+    ]);
+    // Only the domain's own report mailbox, and only a finished period, are accepted.
+    const forged = { domain: domain.name, orgName: "evil.example", reportId: tag(), begin: new Date(Date.now() - 86_400_000), end: new Date(), rows: [] };
+    expect(await storeReport(forged, "other@mailbox.example", new Date())).toBe(false);
+    expect(await storeReport({ ...forged, end: new Date(Date.now() + 30 * 86_400_000) }, box.email, new Date())).toBe(false);
   });
 
   it("stops the whole company on request, but not for free mail domains", async () => {

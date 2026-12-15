@@ -67,6 +67,11 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
             {t(`status.${data.status}`)}
           </span>
         </div>
+        {data.status === "paused" && data.autoPause && (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
+            {t("launch.autoPaused", { sent: data.autoPause.sent, bounced: data.autoPause.bounced })}
+          </p>
+        )}
         <LaunchControls campaignId={id} status={data.status} ready={readiness?.ready ?? false} />
         {data.status !== "draft" && (
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

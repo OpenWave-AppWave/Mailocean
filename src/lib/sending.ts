@@ -27,7 +27,10 @@ import type { MailServer } from "@/lib/mail-discovery";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 import { aiLineUsage, pickIndex, renderTemplate } from "@/lib/template";
-import { startOfDay, windowOpen } from "@/lib/time";
+import { guardAfterBounce, rampedLimit } from "@/lib/send-guard";
+import { startOfDay } from "@/lib/time";
+import { contactTimeZone, nextWindowOpen } from "@/lib/time-zones";
+import { verifyBeforeSend } from "@/lib/verification";
 import { unsubscribeToken, verifyUnsubscribeToken } from "@/lib/unsubscribe-token";
 
 // Mailbox limits count the Polish business day, whatever the campaigns' own time zones.
@@ -36,6 +39,8 @@ const LEASE_MS = 10 * 60 * 1000;
 const RETRY_MS = 30 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const SEND_DEADLINE_MS = 60_000;
+// Due enrolments looked at per claim; those outside their recipient's window are moved to its opening.
+const CLAIM_BATCH = 20;
 
 export type OutgoingMail = {
   smtp: MailServer;
@@ -120,6 +125,8 @@ export async function launchCampaign(id: string, locale: "pl" | "en"): Promise<R
     .update(campaign)
     .set({
       status: "active",
+      autoPause: null,
+      guardSince: sql`case when ${campaign.autoPause} is null then ${campaign.guardSince} else now() end`,
       launchedAt: sql`coalesce(${campaign.launchedAt}, now())`,
       unsubscribeText: sql`coalesce(${campaign.unsubscribeText}, ${DEFAULT_UNSUBSCRIBE_TEXT[locale]})`,
       updatedAt: new Date(),
@@ -266,10 +273,8 @@ type CampaignRow = typeof campaign.$inferSelect;
 
 type LineGates = { ready: string[]; settled: string[] };
 
-async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map<string, number>, gates: LineGates, sender: Sender, clock: () => Date) {
+async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<string, number>, gates: LineGates, sender: Sender, clock: () => Date) {
   const at = clock();
-  const open = active.filter((c) => windowOpen(c, at));
-  if (open.length === 0) return null;
   // Reserve the mailbox: only one runner may use it until its gap has passed.
   const previous = await db.select({ nextSendAt: mailbox.nextSendAt }).from(mailbox).where(eq(mailbox.id, boxId));
   const [box] = await db
@@ -279,13 +284,13 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
     .returning();
   if (!box) return null;
   const release = () => db.update(mailbox).set({ nextSendAt: previous[0]?.nextSendAt ?? null }).where(eq(mailbox.id, boxId));
-  if ((await usedToday(boxId, at)) >= box.dailyLimit) {
+  if ((await usedToday(boxId, at)) >= (await rampedLimit(box, at)).limit) {
     await release();
     return null;
   }
 
   const withBudget = open.filter((c) => (budget.get(c.id) ?? 0) > 0).map((c) => c.id);
-  const claimed = await claimNext(box, open.map((c) => c.id), withBudget, gates, at);
+  const claimed = await claimNext(box, open, withBudget, gates, at);
   if (!claimed) {
     await release();
     return null;
@@ -336,6 +341,8 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
   if (!person) return stop("invalid");
   if (person.blocked) return stop("blocked");
   if (person.person.emailStatus !== "valid") return stop("invalid");
+  // Before the first message the address is checked with the verification service (when one is set up).
+  if (enrolment.nextStep === 0 && !(await verifyBeforeSend(person.person))) return stop("invalid");
   const rendered = await renderStep(c.id, person.person, box.displayName, enrolment.nextStep);
   // The line was regenerated between the claim and now: wait for the new one instead of sending a gap.
   if (rendered && !rendered.hasLine && gates.ready.includes(c.id)) {
@@ -410,6 +417,7 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
     await db.update(contact).set({ emailStatus: "invalid", updatedAt: done }).where(eq(contact.id, person.person.id));
     await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(eq(campaignContact.id, enrolment.id));
     await db.update(mailbox).set({ nextSendAt: nextFree }).where(eq(mailbox.id, box.id));
+    await guardAfterBounce({ mailboxId: box.id, campaignId: c.id });
     return "bounced" as const;
   }
   if (outcome.kind === "contact") {
@@ -419,6 +427,8 @@ async function sendFromMailbox(boxId: string, active: CampaignRow[], budget: Map
       .set(attempts >= MAX_ATTEMPTS ? { attempts, status: "stopped", stopReason: "failed" } : { attempts, nextSendAt: new Date(done.getTime() + RETRY_MS) })
       .where(eq(campaignContact.id, enrolment.id));
     await db.update(mailbox).set({ nextSendAt: nextFree }).where(eq(mailbox.id, box.id));
+    // A message refused for good (5xx) counts as a hard bounce for the limits.
+    if (outcome.code.startsWith("smtp_5")) await guardAfterBounce({ mailboxId: box.id, campaignId: c.id });
     return "failed" as const;
   }
   // Not this contact's fault: give the contact back (a new contact may go to another mailbox).
@@ -456,13 +466,17 @@ function lineGate(gates: LineGates) {
   );
 }
 
-async function claimNext(box: MailboxRow, openIds: string[], withBudget: string[], gates: LineGates, at: Date) {
+async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: string[], gates: LineGates, at: Date) {
+  const openIds = open.map((c) => c.id);
   for (let tries = 0; tries < 3; tries++) {
     const claimed = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ cc: campaignContact })
+      const rows = await tx
+        .select({ cc: campaignContact, fields: contact.customFields })
         .from(campaignContact)
         .innerJoin(campaignMailbox, and(eq(campaignMailbox.campaignId, campaignContact.campaignId), eq(campaignMailbox.mailboxId, box.id)))
+        .innerJoin(contact, eq(contact.id, campaignContact.contactId))
+        // Re-checked here: the guard may have paused a campaign earlier in this tick.
+        .innerJoin(campaign, and(eq(campaign.id, campaignContact.campaignId), eq(campaign.status, "active")))
         .where(
           and(
             eq(campaignContact.status, "active"),
@@ -474,10 +488,21 @@ async function claimNext(box: MailboxRow, openIds: string[], withBudget: string[
           ),
         )
         .orderBy(sql`${campaignContact.nextStep} = 0`, asc(campaignContact.nextSendAt))
-        .limit(1)
+        .limit(CLAIM_BATCH)
         .for("update", { of: campaignContact, skipLocked: true });
-      if (!row) return null;
-      const cc = row.cc;
+      // The campaign window counts in the recipient's time zone (the campaign's when unknown). A contact outside it
+      // waits until it opens, so it never blocks the ones behind it.
+      let cc: (typeof rows)[number]["cc"] | undefined;
+      for (const row of rows) {
+        const c = open.find((x) => x.id === row.cc.campaignId) as CampaignRow;
+        const opens = nextWindowOpen(c, contactTimeZone(row.fields)?.zone ?? c.timeZone, at);
+        if (opens.getTime() <= at.getTime()) {
+          cc = row.cc;
+          break;
+        }
+        await tx.update(campaignContact).set({ nextSendAt: opens }).where(eq(campaignContact.id, row.cc.id));
+      }
+      if (!cc) return null;
       const [reserved] = await tx
         .insert(sentMessage)
         .values({
@@ -533,7 +558,7 @@ export async function sendTest(
   if (!box || !c || !person) return { ok: false, error: "not_found" };
   // Tests come out of the same mailbox reputation: only from working mailboxes, within their daily limit.
   if (box.box.paused || box.box.status !== "ok") return { ok: false, error: "mailbox_unavailable" };
-  if ((await usedToday(box.box.id, new Date())) >= box.box.dailyLimit) return { ok: false, error: "mailbox_unavailable" };
+  if ((await usedToday(box.box.id, new Date())) >= (await rampedLimit(box.box, new Date())).limit) return { ok: false, error: "mailbox_unavailable" };
   const rendered = await renderStep(c.id, person, box.box.displayName, input.stepIndex, input.variantIndex);
   if (!rendered) return { ok: false, error: "not_found" };
   const message = composeMessage({

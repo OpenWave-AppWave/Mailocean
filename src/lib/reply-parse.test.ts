@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textForAi, bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, stripQuoted } from "./reply-parse";
+import { textForAi, bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, stripQuoted } from "./reply-parse";
 
 describe("isAutoReply", () => {
   it.each([
@@ -57,4 +57,31 @@ it("ignores Message-IDs with control characters", () => expect(messageIds("<a\u0
 it("keeps only new text without contact details for the AI", () => {
   expect(textForAi("Zadzwońcie: +48 600 100 200, jan@acme.pl, www.acme.pl\n\nW dniu 1.12 Ola <ola@x.pl> pisze:\n> stara treść")).toBe("Zadzwońcie: [phone], [email], [link]");
   expect(textForAi("> tylko cytat")).toBe("");
+});
+
+describe("returnDate", () => {
+  const received = new Date("2026-12-15T09:00:00Z"); // Tuesday
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+  it.each([
+    ["Jestem na urlopie do 5 stycznia.", "2027-01-06"],
+    ["Out of office until January 4th, back on the 5th.", "2027-01-05"],
+    ["Nieobecny od 20.12 do 02.01.2027, w pilnych sprawach proszę pisać na biuro@firma.pl", "2027-01-04"],
+    ["I am away until 2026-12-18.", "2026-12-21"],
+    ["Ich bin bis zum 22. Dezember nicht im Büro.", "2026-12-23"],
+  ])("%s → %s", (text, expected) => {
+    const result = returnDate(text, received);
+    expect(result?.toISOString().slice(0, 10)).toBe(expected);
+  });
+
+  it("caps the delay at 30 days and ignores texts without a usable date", () => {
+    expect(returnDate("Back on 1 March 2027.", received)).toEqual(day("2027-01-14"));
+    expect(returnDate("Thanks for your message, I will reply soon.", received)).toBeNull();
+    expect(returnDate("Out since 1 December.", received)).toBeNull();
+    expect(returnDate("Wyślę list 3 razy", received)).toBeNull();
+  });
+
+  it("reads only the new text, not the quoted campaign mail", () => {
+    expect(returnDate("Jestem poza biurem.\n\nW dniu 14.12.2026 Ola napisała:\n> Spotkajmy się 20.12", received)).toBeNull();
+  });
 });

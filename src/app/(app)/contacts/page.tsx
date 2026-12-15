@@ -245,6 +245,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
               stage: r.leadStatus,
               lists: r.lists,
               status: r.blocked ? "blocked" : r.emailStatus,
+              verification: r.verification,
               added: format.dateTime(r.createdAt, { dateStyle: "short" }),
             }))}
           />

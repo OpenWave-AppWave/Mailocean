@@ -23,8 +23,10 @@ type Outcome = { state: "working" } | { state: "done" } | { state: "failed"; err
 type Parsed = ReturnType<typeof readMailboxRows>;
 
 const MAX_FILE_BYTES = 1024 * 1024;
-// Four logins tested at a time: quick, and still polite to the providers.
-const PARALLEL = 4;
+// Two logins tested at a time: members saw requests fail at once with more in flight (feature 025 hotfix).
+const PARALLEL = 2;
+// A request that failed on the way (not an answer about the mailbox) is sent again after a pause.
+const TRANSPORT_RETRIES = 2;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -86,9 +88,13 @@ export function MailboxImport() {
         const send = () => runLong("importMailbox", payload, options).catch(() => ({ ok: false, error: "generic" }) as const);
         let result = await send();
         // The server's budget for bulk tests ran out: wait and try the same row again.
-        while (!result.ok && result.error === "rate_limited") {
-          await sleep(15_000);
+        for (let retries = 0; !result.ok && (result.error === "rate_limited" || (result.error === "generic" && retries < TRANSPORT_RETRIES)); ) {
+          const transport = result.error === "generic";
+          if (transport) retries++;
+          await sleep(transport ? 3_000 : 15_000);
           result = await send();
+          // The lost request may have connected the mailbox after all.
+          if (transport && !result.ok && result.error === "already_connected") result = { ok: true, id: "" };
         }
         settle(row.line, result.ok ? { state: "done" } : result.error === "microsoft_signin" ? { state: "microsoft" } : { state: "failed", error: result.error });
       }

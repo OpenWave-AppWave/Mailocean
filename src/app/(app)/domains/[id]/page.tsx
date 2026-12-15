@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CopyField } from "@/components/copy-field";
 import { type CheckStatus, type ListStatus, suggestedRecords } from "@/lib/domain-auth";
 import { getDomain } from "@/lib/mailboxes";
+import { dmarcSummary, isConnectedMailbox } from "@/lib/dmarc";
 import { requireMember } from "@/lib/session";
 import { DomainControls } from "./domain-controls";
 
@@ -23,6 +24,8 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [domain, t, format] = await Promise.all([getDomain(id), getTranslations("domains"), getFormatter()]);
   if (!domain) notFound();
+  const [dmarc, readable] = await Promise.all([dmarcSummary(domain.id), domain.dmarcReportEmail ? isConnectedMailbox(domain.dmarcReportEmail) : false]);
+  const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
   const records = suggestedRecords(domain.name, { publicKey: domain.dkimPublicKey, provider: domain.provider, dmarcReportEmail: domain.dmarcReportEmail });
   const check = domain.dnsCheck;
   const rows: { name: string; status: CheckStatus | ListStatus; note?: string }[] = check
@@ -79,12 +82,13 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
         {domain.provider === "microsoft" && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">{t("microsoftDkimHelp")}</p>}
         <ul className="grid gap-4">
           {records.map((record) => {
-            const kind = record.kind.toUpperCase();
+            const kind = record.kind === "dmarc_report" ? t("reportAuth") : record.kind.toUpperCase();
             return (
               <li key={record.kind} className="grid gap-2 rounded-md border border-border p-3">
                 <p className="text-sm font-medium">
                   {kind} · {record.type}
                 </p>
+                {record.kind === "dmarc_report" && <p className="text-xs text-text-secondary">{t("reportAuthHelp", { domain: record.name.split("._report._dmarc.")[1] })}</p>}
                 <div className="grid gap-1">
                   <span className="text-xs text-muted-foreground">{t("recordName")}</span>
                   <CopyField value={record.name} label={`${kind} ${t("recordName")}`} />
@@ -97,6 +101,54 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
             );
           })}
         </ul>
+      </section>
+
+      <section aria-labelledby="dmarc-title" className="glass-dense grid gap-3 rounded-lg p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="dmarc-title" className="text-base font-semibold">
+            {t("dmarc.title")}
+          </h2>
+          {dmarc.latest && <span className="text-sm text-text-secondary tabular-nums">{t("dmarc.latest", { date: format.dateTime(dmarc.latest, { dateStyle: "medium" }) })}</span>}
+        </div>
+        {!readable && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">{domain.dmarcReportEmail ? t("dmarc.notConnected", { email: domain.dmarcReportEmail }) : t("dmarc.noAddress")}</p>}
+        {dmarc.reports === 0 ? (
+          <p className="text-sm text-text-secondary">{t("dmarc.empty")}</p>
+        ) : (
+          <>
+            <p className="text-sm">{t("dmarc.summary", { messages: dmarc.messages, passed: share(dmarc.passed, dmarc.messages), reports: dmarc.reports })}</p>
+            <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+              <table className="w-full text-sm">
+                <caption className="sr-only">{t("dmarc.caption")}</caption>
+                <thead className="text-xs text-text-secondary">
+                  <tr className="border-b border-border">
+                    <th className="py-2 pr-3 text-left font-medium">{t("dmarc.ip")}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t("dmarc.messages")}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t("dmarc.passed")}</th>
+                    <th className="px-3 py-2 text-right font-medium">SPF</th>
+                    <th className="px-3 py-2 text-right font-medium">DKIM</th>
+                    <th className="py-2 pl-3 text-left font-medium">{t("dmarc.reporters")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dmarc.sources.map((s) => (
+                    <tr key={s.ip} className="border-b border-border/60 last:border-0">
+                      <td className="py-2 pr-3 font-mono text-xs">
+                        {s.ip}
+                        {s.passed === 0 && <span className="ml-2 font-sans text-xs font-medium text-destructive">{t("dmarc.unknownSender")}</span>}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{s.messages}</td>
+                      <td className={s.passed < s.messages ? "px-3 py-2 text-right tabular-nums text-destructive" : "px-3 py-2 text-right tabular-nums"}>{share(s.passed, s.messages)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{share(s.spf, s.messages)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{share(s.dkim, s.messages)}</td>
+                      <td className="max-w-48 truncate py-2 pl-3 text-text-secondary">{s.reporters.join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-text-secondary">{t("dmarc.help")}</p>
+          </>
+        )}
       </section>
 
       <section aria-labelledby="domain-mailboxes" className="glass-dense grid gap-2 rounded-lg p-5">

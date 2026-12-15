@@ -108,5 +108,5 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   const history = page.getByRole("region", { name: "Sent messages" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await page.goto("/mailboxes");
-  await expect(page.getByRole("row", { name: new RegExp(sender.replace(/\./g, "\\.")) })).toContainText("2 / 30");
+  await expect(page.getByRole("row", { name: new RegExp(sender.replace(/\./g, "\\.")) })).toContainText("2 / 10");
 });

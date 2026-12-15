@@ -25,6 +25,7 @@ import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import type { LEAD_STATUSES } from "@/db/schema";
 import { bulkContactsAction, createListAction } from "./actions";
 import { ContactStatus } from "./status-badge";
+import type { Verdict } from "@/lib/verification";
 
 type Row = {
   id: string;
@@ -37,6 +38,7 @@ type Row = {
   stage: (typeof LEAD_STATUSES)[number] | null;
   lists: string[];
   status: "valid" | "invalid" | "blocked";
+  verification: Verdict | null;
   added: string;
 };
 type Sort = NonNullable<ContactFilter["sort"]>;
@@ -253,7 +255,7 @@ export function ContactsTable({
               <TableCell className="text-sm whitespace-nowrap">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
               <TableCell className="max-w-40 truncate text-sm text-text-secondary">{r.lists.join(", ")}</TableCell>
               <TableCell>
-                <ContactStatus status={r.status} />
+                <ContactStatus status={r.status} verification={r.verification} />
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <div className="text-sm text-text-secondary tabular-nums">{r.added}</div>

@@ -1,0 +1,189 @@
+import { randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appSetting, campaign, campaignContact, contact, mailbox, sentMessage } from "@/db/schema";
+import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
+import { createContact, createList } from "@/lib/contacts";
+import { db } from "@/lib/db";
+import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
+import { autoPaused, guardAfterBounce, rampedLimit } from "@/lib/send-guard";
+import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
+import { createMember } from "@/lib/team";
+import { type Verifier, verifierError, verifyBeforeSend, verifyPending } from "@/lib/verification";
+
+const tag = () => randomBytes(4).toString("hex");
+const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
+const MIN = 60_000;
+let actor: string;
+
+beforeAll(async () => {
+  const created = await createMember(`deliverability-actor.${tag()}@db-test.example`, "Actor", "db-test-password-1234");
+  if (!created.ok) throw new Error(created.error);
+  actor = created.userId;
+});
+
+afterAll(async () => {
+  await db.$client.end();
+});
+
+async function newMailbox() {
+  const result = await connectMailbox(
+    actor,
+    {
+      email: `guard.${tag()}@${tag()}.example`,
+      provider: "generic",
+      password: "p",
+      displayName: "Ola",
+      smtp: { host: "smtp.example.test", port: 465 },
+      imap: { host: "imap.example.test", port: 993 },
+      username: "ola",
+      dailyLimit: 30,
+      minIntervalMinutes: 1,
+      signature: null,
+    },
+    async () => ({ smtp: null, imap: null }),
+  );
+  if (!result.ok) throw new Error(result.error);
+  return result.id;
+}
+
+/** A launched one-step campaign for the given contacts (with custom fields), from one new mailbox. */
+async function campaignFor(contacts: { email: string; custom?: Record<string, string> }[], schedule: { timeZone: string; windowStart: number; windowEnd: number } = { timeZone: "UTC", windowStart: 0, windowEnd: 1440 }) {
+  const list = await createList(actor, `Guard ${tag()}`);
+  if (!list.ok) throw new Error("setup");
+  for (const c of contacts) await createContact(actor, { email: c.email, custom: c.custom, listIds: [list.id] }, valid);
+  const created = await createCampaign(actor, `Guard ${tag()}`, null);
+  if (!created.ok) throw new Error("setup");
+  const first = (await getCampaign(created.id))?.steps[0];
+  await saveSequence(created.id, [{ id: first?.id, delayDays: 0, variants: [{ id: first?.variants[0].id, subject: "Pytanie", body: "Dzień dobry" }] }]);
+  const box = await newMailbox();
+  await saveAudience(created.id, [list.id], [box]);
+  await saveSchedule(created.id, { ...schedule, sendDays: [0, 1, 2, 3, 4, 5, 6], dailyNewLimit: 100, businessDays: false, stopOnCompanyReply: false });
+  await launchCampaign(created.id, "pl");
+  return { id: created.id, box };
+}
+
+describe("sending guard", () => {
+  it("pauses a mailbox after three hard bounces in a row, shows it in the banner, and restarts the count on resume", async () => {
+    const d = `${tag()}.example`;
+    const emails = [0, 1, 2, 3].map((i) => `nobody${i}@${d}`);
+    const { box } = await campaignFor(emails.map((email) => ({ email })));
+    const bounce: Sender = async (mail) => (emails.includes(mail.to.address) ? { ok: false, kind: "bounce", code: "smtp_550" } : { ok: true });
+    for (let i = 1; i <= 4; i++) await runSendTick(bounce, new Date(Date.now() + i * 3 * MIN));
+
+    const [paused] = await db.select({ paused: mailbox.paused, autoPause: mailbox.autoPause }).from(mailbox).where(eq(mailbox.id, box));
+    expect(paused.paused).toBe(true);
+    expect(paused.autoPause).toMatchObject({ reason: "streak", sent: 3, bounced: 3 });
+    // Paused after the third bounce: the fourth contact was never tried.
+    expect(await db.select().from(sentMessage).where(eq(sentMessage.mailboxId, box))).toHaveLength(3);
+    expect((await autoPaused()).find((p) => p.id === box)).toMatchObject({ kind: "mailbox", pause: { reason: "streak" } });
+
+    // The ticks ran on a clock ahead of real time; resuming happens after those sends.
+    await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 60 * MIN) }).where(eq(sentMessage.mailboxId, box));
+    await setMailboxPaused(box, false);
+    const [resumed] = await db.select({ autoPause: mailbox.autoPause, guardSince: mailbox.guardSince }).from(mailbox).where(eq(mailbox.id, box));
+    expect(resumed.autoPause).toBeNull();
+    expect(resumed.guardSince).not.toBeNull();
+    // The old bounces no longer count: one more check does not pause it again.
+    await guardAfterBounce({ mailboxId: box, campaignId: null });
+    expect((await db.select({ paused: mailbox.paused }).from(mailbox).where(eq(mailbox.id, box)))[0].paused).toBe(false);
+  });
+
+  it("pauses a campaign when over 5% of its last sends bounced", async () => {
+    const d = `${tag()}.example`;
+    const { id, box } = await campaignFor(Array.from({ length: 50 }, (_, i) => ({ email: `p${i}@${d}` })));
+    const enrolments = await db.select().from(campaignContact).where(eq(campaignContact.campaignId, id));
+    const at = Date.now() - 60 * MIN;
+    await db.insert(sentMessage).values(
+      enrolments.map((e, i) => ({
+        campaignContactId: e.id,
+        campaignId: id,
+        contactId: e.contactId,
+        mailboxId: box,
+        stepIndex: 0,
+        messageId: `<guard-${tag()}@test>`,
+        subject: "Pytanie",
+        body: "",
+        status: i < 3 ? ("failed" as const) : ("sent" as const),
+        error: i < 3 ? "smtp_550" : null,
+        sentAt: new Date(at + i * MIN),
+      })),
+    );
+    await guardAfterBounce({ mailboxId: null, campaignId: id });
+    const [row] = await db.select({ status: campaign.status, autoPause: campaign.autoPause }).from(campaign).where(eq(campaign.id, id));
+    expect(row).toMatchObject({ status: "paused", autoPause: { reason: "rate", sent: 50, bounced: 3 } });
+    expect(await launchCampaign(id, "pl")).toEqual({ ok: true });
+    expect((await db.select({ autoPause: campaign.autoPause }).from(campaign).where(eq(campaign.id, id)))[0].autoPause).toBeNull();
+  });
+});
+
+describe("ramp", () => {
+  it("limits a mailbox that started sending today to 10", async () => {
+    const box = await newMailbox();
+    const [row] = await db.select().from(mailbox).where(eq(mailbox.id, box));
+    expect(await rampedLimit(row, new Date())).toEqual({ limit: 10, day: 1, ramping: true });
+  });
+});
+
+describe("recipient time zones", () => {
+  it("sends inside the window where the recipient is and moves the others to their opening", async () => {
+    const d = `${tag()}.example`;
+    // Tomorrow 09:30 UTC: 10:30 in Warsaw, 01:30 in California.
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    const at = new Date(Date.UTC(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth(), tomorrow.getUTCDate(), 9, 30));
+    const pl = `ola@pl-${d}`;
+    const us = `amy@us-${d}`;
+    const { id } = await campaignFor(
+      [
+        { email: us, custom: { country: "United States", state: "California" } },
+        { email: pl, custom: { country: "Polska" } },
+      ],
+      { timeZone: "Europe/Warsaw", windowStart: 9 * 60, windowEnd: 17 * 60 },
+    );
+    const sent: string[] = [];
+    const record: Sender = async (mail) => (sent.push(mail.to.address), { ok: true });
+    // Two ticks: the mailbox sends one message per tick, whichever contact comes first.
+    await runSendTick(record, at);
+    await runSendTick(record, new Date(at.getTime() + 2 * MIN));
+    expect(sent.filter((e) => e.endsWith(d))).toEqual([pl]);
+    const [waiting] = await db
+      .select({ nextSendAt: campaignContact.nextSendAt })
+      .from(campaignContact)
+      .innerJoin(contact, eq(contact.id, campaignContact.contactId))
+      .where(and(eq(campaignContact.campaignId, id), eq(contact.email, us)));
+    // 09:00 in Los Angeles (UTC-8 in winter, UTC-7 in summer).
+    expect([17, 16]).toContain(waiting.nextSendAt.getUTCHours());
+    expect(waiting.nextSendAt.getUTCMinutes()).toBe(0);
+  });
+});
+
+describe("address verification", () => {
+  it("checks new contacts, marks invalid ones, keeps risky ones sendable and records service problems", async () => {
+    const d = `${tag()}.example`;
+    const emails = { ok: `ok@${d}`, bad: `bad@${d}`, risky: `any@${d}` };
+    for (const email of Object.values(emails)) await createContact(actor, { email }, valid);
+    const answers: Record<string, Awaited<ReturnType<Verifier>>> = { [emails.ok]: "ok", [emails.bad]: "invalid", [emails.risky]: "catch_all" };
+    const verifier: Verifier = async (email) => answers[email] ?? "ok";
+    const summary = await verifyPending(verifier);
+    expect(summary?.invalid).toBeGreaterThanOrEqual(1);
+    const rows = await db.select({ email: contact.email, status: contact.emailStatus, verification: contact.verification }).from(contact).where(eq(contact.email, emails.bad));
+    expect(rows[0]).toEqual({ email: emails.bad, status: "invalid", verification: "invalid" });
+    const [risky] = await db.select({ status: contact.emailStatus, verification: contact.verification, verifiedAt: contact.verifiedAt }).from(contact).where(eq(contact.email, emails.risky));
+    expect(risky).toMatchObject({ status: "valid", verification: "catch_all" });
+
+    // Checked recently: no new call before sending.
+    let calls = 0;
+    const counting: Verifier = async () => (calls++, "invalid");
+    const [fresh] = await db.select({ id: contact.id, email: contact.email, verifiedAt: contact.verifiedAt }).from(contact).where(eq(contact.email, emails.ok));
+    expect(await verifyBeforeSend(fresh, counting)).toBe(true);
+    expect(calls).toBe(0);
+
+    // A service problem lets the mail go and is shown in Integrations until a check succeeds.
+    const stale = { ...fresh, verifiedAt: null };
+    expect(await verifyBeforeSend(stale, async () => ({ error: "no_credits" }))).toBe(true);
+    expect((await verifierError())?.error).toBe("no_credits");
+    expect(await verifyBeforeSend(stale, async () => "ok")).toBe(true);
+    expect(await db.select().from(appSetting).where(eq(appSetting.name, "verifier_error"))).toHaveLength(0);
+    expect(await verifyBeforeSend(stale, async () => "disposable")).toBe(false);
+  });
+});
