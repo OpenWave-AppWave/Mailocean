@@ -1,0 +1,1 @@
+CREATE INDEX "sent_message_sent_at_idx" ON "sent_message" USING btree ("sent_at");

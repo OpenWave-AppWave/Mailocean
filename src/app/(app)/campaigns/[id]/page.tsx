@@ -1,6 +1,7 @@
 import { Check, CircleAlert, X } from "lucide-react";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { audienceOptions, getCampaign, getReadiness, knownVariables, listProducts } from "@/lib/campaigns";
@@ -11,7 +12,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { mediaOptions } from "@/lib/media";
 import { listLines } from "@/lib/personalization";
 import { campaignStats } from "@/lib/sending";
-import { variantStats } from "@/lib/stats";
+import { CampaignTabs } from "./tabs";
 import { requireMember } from "@/lib/session";
 import { AudienceForm, DeleteCampaign, LaunchControls, ScheduleForm, SettingsForm } from "./campaign-forms";
 import { Personalization } from "./personalization";
@@ -33,13 +34,12 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
   if (!UUID.test(id)) notFound();
   const data = await getCampaign(id);
   if (!data) notFound();
-  const [products, options, known, readiness, stats, variants, lines, media, t, locale] = await Promise.all([
+  const [products, options, known, readiness, stats, lines, media, t, locale] = await Promise.all([
     listProducts(),
     audienceOptions(),
     knownVariables(id),
     getReadiness(id),
     campaignStats(id),
-    variantStats(id),
     withoutQueryValues(listLines(id, "all", 0)),
     mediaOptions(),
     getTranslations("campaigns"),
@@ -50,6 +50,7 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
   return (
     <div className="grid max-w-4xl gap-5">
       <h2 className="truncate text-lg font-semibold">{data.name}</h2>
+      <CampaignTabs id={id} />
 
       <section aria-labelledby="status" className="glass-dense grid gap-3 rounded-lg p-5">
         <div className="flex flex-wrap items-center gap-3">
@@ -89,54 +90,9 @@ export default async function CampaignPage({ params }: PageProps<"/campaigns/[id
       </section>
 
       {data.status !== "draft" && (
-        <section aria-labelledby="ab-results" className="glass-dense grid gap-3 rounded-lg p-5">
-          <h3 id="ab-results" className="text-base font-semibold">
-            {t("abResults.title")}
-          </h3>
-          {stats.sent === 0 ? (
-            <p className="text-sm text-text-secondary">{t("abResults.empty")}</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[28rem] text-sm">
-                <thead className="text-left text-xs text-text-secondary">
-                  <tr>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      {t("abResults.stepVariant")}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">
-                      {t("abResults.sent")}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">
-                      {t("abResults.replied")}
-                    </th>
-                    <th scope="col" className="py-2 pl-3 text-right font-medium">
-                      {t("abResults.rate")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {variants.map((v) => {
-                    const rate = v.sent > 0 ? v.replied / v.sent : null;
-                    const rivals = variants.filter((o) => o.step === v.step && o.id !== v.id);
-                    // "Best" only when the step really is an A/B test and this variant leads outright.
-                    const best = rate !== null && rate > 0 && rivals.length > 0 && rivals.every((o) => (o.sent > 0 ? o.replied / o.sent : 0) < rate);
-                    return (
-                      <tr key={v.id}>
-                        <th scope="row" className="py-2 pr-3 text-left font-medium">
-                          {t("abResults.label", { step: v.step + 1, letter: String.fromCharCode(65 + v.position) })}
-                          {best && <span className="ml-2 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success">{t("abResults.best")}</span>}
-                        </th>
-                        <td className="px-3 py-2 text-right tabular-nums">{v.sent}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{v.replied}</td>
-                        <td className="py-2 pl-3 text-right tabular-nums">{rate === null ? "—" : `${Math.round(rate * 100)}%`}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <Link href={`/campaigns/${id}/stats`} className="text-sm font-medium underline-offset-2 hover:underline">
+          {t("abResults.seeStats")}
+        </Link>
       )}
 
       <section aria-labelledby="readiness" className="glass-dense grid gap-3 rounded-lg p-5">

@@ -6,7 +6,7 @@ import { createCampaign, getCampaign, saveSequence } from "@/lib/campaigns";
 import { createContact } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { connectMailbox } from "@/lib/mailboxes";
-import { dashboard, variantStats } from "@/lib/stats";
+import { abPValue, statsRange, statsReport, variantStats } from "@/lib/stats";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -118,23 +118,58 @@ async function scenario() {
   return { campaignId: created.id, boxId: box.id, variants: { a, b, followUp } };
 }
 
-describe("dashboard", () => {
-  it("counts sends, replies, positives and bounces for a period and campaign", async () => {
+describe("statsReport", () => {
+  it("counts sends, replies, bounces, the funnel, timing, people and segments for a scope and period", async () => {
     const s = await scenario();
-    const month = await dashboard(30, s.campaignId, now);
-    expect(month.totals).toEqual({ sent: 3, contacted: 2, replied: 2, positive: 1, bounced: 2 });
-    expect(month.unsubscribed).toBeNull();
+    const month = await statsReport({ campaignId: s.campaignId }, statsRange({ days: "30" }, now));
+    expect(month.totals).toEqual({ sent: 3, contacted: 2, replied: 2, positive: 1, bouncedHard: 2, bouncedSoft: 0, failed: 1, unsubscribed: 0 });
+    // The send 40 days ago falls in the 30 days before.
+    expect(month.previous.sent).toBe(1);
+    expect(month.funnel).toMatchObject({ enrolled: 3, contacted: 2, replied: 2, positive: 1, meetings: 0, won: 0 });
     expect(month.series).toHaveLength(30);
     expect(month.series.reduce((sum, d) => sum + d.sent, 0)).toBe(3);
-    expect(month.series.at(-1)?.replied).toBe(2);
+    expect(month.series.at(-1)?.replied).toBe(3);
     expect(month.categories).toEqual(expect.arrayContaining([{ category: "interested", total: 1 }, { category: "not_now", total: 1 }]));
-    expect(month.campaigns).toEqual([expect.objectContaining({ id: s.campaignId, sent: 3, contacted: 2, replied: 2, positive: 1, bounced: 2 })]);
+    expect(month.heatmap.reduce((sum, h) => sum + h.total, 0)).toBe(3);
+    expect(month.medianHours).toBeGreaterThan(0);
+    expect(month.campaigns).toEqual([]);
+    expect(month.mailboxes).toEqual([expect.objectContaining({ id: s.boxId, sent: 3, replied: 2, bounced: 2 })]);
+    expect(month.members).toEqual([expect.objectContaining({ name: "Actor", sent: 3, contacted: 2, replied: 2, positive: 1 })]);
+    expect(month.segments.source).toEqual([{ value: "manual", contacted: 2, replied: 2, positive: 1 }]);
+    expect(month.variants.map((v) => [v.step, v.position, v.sent, v.replied])).toEqual([
+      [0, 0, 1, 1],
+      [0, 1, 1, 0],
+      [1, 0, 1, 1],
+    ]);
+    expect(month.alerts).toEqual([]);
 
-    const quarter = await dashboard(90, s.campaignId, now);
+    const quarter = await statsReport({ campaignId: s.campaignId }, statsRange({ days: "90" }, now));
     expect(quarter.totals.sent).toBe(4);
-    const week = await dashboard(7, null, now);
-    expect(week.mailboxes.find((m) => m.id === s.boxId)).toMatchObject({ sent: 3, replied: 2, bounced: 2 });
-    expect(typeof week.unsubscribed).toBe("number");
+    expect(quarter.series.length).toBeLessThan(20);
+    const mailboxWeek = await statsReport({ mailboxId: s.boxId }, statsRange({ days: "7" }, now));
+    expect(mailboxWeek.totals.sent).toBe(3);
+    expect(mailboxWeek.campaigns).toEqual([expect.objectContaining({ id: s.campaignId, sent: 3, replied: 2 })]);
+    const everything = await statsReport({}, statsRange({ days: "7" }, now));
+    expect(everything.mailboxes.find((m) => m.id === s.boxId)).toMatchObject({ sent: 3, replied: 2, bounced: 2 });
+  });
+});
+
+describe("statsRange", () => {
+  it("takes presets and custom ranges in Warsaw days and falls back to 30 days", () => {
+    const at = new Date("2026-12-15T10:00:00Z");
+    expect(statsRange({ days: "7" }, at)).toMatchObject({ days: 7, preset: 7, weekly: false });
+    expect(statsRange({ days: "custom", from: "2026-12-01", to: "2026-12-10" }, at)).toMatchObject({ days: 10, preset: null, from: new Date("2026-11-30T23:00:00Z"), to: new Date("2026-12-10T23:00:00Z") });
+    // The future, reversed or longer than a year: the default.
+    for (const bad of [{ from: "2026-12-20", to: "2026-12-21" }, { from: "2026-12-10", to: "2026-12-01" }, { from: "2024-01-01", to: "2026-12-01" }, { from: "2026-13-45", to: "2026-12-01" }, { from: "2026-02-30", to: "2026-03-01" }]) expect(statsRange({ days: "custom", ...bad }, at).preset).toBe(30);
+    expect(statsRange({ days: "90" }, at)).toMatchObject({ weekly: true });
+  });
+});
+
+describe("abPValue", () => {
+  it("calls a clear difference significant and a small one not", () => {
+    expect(abPValue({ sent: 200, replied: 30 }, { sent: 200, replied: 10 })!).toBeLessThan(0.01);
+    expect(abPValue({ sent: 50, replied: 6 }, { sent: 50, replied: 5 })!).toBeGreaterThan(0.5);
+    expect(abPValue({ sent: 0, replied: 0 }, { sent: 10, replied: 1 })).toBeNull();
   });
 });
 

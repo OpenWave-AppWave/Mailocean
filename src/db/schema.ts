@@ -480,6 +480,8 @@ export const sentMessage = pgTable(
   },
   (table) => [
     index("sent_message_mailbox_idx").on(table.mailboxId, table.sentAt),
+    // Team-wide statistics filter by time alone (feature 024).
+    index("sent_message_sent_at_idx").on(table.sentAt),
     index("sent_message_contact_idx").on(table.contactId),
     index("sent_message_campaign_idx").on(table.campaignId, table.sentAt),
     // One send (in progress or done) per enrolment and step: overlapping ticks cannot send a step twice.

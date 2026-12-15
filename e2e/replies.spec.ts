@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createMember, expect, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, sendTick } from "./mail";
 
@@ -119,16 +120,22 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await page.getByRole("link", { name: `Odp ${r}` }).click();
   await expect(page.getByRole("region", { name: "Sending" }).getByText("Replied").locator("..")).toContainText("1");
 
-  // Statistics: the variant that got the reply, and the dashboard filtered to this campaign.
-  const results = page.getByRole("region", { name: "Step and variant results" });
-  await expect(results.getByRole("row", { name: /Step 1, variant A/ })).toContainText("100%");
+  // Statistics: the campaign's tab (variant, funnel, CSV) and the dashboard's campaign table.
   const campaignId = page.url().split("/").at(-1) ?? "";
-  await page.goto("/");
-  await page.getByLabel("Period", { exact: true }).selectOption("7");
-  await page.getByLabel("Campaign", { exact: true }).selectOption(campaignId);
-  await expect(page).toHaveURL(new RegExp(`campaign=${campaignId}`));
+  await page.getByRole("link", { name: "Statistics", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/campaigns/${campaignId}/stats`));
+  const results = page.getByRole("region", { name: "Steps and A/B variants" });
+  await expect(results.getByRole("row", { name: /Step 1 · A/ })).toContainText("100%");
   const totals = page.getByRole("region", { name: "Period summary" });
   await expect(totals.getByText("Replies", { exact: true }).locator("..")).toContainText("1");
   await expect(totals.getByText("Positive", { exact: true }).locator("..")).toContainText("1");
+  await expect(page.getByRole("region", { name: "Funnel" }).getByText("Replied").locator("..")).toContainText("1");
+  const download = page.waitForEvent("download");
+  await results.getByRole("link", { name: "CSV" }).click();
+  const csv = await (await download).path();
+  expect(readFileSync(csv, "utf8")).toMatch(/^\uFEFF"Step";"Variant";"Sent";"Replies";"Positive";"Winner"\r\n"1";"A";"1";"1";"1";"0"/);
+  await page.goto("/");
+  await page.getByLabel("Period", { exact: true }).selectOption("7");
+  await expect(page).toHaveURL(/days=7/);
   await expect(page.getByRole("region", { name: "Campaigns" }).getByRole("row", { name: new RegExp(`Odp ${r}`) })).toContainText("100%");
 });
