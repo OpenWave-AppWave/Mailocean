@@ -23,7 +23,17 @@ export default async function ProductPage({ params }: PageProps<"/campaigns/prod
       <h2 id="product-title" className="text-base font-semibold">
         {product.name}
       </h2>
-      <ProductForm productId={product.id} initial={{ name: product.name, description: product.description, url: product.url ?? "", benefits: product.benefits ?? "" }} />
+      <ProductForm
+        productId={product.id}
+        initial={{
+          name: product.name,
+          description: product.description,
+          url: product.url ?? "",
+          benefits: product.benefits ?? "",
+          leadMagnet: product.leadMagnet ?? "",
+          proof: product.proof ?? "",
+        }}
+      />
     </section>
   );
 }

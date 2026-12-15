@@ -3,11 +3,11 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mailbox, sendingDomain } from "@/db/schema";
 import { db } from "@/lib/db";
+import { navStats } from "@/lib/nav-stats";
 import type { ConnectionResult, Credentials } from "@/lib/mail-connection";
 import type { Discovery } from "@/lib/mail-discovery";
 import {
   addMailbox,
-  attentionCount,
   checkAllMailboxes,
   checkDomain,
   connectMailbox,
@@ -117,12 +117,12 @@ describe("health", () => {
     try {
       await checkAllMailboxes(wrongPassword);
       expect(await getMailbox(created.id)).toMatchObject({ status: "auth_failed", statusDetail: "imap_wrong_password" });
-      expect(await attentionCount()).toBe(1);
+      expect((await navStats()).broken).toBe(1);
       await checkAllMailboxes(unreachable);
       expect(await getMailbox(created.id)).toMatchObject({ status: "connection_failed", statusDetail: "smtp_timeout" });
       await updateMailbox(created.id, { ...settings, password: "fixed" }, works);
       expect(await getMailbox(created.id)).toMatchObject({ status: "ok", statusDetail: null });
-      expect(await attentionCount()).toBe(0);
+      expect((await navStats()).broken).toBe(0);
     } finally {
       for (const { id } of others) await db.update(mailbox).set({ paused: false }).where(eq(mailbox.id, id));
     }

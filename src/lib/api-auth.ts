@@ -7,7 +7,10 @@ import { getSession } from "@/lib/session";
  */
 export async function memberForRequest(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || !process.env.BETTER_AUTH_URL || origin !== new URL(process.env.BETTER_AUTH_URL).origin) return null;
+  // Browsers omit Origin on same-origin GETs; Fetch Metadata then still tells same-origin from cross-site.
+  if (!origin) {
+    if (request.headers.get("sec-fetch-site") !== "same-origin") return null;
+  } else if (!process.env.BETTER_AUTH_URL || origin !== new URL(process.env.BETTER_AUTH_URL).origin) return null;
   const session = await getSession();
   if (!session || session.user.deactivatedAt || session.user.mustChangePassword) return null;
   return session.user;

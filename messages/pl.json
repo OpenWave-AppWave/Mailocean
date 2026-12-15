@@ -21,7 +21,7 @@
   },
   "nav": {
     "label": "Nawigacja główna",
-    "home": "Start",
+    "home": "Pulpit",
     "team": "Zespół",
     "account": "Konto",
     "openMenu": "Otwórz menu",
@@ -36,7 +36,38 @@
     "crm": "CRM",
     "dueTasks": "{count, plural, one {# zadanie na dziś} few {# zadania na dziś} many {# zadań na dziś} other {# zadania na dziś}}",
     "integrations": "Integracje",
-    "prospects": "Szukaj leadów"
+    "prospects": "Szukaj leadów",
+    "groups": {
+      "find": "Pozyskaj",
+      "send": "Wysyłaj",
+      "sell": "Sprzedawaj",
+      "settings": "Ustawienia"
+    },
+    "collapse": "Zwiń panel boczny",
+    "expand": "Rozwiń panel boczny",
+    "meter": {
+      "today": "Dziś",
+      "from": "z {count, plural, =0 {żadnej działającej skrzynki} one {# skrzynki} few {# skrzynek} many {# skrzynek} other {# skrzynki}}",
+      "summary": "Dziś {sent} / {limit} z {count, plural, =0 {żadnej działającej skrzynki} one {# skrzynki} few {# skrzynek} many {# skrzynek} other {# skrzynki}}",
+      "issues": "{count, plural, one {# skrzynka wstrzymana lub z błędem} few {# skrzynki wstrzymane lub z błędem} many {# skrzynek wstrzymanych lub z błędem} other {# skrzynki wstrzymane lub z błędem}}"
+    }
+  },
+  "palette": {
+    "open": "Szukaj…",
+    "title": "Paleta poleceń",
+    "label": "Szukaj stron, akcji, kontaktów, kampanii i skrzynek",
+    "placeholder": "Przejdź do strony, wybierz akcję lub szukaj…",
+    "pages": "Strony",
+    "actionsHeading": "Akcje",
+    "actions": {
+      "newCampaign": "Nowa kampania",
+      "addMailbox": "Dodaj skrzynkę",
+      "importContacts": "Importuj kontakty",
+      "newContact": "Nowy kontakt"
+    },
+    "searching": "Szukam…",
+    "failed": "Wyszukiwanie jest teraz niedostępne. Spróbuj za chwilę.",
+    "empty": "Nic nie znaleziono."
   },
   "theme": {
     "label": "Motyw",
@@ -295,6 +326,85 @@
       "oauth_failed": "Microsoft nie przyjął logowania. Sprawdź ID, sekret i adres przekierowania aplikacji w Integracjach.",
       "oauth_expired": "Logowanie Microsoft wygasło: połącz ponownie z Microsoft.",
       "popup_blocked": "Przeglądarka zablokowała okno logowania: zezwól na wyskakujące okna dla tej strony i spróbuj ponownie."
+    },
+    "messages": {
+      "tab": "Wiadomości",
+      "title": "Wiadomości",
+      "filters": {
+        "label": "Filtruj wiadomości",
+        "direction": "Kierunek",
+        "type": "Rodzaj",
+        "warmup": "Rozgrzewka",
+        "period": "Okres",
+        "all": "Wszystkie",
+        "lastDays": "Ostatnie {count} dni",
+        "clear": "Wyczyść filtry",
+        "directions": {
+          "sent": "Wysłane",
+          "received": "Odebrane"
+        },
+        "types": {
+          "campaign": "Kroki kampanii",
+          "answers": "Odpowiedzi zespołu",
+          "replies": "Odpowiedzi kontaktów",
+          "bounces": "Zwroty"
+        },
+        "warmupModes": {
+          "include": "Pokazuj",
+          "hide": "Ukryj",
+          "only": "Tylko rozgrzewka"
+        }
+      },
+      "count": "{count, plural, =0 {Brak wiadomości} one {# wiadomość} few {# wiadomości} many {# wiadomości} other {# wiadomości}}",
+      "caption": "Wiadomości tej skrzynki, od najnowszych",
+      "columns": {
+        "time": "Czas",
+        "direction": "Kierunek",
+        "type": "Rodzaj",
+        "counterpart": "Do / od",
+        "subject": "Temat",
+        "status": "Stan",
+        "links": "Powiązania"
+      },
+      "directions": {
+        "sent": "Wysłana",
+        "received": "Odebrana"
+      },
+      "types": {
+        "campaign": "Kampania",
+        "answer": "Odpowiedź zespołu",
+        "reply": "Odpowiedź",
+        "auto_reply": "Autoodpowiedź",
+        "bounce": "Zwrot",
+        "warmup": "Rozgrzewka",
+        "warmupAnswer": "Odpowiedź w rozgrzewce"
+      },
+      "statuses": {
+        "sending": "Wysyłanie",
+        "sent": "Wysłana",
+        "failed": "Błąd",
+        "failedReason": "Błąd: {error}",
+        "received": "Odebrana",
+        "inbox": "W odebranych",
+        "spam": "W spamie",
+        "missing": "Nie dotarła",
+        "waiting": "Czeka na sprawdzenie"
+      },
+      "noSubject": "(bez tematu)",
+      "conversation": "Rozmowa",
+      "empty": {
+        "none": "Ta skrzynka nic nie wysłała ani nie odebrała w ciągu ostatnich {days} dni.",
+        "filtered": "Żadna wiadomość z ostatnich {days} dni nie pasuje do filtrów.",
+        "warmupType": "Wiadomości rozgrzewki nie mają rodzaju: ustaw Rodzaj na Wszystkie, aby je zobaczyć.",
+        "receivedType": "Kroki kampanii i odpowiedzi zespołu są tylko wysyłane: ustaw Kierunek na Wszystkie lub Wysłane.",
+        "sentType": "Odpowiedzi kontaktów i zwroty są tylko odbierane: ustaw Kierunek na Wszystkie lub Odebrane."
+      },
+      "pagination": {
+        "label": "Strony wiadomości",
+        "previous": "← Poprzednia",
+        "next": "Następna →",
+        "page": "Strona {page} z {pages}"
+      }
     },
     "warmup": {
       "title": "Rozgrzewka",
@@ -859,6 +969,10 @@
       "description": "Opis",
       "descriptionHelp": "Co to jest, dla kogo i jaki problem rozwiązuje. AI używa tylko faktów z opisu.",
       "benefits": "Najważniejsze korzyści",
+      "leadMagnet": "Darmowa wartość (lead magnet)",
+      "leadMagnetHelp": "Coś, za co ludzie zwykle płacą, a co dajecie za darmo na start rozmowy, np. darmowy audyt ich strony albo gotowy plan. Proponuje to każdy szkic AI dla tego produktu. Puste: AI wymyśli wąską darmową wartość na podstawie opisu.",
+      "proof": "Dowody i wyniki",
+      "proofHelp": "Wyniki, liczby, klienci i opinie, za które ręczycie. AI cytuje tylko to, co tu wpiszecie, i nigdy nie wymyśla dowodów.",
       "url": "Link do strony produktu",
       "campaigns": "Kampanie",
       "delete": "Usuń produkt",
@@ -935,12 +1049,46 @@
         "en": "Angielski",
         "write": "Napisz szkic z AI",
         "writing": "Piszę…",
-        "help": "Szkic powstaje z opisu produktu i odbiorców (bez danych kontaktów). Przejrzyj go i zapisz.",
+        "help": "Pisane metodą cold outreach Alexa Hormoziego: osobiste otwarcie, darmowa wartość produktu od razu, proste słowa, jedno łatwe pytanie tak/nie i follow-upy, z których każdy daje nowy powód. Korzysta z darmowej wartości i dowodów zapisanych w produkcie (nigdy nie wymyśla wyników), urozmaica typowe zwroty spintaxem, dobiera memy z biblioteki po opisie AI (tylko w follow-upach) i uczy się na Waszych mailach z najlepszym odsetkiem odpowiedzi. Wysyłamy tylko dane produktu, nazwy i opisy plików oraz treści Waszych maili (bez danych kontaktów). Sprawdź i zapisz.",
         "needsProduct": "Wybierz produkt w ustawieniach, aby użyć AI.",
         "inserted": "Szkic wstawiony. Przejrzyj go i zapisz.",
         "replaceTitle": "Zastąpić obecną sekwencję?",
         "replaceBody": "Szkic z AI zastąpi kroki w edytorze. Zapisana sekwencja zmieni się dopiero po kliknięciu „Zapisz sekwencję”.",
-        "replace": "Zastąp"
+        "replace": "Zastąp",
+        "tone": "Ton",
+        "tones": {
+          "direct": "Bezpośredni (Hormozi)",
+          "formal": "Uprzejmy, formalny (Pan/Pani)",
+          "casual": "Swobodny (po imieniu)"
+        },
+        "improveMode": "Jak poprawić krok {number}",
+        "modes": {
+          "shorter": "Krócej",
+          "simpler": "Prościej",
+          "offer": "Mocniejsza oferta"
+        },
+        "improve": "Popraw ten krok",
+        "improveLabel": "Popraw ten krok (krok {number})",
+        "improving": "Poprawiam…",
+        "improved": "AI przepisało krok. Sprawdź go i zapisz sekwencję.",
+        "score": {
+          "title": "Sprawdzenie wariantu {letter}",
+          "ok": "Nic do poprawy.",
+          "empty_body": "Wiadomość jest pusta.",
+          "too_long": "{words, plural, one {# słowo} few {# słowa} many {# słów} other {# słowa}}: zmieść się w 90.",
+          "questions": "{count, plural, one {# pytanie} few {# pytania} many {# pytań} other {# pytania}}: zadaj jedno łatwe pytanie.",
+          "spam_words": "Słowa, które brzmią jak reklama i mogą uruchomić filtry antyspamowe: {words}.",
+          "exclamation": "Wykrzykniki: zimny mail brzmi spokojniej bez nich.",
+          "caps": "Słowa wielkimi literami: {words}.",
+          "links": "{count, plural, one {# link} few {# linki} many {# linków} other {# linku}}: pierwszy mail najlepiej bez linków, kolejne najwyżej z jednym.",
+          "no_offer": "Brak konkretnej darmowej oferty: napisz, co dostaną za darmo (audyt, próbkę, gotowy plan).",
+          "subject_empty": "Pierwszy mail potrzebuje tematu.",
+          "subject_long": "Temat ma {length, plural, one {# znak} few {# znaki} many {# znaków} other {# znaku}}: zmieść się w 60."
+        },
+        "personalLine": "Zacznij od osobistego zdania AI (aiLine)",
+        "insertedWithValue": "Szkic wstawiony, a wiadomość z wartością zapisana. Sprawdź kroki i zapisz sekwencję.",
+        "replaceValue": "Zastąp też wiadomość z wartością (zapisuje się od razu)",
+        "addValue": "Dodaj też wiadomość z wartością (zapisuje się od razu)"
       },
       "aiLine": "Zdanie otwierające AI",
       "meme": "Mem w kroku {number}, wariant {letter}",
@@ -1113,7 +1261,7 @@
       "altHelp": "Widzą go odbiorcy z wyłączonymi obrazkami i czytniki ekranu, np. „Kot patrzący w kalendarz”.",
       "upload": "Dodaj do biblioteki",
       "uploading": "Dodawanie…",
-      "uploaded": "Dodano do biblioteki.",
+      "uploaded": "Dodano do biblioteki. Jeśli klucz OpenAI jest ustawiony, AI za chwilę opisze obrazek (odśwież, aby zobaczyć opis).",
       "listTitle": "{count, plural, =0 {Biblioteka} one {# plik} few {# pliki} other {# plików}}",
       "empty": "Biblioteka jest pusta.",
       "kinds": {
@@ -1122,6 +1270,12 @@
       },
       "usedIn": "{count, plural, one {Używany w # miejscu} other {Używany w # miejscach}}",
       "unused": "Nieużywany",
+      "aiDescription": "AI:",
+      "describe": "Opisz z AI",
+      "describeAgain": "Opisz ponownie",
+      "describeLabel": "Opisz {name} z AI",
+      "describeAgainLabel": "Opisz {name} ponownie z AI",
+      "describing": "Opisuję…",
       "delete": "Usuń",
       "deleteLabel": "Usuń {name}"
     },
@@ -1575,6 +1729,22 @@
       "location": "Gdzie",
       "locationHelp": "Miasto, region lub kraj, np. Kraków, Polska.",
       "perTerm": "Miejsc na frazę (do 200)",
+      "perTermArea": "Miejsc na frazę i obszar (do 200)",
+      "locationWithAreas": "Przy obszarach na mapie pole jest opcjonalne: szukamy tylko w obszarach, a lokalizacja jedynie nazywa wyszukiwanie.",
+      "areas": "Albo zaznacz obszary na mapie",
+      "mapLabel": "Mapa obszarów wyszukiwania",
+      "zoomIn": "Przybliż",
+      "zoomOut": "Oddal",
+      "addAtCentre": "Dodaj obszar w środku mapy",
+      "areasHelp": "Kliknij mapę, aby dodać obszar (do {max}). Z klawiatury: przejdź do mapy, przesuń ją strzałkami i dodaj obszar w jej środku.",
+      "areasFull": "Zaznaczono {max} obszarów, tyle mieści jedno wyszukiwanie.",
+      "areaList": "Obszary wyszukiwania",
+      "areaName": "Obszar {n}",
+      "radius": "Promień<hidden> obszaru {n}</hidden>",
+      "km": "{km} km",
+      "removeArea": "Usuń obszar {n}",
+      "areaCount": "{count, plural, one {# obszar} few {# obszary} many {# obszarów} other {# obszaru}}",
+      "tooMany": "Jedno wyszukiwanie to najwyżej {max} miejsc: użyj mniej fraz, obszarów lub miejsc na frazę.",
       "minStars": "Minimalna ocena",
       "stars": {
         "any": "Dowolna",

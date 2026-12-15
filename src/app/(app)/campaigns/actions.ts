@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 import { z } from "zod";
-import { draftSequence } from "@/lib/ai-draft";
+import { draftSequence, REWRITE_MODES, rewriteStep, TONES } from "@/lib/ai-draft";
+import { bestVariants } from "@/lib/draft-examples";
+import { mediaOptions } from "@/lib/media";
 import {
   createCampaign,
   deleteCampaign,
@@ -47,6 +49,8 @@ const productInput = z.object({
     .transform((s) => s || null)
     .pipe(z.url({ protocol: /^https?$/ }).nullable()),
   benefits: optionalText(2000),
+  leadMagnet: optionalText(2000),
+  proof: optionalText(2000),
 });
 export type ProductFormInput = z.input<typeof productInput>;
 
@@ -185,22 +189,50 @@ export async function previewAction(campaignId: string, contactId: string, mailb
   return withoutQueryValues(previewCampaign(campaignId, contactId, mailboxId));
 }
 
-export async function aiDraftAction(campaignId: string, input: { steps: number; language: "pl" | "en" }) {
-  const { user } = await requireMember();
-  const parsed = z.object({ steps: z.number().int().min(1).max(5), language: z.enum(["pl", "en"]) }).safeParse(input);
-  if (!id.safeParse(campaignId).success || !parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+/** The campaign's product as AI input: its lead magnet is the offer, its proof the only results the AI may cite. */
+async function campaignProduct(campaignId: string) {
   const data = await getCampaign(campaignId);
+  const product = data?.productId ? await getProduct(data.productId) : null;
+  if (!data || !product) return { data, product: null };
+  const { name, description, url, benefits, leadMagnet, proof } = product;
+  return { data, product: { name, description, url, benefits, leadMagnet, proof } };
+}
+
+export async function aiDraftAction(campaignId: string, input: { steps: number; language: "pl" | "en"; tone: (typeof TONES)[number]; personalLine: boolean }) {
+  const { user } = await requireMember();
+  const parsed = z.object({ steps: z.number().int().min(1).max(7), language: z.enum(["pl", "en"]), tone: z.enum(TONES), personalLine: z.boolean() }).safeParse(input);
+  if (!id.safeParse(campaignId).success || !parsed.success) return { ok: false, error: "invalid_campaign" } as const;
+  const { data, product } = await campaignProduct(campaignId);
   if (!data) return { ok: false, error: "not_found" } as const;
-  const product = data.productId ? await getProduct(data.productId) : null;
   if (!product) return { ok: false, error: "no_product" } as const;
   // Each draft is a paid model call.
   if (!allow(`ai-draft:${user.id}`, 10, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
+  // Names, alt texts and AI descriptions let the model pick memes and a lead-magnet PDF (no file content is sent).
+  const [media, examples] = await Promise.all([mediaOptions(), bestVariants(campaignId)]);
   return draftSequence({
-    product: { name: product.name, description: product.description, url: product.url, benefits: product.benefits },
+    product,
     audience: data.audience ?? "",
-    steps: parsed.data.steps,
-    language: parsed.data.language,
+    ...parsed.data,
+    images: media.images.slice(0, 50),
+    pdfs: media.pdfs.slice(0, 20),
+    examples,
   });
+}
+
+/** Rewrites one step's active variant (shorter, simpler or with a stronger offer); the editor still saves it. */
+export async function aiRewriteStepAction(campaignId: string, input: { stepIndex: number; subject: string; body: string; mode: (typeof REWRITE_MODES)[number] }) {
+  const { user } = await requireMember();
+  const parsed = z
+    .object({ stepIndex: z.number().int().min(0).max(9), subject: templateText(200), body: templateText(10_000).pipe(z.string().trim().min(1)), mode: z.enum(REWRITE_MODES) })
+    .safeParse(input);
+  if (!id.safeParse(campaignId).success || !parsed.success) return { ok: false, error: "invalid_sequence" } as const;
+  const { data, product } = await campaignProduct(campaignId);
+  if (!data) return { ok: false, error: "not_found" } as const;
+  if (!product) return { ok: false, error: "no_product" } as const;
+  // A paid model call, cheaper than a draft: its own, larger budget.
+  if (!allow(`ai-rewrite:${user.id}`, 30, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
+  const { stepIndex, ...step } = parsed.data;
+  return rewriteStep({ ...step, step: stepIndex + 1, product });
 }
 
 export async function launchCampaignAction(campaignId: string) {

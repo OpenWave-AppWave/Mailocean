@@ -36,7 +36,38 @@
     "crm": "CRM",
     "dueTasks": "{count, plural, one {# task due} other {# tasks due}}",
     "integrations": "Integrations",
-    "prospects": "Lead finder"
+    "prospects": "Lead finder",
+    "groups": {
+      "find": "Find",
+      "send": "Send",
+      "sell": "Sell",
+      "settings": "Settings"
+    },
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "meter": {
+      "today": "Today",
+      "from": "from {count, plural, =0 {no working mailboxes} one {# mailbox} other {# mailboxes}}",
+      "summary": "Today {sent} / {limit} from {count, plural, =0 {no working mailboxes} one {# mailbox} other {# mailboxes}}",
+      "issues": "{count, plural, one {# mailbox paused or failing} other {# mailboxes paused or failing}}"
+    }
+  },
+  "palette": {
+    "open": "Search…",
+    "title": "Command palette",
+    "label": "Search pages, actions, contacts, campaigns and mailboxes",
+    "placeholder": "Go to a page, start an action or search…",
+    "pages": "Pages",
+    "actionsHeading": "Actions",
+    "actions": {
+      "newCampaign": "New campaign",
+      "addMailbox": "Add mailbox",
+      "importContacts": "Import contacts",
+      "newContact": "New contact"
+    },
+    "searching": "Searching…",
+    "failed": "Search is not available right now. Try again in a moment.",
+    "empty": "Nothing found."
   },
   "theme": {
     "label": "Theme",
@@ -295,6 +326,85 @@
       "oauth_failed": "Microsoft did not accept the sign-in. Check the app's ID, secret and redirect address in Integrations.",
       "oauth_expired": "The Microsoft sign-in has expired: reconnect with Microsoft.",
       "popup_blocked": "The browser blocked the sign-in window: allow pop-ups for this site and try again."
+    },
+    "messages": {
+      "tab": "Messages",
+      "title": "Messages",
+      "filters": {
+        "label": "Filter messages",
+        "direction": "Direction",
+        "type": "Type",
+        "warmup": "Warm-up",
+        "period": "Period",
+        "all": "All",
+        "lastDays": "Last {count} days",
+        "clear": "Clear filters",
+        "directions": {
+          "sent": "Sent",
+          "received": "Received"
+        },
+        "types": {
+          "campaign": "Campaign steps",
+          "answers": "Answers",
+          "replies": "Replies",
+          "bounces": "Bounces"
+        },
+        "warmupModes": {
+          "include": "Included",
+          "hide": "Hidden",
+          "only": "Warm-up only"
+        }
+      },
+      "count": "{count, plural, =0 {No messages} one {# message} other {# messages}}",
+      "caption": "Messages of this mailbox, newest first",
+      "columns": {
+        "time": "Time",
+        "direction": "Direction",
+        "type": "Type",
+        "counterpart": "To / from",
+        "subject": "Subject",
+        "status": "Status",
+        "links": "Links"
+      },
+      "directions": {
+        "sent": "Sent",
+        "received": "Received"
+      },
+      "types": {
+        "campaign": "Campaign",
+        "answer": "Answer",
+        "reply": "Reply",
+        "auto_reply": "Auto-reply",
+        "bounce": "Bounce",
+        "warmup": "Warm-up",
+        "warmupAnswer": "Warm-up answer"
+      },
+      "statuses": {
+        "sending": "Sending",
+        "sent": "Sent",
+        "failed": "Failed",
+        "failedReason": "Failed: {error}",
+        "received": "Received",
+        "inbox": "Delivered to inbox",
+        "spam": "In spam",
+        "missing": "Not arrived",
+        "waiting": "Waiting for check"
+      },
+      "noSubject": "(no subject)",
+      "conversation": "Conversation",
+      "empty": {
+        "none": "This mailbox sent and received nothing in the last {days} days.",
+        "filtered": "No messages match these filters in the last {days} days.",
+        "warmupType": "Warm-up messages have no type: set Type to All to see them.",
+        "receivedType": "Campaign steps and answers are only sent: set Direction to All or Sent.",
+        "sentType": "Replies and bounces are only received: set Direction to All or Received."
+      },
+      "pagination": {
+        "label": "Message pages",
+        "previous": "← Previous",
+        "next": "Next →",
+        "page": "Page {page} of {pages}"
+      }
     },
     "warmup": {
       "title": "Warm-up",
@@ -859,6 +969,10 @@
       "description": "Description",
       "descriptionHelp": "What it is, who it is for and which problem it solves. The AI uses only facts from the description.",
       "benefits": "Key benefits",
+      "leadMagnet": "Free value (lead magnet)",
+      "leadMagnetHelp": "Something people normally pay for that you give away to start the conversation, e.g. a free audit of their site or a ready plan. Every AI draft for this product offers it. Empty: AI derives a narrow freebie from the description.",
+      "proof": "Proof and results",
+      "proofHelp": "Results, numbers, clients and testimonials you can stand behind. AI cites only what is written here and never invents proof.",
       "url": "Product page link",
       "campaigns": "Campaigns",
       "delete": "Delete product",
@@ -935,12 +1049,46 @@
         "en": "English",
         "write": "Write a draft with AI",
         "writing": "Writing…",
-        "help": "The draft is written from the product and audience descriptions (no contact data). Review it and save.",
+        "help": "Written with Alex Hormozi's cold outreach method: a personal opener, the product's free value up front, simple words, one easy yes/no question and follow-ups that each bring a new reason. It uses the product's lead magnet and proof (it never invents results), varies common phrases with spintax, picks memes from the library by their AI description (follow-ups only) and learns from your emails with the best reply rates. Only product data, media names and descriptions and your own email texts are sent (no contact data). Review and save.",
         "needsProduct": "Choose a product in the settings to use AI.",
         "inserted": "Draft inserted. Review it and save.",
         "replaceTitle": "Replace the current sequence?",
         "replaceBody": "The AI draft replaces the steps in the editor. The saved sequence changes only when you click \"Save sequence\".",
-        "replace": "Replace"
+        "replace": "Replace",
+        "tone": "Tone",
+        "tones": {
+          "direct": "Direct (Hormozi)",
+          "formal": "Polite and formal (Pan/Pani in Polish)",
+          "casual": "Casual (first name)"
+        },
+        "improveMode": "How to improve step {number}",
+        "modes": {
+          "shorter": "Shorter",
+          "simpler": "Simpler",
+          "offer": "Stronger offer"
+        },
+        "improve": "Improve this step",
+        "improveLabel": "Improve this step (step {number})",
+        "improving": "Improving…",
+        "improved": "AI rewrote the step. Review it and save the sequence.",
+        "score": {
+          "title": "Check of variant {letter}",
+          "ok": "Nothing to fix.",
+          "empty_body": "The message is empty.",
+          "too_long": "{words} words: keep it under 90.",
+          "questions": "{count} questions: ask just one easy question.",
+          "spam_words": "Words that read like an ad and can trip spam filters: {words}.",
+          "exclamation": "Exclamation marks: a cold email reads calmer without them.",
+          "caps": "Words in capitals: {words}.",
+          "links": "{count, plural, one {# link} other {# links}}: the first email does best without links, later ones with one at most.",
+          "no_offer": "No concrete free offer found: say what they get for free (an audit, a sample, a ready plan).",
+          "subject_empty": "The first email needs a subject.",
+          "subject_long": "The subject has {length} characters: keep it under 60."
+        },
+        "personalLine": "Open with the AI personal line (aiLine)",
+        "insertedWithValue": "Draft inserted and the value message saved. Review the steps and save the sequence.",
+        "replaceValue": "Also replace the value message (it is saved at once)",
+        "addValue": "Also add the value message (it is saved at once)"
       },
       "aiLine": "AI opening line",
       "meme": "Meme in step {number}, variant {letter}",
@@ -1113,7 +1261,7 @@
       "altHelp": "Shown to recipients with images turned off and read by screen readers, e.g. “Cat staring at a calendar”.",
       "upload": "Add to library",
       "uploading": "Adding…",
-      "uploaded": "Added to the library.",
+      "uploaded": "Added to the library. With an OpenAI key set, AI describes the image in a moment (refresh to see it).",
       "listTitle": "{count, plural, =0 {Library} one {# file} other {# files}}",
       "empty": "The library is empty.",
       "kinds": {
@@ -1122,6 +1270,12 @@
       },
       "usedIn": "{count, plural, one {Used in # place} other {Used in # places}}",
       "unused": "Not used",
+      "aiDescription": "AI:",
+      "describe": "Describe with AI",
+      "describeAgain": "Describe again",
+      "describeLabel": "Describe {name} with AI",
+      "describeAgainLabel": "Describe {name} again with AI",
+      "describing": "Describing…",
       "delete": "Delete",
       "deleteLabel": "Delete {name}"
     },
@@ -1575,6 +1729,22 @@
       "location": "Where",
       "locationHelp": "City, region or country, e.g. Kraków, Poland.",
       "perTerm": "Places per phrase (up to 200)",
+      "perTermArea": "Places per phrase and area (up to 200)",
+      "locationWithAreas": "Optional with map areas: the search covers only the areas, the location just names it.",
+      "areas": "Or mark areas on the map",
+      "mapLabel": "Map of search areas",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "addAtCentre": "Add area at map centre",
+      "areasHelp": "Click the map to add an area (up to {max}). With the keyboard: focus the map, move it with the arrow keys, then add an area at its centre.",
+      "areasFull": "You have marked {max} areas, the most one search takes.",
+      "areaList": "Search areas",
+      "areaName": "Area {n}",
+      "radius": "Radius<hidden> of area {n}</hidden>",
+      "km": "{km} km",
+      "removeArea": "Remove area {n}",
+      "areaCount": "{count, plural, one {# area} other {# areas}}",
+      "tooMany": "Up to {max} places per search: use fewer phrases, areas or places per phrase.",
       "minStars": "Minimum rating",
       "stars": {
         "any": "Any",

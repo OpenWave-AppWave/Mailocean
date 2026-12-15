@@ -6,11 +6,11 @@ import { isValidEmail, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import
 import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
 import { db } from "@/lib/db";
-import { mapsMaxUsd } from "@/lib/maps-cost";
+import { areasGeolocation } from "@/lib/maps-areas";
+import { MAX_MAPS_PLACES, mapsMaxUsd, mapsPerSearch } from "@/lib/maps-cost";
 
 const REVEAL_BATCH = 10;
 export const MAX_SELECTION = 100;
-const MAX_PLACES = 1000;
 const MAPS_ACTOR = "compass/crawler-google-places";
 
 const text = (value: string | null | undefined, max = 200) => {
@@ -163,8 +163,9 @@ export async function startMapsSearch(actorId: string, input: MapsInput, apify: 
       MAPS_ACTOR,
       {
         searchStringsArray: input.terms,
-        locationQuery: input.location,
-        maxCrawledPlacesPerSearch: input.perTerm,
+        // Map areas replace the location (the actor searches one area per run); the location then only names the search.
+        ...(input.areas?.length ? { customGeolocation: areasGeolocation(input.areas) } : { locationQuery: input.location }),
+        maxCrawledPlacesPerSearch: mapsPerSearch(input),
         language: "pl",
         ...(input.minStars && { placeMinimumStars: input.minStars }),
         website: input.withWebsite ? "withWebsite" : "allPlaces",
@@ -215,7 +216,7 @@ export function compactPlaces(items: unknown[]): MapsPlace[] {
       emails: [...new Set(strings(item.emails).map((e) => e.trim().toLowerCase()).filter(isValidEmail))].slice(0, 5),
       linkedin: webUrl(strings(item.linkedIns)[0]),
     });
-    if (places.length >= MAX_PLACES) break;
+    if (places.length >= MAX_MAPS_PLACES) break;
   }
   return places;
 }

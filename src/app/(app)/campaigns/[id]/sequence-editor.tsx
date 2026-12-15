@@ -22,7 +22,9 @@ import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
 import { MediaThumb } from "@/components/media-thumb";
 import { AI_FIELDS, checkTemplate, CONTACT_FIELDS, SENDER_FIELDS, type TemplateIssue } from "@/lib/template";
-import { saveSequenceAction } from "../actions";
+import type { DraftValue, RewriteMode, Tone } from "@/lib/ai-draft";
+import { scoreStep } from "@/lib/draft-score";
+import { saveSequenceAction, saveValueMessageAction } from "../actions";
 
 type Variant = { key: string; id?: string; subject: string; body: string; imageId?: string | null };
 type ServerStep = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] };
@@ -30,6 +32,9 @@ type Step = { key: string; id?: string; delayDays: number; active: number; varia
 const LETTERS = "ABCDE";
 const MAX_STEPS = 10;
 const MAX_VARIANTS = 5;
+// Kept here (not imported from ai-draft, which is server code); the action validates the same values.
+const TONES: Tone[] = ["direct", "formal", "casual"];
+const MODES: RewriteMode[] = ["shorter", "simpler", "offer"];
 
 let counter = 0;
 const newKey = () => `k${++counter}`;
@@ -43,6 +48,7 @@ export function SequenceEditor({
   hasProduct,
   businessDays,
   images,
+  hasValue,
 }: {
   campaignId: string;
   initialSteps: ServerStep[];
@@ -50,14 +56,20 @@ export function SequenceEditor({
   hasProduct: boolean;
   businessDays: boolean;
   images: { id: string; name: string; alt: string | null }[];
+  /** The campaign already has a value message (feature 020): a draft replaces it only when asked to. */
+  hasValue: boolean;
 }) {
   const t = useTranslations();
   const router = useRouter();
   const [steps, setSteps] = useState<Step[]>(() => fromServer(initialSteps));
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, startTransition] = useTransition();
-  const [ai, setAi] = useState({ steps: 3, language: "pl" as "pl" | "en" });
-  const [draft, setDraft] = useState<Step[] | null>(null);
+  const [ai, setAi] = useState({ steps: 6, language: "pl" as "pl" | "en", tone: "direct" as Tone, personalLine: true });
+  const [modes, setModes] = useState<Record<string, RewriteMode>>({});
+  const [improving, setImproving] = useState<string | null>(null);
+  const [stepNote, setStepNote] = useState<{ key: string; error?: string; success?: string } | null>(null);
+  const [draft, setDraft] = useState<{ steps: Step[]; value: DraftValue | null } | null>(null);
+  const [replaceValue, setReplaceValue] = useState(!hasValue);
   const knownSet = useMemo(() => new Set(known), [known]);
   const builtIn: readonly string[] = [...CONTACT_FIELDS, ...SENDER_FIELDS, ...AI_FIELDS];
   const customKeys = known.filter((k) => !builtIn.includes(k));
@@ -106,15 +118,43 @@ export function SequenceEditor({
       setMessage({});
       const result = await runLong("aiDraft", campaignId, ai);
       if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
-      const drafted = result.steps.map((s) => ({ key: newKey(), delayDays: s.delayDays, active: 0, variants: [{ key: newKey(), subject: s.subject, body: s.body }] }));
-      if (steps.some((s) => s.variants.some((v) => v.body.trim() || v.subject.trim()))) setDraft(drafted);
-      else applyDraft(drafted);
+      const drafted = {
+        steps: result.steps.map((s) => ({ key: newKey(), delayDays: s.delayDays, active: 0, variants: s.variants.map((v) => ({ key: newKey(), ...v })) })),
+        value: result.value,
+      };
+      setReplaceValue(!hasValue);
+      if (steps.some((s) => s.variants.some((v) => v.body.trim() || v.subject.trim())) || (hasValue && result.value)) setDraft(drafted);
+      else applyDraft(drafted, true);
     });
   }
-  const applyDraft = (drafted: Step[]) => {
-    setSteps(drafted);
+  /** Rewrites the step's active variant in the editor; nothing is saved until "Save sequence". */
+  function improve(index: number) {
+    const step = steps[index];
+    const variant = step.variants[step.active] ?? step.variants[0];
+    setImproving(step.key);
+    setStepNote(null);
+    startTransition(async () => {
+      const result = await runLong("aiRewriteStep", campaignId, { stepIndex: index, subject: variant.subject, body: variant.body, mode: modes[step.key] ?? "shorter" });
+      setImproving(null);
+      if (!result.ok) return setStepNote({ key: step.key, error: t(`campaigns.errors.${result.error}`) });
+      setSteps((current) =>
+        current.map((s) => (s.key === step.key ? { ...s, variants: s.variants.map((v) => (v.key === variant.key ? { ...v, subject: result.subject, body: result.body } : v)) } : s)),
+      );
+      setStepNote({ key: step.key, success: t("campaigns.sequence.ai.improved") });
+    });
+  }
+  const applyDraft = (drafted: { steps: Step[]; value: DraftValue | null }, withValue: boolean) => {
+    setSteps(drafted.steps);
     setDraft(null);
     setMessage({ success: t("campaigns.sequence.ai.inserted") });
+    const value = drafted.value;
+    if (!value || !withValue) return;
+    // The value message is its own section and saves at once; the steps still wait for "Save sequence".
+    startTransition(async () => {
+      const saved = await saveValueMessageAction(campaignId, value);
+      setMessage(saved.ok ? { success: t("campaigns.sequence.ai.insertedWithValue") } : { error: t(`campaigns.errors.${saved.error}`) });
+      if (saved.ok) router.refresh();
+    });
   };
 
   return (
@@ -125,7 +165,7 @@ export function SequenceEditor({
           <div className="grid gap-1.5">
             <Label htmlFor="ai-steps">{t("campaigns.sequence.ai.steps")}</Label>
             <NativeSelect id="ai-steps" value={ai.steps} onChange={(e) => setAi({ ...ai, steps: Number(e.target.value) })}>
-              {[1, 2, 3, 4, 5].map((n) => (
+              {[1, 2, 3, 4, 5, 6, 7].map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -139,8 +179,22 @@ export function SequenceEditor({
               <option value="en">{t("campaigns.sequence.ai.en")}</option>
             </NativeSelect>
           </div>
-          <Button pending={pending} type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
-            {pending ? t("campaigns.sequence.ai.writing") : t("campaigns.sequence.ai.write")}
+          <div className="grid gap-1.5">
+            <Label htmlFor="ai-tone">{t("campaigns.sequence.ai.tone")}</Label>
+            <NativeSelect id="ai-tone" value={ai.tone} onChange={(e) => setAi({ ...ai, tone: e.target.value as Tone })}>
+              {TONES.map((tone) => (
+                <option key={tone} value={tone}>
+                  {t(`campaigns.sequence.ai.tones.${tone}`)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <label className="flex items-center gap-2 self-center text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={ai.personalLine} onChange={(e) => setAi({ ...ai, personalLine: e.target.checked })} />
+            {t("campaigns.sequence.ai.personalLine")}
+          </label>
+          <Button pending={pending && !improving} type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
+            {pending && !improving ? t("campaigns.sequence.ai.writing") : t("campaigns.sequence.ai.write")}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{hasProduct ? t("campaigns.sequence.ai.help") : t("campaigns.sequence.ai.needsProduct")}</p>
@@ -152,6 +206,8 @@ export function SequenceEditor({
           const number = index + 1;
           const subjectIssues = checkTemplate(variant.subject, knownSet).issues;
           const bodyIssues = checkTemplate(variant.body, knownSet).issues;
+          const hints = scoreStep(variant, index);
+          const note = stepNote?.key === step.key ? stepNote : null;
           return (
             <li key={step.key} className="grid gap-3 rounded-md border border-border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,6 +297,43 @@ export function SequenceEditor({
                 onChange={(e) => updateVariant(index, { body: e.target.value })}
                 onSelect={remember(variant.key, "body")}
               />
+              <div className="grid gap-1">
+                <p id={`score-${variant.key}`} className="text-xs font-medium">
+                  {t("campaigns.sequence.ai.score.title", { letter: LETTERS[step.active] })}
+                </p>
+                {hints.length ? (
+                  <ul aria-labelledby={`score-${variant.key}`} className="grid list-disc gap-0.5 ps-5 text-xs text-text-secondary">
+                    {hints.map((hint) => (
+                      <li key={hint.code}>{t(`campaigns.sequence.ai.score.${hint.code}`, hint)}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-text-secondary">{t("campaigns.sequence.ai.score.ok")}</p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`improve-${step.key}`}>{t("campaigns.sequence.ai.improveMode", { number })}</Label>
+                  <NativeSelect id={`improve-${step.key}`} value={modes[step.key] ?? "shorter"} onChange={(e) => setModes({ ...modes, [step.key]: e.target.value as RewriteMode })}>
+                    {MODES.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {t(`campaigns.sequence.ai.modes.${mode}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  pending={improving === step.key}
+                  disabled={pending || !hasProduct || !variant.body.trim()}
+                  aria-label={t("campaigns.sequence.ai.improveLabel", { number })}
+                  onClick={() => improve(index)}
+                >
+                  {improving === step.key ? t("campaigns.sequence.ai.improving") : t("campaigns.sequence.ai.improve")}
+                </Button>
+                <FormMessage className="self-center" error={note?.error} success={note?.success} />
+              </div>
               {(index > 0 || variant.imageId) && (
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="grid gap-1.5 sm:w-72">
@@ -308,8 +401,8 @@ export function SequenceEditor({
             {t("campaigns.sequence.addStep")}
           </Button>
         )}
-        <Button pending={pending} type="button" onClick={save}>
-          {pending ? t("common.saving") : t("campaigns.sequence.save")}
+        <Button pending={pending && !improving} type="button" onClick={save}>
+          {pending && !improving ? t("common.saving") : t("campaigns.sequence.save")}
         </Button>
         <FormMessage error={message.error} success={message.success} />
       </div>
@@ -320,9 +413,15 @@ export function SequenceEditor({
             <AlertDialogTitle>{t("campaigns.sequence.ai.replaceTitle")}</AlertDialogTitle>
             <AlertDialogDescription>{t("campaigns.sequence.ai.replaceBody")}</AlertDialogDescription>
           </AlertDialogHeader>
+          {draft?.value && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={replaceValue} onChange={(e) => setReplaceValue(e.target.checked)} />
+              {hasValue ? t("campaigns.sequence.ai.replaceValue") : t("campaigns.sequence.ai.addValue")}
+            </label>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => draft && applyDraft(draft)}>{t("campaigns.sequence.ai.replace")}</AlertDialogAction>
+            <AlertDialogAction onClick={() => draft && applyDraft(draft, replaceValue)}>{t("campaigns.sequence.ai.replace")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

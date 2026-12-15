@@ -19,7 +19,7 @@ import { imageAlts, mediaExists } from "@/lib/media";
 import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
 import { isUniqueViolation, type Result } from "@/lib/team";
 
-export type ProductInput = { name: string; description: string; url: string | null; benefits: string | null };
+export type ProductInput = { name: string; description: string; url: string | null; benefits: string | null; leadMagnet: string | null; proof: string | null };
 export type ScheduleInput = {
   timeZone: string;
   sendDays: number[];

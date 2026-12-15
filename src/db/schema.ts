@@ -298,6 +298,9 @@ export const product = pgTable(
     description: text("description").notNull().default(""),
     url: text("url"),
     benefits: text("benefits"),
+    // AI drafts (Hormozi method): what we give away for free, and the only proof the AI may cite.
+    leadMagnet: text("lead_magnet"),
+    proof: text("proof"),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -320,6 +323,8 @@ export const mediaAsset = pgTable(
     name: text("name").notNull(),
     // Images only: what recipients see when images are off, and what screen readers read.
     alt: text("alt"),
+    // Images: what the AI saw in the picture and when it fits (used to pick memes for drafts).
+    aiDescription: text("ai_description"),
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),
     width: integer("width"),
@@ -557,6 +562,8 @@ export const reply = pgTable(
   },
   (table) => [
     index("reply_campaign_idx").on(table.campaignId, table.receivedAt),
+    // A mailbox's messages tab lists its replies by time.
+    index("reply_mailbox_received_idx").on(table.mailboxId, table.receivedAt),
     index("reply_received_idx").on(table.receivedAt),
     uniqueIndex("reply_mailbox_message_idx").on(table.mailboxId, table.messageId),
     index("reply_inbox_idx").on(table.kind, table.handled, table.receivedAt),
@@ -648,6 +655,7 @@ export const warmupMessage = pgTable(
   },
   (table) => [
     index("warmup_message_from_idx").on(table.fromMailboxId, table.sentAt),
+    index("warmup_message_to_idx").on(table.toMailboxId, table.sentAt),
     index("warmup_message_pending_idx").on(table.toMailboxId, table.sentAt).where(sql`${table.placement} is null and ${table.status} = 'sent'`),
   ],
 );
@@ -881,7 +889,10 @@ export const mapsSearch = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
-    input: jsonb("input").$type<{ terms: string[]; location: string; perTerm: number; minStars: string; withWebsite: boolean; skipClosed: boolean; emails: boolean }>().notNull(),
+    // `location` is "" when only map areas (circles, radius in km) were given; areas replace it at Apify.
+    input: jsonb("input")
+      .$type<{ terms: string[]; location: string; perTerm: number; minStars: string; withWebsite: boolean; skipClosed: boolean; emails: boolean; areas?: { lat: number; lng: number; radiusKm: number }[] }>()
+      .notNull(),
     status: text("status", { enum: ["running", "done", "failed"] }).notNull().default("running"),
     apifyRunId: text("apify_run_id"),
     datasetId: text("dataset_id"),
@@ -918,4 +929,21 @@ export const dmarcReport = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [uniqueIndex("dmarc_report_unique_idx").on(table.domainId, table.orgName, table.reportId), index("dmarc_report_domain_idx").on(table.domainId, table.endAt)],
+);
+
+// ---- Sequence templates (campaign builder)
+
+export type TemplateStep = { delayDays: number; variants: { subject: string; body: string; imageId: string | null }[] };
+
+/** A saved sequence members can start new campaigns from (steps, variants and memes; no audience or schedule). */
+export const sequenceTemplate = pgTable(
+  "sequence_template",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    steps: jsonb("steps").$type<TemplateStep[]>().notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("sequence_template_name_idx").on(sql`lower(${table.name})`)],
 );

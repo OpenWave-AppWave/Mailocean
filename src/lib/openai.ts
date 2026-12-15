@@ -9,9 +9,10 @@ export type AiResult<T> = { ok: true; value: T } | { ok: false; error: "ai_not_c
 /**
  * One Responses API call with a strict JSON schema. `parse` validates the answer; anything unexpected is
  * "ai_failed". Logs carry the label and an HTTP status or error name only: answers can echo the input.
+ * `images` go along with the input as data URLs (vision models), at low detail to keep the cost small.
  */
 export async function respond<T>(
-  request: { label: string; instructions: string; input: unknown; schema: object; parse: (value: unknown) => T | null },
+  request: { label: string; instructions: string; input: unknown; images?: { contentType: string; data: Buffer }[]; schema: object; parse: (value: unknown) => T | null },
   options: AiOptions = {},
 ): Promise<AiResult<T>> {
   const apiKey = options.apiKey ?? (await secret("openai"));
@@ -26,7 +27,17 @@ export async function respond<T>(
         // Personal data in the input: do not let the provider keep the response.
         store: false,
         instructions: request.instructions,
-        input: JSON.stringify(request.input),
+        input: request.images?.length
+          ? [
+              {
+                role: "user",
+                content: [
+                  { type: "input_text", text: JSON.stringify(request.input) },
+                  ...request.images.map((image) => ({ type: "input_image", detail: "low", image_url: `data:${image.contentType};base64,${image.data.toString("base64")}` })),
+                ],
+              },
+            ]
+          : JSON.stringify(request.input),
         text: { format: { type: "json_schema", name: request.label.replace(/\W/g, "_"), strict: true, schema: request.schema } },
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),

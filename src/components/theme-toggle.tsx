@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function ThemeToggle() {
+export function ThemeToggle({ side = "bottom", align = "end" }: { side?: "top" | "right" | "bottom"; align?: "start" | "end" }) {
   const t = useTranslations("theme");
   const { theme, setTheme } = useTheme();
   return (
@@ -24,7 +24,7 @@ export function ThemeToggle() {
           <Moon className="hidden dark:block" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent side={side} align={align}>
         <DropdownMenuLabel>{t("label")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
           <DropdownMenuRadioItem value="system">
