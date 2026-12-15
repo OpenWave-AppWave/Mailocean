@@ -11,6 +11,8 @@ import {
   mailbox,
   personalization,
   product,
+  sequenceTemplate,
+  type TemplateStep,
   user,
 } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
@@ -243,6 +245,92 @@ export async function saveValueMessage(id: string, input: ValueMessageInput): Pr
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
+/**
+ * A new draft with the campaign's settings, sequence (variants and memes), value message, personalisation
+ * settings, schedule and mailboxes. Lists are not copied, so nobody is enrolled; generated lines stay behind.
+ */
+export async function duplicateCampaign(actorId: string, id: string, suffix: string): Promise<Result<{ id: string }>> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(campaign).where(eq(campaign.id, id));
+    if (!row) return { ok: false as const, error: "not_found" };
+    const [copy] = await tx
+      .insert(campaign)
+      .values({
+        name: row.name.slice(0, Math.max(1, 120 - suffix.length)) + suffix,
+        productId: row.productId,
+        audience: row.audience,
+        unsubscribeText: row.unsubscribeText,
+        timeZone: row.timeZone,
+        sendDays: row.sendDays,
+        windowStart: row.windowStart,
+        windowEnd: row.windowEnd,
+        dailyNewLimit: row.dailyNewLimit,
+        businessDays: row.businessDays,
+        stopOnCompanyReply: row.stopOnCompanyReply,
+        personalizationPrompt: row.personalizationPrompt,
+        personalizationSources: row.personalizationSources,
+        valueBody: row.valueBody,
+        valueImageId: row.valueImageId,
+        valueAttachmentId: row.valueAttachmentId,
+        createdById: actorId,
+      })
+      .returning({ id: campaign.id });
+    const steps = await tx.select().from(campaignStep).where(eq(campaignStep.campaignId, id)).orderBy(asc(campaignStep.position));
+    const variants = steps.length
+      ? await tx.select().from(campaignVariant).where(inArray(campaignVariant.stepId, steps.map((s) => s.id))).orderBy(asc(campaignVariant.position))
+      : [];
+    for (const step of steps) {
+      const [inserted] = await tx.insert(campaignStep).values({ campaignId: copy.id, position: step.position, delayDays: step.delayDays }).returning({ id: campaignStep.id });
+      const own = variants.filter((v) => v.stepId === step.id);
+      if (own.length) await tx.insert(campaignVariant).values(own.map((v) => ({ stepId: inserted.id, position: v.position, subject: v.subject, body: v.body, imageId: v.imageId })));
+    }
+    const boxes = await tx.select({ mailboxId: campaignMailbox.mailboxId }).from(campaignMailbox).where(eq(campaignMailbox.campaignId, id));
+    if (boxes.length) await tx.insert(campaignMailbox).values(boxes.map((b) => ({ campaignId: copy.id, mailboxId: b.mailboxId })));
+    return { ok: true as const, id: copy.id };
+  });
+}
+
+// ---- Sequence templates
+
+/** Names only: steps are loaded when a template is used (they can be large). */
+export function listSequenceTemplates() {
+  return db
+    .select({ id: sequenceTemplate.id, name: sequenceTemplate.name, steps: sql<number>`jsonb_array_length(${sequenceTemplate.steps})::int`, createdAt: sequenceTemplate.createdAt, createdBy: user.name })
+    .from(sequenceTemplate)
+    .leftJoin(user, eq(user.id, sequenceTemplate.createdById))
+    .orderBy(asc(sql`lower(${sequenceTemplate.name})`));
+}
+
+export async function getSequenceTemplate(id: string) {
+  const [row] = await db.select({ name: sequenceTemplate.name, steps: sequenceTemplate.steps }).from(sequenceTemplate).where(eq(sequenceTemplate.id, id));
+  return row ?? null;
+}
+
+export const MAX_TEMPLATES = 100;
+
+/** Saves steps, variants and memes under a unique name (case-insensitive); the first step never has a meme. */
+export async function saveSequenceTemplate(actorId: string, name: string, steps: TemplateStep[]): Promise<Result<{ id: string }>> {
+  const [{ total }] = await db.select({ total: count() }).from(sequenceTemplate);
+  if (total >= MAX_TEMPLATES) return { ok: false, error: "templates_full" };
+  if (steps[0]?.variants.some((v) => v.imageId)) return { ok: false, error: "meme_first_step" };
+  if (!(await mediaExists(steps.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))), "image"))) return { ok: false, error: "invalid_media" };
+  try {
+    const [row] = await db
+      .insert(sequenceTemplate)
+      .values({ name, steps: steps.map((s, i) => ({ delayDays: i === 0 ? 0 : s.delayDays, variants: s.variants })), createdById: actorId })
+      .returning({ id: sequenceTemplate.id });
+    return { ok: true, id: row.id };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "template_exists" };
+    throw error;
+  }
+}
+
+export async function deleteSequenceTemplate(id: string): Promise<Result> {
+  const [row] = await db.delete(sequenceTemplate).where(eq(sequenceTemplate.id, id)).returning({ id: sequenceTemplate.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
 export async function getCampaign(id: string) {
   const [row] = await db.select().from(campaign).where(eq(campaign.id, id));
   if (!row) return null;
@@ -399,10 +487,20 @@ export async function readyLine(campaignId: string, contactId: string) {
   return row?.line ?? null;
 }
 
-/** Every step and variant as the contact would receive it from the mailbox. */
-export async function previewCampaign(campaignId: string, contactId: string, mailboxId: string | null) {
+/**
+ * Every step and variant as the contact would receive it from the mailbox: the saved sequence, or `draft`
+ * (the editor's unsaved steps) for the live preview.
+ */
+export async function previewCampaign(campaignId: string, contactId: string, mailboxId: string | null, draft?: SequenceInput) {
   const data = await getCampaign(campaignId);
   if (!data) return null;
+  const sequence = draft
+    ? draft.map((s, i) => ({
+        id: s.id ?? `new-${i}`,
+        delayDays: s.delayDays,
+        variants: s.variants.map((v, j) => ({ id: v.id ?? `new-${i}-${j}`, subject: v.subject, body: v.body, imageId: v.imageId ?? null })),
+      }))
+    : data.steps;
   const [person] = await db.select().from(contact).where(and(eq(contact.id, contactId), audienceWhere(campaignId)));
   if (!person) return null;
   const boxId = mailboxId && data.mailboxIds.includes(mailboxId) ? mailboxId : data.mailboxIds[0];
@@ -410,9 +508,9 @@ export async function previewCampaign(campaignId: string, contactId: string, mai
     ? await db.select({ email: mailbox.email, displayName: mailbox.displayName, signature: mailbox.signature }).from(mailbox).where(eq(mailbox.id, boxId))
     : [];
   const values = valuesFor(person, sender?.displayName ?? null, await readyLine(campaignId, person.id));
-  const alts = await imageAlts(data.steps.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))));
+  const alts = await imageAlts(sequence.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))));
   const firstSubjects = new Map<string, string>();
-  const steps = data.steps.map((step, index) => ({
+  const steps = sequence.map((step, index) => ({
     id: step.id,
     delayDays: step.delayDays,
     variants: step.variants.map((v, vIndex) => {

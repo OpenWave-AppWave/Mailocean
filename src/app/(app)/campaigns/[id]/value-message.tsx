@@ -1,15 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
-import { FormMessage } from "@/components/form-message";
+import { useMemo } from "react";
 import { MediaThumb } from "@/components/media-thumb";
 import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { checkTemplate } from "@/lib/template";
 import { saveValueMessageAction } from "../actions";
+import { SectionError, useSavedForm } from "./save-bar";
 
 type Option = { id: string; name: string; alt: string | null };
 
@@ -28,27 +27,12 @@ export function ValueMessage({
   pdfs: Option[];
 }) {
   const t = useTranslations();
-  const [value, setValue] = useState(initial);
-  // A message saved elsewhere (an AI draft) shows up here unless the member is editing this one.
-  const [seen, setSeen] = useState(initial);
-  const same = (a: typeof initial, b: typeof initial) => a.body === b.body && a.imageId === b.imageId && a.attachmentId === b.attachmentId;
-  if (!same(seen, initial)) {
-    setSeen(initial);
-    if (same(value, seen)) setValue(initial);
-  }
-  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, start] = useTransition();
+  const { value, setValue, error } = useSavedForm({ id: "value", label: t("campaigns.value.title"), initial, save: (input) => saveValueMessageAction(campaignId, input) });
   const knownSet = useMemo(() => new Set(known), [known]);
   const issues = checkTemplate(value.body, knownSet).issues;
   const issueText = issues
     .map((i) => (i.code === "unknown_variable" ? t("campaigns.sequence.issues.unknown_variable", { name: i.name }) : t(`campaigns.sequence.issues.${i.code}`)))
     .join(" ");
-  const save = () =>
-    start(async () => {
-      setMessage({});
-      const result = await saveValueMessageAction(campaignId, value);
-      setMessage(result.ok ? { success: t(value.body.trim() ? "campaigns.value.saved" : "campaigns.value.off") } : { error: t(`campaigns.errors.${result.error}`) });
-    });
 
   return (
     <div className="grid gap-4">
@@ -89,12 +73,7 @@ export function ValueMessage({
         </div>
       </div>
       {images.length + pdfs.length === 0 && <p className="text-xs text-muted-foreground">{t("campaigns.sequence.memeEmpty")}</p>}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button pending={pending} type="button" onClick={save}>
-          {pending ? t("common.saving") : t("campaigns.value.save")}
-        </Button>
-        <FormMessage error={message.error} success={message.success} />
-      </div>
+      <SectionError code={error} />
     </div>
   );
 }

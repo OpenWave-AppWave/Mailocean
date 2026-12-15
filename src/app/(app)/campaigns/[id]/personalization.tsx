@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { estimateLinesAction, listLinesAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
+import { SectionError, useSavedForm } from "./save-bar";
 
 type Page = NonNullable<Awaited<ReturnType<typeof listLinesAction>>>;
 type Estimate = NonNullable<Awaited<ReturnType<typeof estimateLinesAction>>>;
@@ -27,6 +28,8 @@ type Source = (typeof PERSONALIZATION_SOURCES)[number];
 
 const FILTERS: Filter[] = ["all", "failed", "edited", "pending"];
 const POLL_MS = 5000;
+// Ticking a source off and on again is no change.
+const sortedSources = (v: { prompt: string; sources: Source[] }) => ({ prompt: v.prompt, sources: v.sources.toSorted() });
 
 export function Personalization({
   campaignId,
@@ -43,10 +46,15 @@ export function Personalization({
   const te = useTranslations("campaigns.errors");
   const tc = useTranslations("common");
   const router = useRouter();
-  const [prompt, setPrompt] = useState(initial.prompt);
-  const [sources, setSources] = useState<Source[]>(initial.sources);
+  const settings = useSavedForm({
+    id: "personalization",
+    label: t("title"),
+    initial: { prompt: initial.prompt, sources: initial.sources },
+    save: (input) => savePersonalizationAction(campaignId, input),
+    project: sortedSources,
+  });
+  const { prompt, sources } = settings.value;
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [saving, startSaving] = useTransition();
   const [data, setData] = useState(initial.page);
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
@@ -102,11 +110,7 @@ export function Personalization({
         className="grid gap-4"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
-          startSaving(async () => {
-            setMessage({});
-            const result = await savePersonalizationAction(campaignId, { prompt, sources });
-            setMessage(result.ok ? { success: t("saved") } : { error: te(result.error) });
-          });
+          settings.submit();
         }}
       >
         <Textarea
@@ -117,7 +121,7 @@ export function Personalization({
           maxLength={1000}
           placeholder={defaultInstruction}
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(e) => settings.setValue({ sources, prompt: e.target.value })}
         />
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">{t("sources")}</legend>
@@ -130,7 +134,7 @@ export function Personalization({
                   className="mt-0.5 size-4 accent-[var(--brand-ink)]"
                   checked={sources.includes(source)}
                   disabled={locked}
-                  onChange={(e) => setSources(e.target.checked ? [...sources, source] : sources.filter((s) => s !== source))}
+                  onChange={(e) => settings.setValue({ prompt, sources: e.target.checked ? [...sources, source] : sources.filter((s) => s !== source) })}
                 />
                 <span>
                   {t(`source.${source}`)}
@@ -142,19 +146,18 @@ export function Personalization({
           {!apify && <p className="text-xs text-text-secondary">{t("apifyMissing")}</p>}
         </fieldset>
         <div className="flex flex-wrap items-center gap-3">
-          <Button pending={saving} type="submit" variant="secondary">
-            {saving ? tc("saving") : t("save")}
-          </Button>
-          <Button pending={busy && !confirm} type="button" onClick={() => ask("missing")}>
+          <Button pending={busy && !confirm} type="button" disabled={settings.dirty} onClick={() => ask("missing")}>
             {t("generate")}
           </Button>
           {data.total > 0 && (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => ask("all")}>
+            <Button type="button" variant="ghost" disabled={busy || settings.dirty} onClick={() => ask("all")}>
               {t("regenerateAll")}
             </Button>
           )}
           <FormMessage error={message.error} success={message.success} />
         </div>
+        {settings.dirty && <p className="text-xs text-muted-foreground">{t("saveFirst")}</p>}
+        <SectionError code={settings.error} />
       </form>
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

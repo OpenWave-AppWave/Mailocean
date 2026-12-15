@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, decodedBody, header, inbox, sendTick, sql } from "./mail";
 
 test("a launched campaign sends in a thread with unsubscribe links that stop further mail", async ({ page }) => {
@@ -21,10 +21,9 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   await expect(page.getByRole("heading", { name: recipient })).toBeVisible();
   await addGreenMailMailbox(page, sender);
 
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(`Wysyłka ${r}`);
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name: `Wysyłka ${r}` })).toBeVisible();
+  await createCampaign(page, `Wysyłka ${r}`);
+  await chooseAudience(page, [`Wysyłka ${r}`], [sender]);
+  await openCampaignPage(page, "sequence");
   await page.getByLabel("Subject — step 1, variant A").fill("Pytanie do {{firstName}}");
   await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry {{firstName}}, krótkie pytanie.");
   await page.getByRole("button", { name: "Add step" }).click();
@@ -33,21 +32,10 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByLabel("Send after (days) — step 3").fill("0");
   await page.getByLabel("Body — step 3, variant A").fill("Ostatnia wiadomość.");
-  await page.getByRole("button", { name: "Save sequence" }).click();
-  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
-  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
-  await audience.getByLabel(`Wysyłka ${r}`).check();
-  await audience.getByLabel(sender).check();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
-  const schedule = page.getByRole("region", { name: "Schedule" });
-  await schedule.getByLabel("Saturday").check();
-  await schedule.getByLabel("Sunday").check();
-  await schedule.getByLabel("From", { exact: true }).fill("00:00");
-  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
-  await schedule.getByRole("button", { name: "Save" }).click();
-  await expect(schedule.getByText("Saved.")).toBeVisible();
+  await saveChanges(page);
+  await sendAnyTime(page);
 
+  await openCampaignPage(page, "review");
   const preview = page.getByRole("region", { name: "Preview" });
   await preview.getByLabel("Contact from the recipients").fill(r);
   await preview.getByRole("button", { name: "Search" }).click();
@@ -55,8 +43,7 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   await preview.getByRole("button", { name: "Send a test of step 1, variant A, to my address" }).click();
   await expect(preview.getByText("Test sent to your address.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Launch campaign" }).click();
-  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+  await launchCampaign(page);
 
   sendTick();
   await expect.poll(async () => (await inbox(recipient)).length).toBe(1);

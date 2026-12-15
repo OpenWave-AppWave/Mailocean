@@ -13,6 +13,7 @@ export default async function CampaignsLayout({ children }: { children: ReactNod
           tabs={[
             { href: "/campaigns", label: t("tabs.campaigns") },
             { href: "/campaigns/products", label: t("tabs.products") },
+            { href: "/campaigns/templates", label: t("tabs.templates") },
             { href: "/campaigns/media", label: t("tabs.media") },
           ]}
         />

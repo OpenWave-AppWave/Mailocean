@@ -1,25 +1,35 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaign, campaignStep } from "@/db/schema";
+import { campaign, campaignContact, campaignStep } from "@/db/schema";
 import {
   audienceSize,
   createCampaign,
+  deleteCampaign,
   deleteProduct,
+  deleteSequenceTemplate,
+  duplicateCampaign,
   getCampaign,
   getReadiness,
   listCampaigns,
+  getSequenceTemplate,
+  listSequenceTemplates,
   mailboxCampaigns,
   previewCampaign,
   saveAudience,
   saveProduct,
+  saveSchedule,
   saveSequence,
+  saveSequenceTemplate,
+  saveValueMessage,
   searchAudience,
   setCampaignMailbox,
 } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList, deleteList } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
+import { addMedia, deleteMedia } from "@/lib/media";
+import { samplePng } from "@/test/media-samples";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -206,5 +216,81 @@ describe("assigning a mailbox from its page", () => {
     expect(await setCampaignMailbox(id, box, false)).toEqual({ ok: true });
     expect((await getCampaign(id))?.mailboxIds).toEqual([other]);
     expect(await setCampaignMailbox(id, "00000000-0000-4000-8000-000000000000", true)).toEqual({ ok: false, error: "not_found" });
+  });
+});
+
+describe("duplicating a campaign", () => {
+  it("copies settings, sequence with memes, value message, personalisation, schedule and mailboxes, but no lists", async () => {
+    const image = await addMedia(actor, { name: `kot-${tag()}.png`, alt: "Kot", bytes: samplePng(4, 4) });
+    if (!image.ok) throw new Error(image.error);
+    const id = await newCampaign();
+    const box = await newMailbox();
+    const list = await createList(actor, `Lista ${tag()}`);
+    if (!list.ok) throw new Error(list.error);
+    await saveAudience(id, [list.id], [box]);
+    await saveSequence(id, [
+      { delayDays: 0, variants: [{ subject: "A", body: "Body A" }, { subject: "B", body: "Body B" }] },
+      { delayDays: 3, variants: [{ subject: "", body: "Follow-up", imageId: image.id }] },
+    ]);
+    await saveSchedule(id, { timeZone: "Europe/London", sendDays: [1, 3], windowStart: 480, windowEnd: 960, dailyNewLimit: 20, businessDays: true, stopOnCompanyReply: true });
+    await saveValueMessage(id, { body: "Poradnik", imageId: image.id, attachmentId: null });
+    await db.update(campaign).set({ status: "active", personalizationPrompt: "Krótko", personalizationSources: ["website", "linkedin"] }).where(eq(campaign.id, id));
+
+    const copy = await duplicateCampaign(actor, id, " (copy)");
+    if (!copy.ok) throw new Error(copy.error);
+    const [original, duplicate] = await Promise.all([getCampaign(id), getCampaign(copy.id)]);
+    if (!original || !duplicate) throw new Error("missing");
+    expect(duplicate.name).toBe(`${original.name} (copy)`);
+    expect(duplicate.status).toBe("draft");
+    expect(duplicate.listIds).toEqual([]);
+    expect(duplicate.mailboxIds).toEqual([box]);
+    expect(await db.select().from(campaignContact).where(eq(campaignContact.campaignId, copy.id))).toEqual([]);
+    const shape = (c: typeof original) => c.steps.map((s) => [s.delayDays, s.variants.map((v) => [v.subject, v.body, v.imageId])]);
+    expect(shape(duplicate)).toEqual(shape(original));
+    expect(duplicate.steps[0].id).not.toBe(original.steps[0].id);
+    for (const key of ["timeZone", "sendDays", "windowStart", "windowEnd", "dailyNewLimit", "businessDays", "stopOnCompanyReply", "valueBody", "valueImageId", "personalizationPrompt", "personalizationSources"] as const) {
+      expect(duplicate[key]).toEqual(original[key]);
+    }
+    expect(await duplicateCampaign(actor, "00000000-0000-4000-8000-000000000000", " (copy)")).toEqual({ ok: false, error: "not_found" });
+
+    await deleteCampaign(id);
+    await deleteCampaign(copy.id);
+    await deleteList(list.id);
+    await deleteMedia(image.id);
+  });
+});
+
+describe("sequence templates", () => {
+  it("saves under a unique name, lists and deletes, and refuses a meme in the first step", async () => {
+    const image = await addMedia(actor, { name: `mem-${tag()}.png`, alt: "Mem", bytes: samplePng(4, 4) });
+    if (!image.ok) throw new Error(image.error);
+    const name = `Szablon ${tag()}`;
+    const steps = [
+      { delayDays: 5, variants: [{ subject: "Hej", body: "Treść", imageId: null }] },
+      { delayDays: 2, variants: [{ subject: "", body: "Przypomnienie", imageId: image.id }] },
+    ];
+    const saved = await saveSequenceTemplate(actor, name, steps);
+    if (!saved.ok) throw new Error(saved.error);
+    expect(await saveSequenceTemplate(actor, name.toUpperCase(), steps)).toEqual({ ok: false, error: "template_exists" });
+    expect(await saveSequenceTemplate(actor, `Mem ${tag()}`, [{ delayDays: 0, variants: [{ subject: "x", body: "y", imageId: image.id }] }])).toEqual({
+      ok: false,
+      error: "meme_first_step",
+    });
+    expect(await saveSequenceTemplate(actor, `Brak ${tag()}`, [steps[0], { delayDays: 1, variants: [{ subject: "", body: "z", imageId: "00000000-0000-4000-8000-000000000000" }] }])).toEqual({
+      ok: false,
+      error: "invalid_media",
+    });
+
+    const listed = (await listSequenceTemplates()).find((t) => t.id === saved.id);
+    expect(listed?.name).toBe(name);
+    expect(listed?.createdBy).toBe("Actor");
+    // The first step always starts at launch.
+    expect(listed?.steps).toBe(2);
+    expect((await getSequenceTemplate(saved.id))?.steps).toEqual([{ ...steps[0], delayDays: 0 }, steps[1]]);
+
+    expect(await deleteSequenceTemplate(saved.id)).toEqual({ ok: true });
+    expect(await deleteSequenceTemplate(saved.id)).toEqual({ ok: false, error: "not_found" });
+    expect((await listSequenceTemplates()).some((t) => t.id === saved.id)).toBe(false);
+    await deleteMedia(image.id);
   });
 });

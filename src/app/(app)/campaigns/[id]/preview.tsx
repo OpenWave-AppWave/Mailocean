@@ -2,13 +2,13 @@
 
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MISSING_CLOSE, MISSING_OPEN } from "@/lib/template";
-import { previewAction, searchAudienceAction } from "../actions";
+import { previewAction, searchAudienceAction, type SequenceFormInput } from "../actions";
 import { FormMessage } from "@/components/form-message";
 import { MediaThumb } from "@/components/media-thumb";
 
@@ -151,5 +151,113 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The sequence step's live preview: the step and variant being edited, rendered for one recipient from the
+ * editor's unsaved content (debounced). Test sends stay on the Review step, which uses the saved sequence.
+ */
+export function LivePreview({
+  campaignId,
+  mailboxes,
+  steps,
+  focus,
+}: {
+  campaignId: string;
+  mailboxes: { id: string; email: string }[];
+  steps: SequenceFormInput;
+  focus: { step: number; variant: number };
+}) {
+  const t = useTranslations("campaigns.preview");
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found>([]);
+  const [chosen, setChosen] = useState("");
+  const contactId = found.some((c) => c.id === chosen) ? chosen : (found[0]?.id ?? "");
+  const [rendered, setRendered] = useState<{ for: string; result: Rendered | null } | null>(null);
+  const json = JSON.stringify(steps);
+
+  // Recipients matching the search (the first ones when empty).
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(async () => {
+      const result = await searchAudienceAction(campaignId, q);
+      if (live) setFound(result);
+    }, q ? 300 : 0);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [campaignId, q]);
+
+  useEffect(() => {
+    if (!contactId) return;
+    let live = true;
+    const timer = setTimeout(async () => {
+      // Through /api/run: Server Actions run one at a time per tab, and a render every 700 ms would hold up saves.
+      const result = await runLong("preview", campaignId, contactId, mailboxes[0]?.id ?? null, JSON.parse(json));
+      // A refused or failed render keeps the last one on screen.
+      if (live && result && !("ok" in result)) setRendered({ for: contactId, result });
+    }, 700);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [campaignId, contactId, mailboxes, json]);
+
+  const step = rendered?.for === contactId ? rendered.result?.steps[focus.step] : undefined;
+  const variant = step?.variants[focus.variant] ?? step?.variants[0];
+
+  return (
+    <>
+      <h4 id="live-preview" className="text-sm font-semibold">
+        {t("live.title")}
+      </h4>
+      <div className="grid gap-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor="live-q">{t("live.search")}</Label>
+          <Input id="live-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+        </div>
+        {found.length > 0 && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="live-contact">{t("live.contact")}</Label>
+            <NativeSelect id="live-contact" value={contactId} onChange={(e) => setChosen(e.target.value)}>
+              {found.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.email}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+      </div>
+      {found.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{q ? t("noContacts") : t("live.noAudience")}</p>
+      ) : !variant || !step ? (
+        <p className="text-sm text-muted-foreground">{t("live.loading")}</p>
+      ) : (
+        <article className="grid gap-2 text-sm">
+          <p className="text-xs font-medium text-text-secondary">
+            {t("step", { number: focus.step + 1 })}
+            {(steps[focus.step]?.variants.length ?? 0) > 1 && <> · {t("variant", { letter: LETTERS[focus.variant] })}</>} ·{" "}
+            {focus.step === 0 ? t("atLaunch") : t("after", { count: step.delayDays })}
+          </p>
+          <p className="text-xs text-text-secondary [overflow-wrap:anywhere]">
+            {rendered?.result?.sender ? t("from", { name: rendered.result.sender.displayName, email: rendered.result.sender.email }) : t("noSender")}
+          </p>
+          <p>
+            <span className="font-medium">{t("subject")}:</span> <WithGaps text={variant.subject} />
+          </p>
+          <div className="grid gap-3 rounded-md border border-border bg-field p-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <div>
+              <WithGaps text={variant.body} />
+            </div>
+            {variant.image && <MediaThumb id={variant.image.id} alt={variant.image.alt} size={200} />}
+            {variant.signature && <div>{variant.signature}</div>}
+          </div>
+          {variant.missing.length > 0 && <p className="text-xs text-destructive">{t("missing", { names: variant.missing.join(", ") })}</p>}
+        </article>
+      )}
+    </>
   );
 }

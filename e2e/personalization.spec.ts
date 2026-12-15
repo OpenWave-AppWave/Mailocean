@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
 import { addGreenMailMailbox, compose, decodedBody, inbox, sendTick, sql } from "./mail";
 
 const personalizeTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "personalize-tick").trim().split("\n").at(-1) ?? "{}");
@@ -33,30 +33,19 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   }
   await addGreenMailMailbox(page, sender);
 
-  await page.goto("/campaigns");
-  await page.getByLabel("Campaign name").fill(`Perso ${r}`);
-  await page.getByRole("button", { name: "Create campaign" }).click();
-  await expect(page.getByRole("heading", { name: `Perso ${r}` })).toBeVisible();
+  await createCampaign(page, `Perso ${r}`);
+  await chooseAudience(page, [`Perso ${r}`], [sender]);
+  await sendAnyTime(page);
+  await openCampaignPage(page, "sequence");
   await page.getByLabel("Subject — step 1, variant A").fill("Pytanie");
   await page
     .getByLabel("Body — step 1, variant A")
     .fill("Cześć {{firstName}}. {{aiLine|Piszę z krótkim pytaniem.}}\n{{#if company}}Pozdrowienia dla {{company}}.{{else}}Pozdrawiam.{{/if}}");
-  await page.getByRole("button", { name: "Save sequence" }).click();
-  await expect(page.getByRole("region", { name: "Sequence" }).getByText("Saved.")).toBeVisible();
-  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
-  await audience.getByLabel(`Perso ${r}`).check();
-  await audience.getByLabel(sender).check();
-  await audience.getByRole("button", { name: "Save" }).click();
-  await expect(audience.getByText("Saved.")).toBeVisible();
-  const schedule = page.getByRole("region", { name: "Schedule" });
-  for (const day of ["Saturday", "Sunday"]) await schedule.getByLabel(day).check();
-  await schedule.getByLabel("From", { exact: true }).fill("00:00");
-  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
-  await schedule.getByRole("button", { name: "Save" }).click();
-  await expect(schedule.getByText("Saved.")).toBeVisible();
+  await saveChanges(page);
 
-  // Readiness asks for lines first.
-  await expect(page.getByRole("region", { name: "Readiness" }).getByText("2 recipients have no AI line yet")).toBeVisible();
+  // Readiness asks for lines first; the header's list links to Personalization.
+  await page.getByRole("button", { name: /^Readiness/ }).click();
+  await page.getByRole("menuitem", { name: /2 recipients have no AI line yet/ }).click();
 
   const section = page.getByRole("region", { name: "Personalization" });
   await section.getByRole("button", { name: "Generate missing lines" }).click();
@@ -78,9 +67,7 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   await section.getByRole("button", { name: "Edited" }).click();
   await expect(section.getByText("Bartek")).toHaveCount(0);
 
-  await page.reload();
-  await page.getByRole("button", { name: "Launch campaign" }).click();
-  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+  await launchCampaign(page);
   sendTick();
   sql(`update mailbox set next_send_at = null where email = '${sender}'`);
   sendTick();

@@ -426,6 +426,12 @@ html[data-surface="solid"].dark {
   }
 }
 
+/* Campaign pages: the sticky header and save bar must not cover the focused field. */
+html:has([data-campaign-header]) {
+  scroll-padding-top: 8rem;
+  scroll-padding-bottom: 6rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

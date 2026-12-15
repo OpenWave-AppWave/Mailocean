@@ -53,3 +53,52 @@ export async function signOut(page: Page) {
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in/);
 }
+
+/** Campaign pages save every changed form through one bar at the bottom. */
+export async function saveChanges(page: Page) {
+  const bar = page.getByRole("region", { name: "Save changes" });
+  await bar.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(bar.getByText("Saved.")).toBeVisible();
+}
+
+/** Opens a step (draft) or tab of the campaign that is open now: audience, sequence, schedule, review, settings or stats. */
+export async function openCampaignPage(page: Page, step: string) {
+  await page.goto(page.url().replace(/(\/campaigns\/[0-9a-f-]{36}).*$/, `$1/${step}`));
+}
+
+/** Creates a draft campaign from the campaigns page; it opens on its first step (audience). */
+export async function createCampaign(page: Page, name: string, product?: string) {
+  await page.goto("/campaigns");
+  await page.getByLabel("Campaign name").fill(name);
+  if (product) await page.getByLabel("Product").selectOption({ label: product });
+  await page.getByRole("button", { name: "Create campaign" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}\/audience$/);
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+}
+
+/** Picks lists and mailboxes in the audience step and saves. */
+export async function chooseAudience(page: Page, lists: string[], mailboxes: string[]) {
+  await openCampaignPage(page, "audience");
+  const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
+  for (const list of lists) await audience.getByLabel(list).check();
+  for (const mailbox of mailboxes) await audience.getByLabel(mailbox).check();
+  await saveChanges(page);
+}
+
+/** Sends every day, all day, so ticks in tests always fall inside the window. */
+export async function sendAnyTime(page: Page) {
+  await openCampaignPage(page, "schedule");
+  const schedule = page.getByRole("region", { name: "Schedule" });
+  await schedule.getByLabel("Saturday").check();
+  await schedule.getByLabel("Sunday").check();
+  await schedule.getByLabel("From", { exact: true }).fill("00:00");
+  await schedule.getByLabel("Until", { exact: true }).fill("23:59");
+  await saveChanges(page);
+}
+
+/** Launches from the review step; the campaign then opens on its overview. */
+export async function launchCampaign(page: Page) {
+  await openCampaignPage(page, "review");
+  await page.getByRole("region", { name: "Launch" }).getByRole("button", { name: "Launch campaign" }).click();
+  await expect(page.getByRole("region", { name: "Sending" }).getByText("Active", { exact: true })).toBeVisible();
+}

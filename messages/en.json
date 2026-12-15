@@ -900,7 +900,8 @@
       "label": "Campaign sections",
       "campaigns": "Campaigns",
       "products": "Products",
-      "media": "Library"
+      "media": "Library",
+      "templates": "Templates"
     },
     "list": "All campaigns",
     "empty": "No campaigns yet.",
@@ -958,7 +959,10 @@
       "library_full": "The library is full (200 files). Delete unused files.",
       "media_in_use": "This file is used in a campaign. Remove it from steps and value messages first.",
       "invalid_media": "The chosen file is no longer in the library. Reload the page.",
-      "meme_first_step": "The first message cannot contain a meme. Move it to a follow-up or remove it."
+      "meme_first_step": "The first message cannot contain a meme. Move it to a follow-up or remove it.",
+      "template_exists": "A template with this name already exists.",
+      "templates_full": "There are 100 templates already: delete some before saving a new one.",
+      "invalid_template": "Give the template a name (up to 100 characters)."
     },
     "products": {
       "title": "Products and services",
@@ -987,7 +991,8 @@
       "audience": "Who we are writing to",
       "audienceHelp": "A short description of the recipients, e.g. \"owners of online shops in Poland\". The AI draft uses it.",
       "unsubscribeText": "Text before the unsubscribe link",
-      "unsubscribeHelp": "Added at the end of every message, with the personal unsubscribe link right below it. Leave empty for the default text."
+      "unsubscribeHelp": "Added at the end of every message, with the personal unsubscribe link right below it. Leave empty for the default text.",
+      "actions": "Campaign actions"
     },
     "readiness": {
       "title": "Readiness",
@@ -996,7 +1001,6 @@
       "done": "Done",
       "missing": "Missing",
       "warning": "Note",
-      "launchLater": "When everything is ready, launch the campaign with the Launch button above.",
       "items": {
         "steps": "The sequence has at least one step",
         "firstSubject": "Every variant of the first step has a subject",
@@ -1035,7 +1039,6 @@
       "senderName": "Sender name",
       "syntaxHelp": "Variables: '{{firstName}}' or with a fallback '{{firstName|there}}'. AI line: '{{aiLine|fallback sentence}}'. Conditions: '{{#if company}}…{{else}}…{{/if}}'. Spintax: '{Hi|Hello}' — each contact gets one version. The mailbox signature is added automatically.",
       "addStep": "Add step",
-      "save": "Save sequence",
       "issues": {
         "unknown_variable": "Unknown variable {name}.",
         "unbalanced_braces": "Unclosed curly brace.",
@@ -1094,7 +1097,16 @@
       "meme": "Meme in step {number}, variant {letter}",
       "noMeme": "No meme",
       "memeHelp": "One image under the message text. A variant with and one without a meme make a good A/B test.",
-      "memeEmpty": "The library is empty. Add memes and files in the Library tab."
+      "memeEmpty": "The library is empty. Add memes and files in the Library tab.",
+      "hasMeme": "with a meme",
+      "timeline": {
+        "label": "Steps of the sequence",
+        "start": "Day 0",
+        "after": "+{count, plural, one {# day} other {# days}} · day {day}",
+        "afterBusiness": "+{count, plural, one {# business day} other {# business days}} · business day {day}",
+        "drag": "Drag to reorder (or use the arrow buttons)",
+        "moved": "Step {from} moved to position {to}."
+      }
     },
     "audience": {
       "title": "Recipients and mailboxes",
@@ -1158,7 +1170,14 @@
       "unsubscribeNote": "An unsubscribe link is added automatically when sending.",
       "sendTest": "Send test to me",
       "sendTestLabel": "Send a test of step {number}, variant {letter}, to my address",
-      "testSent": "Test sent to your address."
+      "testSent": "Test sent to your address.",
+      "live": {
+        "title": "Live preview",
+        "search": "Find a recipient",
+        "contact": "Preview for",
+        "noAudience": "Choose recipients in the Audience step to preview the step for a real contact.",
+        "loading": "Rendering…"
+      }
     },
     "launch": {
       "title": "Sending",
@@ -1213,8 +1232,6 @@
         "google_maps": "Category, rating and reviews; add a city/miasto custom field for better matches."
       },
       "apifyMissing": "LinkedIn and Google Maps need an Apify account: add its key in Integrations → Lead finder.",
-      "save": "Save settings",
-      "saved": "Settings saved.",
       "generate": "Generate missing lines",
       "regenerateAll": "Regenerate all",
       "confirmTitle": "Generate lines for {count, plural, one {# contact} other {# contacts}}?",
@@ -1249,7 +1266,8 @@
       "regenerateFor": "Regenerate the line for {name}",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page {page} of {pages}"
+      "page": "Page {page} of {pages}",
+      "saveFirst": "Save your changes before generating lines: they use the saved instruction and sources."
     },
     "media": {
       "title": "Meme and file library",
@@ -1286,10 +1304,80 @@
       "bodyHelp": "Give something useful for free: a guide, a checklist, a case study. No further pitch. Same variables as in the sequence; the mailbox signature and the unsubscribe link are added automatically. An empty field turns this message off.",
       "image": "Meme (optional)",
       "pdf": "PDF attachment (optional)",
-      "noPdf": "No attachment",
-      "save": "Save value message",
-      "saved": "Saved.",
-      "off": "The value message is off."
+      "noPdf": "No attachment"
+    },
+    "nav": {
+      "setup": "Campaign setup",
+      "steps": "Setup steps",
+      "sections": "Campaign sections",
+      "audience": "Audience",
+      "sequence": "Sequence",
+      "schedule": "Schedule",
+      "review": "Review and launch",
+      "overview": "Overview",
+      "settings": "Settings",
+      "stats": "Statistics",
+      "back": "Back: {step}",
+      "next": "Next: {step}",
+      "state": {
+        "done": "done",
+        "current": "current step",
+        "todo": "to do"
+      }
+    },
+    "header": {
+      "readiness": "Readiness",
+      "count": "{done}/{total}",
+      "allDone": "Nothing is missing."
+    },
+    "saveBar": {
+      "label": "Save changes",
+      "unsaved": "Unsaved changes",
+      "discard": "Discard",
+      "save": "Save",
+      "saving": "Saving…",
+      "leaveTitle": "Leave without saving?",
+      "leaveBody": "Changes in {sections} are not saved yet.",
+      "stay": "Stay",
+      "leave": "Discard and leave",
+      "saveAndLeave": "Save and continue",
+      "launchBlocked": "Save or discard your changes before launching."
+    },
+    "review": {
+      "launchTitle": "Launch",
+      "launchHelp": "The first messages go out in the next sending window. You can pause the campaign at any time."
+    },
+    "duplicate": {
+      "button": "Duplicate campaign",
+      "help": "Copies the sequence with its variants and memes, the value message, personalisation, schedule and mailboxes into a new draft. Contact lists are not copied.",
+      "suffix": " (copy)"
+    },
+    "templates": {
+      "title": "Sequence templates",
+      "choose": "Template",
+      "use": "Use template",
+      "none": "No templates yet. Save this sequence as one to reuse it.",
+      "applied": "Template {name} inserted. Save to keep it.",
+      "replaceTitle": "Replace the sequence with {name}?",
+      "replaceBody": "The steps in the editor are replaced by the template. Nothing is saved until you save the page.",
+      "saveAs": "Save as template",
+      "saveTitle": "Save the sequence as a template",
+      "saveBody": "Steps, variants and memes as they are in the editor now. Recipients and the schedule are not part of it.",
+      "name": "Template name",
+      "saveButton": "Save template",
+      "saved": "Template saved.",
+      "empty": "No templates yet. In a campaign's Sequence step, use Save as template.",
+      "columns": {
+        "name": "Template",
+        "steps": "Steps",
+        "createdBy": "Created by",
+        "createdAt": "Created",
+        "actions": "Actions"
+      },
+      "delete": "Delete",
+      "deleteLabel": "Delete template {name}",
+      "deleteTitle": "Delete template {name}?",
+      "deleteBody": "Campaigns that started from it keep their sequences."
     }
   },
   "unsubscribe": {
@@ -1814,7 +1902,6 @@
     "from": "From",
     "to": "To",
     "tabs": {
-      "campaign": "Campaign sections",
       "mailbox": "Mailbox sections",
       "settings": "Overview",
       "stats": "Statistics"
