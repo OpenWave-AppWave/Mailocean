@@ -3,6 +3,7 @@
 import { runLong } from "@/lib/run-long";
 import { useFormatter, useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -56,15 +57,24 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
   const estimate = mapsMaxUsd(input());
   const tooMany = mapsPlaces(input()) > MAX_MAPS_PLACES;
 
-  const load = useCallback(async (id: string) => {
-    const search = await refreshMapsAction(id);
-    if (search) setActive({ status: search.status, results: search.results });
-  }, []);
+  const load = useCallback(
+    async (id: string) => {
+      const search = await refreshMapsAction(id);
+      if (!search) return;
+      setActive({ status: search.status, results: search.results });
+      // The page (history, spend) changes only when the run ends.
+      if (search.status !== "running") router.refresh();
+    },
+    [router],
+  );
 
   const running = active?.status === "running";
   useEffect(() => {
     if (!running || !activeId) return;
-    const timer = setInterval(() => void load(activeId).then(() => router.refresh()), POLL_MS);
+    // Hidden tabs skip polls: each one asks Apify; the worker collects runs nobody watches.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load(activeId);
+    }, POLL_MS);
     return () => clearInterval(timer);
   }, [running, activeId, load, router]);
 
@@ -72,6 +82,8 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
 
   return (
     <div className="grid gap-5">
+      {/* Other searches running in parallel show up in the history twice a minute. */}
+      {running && <AutoRefresh everyMs={30_000} />}
       <form
         className="glass-dense grid gap-4 rounded-lg p-5"
         aria-labelledby="maps-form"

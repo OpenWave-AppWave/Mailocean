@@ -72,7 +72,9 @@ export function Personalization({
   const pending = data.counts.pending ?? 0;
   useEffect(() => {
     if (pending === 0) return;
-    const timer = setInterval(() => void load(filter, page), POLL_MS);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load(filter, page);
+    }, POLL_MS);
     return () => clearInterval(timer);
   }, [pending, filter, page, load]);
 
