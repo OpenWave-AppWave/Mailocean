@@ -993,6 +993,7 @@
       "invalid_media": "The chosen file is no longer in the library. Reload the page.",
       "meme_first_step": "The first message cannot contain a meme. Move it to a follow-up or remove it.",
       "template_exists": "A template with this name already exists.",
+      "templates_full": "There are 100 templates already: delete some before saving a new one.",
       "invalid_template": "Give the template a name (up to 100 characters)."
     },
     "products": {

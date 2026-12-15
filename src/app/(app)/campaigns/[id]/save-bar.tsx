@@ -105,7 +105,8 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
       const url = new URL(link.href);
-      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+      // "//host" paths would be read as another site by the router.
+      if (url.origin !== location.origin || url.pathname.startsWith("//") || (url.pathname === location.pathname && url.search === location.search)) return;
       event.preventDefault();
       event.stopPropagation();
       setLeaving(url.pathname + url.search + url.hash);

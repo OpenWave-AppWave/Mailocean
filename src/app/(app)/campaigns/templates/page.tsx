@@ -36,7 +36,7 @@ export default async function TemplatesPage() {
             {templates.map((tpl) => (
               <TableRow key={tpl.id}>
                 <TableCell className="max-w-64 truncate font-medium">{tpl.name}</TableCell>
-                <TableCell className="text-right tabular-nums">{tpl.steps.length}</TableCell>
+                <TableCell className="text-right tabular-nums">{tpl.steps}</TableCell>
                 <TableCell className="max-w-48 truncate text-sm">{tpl.createdBy ?? "—"}</TableCell>
                 <TableCell className="text-sm tabular-nums">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
                 <TableCell className="text-right">

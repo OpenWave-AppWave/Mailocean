@@ -292,16 +292,26 @@ export async function duplicateCampaign(actorId: string, id: string, suffix: str
 
 // ---- Sequence templates
 
+/** Names only: steps are loaded when a template is used (they can be large). */
 export function listSequenceTemplates() {
   return db
-    .select({ id: sequenceTemplate.id, name: sequenceTemplate.name, steps: sequenceTemplate.steps, createdAt: sequenceTemplate.createdAt, createdBy: user.name })
+    .select({ id: sequenceTemplate.id, name: sequenceTemplate.name, steps: sql<number>`jsonb_array_length(${sequenceTemplate.steps})::int`, createdAt: sequenceTemplate.createdAt, createdBy: user.name })
     .from(sequenceTemplate)
     .leftJoin(user, eq(user.id, sequenceTemplate.createdById))
     .orderBy(asc(sql`lower(${sequenceTemplate.name})`));
 }
 
+export async function getSequenceTemplate(id: string) {
+  const [row] = await db.select({ name: sequenceTemplate.name, steps: sequenceTemplate.steps }).from(sequenceTemplate).where(eq(sequenceTemplate.id, id));
+  return row ?? null;
+}
+
+export const MAX_TEMPLATES = 100;
+
 /** Saves steps, variants and memes under a unique name (case-insensitive); the first step never has a meme. */
 export async function saveSequenceTemplate(actorId: string, name: string, steps: TemplateStep[]): Promise<Result<{ id: string }>> {
+  const [{ total }] = await db.select({ total: count() }).from(sequenceTemplate);
+  if (total >= MAX_TEMPLATES) return { ok: false, error: "templates_full" };
   if (steps[0]?.variants.some((v) => v.imageId)) return { ok: false, error: "meme_first_step" };
   if (!(await mediaExists(steps.flatMap((s) => s.variants.flatMap((v) => (v.imageId ? [v.imageId] : []))), "image"))) return { ok: false, error: "invalid_media" };
   try {

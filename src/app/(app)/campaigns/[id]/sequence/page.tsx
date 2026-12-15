@@ -43,7 +43,7 @@ export default async function CampaignSequencePage({ params }: PageProps<"/campa
           businessDays={data.businessDays}
           images={media.images}
           hasValue={Boolean(data.valueBody)}
-          templates={templates.map((tpl) => ({ id: tpl.id, name: tpl.name, steps: tpl.steps }))}
+          templates={templates.map((tpl) => ({ id: tpl.id, name: tpl.name }))}
           mailboxes={mailboxes}
         />
       </section>
