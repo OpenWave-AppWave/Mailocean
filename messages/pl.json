@@ -1476,7 +1476,7 @@
       "handled": "Oznacz jako obsłużone lub nieobsłużone",
       "reply": "Napisz odpowiedź",
       "help": "Pokaż lub ukryj tę pomoc",
-      "typing": "Skróty nie działają, gdy piszesz w polu."
+      "typing": "Skróty nie działają, gdy piszesz w polu lub otwarte jest menu; j, k i e czekają też, dopóki odpowiedź nie zostanie wysłana."
     },
     "composer": {
       "title": "Odpowiedz",
@@ -1600,6 +1600,7 @@
       "not_found": "Nie znaleziono kontaktu lub osoby z zespołu."
     },
     "moveFailed": "Nie udało się zmienić etapu.",
+    "changedMeanwhile": "Nie cofnięto: ktoś w międzyczasie zmienił etap tego leada.",
     "moved": "Przeniesiono {name} do etapu „{stage}”.",
     "removed": "{name} poza lejkiem.",
     "formerOwner": "Dotychczasowy (nieaktywny)",

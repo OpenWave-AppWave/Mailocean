@@ -33,6 +33,8 @@ export type BoardLead = {
   value: number | null;
   owner: string | null;
   nextDue: string | null;
+  /** When the lead entered the pipeline (ISO): an Undo of a removal restores it. */
+  leadAt: string | null;
 };
 
 /**
@@ -61,16 +63,20 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
   const [, startTransition] = useTransition();
 
   const money = (value: number) => format.number(value, { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
-  function move(lead: { id: string; name: string; stage: Stage }, stage: Stage | null, undoable = true) {
+  type Moving = Pick<BoardLead, "id" | "name" | "stage" | "leadAt">;
+  /** `undoOf`: this move reverts one to `undoOf` (the stage the lead should still be in); the server refuses otherwise. */
+  function move(lead: Moving, stage: Stage | null, undoOf?: Stage | null) {
+    const undo = undoOf !== undefined;
     setMoved(lead.id);
     startTransition(async () => {
       moveOptimistic({ id: lead.id, stage });
-      const result = await setStageAction(lead.id, stage ?? "");
-      if (!result.ok) toast({ variant: "error", title: t("moveFailed") });
+      const result = await setStageAction(lead.id, stage ?? "", undo ? { stage: undoOf ?? "", leadAt: lead.leadAt } : undefined);
+      if (!result.ok) toast({ variant: "error", title: t(result.error === "changed" ? "changedMeanwhile" : "moveFailed") });
       else
         toast({
           title: stage ? t("moved", { name: lead.name, stage: t(`stages.${stage}`) }) : t("removed", { name: lead.name }),
-          undo: undoable ? () => move({ ...lead, stage: stage ?? lead.stage }, lead.stage, false) : undefined,
+          // The lead is expected in `stage` now; going back restores its original pipeline start too.
+          undo: undo ? undefined : () => move(lead, lead.stage, stage),
         });
       router.refresh();
     });

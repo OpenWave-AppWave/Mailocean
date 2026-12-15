@@ -51,6 +51,29 @@ describe("pipeline", () => {
     expect(await setLeadStage("00000000-0000-4000-8000-000000000000", "new", actor)).toEqual({ ok: false, error: "not_found" });
   });
 
+  it("undoes a move only while the lead is where the member left it, keeping its pipeline age", async () => {
+    const id = await person();
+    await setLeadStage(id, "new", actor);
+    const since = new Date(Date.UTC(2026, 0, 5, 9, 30));
+    await db.update(contact).set({ leadAt: since }).where(eq(contact.id, id));
+    const at = async () => (await db.select({ stage: contact.leadStatus, at: contact.leadAt }).from(contact).where(eq(contact.id, id)))[0];
+
+    // Out of the pipeline, then back with Undo: the original start returns.
+    await setLeadStage(id, null, actor);
+    expect(await setLeadStage(id, "new", actor, { stage: null, leadAt: since })).toEqual({ ok: true });
+    expect(await at()).toEqual({ stage: "new", at: since });
+
+    // Someone moved it meanwhile: the Undo is refused and changes nothing.
+    await setLeadStage(id, "meeting", actor);
+    await setLeadStage(id, "proposal", other);
+    expect(await setLeadStage(id, "new", actor, { stage: "meeting", leadAt: since })).toEqual({ ok: false, error: "changed" });
+    expect(await at()).toEqual({ stage: "proposal", at: since });
+    const undone = await setLeadStage(id, "meeting", other, { stage: "proposal", leadAt: new Date() });
+    expect(undone).toEqual({ ok: true });
+    // A lead still in the pipeline keeps its own start, whatever the Undo carries.
+    expect(await at()).toEqual({ stage: "meeting", at: since });
+  });
+
   it("keeps owner and value, filters the board by owner and shows the next open task", async () => {
     const id = await person();
     await setLeadStage(id, "proposal", actor);

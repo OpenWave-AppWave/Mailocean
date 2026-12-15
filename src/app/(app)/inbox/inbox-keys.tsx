@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { neighbour, shortcutFor } from "./shortcuts";
+import { HELP as HELP_POPOVER, neighbour, OVERLAY, shortcutFor } from "./shortcuts";
 
 const HELP = [
   ["j", "next"],
@@ -27,7 +27,11 @@ export function InboxKeys({ ids, current, query }: { ids: string[]; current?: st
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const action = shortcutFor(e);
+      const action = shortcutFor(e, {
+        // Another overlay (account menu, mobile navigation, command palette) is open, wherever focus is.
+        overlayOpen: document.querySelector(`${OVERLAY}[data-state="open"]:not(${HELP_POPOVER})`) !== null,
+        draft: document.querySelector("[data-draft]") !== null,
+      });
       if (!action) return;
       if (action === "next" || action === "prev") {
         const id = neighbour(ids, current, action === "next" ? 1 : -1);
@@ -67,6 +71,7 @@ export function InboxKeys({ ids, current, query }: { ids: string[]; current?: st
           align="end"
           sideOffset={6}
           aria-label={t("title")}
+          data-shortcut-help=""
           className="glass-float z-50 grid w-72 gap-3 rounded-lg p-4 text-sm shadow-lg data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <p className="font-semibold">{t("title")}</p>

@@ -72,6 +72,7 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
             value: l.value,
             owner: l.owner,
             nextDue: l.nextDue,
+            leadAt: l.leadAt?.toISOString() ?? null,
           }))}
         />
       )}
