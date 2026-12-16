@@ -37,4 +37,11 @@ services:
     depends_on:
       web:
         condition: service_healthy
+    # Healthy while pg-boss keeps handing out jobs: one-minute schedules touch the heartbeat file (src/worker/index.ts).
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now() - require('fs').statSync('/tmp/worker-heartbeat').mtimeMs < 300000 ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     restart: unless-stopped

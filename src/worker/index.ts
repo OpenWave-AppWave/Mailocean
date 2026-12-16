@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { PgBoss } from "pg-boss";
 import { apifyConfigured } from "@/lib/apify";
 import { importFromEnv } from "@/lib/app-secrets";
@@ -16,6 +17,10 @@ const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
 for (const name of ["DATABASE_URL", "ENCRYPTION_KEYS", "BETTER_AUTH_URL"]) if (!process.env[name]) throw new Error(`${name} is not set`);
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
+
+// The compose healthcheck reads this file's age: it is touched whenever pg-boss hands out a job (several per minute).
+const HEARTBEAT = "/tmp/worker-heartbeat";
+const beat = () => void writeFile(HEARTBEAT, "").catch(() => {});
 
 const boss = new PgBoss(databaseUrl);
 boss.on("error", (error) => console.error("pg-boss error", error instanceof Error ? error.message : error));
@@ -125,10 +130,12 @@ for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.createQueue(name, { expireInSeconds });
   await boss.schedule(name, cron, null, { tz: "Europe/Warsaw" });
   await boss.work(name, async ([job]) => {
+    beat();
     const line = await run(job.signal);
     if (line) console.log(`${name}: ${line}`);
   });
 }
+beat();
 console.log("worker ready");
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
