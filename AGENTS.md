@@ -83,7 +83,8 @@ Features go through AQUA (`.claude/skills/aqua*`): small change on `main` with t
 
 ## Gotchas
 
-- Host ports 5432/6379 belong to another project on the dev box; the compose Postgres is on 5433.
+- The compose Postgres is on host port 5433 (5432 is often taken by another local Postgres).
+- `.aqua/`, `docs/aqua.md` and the security notes in `specs/*/notes.md` and `specs/*/checklists/security.md` are local only (gitignored): the repository is public, and they hold infrastructure details and review findings.
 - Files must be world-readable for the Docker build (a restrictive umask once broke `drizzle/meta`).
 - `next build` copies `.env` into `.next/standalone` on the host; the Docker build excludes `.env` via `.dockerignore`.
 - Server Components cannot refresh cookies; `AccountMenu` calls `authClient.getSession()` once per load so the 7-day session renews.

@@ -18,6 +18,12 @@ next-env.d.ts
 /coverage
 /e2e/results
 
+# AQUA working state and security notes: infrastructure details and review findings stay local (public repo)
+/.aqua/
+/docs/aqua.md
+/specs/*/notes.md
+/specs/*/checklists/security.md
+
 # misc
 .DS_Store
 *.pem

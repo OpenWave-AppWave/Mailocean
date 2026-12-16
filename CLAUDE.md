@@ -36,6 +36,6 @@ Independent `[P]` tasks may run as parallel implementers in separate worktrees.
 - Production deploys (Coolify), creating or changing Coolify resources, DNS.
 - Merging a large feature's PR (human review first).
 - Anything that writes or prints secrets; the first production member is created by the owner (they type the password).
-- Deleting data or caches that belong to other projects on the dev box (the root disk is nearly full).
+- Deleting data or caches that belong to other projects on the dev machine.
 
 Pushing branches and `main` is allowed (`git.autoPush`).
