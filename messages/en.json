@@ -223,7 +223,8 @@
         "password_reset_requested": "Password reset requested",
         "password_reset": "Password reset by email",
         "smtp_saved": "System mail server saved",
-        "smtp_removed": "System mail server removed"
+        "smtp_removed": "System mail server removed",
+        "password_changed": "Password changed"
       },
       "system": "System"
     }
@@ -1459,7 +1460,7 @@
     "markHandled": "Mark as handled",
     "markUnhandled": "Move back to unhandled",
     "error": "Could not save the change.",
-    "otherSender": "not the contact's address",
+    "otherSender": "Sent from {from}, not the contact's address ({contact}).",
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
     "block": "Block the address",

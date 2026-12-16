@@ -257,8 +257,8 @@ export const APIFY_SOURCES: Record<EnrichmentSource, ApifySpec> = {
       searchStringsArray: targets,
       maxCrawledPlacesPerSearch: 1,
       language: "pl",
-      maxReviews: 3,
-      reviewsSort: "mostRelevant",
+      // Review text is written by strangers and would reach the AI line: rating and count are enough.
+      maxReviews: 0,
       scrapeReviewsPersonalData: false,
     }),
     collect(items, targets) {
@@ -273,10 +273,6 @@ export const APIFY_SOURCES: Record<EnrichmentSource, ApifySpec> = {
           rating: num(item.totalScore),
           reviews: num(item.reviewsCount),
           address: str(item.address, 200),
-          topReviews: arr(item.reviews)
-            .map(obj)
-            .slice(0, 3)
-            .map((r) => ({ stars: num(r.stars), text: str(r.text, 300) })),
         });
       }
       return out;

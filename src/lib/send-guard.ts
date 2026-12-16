@@ -9,9 +9,12 @@ import pl from "../../messages/pl.json";
 
 // Feature 025: the sending guard (bounce limits that pause mailboxes and campaigns) and the ramp of new mailboxes.
 
-/** A hard bounce: refused with a 5xx at send time, or a bounce report with a permanent status (unknown ones may be forged). */
+/**
+ * A hard bounce: refused with a 5xx at send time, or a bounce report with a permanent status within 48 h of the send
+ * (unknown or late ones may be forged by the recipient).
+ */
 const HARD = sql.raw(
-  `((s.status = 'failed' and s.error like 'smtp_5%') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body = 'Delivery status: permanent'))`,
+  `((s.status = 'failed' and s.error like 'smtp_5%') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body = 'Delivery status: permanent' and r.received_at <= s.sent_at + interval '48 hours'))`,
 );
 /** Sends that reached a receiver or were refused for good; other failures (logins, timeouts) say nothing about lists. */
 const COUNTED = sql.raw(`(s.status = 'sent' or (s.status = 'failed' and s.error like 'smtp_5%'))`);
