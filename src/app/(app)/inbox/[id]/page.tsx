@@ -85,11 +85,13 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
               <p className="flex flex-wrap justify-between gap-2 text-xs text-text-secondary">
                 <span className="font-medium">
                   {m.from === "us" ? (m.sentBy ? t("fromMember", { name: m.sentBy }) : t("fromUs")) : m.fromEmail}
-                  {m.from === "them" && m.fromEmail !== data.contact.email && <span className="text-warning"> · {t("otherSender")}</span>}
                   {m.from === "them" && !m.verified && <span className="text-warning"> · {t("unverified")}</span>}
                 </span>
                 <span className="tabular-nums">{format.dateTime(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>
               </p>
+              {m.from === "them" && m.fromEmail.toLowerCase() !== data.contact.email.toLowerCase() && (
+                <p className="text-xs text-warning">{t("otherSender", { from: m.fromEmail, contact: data.contact.email })}</p>
+              )}
               <p className="text-sm font-medium">{m.subject}</p>
               <div className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
             </li>

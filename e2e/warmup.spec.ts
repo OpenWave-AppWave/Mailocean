@@ -22,7 +22,7 @@ test("two mailboxes warm each other up and file the messages away", async ({ pag
   await expect(page.getByRole("row", { name: /warm\.a\./ }).getByText("Starting…")).toBeVisible();
   expect(JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "warmup-start").trim().split("\n").at(-1) ?? "{}").started).toBeGreaterThanOrEqual(2);
   await page.goto(`/mailboxes?q=${r}&warmup=on`);
-  await expect(page.getByText("2 mailboxes", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Mailboxes" }).getByText("2 mailboxes", { exact: true })).toBeVisible();
 
   // First run: each mailbox writes to the other. Later runs find the arrivals and file them.
   expect(warmupTick().sent).toBeGreaterThanOrEqual(2);

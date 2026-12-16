@@ -12,10 +12,9 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/medi
   return new Response(new Uint8Array(file.data), {
     headers: {
       "Content-Type": file.contentType,
-      // PDFs open as downloads, never inside the app; nothing served here may run code.
+      // PDFs open as downloads, never inside the app; the sandbox policy comes from next.config.ts.
       // Headers carry bytes only: Polish letters go in the RFC 5987 form.
       "Content-Disposition": `${file.kind === "pdf" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
-      "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, max-age=3600",
     },
   });

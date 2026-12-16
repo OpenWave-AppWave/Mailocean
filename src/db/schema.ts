@@ -56,6 +56,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "password_reset",
   "smtp_saved",
   "smtp_removed",
+  "password_changed",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 

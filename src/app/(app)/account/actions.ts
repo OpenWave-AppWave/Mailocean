@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { withoutQueryValues } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
 import { requireMember } from "@/lib/session";
 import { changeOwnPassword, memberName, updateProfile } from "@/lib/team";
@@ -11,7 +12,7 @@ export async function updateProfileAction(_state: FormState, form: FormData): Pr
   const { user } = await requireMember();
   const name = memberName.safeParse(form.get("name"));
   if (!name.success) return { error: "invalid_name" };
-  await updateProfile(user.id, { name: name.data });
+  await withoutQueryValues(updateProfile(user.id, { name: name.data }));
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -24,6 +25,6 @@ export async function changePasswordAction(_state: FormState, form: FormData): P
   if (current.length > 1024) return { error: "wrong_password" };
   const passwordError = await validateNewPassword(next);
   if (passwordError) return { error: passwordError };
-  const result = await changeOwnPassword(user.id, session.token, current, next);
+  const result = await withoutQueryValues(changeOwnPassword(user.id, session.token, current, next));
   return result.ok ? { ok: true } : { error: result.error };
 }

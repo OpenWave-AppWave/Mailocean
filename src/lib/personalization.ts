@@ -243,7 +243,10 @@ export async function personalizeTick(deps: PersonalizeDeps = {}) {
     await Promise.all(
       batch.slice(i, i + 4).map(async ({ p, c, person }) => {
         const sources = Object.fromEntries(
-          data.filter((d) => d.contactId === person.id && d.status === "ok" && neededSources(sourcesOf(c)).includes(d.source as never)).map((d) => [d.source, d.data]),
+          data
+            .filter((d) => d.contactId === person.id && d.status === "ok" && neededSources(sourcesOf(c)).includes(d.source as never))
+            // Older Google Maps rows still hold review text written by strangers: it never reaches the AI.
+            .map((d) => [d.source, d.data && Object.fromEntries(Object.entries(d.data).filter(([key]) => key !== "topReviews"))]),
         );
         const { template, product: prod } = await contextOf(c);
         const result: LineResult =

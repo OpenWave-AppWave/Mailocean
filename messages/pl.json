@@ -223,7 +223,8 @@
         "password_reset_requested": "Prośba o reset hasła",
         "password_reset": "Reset hasła przez e-mail",
         "smtp_saved": "Zapisano serwer poczty systemowej",
-        "smtp_removed": "Usunięto serwer poczty systemowej"
+        "smtp_removed": "Usunięto serwer poczty systemowej",
+        "password_changed": "Zmiana hasła"
       },
       "system": "System"
     }
@@ -1459,7 +1460,7 @@
     "markHandled": "Oznacz jako obsłużone",
     "markUnhandled": "Przywróć do nieobsłużonych",
     "error": "Nie udało się zapisać zmiany.",
-    "otherSender": "inny adres niż kontakt",
+    "otherSender": "Nadawca ({from}) to inny adres niż kontakt ({contact}).",
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres",

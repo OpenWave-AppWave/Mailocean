@@ -34,8 +34,8 @@ if (imported.length) console.log(`moved from server settings into the panel: ${i
 const schedules: { name: string; cron: string; expireInSeconds: number; run: (signal: AbortSignal) => Promise<string | null> }[] = [
   // Mailbox logins every 6 hours, domain DNS and blocklists once a day (Europe/Warsaw). Each mailbox test is
   // capped at 20 s per protocol and runs 5 at a time, so an hour covers hundreds of mailboxes.
-  { name: "mailbox-health", cron: "0 */6 * * *", expireInSeconds: 3600, run: async () => `checked ${await checkAllMailboxes()}` },
-  { name: "domain-dns", cron: "30 4 * * *", expireInSeconds: 3600, run: async () => `checked ${await checkAllDomains()}` },
+  { name: "mailbox-health", cron: "0 */6 * * *", expireInSeconds: 3600, run: async () => `checked ${await withoutQueryValues(checkAllMailboxes())}` },
+  { name: "domain-dns", cron: "30 4 * * *", expireInSeconds: 3600, run: async () => `checked ${await withoutQueryValues(checkAllDomains())}` },
   // Every minute each mailbox may send one message; a tick is bounded by one 60 s send per mailbox.
   {
     name: "send-tick",

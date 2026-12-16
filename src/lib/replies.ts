@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { type ParsedMail, simpleParser } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
@@ -25,6 +25,10 @@ const MAX_BODY = 20_000;
 export const LEAD_CATEGORIES: ReplyCategory[] = ["interested", "meeting", "question"];
 const CLASSIFY_PER_RUN = 20;
 const MAX_CLASSIFY_ATTEMPTS = 5;
+/** A recipient can forge reports citing our Message-IDs: only reports this soon after the send count as hard. */
+const BOUNCE_WINDOW_MS = 48 * 3_600_000;
+/** Replies a contact may send per 24 h before further ones are filed as handled and never sent to the AI. */
+const FLOOD_LIMIT = 5;
 
 export const imapFetcher: Fetcher = async (box, cursor, filter, handlers) => fetchInbox({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), cursor, filter, handlers);
 
@@ -168,6 +172,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     const sent = await sentFor(messageIds(raw), box.id);
     if (!sent) return false;
     const status = bounceStatus(raw);
+    const hard = status === "permanent" && receivedAt.getTime() - sent.sentAt.getTime() <= BOUNCE_WINDOW_MS;
     const insert = await db
       .insert(reply)
       .values({
@@ -179,7 +184,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
         messageId: key,
         fromEmail,
         subject,
-        body: `Delivery status: ${status}`,
+        // A late permanent report is kept as unknown, so it never counts for the sending guard.
+        body: `Delivery status: ${hard || status !== "permanent" ? status : "unknown"}`,
         kind: "bounce",
         handled: true,
         receivedAt,
@@ -190,8 +196,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       await db.update(contact).set({ emailStatus: "invalid", updatedAt: new Date() }).where(eq(contact.id, sent.contactId));
       await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(and(eq(campaignContact.contactId, sent.contactId), eq(campaignContact.status, "active")));
     }
-    // Only permanent reports count for the limits: a report can be forged, so unknown ones do not pause anything.
-    if (insert.length && status === "permanent") await guardAfterBounce({ mailboxId: sent.mailboxId, campaignId: sent.campaignId });
+    // Only timely permanent reports count for the limits: a report can be forged, so others do not pause anything.
+    if (insert.length && hard) await guardAfterBounce({ mailboxId: sent.mailboxId, campaignId: sent.campaignId });
     return insert.length > 0;
   }
 
@@ -215,6 +221,21 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     },
     subject,
   );
+  const [recent] = await db
+    .select({ n: count() })
+    .from(reply)
+    .where(
+      and(
+        eq(reply.contactId, enrolment.contactId),
+        ne(reply.kind, "bounce"),
+        // Counted per kind: spoofed unverified mail cannot bury the contact's real in-thread reply.
+        eq(reply.verified, verified),
+        gt(reply.receivedAt, new Date(receivedAt.getTime() - 86_400_000)),
+        lte(reply.receivedAt, receivedAt),
+      ),
+    );
+  // A flood is still stored (and still stops sequences), but filed away and never classified by the AI.
+  const flood = (recent?.n ?? 0) >= FLOOD_LIMIT;
   const insert = await db
     .insert(reply)
     .values({
@@ -226,9 +247,10 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       subject,
       body: text.slice(0, MAX_BODY),
       kind: auto ? "auto_reply" : "reply",
-      handled: auto,
+      handled: auto || flood,
       verified,
       receivedAt,
+      ...(flood && { classifyAttempts: MAX_CLASSIFY_ATTEMPTS }),
     })
     .onConflictDoNothing()
     .returning({ id: reply.id });
@@ -353,16 +375,16 @@ export async function classifyPending(classifier: Classifier = classifyReply, op
  * Unsubscribe → blocklist (only for authenticated senders; the entry remembers the reply, so changing the
  * category lifts it); interested, meeting, question → lead "new" (an existing lead keeps its status).
  */
-async function applyCategory(r: { id: string; contactId: string; fromEmail: string; verified: boolean }, category: ReplyCategory, opener?: ValueOpener) {
+async function applyCategory(r: { id: string; contactId: string; verified: boolean }, category: ReplyCategory, opener?: ValueOpener) {
   if (category === "unsubscribe" && r.verified) {
     const [person] = await db.select({ email: contact.email }).from(contact).where(eq(contact.id, r.contactId));
-    const values = [...new Set([person?.email, r.fromEmail].filter((e): e is string => Boolean(e)))].map((value) => ({ kind: "email" as const, value, replyId: r.id }));
-    if (values.length) await db.insert(suppression).values(values).onConflictDoNothing();
+    // Only the contact's own address: a forged From must not block a third party.
+    if (person) await db.insert(suppression).values({ kind: "email", value: person.email, replyId: r.id }).onConflictDoNothing();
   } else {
     await db.delete(suppression).where(eq(suppression.replyId, r.id));
     // Another verified or member-set unsubscribe from the same contact keeps them blocked.
     const [other] = await db
-      .select({ id: reply.id, fromEmail: reply.fromEmail })
+      .select({ id: reply.id })
       .from(reply)
       .where(and(eq(reply.contactId, r.contactId), eq(reply.category, "unsubscribe"), ne(reply.id, r.id), or(eq(reply.verified, true), eq(reply.categorySetBy, "member"))))
       .limit(1);
@@ -381,7 +403,7 @@ export async function setReplyCategory(id: string, category: ReplyCategory, open
     .update(reply)
     .set({ category, categorySetBy: "member", classifiedAt: new Date() })
     .where(and(eq(reply.id, id), eq(reply.kind, "reply")))
-    .returning({ id: reply.id, contactId: reply.contactId, fromEmail: reply.fromEmail });
+    .returning({ id: reply.id, contactId: reply.contactId });
   if (!row) return { ok: false, error: "not_found" };
   await applyCategory({ ...row, verified: true }, category, opener);
   return { ok: true };

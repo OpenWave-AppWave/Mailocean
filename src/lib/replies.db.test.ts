@@ -207,6 +207,50 @@ describe("pollMailbox", () => {
     expect(person.emailStatus).toBe("invalid");
     expect(await enrolmentOf(campaignId, email)).toEqual({ status: "stopped", reason: "bounced" });
   });
+
+  it("pauses a mailbox for timely permanent reports, but not for ones days after the send", async () => {
+    const bounceAll = async (late: boolean) => {
+      const d = `dsn-${tag()}.example`;
+      const emails = [`a@${d}`, `b@${d}`, `c@${d}`];
+      const { campaignId, boxId, sent } = await sentCampaign(emails);
+      if (late) await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 3 * 86_400_000) }).where(eq(sentMessage.campaignId, campaignId));
+      const reports = [];
+      for (const s of sent) {
+        const text = `Action: failed\nStatus: 5.1.1\n\nMessage-ID: ${s.messageId}`;
+        reports.push({ from: "mailer-daemon@mx.example", source: await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text }) });
+      }
+      expect(await pollMailbox(boxId, fakeInbox(reports).fetcher)).toBe(3);
+      const [box] = await db.select({ paused: mailbox.paused }).from(mailbox).where(eq(mailbox.id, boxId));
+      const bodies = await db.select({ body: reply.body }).from(reply).where(eq(reply.mailboxId, boxId));
+      // A late report still stops that enrolment.
+      expect(await enrolmentOf(campaignId, emails[0])).toEqual({ status: "stopped", reason: "bounced" });
+      return { paused: box.paused, bodies: bodies.map((b) => b.body) };
+    };
+    expect(await bounceAll(false)).toMatchObject({ paused: true });
+    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: unknown") });
+  });
+
+  it("files replies past five a day as handled and never classifies them", async () => {
+    const email = `flood@flood-${tag()}.example`;
+    const { boxId, campaignId, sent } = await sentCampaign([email]);
+    const messages = [];
+    for (let i = 1; i <= 6; i++) messages.push({ from: email, source: await raw({ from: email, to: "x@y", subject: `Spam ${i}`, text: `Flood ${campaignId} ${i}` }) });
+    // The contact's real in-thread answer is counted apart from the unverified flood, so it is not buried.
+    const real = await raw({ from: email, to: "x@y", subject: "Re: Pytanie", inReplyTo: sent[0].messageId, text: `Real ${campaignId}` });
+    messages.push({ from: email, ids: [sent[0].messageId], source: real });
+    expect(await pollMailbox(boxId, fakeInbox(messages).fetcher)).toBe(7);
+    const rows = await db.select().from(reply).where(eq(reply.mailboxId, boxId));
+    const sixth = rows.find((r) => r.subject === "Spam 6");
+    expect(sixth).toMatchObject({ handled: true, category: null });
+    expect(rows.find((r) => r.subject === "Re: Pytanie")).toMatchObject({ handled: false, verified: true });
+    expect(rows.filter((r) => !r.handled)).toHaveLength(6);
+    const seen: string[] = [];
+    await classifyPending(async (input) => {
+      seen.push(input.replyText);
+      return { ok: false, error: "ai_failed" };
+    });
+    expect(seen).not.toContain(`Flood ${campaignId} 6`);
+  });
 });
 
 describe("unverified senders", () => {
@@ -225,6 +269,20 @@ describe("unverified senders", () => {
     // A member who read it can still block the sender.
     expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
     expect(await db.select().from(suppression).where(eq(suppression.value, `boss@${d}`))).toHaveLength(1);
+  });
+});
+
+describe("forged From", () => {
+  it("blocks only the contact's address on an unsubscribe from another sender in the thread", async () => {
+    const email = `real@from-${tag()}.example`;
+    const victim = `victim@third-${tag()}.example`;
+    const { boxId, sent } = await sentCampaign([email]);
+    const forged = await raw({ from: victim, to: "x@y", subject: "Re: Pytanie", inReplyTo: sent[0].messageId, text: "Wypisz mnie" });
+    expect(await pollMailbox(boxId, fakeInbox([{ from: victim, ids: [sent[0].messageId], source: forged }]).fetcher)).toBe(1);
+    const [stored] = await db.select().from(reply).where(eq(reply.fromEmail, victim));
+    expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
+    expect(await db.select().from(suppression).where(eq(suppression.value, email))).toHaveLength(1);
+    expect(await db.select().from(suppression).where(eq(suppression.value, victim))).toEqual([]);
   });
 });
 

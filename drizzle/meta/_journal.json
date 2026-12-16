@@ -225,6 +225,13 @@
       "when": 1797367616980,
       "tag": "0031_orange_wolverine",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797443658230,
+      "tag": "0032_misty_next_avengers",
+      "breakpoints": true
     }
   ]
 }

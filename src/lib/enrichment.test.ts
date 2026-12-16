@@ -61,8 +61,8 @@ describe("Apify sources", () => {
     expect(posts.has("in/bartek")).toBe(false);
 
     const maps = APIFY_SOURCES.google_maps.collect([{ searchString: "acme kraków", title: "Acme", reviews: [{ stars: 5, text: "Super", name: "Jan K." }] }], ["Acme Kraków"]);
-    expect(maps.get("Acme Kraków")).toMatchObject({ name: "Acme", topReviews: [{ stars: 5, text: "Super" }] });
-    expect(JSON.stringify(maps.get("Acme Kraków"))).not.toContain("Jan K.");
+    expect(maps.get("Acme Kraków")).toMatchObject({ name: "Acme" });
+    expect(JSON.stringify(maps.get("Acme Kraków"))).not.toMatch(/Jan K\.|Super/);
 
     const sites = APIFY_SOURCES.website.collect([{ url: "https://www.acme.pl/", text: "Strona", metadata: { title: "Acme" } }], ["https://acme.pl/"]);
     expect(sites.get("https://acme.pl/")).toMatchObject({ title: "Acme", text: "Strona" });
