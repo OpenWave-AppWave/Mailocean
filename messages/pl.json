@@ -129,6 +129,7 @@
     "inactive": "To konto jest dezaktywowane.",
     "unauthorized": "Twoja sesja wygasła. Zaloguj się ponownie.",
     "signed_in": "Wyloguj się, aby przyjąć zaproszenie.",
+    "rate_limited": "Za dużo prób w krótkim czasie. Spróbuj ponownie za minutę.",
     "reset_rate_limited": "Za dużo prób. Spróbuj ponownie za 15 minut.",
     "reset_invalid": "Link jest już nieważny. Poproś o nowy.",
     "smtp_password_required": "Podaj hasło: zmienił się serwer albo login."

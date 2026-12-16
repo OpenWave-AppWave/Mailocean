@@ -129,6 +129,7 @@
     "inactive": "This account is deactivated.",
     "unauthorized": "Your session has ended. Sign in again.",
     "signed_in": "Sign out to accept the invite.",
+    "rate_limited": "Too many attempts in a short time. Try again in a minute.",
     "reset_rate_limited": "Too many attempts. Try again in 15 minutes.",
     "reset_invalid": "The link is no longer valid. Request a new one.",
     "smtp_password_required": "Enter the password: the server or login changed."
