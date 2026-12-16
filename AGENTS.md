@@ -4,7 +4,7 @@ Internal, open-source cold-email outreach tool (Instantly-style) for a small sal
 
 ## Stack
 
-TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off**, standalone output) plus a separate worker (`src/worker`, pg-boss 12). PostgreSQL 18 via Drizzle ORM 0.45. better-auth 1.7.30 (core only), next-intl 4 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.65 + axe. One Docker image runs web and worker; production on Coolify.
+TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12. Next.js 16.5 App Router (Cache Components **off**, standalone output) plus a separate worker (`src/worker`, pg-boss 12). PostgreSQL 18 via Drizzle ORM 0.45. better-auth 1.7.30 (core only), next-intl 4 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.65 + axe. One Docker image runs web and worker; production on Coolify.
 
 ## Commands
 
