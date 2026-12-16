@@ -18,7 +18,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 | Unit tests | `pnpm test` |
 | Data-layer tests | `pnpm test:db` (needs the compose db) |
 | Smoke / e2e | `pnpm test:smoke`, `pnpm test:e2e` (need the local stack; `BASE_URL` for another target) |
-| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm exec drizzle-kit generate --custom --name <name>` |
+| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>` |
 | Create a member | `docker compose exec web node cli.mjs create-member --email <email> --name <name>` |
 
 ## Layout
@@ -27,7 +27,7 @@ TypeScript on Node 24, pnpm 12. Next.js 16.5 App Router (Cache Components **off*
 - `src/lib`: shared server code (lead finder: `apollo.ts`, `apollo-filters.ts`, `prospects.ts`, `maps-cost.ts`; HubSpot: `hubspot.ts` client, `hubspot-sync.ts`, `hubspot-stages.ts`; personalization: `personalization.ts`, `enrichment.ts` (sources, Apify runs), `apify.ts`, `web-fetch.ts` (vetted page fetch), `ai-line.ts`; CRM: `crm.ts`; statistics: `stats.ts`; deliverability: `send-guard.ts` (bounce guard, ramp), `verification.ts` (MillionVerifier), `time-zones.ts`, `dmarc.ts`; answers: `member-reply.ts`; warm-up: `warmup.ts`, `warmup-content.ts`; replies: `replies.ts`, `reply-parse.ts`, `reply-ai.ts`, `openai.ts` (shared Responses call); sending: `sending.ts`, `compose-message.ts`, `unsubscribe-token.ts`, `time.ts`; campaigns: `campaigns.ts`, `template.ts`, `ai-draft.ts`; contacts: `contacts.ts` data layer, `contact-import.ts` pure CSV helpers, `email-check.ts`; `auth.ts`, `session.ts`, `team.ts`, `passwords.ts`, `tokens.ts`, `redirects.ts`, `locale.ts`; mailboxes: `mailboxes.ts` data layer, `secrets.ts`, `net-guard.ts`, `mail-discovery.ts`, `mail-connection.ts`, `domain-auth.ts`, `rate-limit.ts`). `src/worker`: pg-boss schedules (`send-tick` and `personalize-tick` every minute, `reply-poll`, `warmup-tick`, `hubspot-sync` and `maps-collect` every 5 min, `mailbox-health` every 6 h, `domain-dns` and `enrichment-purge` daily). `src/db`: schema, generated better-auth schema, migrator. `drizzle/`: SQL migrations (never edit an applied one).
 - `src/components`: app components; `src/components/ui`: shadcn components adapted to DESIGN.md.
 - `messages/{pl,en}.json`: every UI string; both files keep the same keys.
-- Tests: `src/**/*.test.ts` (unit), `src/**/*.db.test.ts` (Postgres), `e2e/*.spec.ts` (Playwright, helpers in `e2e/fixtures.ts`).
+- Tests: `src/**/*.test.ts` (unit), `src/**/*.db.test.ts` (Postgres), `e2e/*.spec.ts` (Playwright, helpers in `e2e/fixtures.ts`). Tool configs sit next to what they serve: `src/test/vitest.config.mts`, `e2e/playwright.config.ts` (output in `e2e/results`), `drizzle/drizzle.config.ts`; the scripts pass them.
 
 ## Conventions
 

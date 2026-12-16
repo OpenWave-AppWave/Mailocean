@@ -16,8 +16,7 @@ next-env.d.ts
 
 # testing
 /coverage
-/test-results
-/playwright-report
+/e2e/results
 
 # misc
 .DS_Store

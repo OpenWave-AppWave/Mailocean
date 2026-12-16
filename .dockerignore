@@ -5,7 +5,7 @@ node_modules
 .next
 dist
 coverage
-test-results
+e2e/results
 playwright-report
 .aqua
 .claude
