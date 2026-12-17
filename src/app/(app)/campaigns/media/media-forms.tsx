@@ -8,12 +8,14 @@ import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { deleteMediaAction, uploadMediaAction } from "./actions";
 
 export function UploadForm() {
   const t = useTranslations("campaigns.media");
-  const errors = useTranslations("campaigns.errors");
+  const errors = useErrorText("campaigns");
   const [state, action, pending] = useActionState(uploadMediaAction, null);
   const [isImage, setIsImage] = useState(true);
   return (
@@ -47,9 +49,9 @@ export function UploadForm() {
 /** Asks the AI to describe an image again (or for the first time, e.g. after the OpenAI key was added). */
 export function DescribeMedia({ id, name, described }: { id: string; name: string; described: boolean }) {
   const t = useTranslations("campaigns.media");
-  const errors = useTranslations("campaigns.errors");
+  const errors = useErrorText("campaigns");
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useLongTask();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="grid gap-1">
@@ -77,7 +79,7 @@ export function DescribeMedia({ id, name, described }: { id: string; name: strin
 
 export function DeleteMedia({ id, name, used }: { id: string; name: string; used: boolean }) {
   const t = useTranslations("campaigns.media");
-  const errors = useTranslations("campaigns.errors");
+  const errors = useErrorText("campaigns");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (

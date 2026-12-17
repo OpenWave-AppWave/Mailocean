@@ -162,7 +162,7 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   if (!current) return { ok: false, error: "not_found" } as const;
   if (settings.data.dailyLimit > DAILY_CAP[current.provider]) return { ok: false, error: "limit_too_high" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
-  const result = await updateMailbox(parsedId.data, { ...toSettings(settings.data), password: password.data || null });
+  const result = await withoutQueryValues(updateMailbox(user.id, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
   revalidatePath("/", "layout");
   return result;
 }
@@ -177,10 +177,10 @@ export async function setMailboxPausedAction(mailboxId: string, paused: boolean)
 }
 
 export async function deleteMailboxAction(mailboxId: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const parsedId = id.safeParse(mailboxId);
   if (!parsedId.success) return { ok: false, error: "not_found" } as const;
-  const result = await deleteMailbox(parsedId.data);
+  const result = await withoutQueryValues(deleteMailbox(user.id, parsedId.data));
   revalidatePath("/", "layout");
   return result;
 }
@@ -196,12 +196,12 @@ export async function checkDomainAction(domainId: string) {
 }
 
 export async function updateDomainAction(domainId: string, reportEmail: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const parsedId = id.safeParse(domainId);
   const parsedEmail = email.or(z.literal("")).safeParse(String(reportEmail ?? "").trim().toLowerCase());
   if (!parsedId.success) return { ok: false, error: "not_found" } as const;
   if (!parsedEmail.success) return { ok: false, error: "invalid_email" } as const;
-  const result = await setDmarcReportEmail(parsedId.data, parsedEmail.data || null);
+  const result = await withoutQueryValues(setDmarcReportEmail(user.id, parsedId.data, parsedEmail.data || null));
   revalidatePath(`/domains/${parsedId.data}`);
   return result;
 }

@@ -18,11 +18,13 @@ next-env.d.ts
 /coverage
 /e2e/results
 
-# AQUA working state and security notes: infrastructure details and review findings stay local (public repo)
+# AQUA workflow: decisions, deployment details, agents and specs stay local (not published)
 /.aqua/
+/.claude/
+/.specify/
+/specs/
 /docs/aqua.md
-/specs/*/notes.md
-/specs/*/checklists/security.md
+/CLAUDE.md
 
 # misc
 .DS_Store

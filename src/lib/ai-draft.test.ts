@@ -21,11 +21,7 @@ const input: DraftInput = {
   pdfs: [{ id: GUIDE, name: "poradnik-seo.pdf" }],
   examples: [{ step: 1, subject: "pytanie", body: "Cześć, mam pomysł.", replyRate: 12.5, positiveRate: 5 }],
 };
-const answer = (payload: unknown) => ({
-  ok: true,
-  status: 200,
-  json: async () => ({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(payload) }] }] }),
-});
+const answer = (payload: unknown) => Response.json({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: JSON.stringify(payload) }] }] });
 const fetchOf = (f: unknown) => f as typeof fetch;
 
 describe("draftSequence", () => {

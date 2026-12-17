@@ -1,6 +1,8 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -20,15 +22,21 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
+  const sharedError = useErrorText("integrations.keys");
+  // These two name the provider; every other code goes through the shared fallback.
+  const errorText = (code: string) =>
+    code === "key_invalid" ? t("errors.key_invalid", { name: label }) : code === "key_unverified" ? t("errors.key_unverified", { name: label }) : sharedError(code);
+  const [saving, startSaving] = useLongTask();
+  const [removing, startTransition] = useTransition();
+  const pending = saving || removing;
   const label = t(`names.${status.name}`);
   const id = `key-${status.name}`;
 
   const save = () =>
-    startTransition(async () => {
+    startSaving(async () => {
       setMessage({});
       const result = await runLong("saveSecret", { name: status.name, value });
-      if (!result.ok) return setMessage({ error: t(`errors.${result.error}`, { name: label }) });
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       setValue("");
       setMessage({ success: t("saved") });
       router.refresh();
@@ -37,7 +45,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
     startTransition(async () => {
       setMessage({});
       const result = await clearSecretAction(status.name);
-      if (!result.ok) return setMessage({ error: t(`errors.${result.error}`, { name: label }) });
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       setMessage({ success: t("removed") });
       router.refresh();
     });

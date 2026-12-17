@@ -12,8 +12,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
+      // Pages get a nonce-based Content-Security-Policy from src/proxy.ts; this covers what the proxy skips (static files).
+      { source: "/((?!api/).*)", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
       {
-        // Pages get a nonce-based Content-Security-Policy from src/proxy.ts.
         source: "/:path*",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },

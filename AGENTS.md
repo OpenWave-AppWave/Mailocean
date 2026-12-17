@@ -1,17 +1,17 @@
 # MailOcean
 
-Internal, open-source cold-email outreach tool (Instantly-style) for a small sales team: SMTP/IMAP mailboxes, campaigns with sequences, AI reply classification, lead base, statistics. Live at https://mailocean.appwave.dev. Feature specs and decisions: `specs/`, `docs/aqua.md`, `.aqua/state.json`.
+Internal, open-source cold-email outreach tool (Instantly-style) for a small sales team: SMTP/IMAP mailboxes, campaigns with sequences, AI reply classification, lead base, statistics. Live at https://mailocean.appwave.dev. Part of the Ocean suite: the UI follows the shared Ocean design system (Sea Glass), mirrored in `DESIGN.md`.
 
 ## Stack
 
-TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12. Next.js 16.5 App Router (Cache Components **off**, standalone output) plus a separate worker (`src/worker`, pg-boss 12). PostgreSQL 18 via Drizzle ORM 0.45. better-auth 1.7.30 (core only), next-intl 4 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.65 + axe. One Docker image runs web and worker; production on Coolify.
+TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12 (pinned by hash in `packageManager`). Next.js 16.5 App Router (Cache Components **off**, standalone output) plus a separate worker (`src/worker`, pg-boss 12). PostgreSQL 18 via Drizzle ORM 0.45. better-auth 1.7.30 (core only), next-intl 4 (pl/en, no URL prefixes), Tailwind 4 + shadcn/ui (Radix), next-themes. Vitest 5, Playwright 1.66 + axe. One Docker image runs web and worker; production on Coolify.
 
 ## Commands
 
 | Purpose | Command |
 |---|---|
 | Install | `pnpm install --frozen-lockfile` |
-| Local stack (db, web, worker) | `docker compose up --build -d --wait` (Postgres on host port 5433) |
+| Local stack (db, web, worker, GreenMail) | `docker compose up --build -d --wait` with `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env` (Postgres on host port 5433) |
 | Dev on the host | `docker compose up -d db && pnpm db:migrate`, then `pnpm dev` and `pnpm dev:worker` |
 | Build | `pnpm build && pnpm build:server` (worker, cli, migrate bundles in `dist/`) |
 | Lint / types | `pnpm lint`, `pnpm typecheck` |
@@ -36,7 +36,10 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12. Next.js
 - Member, invite and password changes go only through `src/lib/team.ts`: one transaction per change, session revocation and an `account_event` row inside it. `account_event` is append-only (DB trigger).
 - Sign-in goes through better-auth's HTTP endpoint (`authClient.signIn.email`): server-side `auth.api` calls skip the rate limiter. Other better-auth endpoints are disabled (`disabledPaths`, plus `signInGuard` in `auth.ts` for parametrised paths). Besides the IP limit, `signInGuard` counts failed sign-ins per address (10 per visitor, 300 overall per 15 min); successful ones never count, so nobody can lock a member out from one network.
 - Password reset by email (feature 021) goes only through `team.ts` (`requestPasswordReset`, `resetPassword`); the public action does the lookup and the mail in `after()` so answers do not reveal members. System mail (reset links, invites) goes only through `sendSystemMail` (HTML part from `systemMailHtml`, escaped text only) (`src/lib/system-mail.ts`, SMTP set in Integrations), never through a cold-email mailbox. Public actions rate-limit by `clientIp` (rightmost X-Forwarded-For, IPv6 per /64).
-- Server Actions that wait on the network (AI, SMTP/IMAP, DNS, Apollo, HubSpot, import chunks) are listed in `LONG_ACTIONS` (`src/app/api/run/registry.ts`) and called from the browser with `runLong("<name>", …)`: Next.js runs Server Actions one at a time per tab, so a slow one would hold up every other click. `runLong` does not refresh the page (call `router.refresh()`), drops trailing `undefined` arguments (JSON) and resolves failures to `{ ok: false, error: "generic" }`. Warm-up starts are queued (`requestWarmup`) and proved by the worker (`warmup-start`); never probe inside a request.
+- Server Actions that wait on the network (AI, SMTP/IMAP, DNS, Apollo, HubSpot, import chunks) are listed in `LONG_ACTIONS` (`src/app/api/run/registry.ts`) and called from the browser with `runLong("<name>", …)`: Next.js runs Server Actions one at a time per tab, so a slow one would hold up every other click. `runLong` does not refresh the page (call `router.refresh()`), drops trailing `undefined` arguments (JSON) and resolves failures to `{ ok: false, error: "http_<status>" }` or `{ ok: false, error: "network" }`. Run it through `useLongTask` (`src/lib/use-long-task.ts`), never inside `useTransition`: React 19 entangles async transitions, so a pending one would block navigation. Warm-up starts are queued (`requestWarmup`) and proved by the worker (`warmup-start`); never probe inside a request.
+- Every error code shown in the UI goes through `useErrorText(namespace?)` (`errorTextOf` on the server, `src/lib/error-text.ts`): namespace → `errors.<code>` → the generic message with the code, never a raw key.
+- GET routes that return data or files use `memberForRead` (`src/lib/api-auth.ts`: Sec-Fetch-Site same-origin/none, 401 instead of a redirect); exports are rate-limited with `allow()`. Responses from external APIs are read through `readCapped`/`readJson` (`src/lib/read-capped.ts`) with a size cap per client.
+- Mailbox, sending-domain and HubSpot changes write an `account_event` in the same transaction (`audit` in `mailboxes.ts`).
 - New passwords always pass `validateNewPassword` (12–128 chars, breach check that fails open).
 - UI: tokens and glass utilities (`glass-panel`, `glass-dense`, `glass-float`) from `src/app/globals.css`, which mirrors DESIGN.md. Dense data sits on `glass-dense`. No hard-coded strings. Top-level pages use `PageHeader` and `EmptyState`; action feedback goes through toasts (`src/components/toast.tsx`, Undo where the change can be reversed); motion lives in `src/app/motion.css` and honours reduced motion.
 - Links that leave the app (invites) are built from `BETTER_AUTH_URL`, never from the Host header.
@@ -65,7 +68,7 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12. Next.js
 - Warm-up e2e uses GreenMail accounts whose login and password are the address (created by delivering one message first) and runs `node cli.mjs warmup-tick --any-time`. Warm-up only writes to mailboxes that passed the ownership probe; IMAP actions touch exact Message-ID matches only.
 - Reply e2e sends the contact's answer into GreenMail over SMTP on `127.0.0.1:3025` (helpers in `e2e/mail.ts`) and runs `node cli.mjs reply-poll`.
 - Sending e2e triggers ticks with `docker compose exec -T web node cli.mjs send-tick` and reads delivered mail over GreenMail IMAPS on `127.0.0.1:3993` (account = recipient address, password = address).
-- Mail e2e runs against GreenMail from `compose.override.yaml` (login `jan` / `greenmail-pass-123`, host `greenmail`, SMTPS 3465, IMAPS 3993); `INSECURE_MAIL_TEST_HOSTS=greenmail` lets only that host skip address, port and certificate checks. DB tests inject a fake tester instead of connecting.
+- Mail e2e runs against GreenMail from `compose.dev.yaml` (login `jan` / `greenmail-pass-123`, host `greenmail`, SMTPS 3465, IMAPS 3993); `INSECURE_MAIL_TEST_HOSTS=greenmail` lets only that host skip address, port and certificate checks. DB tests inject a fake tester instead of connecting.
 - Large features add e2e specs; the full e2e suite runs every third large feature, when the queue empties and before every production deploy.
 - E2E seeds members through the CLI (`createMember` in `e2e/fixtures.ts`). Each browser context gets its own `X-Forwarded-For`, because locally there is no proxy and the sign-in limit (3 per 10 s) would otherwise be shared.
 - Next.js renders an empty `role="alert"` route announcer: scope alert queries to the form (`formAlert` helper). `getByLabel` matches substrings: use `{ exact: true }` for "New password".
@@ -81,19 +84,18 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12. Next.js
 
 ## Workflow
 
-Features go through AQUA (`.claude/skills/aqua*`): small change on `main` with the lean path; large feature on `feature/<id>` with the full Spec Kit flow (`specs/<id>/`), security gate, PR and human review before merge. Pushing is allowed; production deploys need the owner's go-ahead. The constitution is `.specify/memory/constitution.md`.
+Small changes go straight to `main`; large features go on `feature/<id>` with a written spec, a security gate, a PR and human review before merge. Pushing is allowed; production deploys need the owner's go-ahead. The workflow tooling (AQUA state, specs, agents) stays local and is not published.
 
 ## Gotchas
 
 - The compose Postgres is on host port 5433 (5432 is often taken by another local Postgres).
-- `.aqua/`, `docs/aqua.md` and the security notes in `specs/*/notes.md` and `specs/*/checklists/security.md` are local only (gitignored): the repository is public, and they hold infrastructure details and review findings.
+- `compose.dev.yaml` is never merged by itself: it loads only through `COMPOSE_FILE` in the local `.env`. Never set `COMPOSE_FILE` on a server (it enables the GreenMail test hook).
 - Files must be world-readable for the Docker build (a restrictive umask once broke `drizzle/meta`).
 - `next build` copies `.env` into `.next/standalone` on the host; the Docker build excludes `.env` via `.dockerignore`.
 - Server Components cannot refresh cookies; `AccountMenu` calls `authClient.getSession()` once per load so the 7-day session renews.
 - shadcn 4 imports `cn` from the `cn` package (official, shadcn-ui/cn).
 - Native `<select>` inside a wrapping `<label>` gets its option texts in the accessible name: use `htmlFor`/`id`.
 - On the dev box the shell exports an empty `OPENAI_API_KEY`, and docker compose prefers shell variables over `.env`: start the stack with `env -u OPENAI_API_KEY docker compose up …` on a fresh local database, so the worker's one-time import moves the `.env` key into the panel (afterwards keys come only from the panel).
-- The local database accumulates e2e data; if the team page gets slow (hundreds of members), reset it: `docker compose down`, `docker volume rm mailocean_pgdata`, `docker compose up -d --wait`, `pnpm db:migrate`.
 - GreenMail disables authentication when `-Dgreenmail.auth.disabled` is present at all, even `=false`: leave the flag out or every password is accepted.
 - `node:net` `BlockList` matches IPv4 addresses against IPv4-mapped IPv6 rules: keep IPv4 and IPv6 ranges in separate lists.
 - `ENCRYPTION_KEYS` must be set for web and worker (compose fails fast without it); losing the key makes stored mailbox passwords and DKIM keys unreadable.

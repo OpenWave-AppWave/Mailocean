@@ -38,12 +38,12 @@ export default async function IntegrationsPage() {
   ]);
   const openaiSet = keys.some((k) => k.name === "openai" && k.set);
   let pipelines: Pipeline[] = [];
-  let problem: string | null = null;
+  let problem: "errors.hubspot_unauthorized" | "errors.hubspot_failed" | null = null;
   if (settings.configured) {
     try {
       pipelines = await hubspotClient().pipelines();
     } catch (error) {
-      problem = error instanceof HubspotError && (error.status === 401 || error.status === 403) ? "hubspot_unauthorized" : "hubspot_failed";
+      problem = error instanceof HubspotError && (error.status === 401 || error.status === 403) ? "errors.hubspot_unauthorized" : "errors.hubspot_failed";
     }
   }
   const config = settings.row?.config ?? {};
@@ -122,7 +122,7 @@ export default async function IntegrationsPage() {
         intro={t("intro")}
         status={
           <span className={hubspotOn ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>
-            {!settings.configured ? t("status.missing") : problem ? t(`errors.${problem}`) : settings.row?.enabled ? t("status.on") : t("status.off")}
+            {!settings.configured ? t("status.missing") : problem ? t(problem) : settings.row?.enabled ? t("status.on") : t("status.off")}
           </span>
         }
       >

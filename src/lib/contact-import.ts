@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-// The only zod module that runs in the browser: its eval probe would trip the CSP (no 'unsafe-eval').
-z.config({ jitless: true });
-
 export const STANDARD_FIELDS = ["email", "firstName", "lastName", "company", "title", "website", "phone"] as const;
 export type StandardField = (typeof STANDARD_FIELDS)[number];
 export const MAX_IMPORT_ROWS = 50_000;

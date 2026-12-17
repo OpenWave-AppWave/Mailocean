@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
 import {
@@ -19,6 +20,7 @@ import { deleteTemplateAction } from "../actions";
 
 export function DeleteTemplate({ id, name }: { id: string; name: string }) {
   const t = useTranslations();
+  const errorText = useErrorText("campaigns");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   return (
@@ -41,7 +43,7 @@ export function DeleteTemplate({ id, name }: { id: string; name: string }) {
               onClick={() =>
                 startTransition(async () => {
                   const result = await deleteTemplateAction(id);
-                  if (!result.ok) setError(t(`campaigns.errors.${result.error}`));
+                  if (!result.ok) setError(errorText(result.error));
                 })
               }
             >

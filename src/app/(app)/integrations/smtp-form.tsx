@@ -1,9 +1,11 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,10 @@ export function SmtpForm({ saved }: { saved: Saved }) {
     fromName: saved?.fromName ?? "MailOcean",
   });
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
+  const errorText = useErrorText();
+  // A connection problem names its reason; anything else (rate limit, http_500) is a plain error code.
+  const connectionText = (code: string) => (t.has(`mailboxes.connection.${code}`) ? t("integrations.smtp.connection", { reason: t(`mailboxes.connection.${code}`) }) : errorText(code));
+  const [pending, startTransition] = useLongTask();
   const set = (key: keyof SmtpInput) => (e: { target: { value: string } }) => setValues({ ...values, [key]: e.target.value });
   const run = (work: () => Promise<{ error?: string; success?: string }>) =>
     startTransition(async () => {
@@ -44,9 +49,9 @@ export function SmtpForm({ saved }: { saved: Saved }) {
             router.refresh();
             return { success: t("integrations.smtp.saved") };
           }
-          if ("detail" in result) return { error: t("integrations.smtp.connection", { reason: t(`mailboxes.connection.${result.detail}`) }) };
+          if ("detail" in result) return { error: connectionText(String(result.detail)) };
           if ("field" in result) return { error: t("integrations.smtp.invalid", { field: t(`integrations.smtp.fields.${result.field || "host"}`) }) };
-          return { error: t(`errors.${result.error}`) };
+          return { error: errorText(result.error) };
         });
       }}
     >
@@ -84,7 +89,7 @@ export function SmtpForm({ saved }: { saved: Saved }) {
                 run(async () => {
                   const result = await runLong("sendSmtpTest");
                   if (result.ok) return { success: t("integrations.smtp.test.sent", { email: result.to }) };
-                  return { error: result.error === "rate_limited" ? t("errors.rate_limited") : t("integrations.smtp.connection", { reason: t(`mailboxes.connection.${result.error}`) }) };
+                  return { error: connectionText(result.error) };
                 })
               }
             >
@@ -99,7 +104,7 @@ export function SmtpForm({ saved }: { saved: Saved }) {
                 run(async () => {
                   const result = await clearSmtpAction();
                   router.refresh();
-                  return result.ok ? { success: t("integrations.smtp.removed") } : { error: t(`errors.${result.error}`) };
+                  return result.ok ? { success: t("integrations.smtp.removed") } : { error: errorText(result.error) };
                 })
               }
             >

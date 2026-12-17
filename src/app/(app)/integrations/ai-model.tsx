@@ -1,9 +1,11 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
@@ -15,7 +17,8 @@ export function AiModelForm({ current, models }: { current: string; models: stri
   const router = useRouter();
   const [model, setModel] = useState(current);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
+  const errorText = useErrorText("integrations.model");
+  const [pending, startTransition] = useLongTask();
   // The current model stays selectable even when the account no longer lists it.
   const options = models.includes(current) ? models : [current, ...models];
 
@@ -27,7 +30,7 @@ export function AiModelForm({ current, models }: { current: string; models: stri
         startTransition(async () => {
           setMessage({});
           const result = await runLong("saveModel", model);
-          if (!result.ok) return setMessage({ error: t(`errors.${result.error}`) });
+          if (!result.ok) return setMessage({ error: errorText(result.error) });
           setMessage({ success: t("saved", { model }) });
           router.refresh();
         });

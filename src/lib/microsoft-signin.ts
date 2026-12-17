@@ -61,7 +61,7 @@ export async function completeSignIn(
   const signedIn = { email: pending.email, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken };
   if (pending.mode === "reconnect") {
     if (!pending.mailboxId) return { ok: false, error: "not_found" };
-    const result = await reconnectMicrosoftMailbox(pending.mailboxId, signedIn, deps.tester);
+    const result = await reconnectMicrosoftMailbox(memberId, pending.mailboxId, signedIn, deps.tester);
     return result.ok ? { ok: true, mailboxId: pending.mailboxId } : result;
   }
   const result = await addMicrosoftMailbox(

@@ -1,11 +1,11 @@
+import { memberForRead, unauthorized } from "@/lib/api-auth";
 import { getMediaFile } from "@/lib/media";
-import { requireMember } from "@/lib/session";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Members only: library files for thumbnails and previews. The type is the one checked at upload.
-export async function GET(_request: Request, { params }: RouteContext<"/api/media/[id]">) {
-  await requireMember();
+export async function GET(request: Request, { params }: RouteContext<"/api/media/[id]">) {
+  if (!(await memberForRead(request))) return unauthorized();
   const { id } = await params;
   const file = UUID.test(id) ? await getMediaFile(id) : null;
   if (!file) return new Response(null, { status: 404 });

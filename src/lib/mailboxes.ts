@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
-import { mailbox, sendingDomain, user } from "@/db/schema";
+import { accountEvent, type AccountEventType, mailbox, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -27,6 +27,10 @@ const firstError = (result: ConnectionResult) => (result.smtp ? `smtp_${result.s
 const signInFailed = (code: string | null) => code === "wrong_password" || code === "oauth_expired";
 const statusFor = (result: ConnectionResult) => (signInFailed(result.smtp) || signInFailed(result.imap) ? ("auth_failed" as const) : ("connection_failed" as const));
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Mailbox, domain and key changes go to the team history (account_event) in the same transaction as the change. */
+const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
+
 /** The sending domain for an address, created with a fresh DKIM key the first time. */
 async function domainFor(actorId: string, email: string) {
   const name = email.split("@")[1];
@@ -34,10 +38,14 @@ async function domainFor(actorId: string, email: string) {
   if (existing) return existing.id;
   const id = randomUUID();
   const { publicKey, privateKey } = generateDkimKeyPair();
-  await db
-    .insert(sendingDomain)
-    .values({ id, name, dkimSelector: DKIM_SELECTOR, dkimPublicKey: publicKey, dkimPrivateKey: encryptSecret(privateKey, dkimAad(id)), createdById: actorId })
-    .onConflictDoNothing();
+  await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(sendingDomain)
+      .values({ id, name, dkimSelector: DKIM_SELECTOR, dkimPublicKey: publicKey, dkimPrivateKey: encryptSecret(privateKey, dkimAad(id)), createdById: actorId })
+      .onConflictDoNothing()
+      .returning({ id: sendingDomain.id });
+    if (created) await audit(tx, "domain_added", actorId, name);
+  });
   const [created] = await db.select({ id: sendingDomain.id }).from(sendingDomain).where(eq(sendingDomain.name, name));
   return created.id;
 }
@@ -81,6 +89,7 @@ export async function connectMailbox(
         checkedAt: new Date(),
         createdById: actorId,
       });
+      await audit(tx, "mailbox_added", actorId, email);
       return true;
     });
     if (!stored) return { ok: false, error: "unauthorized" };
@@ -169,6 +178,7 @@ export async function addMicrosoftMailbox(
 
 /** Updates settings; connection fields or a new password are re-tested before they are saved. */
 export async function updateMailbox(
+  actorId: string,
   id: string,
   input: MailboxSettings & { password: string | null },
   tester: Tester = testConnection,
@@ -193,42 +203,53 @@ export async function updateMailbox(
     const error = firstError(await tester(input.smtp, input.imap, { username: input.username, password }));
     if (error) return { ok: false, error };
   }
-  await db
-    .update(mailbox)
-    .set({
-      displayName: input.displayName,
-      smtpHost: input.smtp.host,
-      smtpPort: input.smtp.port,
-      imapHost: input.imap.host,
-      imapPort: input.imap.port,
-      username: input.username,
-      dailyLimit: input.dailyLimit,
-      minIntervalMinutes: input.minIntervalMinutes,
-      signature: input.signature,
-      updatedAt: new Date(),
-      ...(password && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
-      // Another login may not receive this address: warm-up must prove it again (feature 009).
-      // A probe already running proved the old login: drop a queued start too.
-      ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
-      // Another IMAP account or server: its UIDs mean nothing for the old cursor.
-      ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
-    })
-    .where(eq(mailbox.id, id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(mailbox)
+      .set({
+        displayName: input.displayName,
+        smtpHost: input.smtp.host,
+        smtpPort: input.smtp.port,
+        imapHost: input.imap.host,
+        imapPort: input.imap.port,
+        username: input.username,
+        dailyLimit: input.dailyLimit,
+        minIntervalMinutes: input.minIntervalMinutes,
+        signature: input.signature,
+        updatedAt: new Date(),
+        ...(password && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
+        // Another login may not receive this address: warm-up must prove it again (feature 009).
+        // A probe already running proved the old login: drop a queued start too.
+        ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
+        // Another IMAP account or server: its UIDs mean nothing for the old cursor.
+        ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
+      })
+      .where(eq(mailbox.id, id));
+    if (connectionChanged) await audit(tx, "mailbox_credentials_changed", actorId, current.email);
+  });
   return { ok: true };
 }
 
 /** A new Microsoft sign-in for a stored mailbox (after "oauth_expired"): tested, then it replaces the old token. */
-export async function reconnectMicrosoftMailbox(id: string, signedIn: { email: string; refreshToken: string; accessToken: string }, tester: Tester = testConnection): Promise<Result> {
+export async function reconnectMicrosoftMailbox(
+  actorId: string,
+  id: string,
+  signedIn: { email: string; refreshToken: string; accessToken: string },
+  tester: Tester = testConnection,
+): Promise<Result> {
   const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
   if (!current || current.provider !== "microsoft") return { ok: false, error: "not_found" };
   // The same account must sign in: another one would send as someone else.
   if (normalizeEmail(signedIn.email) !== current.email) return { ok: false, error: "microsoft_account_mismatch" };
   const error = firstError(await tester({ host: current.smtpHost, port: current.smtpPort }, { host: current.imapHost, port: current.imapPort }, { username: current.username, accessToken: signedIn.accessToken }));
   if (error) return { ok: false, error };
-  await db
-    .update(mailbox)
-    .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), status: "ok", statusDetail: null, checkedAt: new Date(), updatedAt: new Date() })
-    .where(eq(mailbox.id, id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(mailbox)
+      .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), status: "ok", statusDetail: null, checkedAt: new Date(), updatedAt: new Date() })
+      .where(eq(mailbox.id, id));
+    await audit(tx, "mailbox_credentials_changed", actorId, current.email);
+  });
   forgetAccessToken(id);
   return { ok: true };
 }
@@ -303,8 +324,12 @@ export async function setMailboxesPaused(ids: string[], paused: boolean) {
   return changed.length;
 }
 
-export async function deleteMailbox(id: string): Promise<Result> {
-  const [deleted] = await db.delete(mailbox).where(eq(mailbox.id, id)).returning({ id: mailbox.id });
+export async function deleteMailbox(actorId: string, id: string): Promise<Result> {
+  const deleted = await db.transaction(async (tx) => {
+    const [row] = await tx.delete(mailbox).where(eq(mailbox.id, id)).returning({ email: mailbox.email });
+    if (row) await audit(tx, "mailbox_removed", actorId, row.email);
+    return row;
+  });
   return deleted ? { ok: true } : { ok: false, error: "not_found" };
 }
 
@@ -444,7 +469,11 @@ export async function checkAllDomains() {
   );
 }
 
-export async function setDmarcReportEmail(id: string, email: string | null): Promise<Result> {
-  const [updated] = await db.update(sendingDomain).set({ dmarcReportEmail: email }).where(eq(sendingDomain.id, id)).returning({ id: sendingDomain.id });
+export async function setDmarcReportEmail(actorId: string, id: string, email: string | null): Promise<Result> {
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(sendingDomain).set({ dmarcReportEmail: email }).where(eq(sendingDomain.id, id)).returning({ name: sendingDomain.name });
+    if (row) await audit(tx, "dmarc_report_changed", actorId, row.name);
+    return row;
+  });
   return updated ? { ok: true } : { ok: false, error: "not_found" };
 }

@@ -1,6 +1,8 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { NativeSelect } from "@/components/native-select";
@@ -39,14 +41,16 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
   const [contactId, setContactId] = useState<string | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [testResult, setTestResult] = useState<{ key: string; error?: string; success?: string } | null>(null);
-  const [pending, startTransition] = useTransition();
-  const tAll = useTranslations();
+  const [loading, startTransition] = useTransition();
+  const [sending, startSending] = useLongTask();
+  const pending = loading || sending;
+  const errorText = useErrorText("campaigns");
   const sendTest = (stepIndex: number, variantIndex: number) =>
-    startTransition(async () => {
+    startSending(async () => {
       if (!contactId) return;
       const key = `${stepIndex}:${variantIndex}`;
       const result = await runLong("sendTest", { campaignId, contactId, mailboxId, stepIndex, variantIndex });
-      setTestResult(result.ok ? { key, success: t("testSent") } : { key, error: tAll(`campaigns.errors.${result.error}`) });
+      setTestResult(result.ok ? { key, success: t("testSent") } : { key, error: errorText(result.error) });
     });
 
   const show = (id: string, box = mailboxId) =>

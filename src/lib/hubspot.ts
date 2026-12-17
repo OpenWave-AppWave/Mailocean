@@ -1,11 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { secret } from "@/lib/app-secrets";
+import { readJson } from "@/lib/read-capped";
 
 // HubSpot CRM API with fetch and a Service Key (or a legacy private app token). The token goes only in the
 // Authorization header to the fixed host; errors are reported as codes with the HTTP status.
 const BASE = "https://api.hubapi.com";
 const TIMEOUT_MS = 30_000;
+// Pages hold at most 100 records with the few properties asked for.
+const MAX_BYTES = 5_000_000;
 const RETRIES = 3;
 const RETRYABLE = new Set([423, 429, 500, 502, 503, 504]);
 // Creating calls are not idempotent: after a server error the record may exist, so only throttling is retried.
@@ -77,7 +80,7 @@ export function hubspotClient(token?: string, f: typeof fetch = fetch, wait: (ms
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.ok) {
-        const body = response.status === 204 ? {} : await response.json();
+        const body = response.status === 204 ? {} : await readJson(response, MAX_BYTES).catch(() => null);
         const parsed = schema.safeParse(body);
         if (!parsed.success) throw new HubspotError(502);
         return parsed.data;

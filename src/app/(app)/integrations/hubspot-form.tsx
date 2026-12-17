@@ -1,6 +1,8 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -23,7 +25,8 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
   const [values, setValues] = useState(initial);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [saving, startSaving] = useTransition();
-  const [syncing, startSyncing] = useTransition();
+  const [syncing, startSyncing] = useLongTask();
+  const errorText = useErrorText("integrations");
   const pipeline = pipelines.find((p) => p.id === values.pipelineId) ?? pipelines[0];
 
   return (
@@ -34,7 +37,7 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
         startSaving(async () => {
           setMessage({});
           const result = await saveHubspotAction(values);
-          setMessage(result.ok ? { success: t("saved") } : { error: t(`errors.${result.error}`) });
+          setMessage(result.ok ? { success: t("saved") } : { error: errorText(result.error) });
           router.refresh();
         });
       }}
@@ -91,7 +94,7 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
             startSyncing(async () => {
               setMessage({});
               const result = await runLong("syncHubspot");
-              setMessage(result.ok ? { success: t("synced", { pulled: result.summary.pulled + result.summary.created, pushed: result.summary.pushed, notes: result.summary.notes }) } : { error: t(`errors.${result.error}`) });
+              setMessage(result.ok ? { success: t("synced", { pulled: result.summary.pulled + result.summary.created, pushed: result.summary.pushed, notes: result.summary.notes }) } : { error: errorText(result.error) });
               router.refresh();
             })
           }

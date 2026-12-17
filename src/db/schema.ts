@@ -57,6 +57,12 @@ export const ACCOUNT_EVENT_TYPES = [
   "smtp_saved",
   "smtp_removed",
   "password_changed",
+  "mailbox_added",
+  "mailbox_credentials_changed",
+  "mailbox_removed",
+  "domain_added",
+  "dmarc_report_changed",
+  "hubspot_settings_saved",
 ] as const;
 export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[number];
 

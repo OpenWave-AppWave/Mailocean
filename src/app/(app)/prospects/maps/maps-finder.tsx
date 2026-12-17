@@ -1,6 +1,8 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useFormatter, useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -27,7 +29,7 @@ const POLL_MS = 5000;
 
 export function MapsFinder({ lists, searches, first }: { lists: { id: string; name: string }[]; searches: Search[]; first: { status: string; results: MapsPlace[] } | null }) {
   const t = useTranslations("prospects.maps");
-  const tp = useTranslations("prospects");
+  const errorText = useErrorText("prospects");
   const format = useFormatter();
   const router = useRouter();
   const [form, setForm] = useState({ terms: "", location: "", perTerm: "50", minStars: "" as (typeof STARS)[number], withWebsite: true, skipClosed: true, emails: true });
@@ -39,7 +41,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState<Summary | null>(null);
   const [addedTo, setAddedTo] = useState("");
-  const [adding, startAdding] = useTransition();
+  const [adding, startAdding] = useLongTask();
 
   const input = (): MapsFormInput => ({
     terms: form.terms
@@ -92,7 +94,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
           startRun(async () => {
             setMessage({});
             const result = await startMapsAction(input());
-            if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
+            if (!result.ok) return setMessage({ error: errorText(result.error) });
             setMessage({ success: t("started") });
             setActiveId(result.id);
             setActive({ status: "running", results: [] });
@@ -248,7 +250,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                   startAdding(async () => {
                     setMessage({});
                     const result = await runLong("addMaps", activeId, [...selected], listId);
-                    if (!result.ok) return setMessage({ error: tp(`errors.${result.error}`) });
+                    if (!result.ok) return setMessage({ error: errorText(result.error) });
                     setSummary(result.summary);
                 setAddedTo(listId);
                     setSelected(new Set());

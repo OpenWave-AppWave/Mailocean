@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { secret } from "@/lib/app-secrets";
+import { readJson } from "@/lib/read-capped";
 
 // Apify REST API (v2) with fetch: start a run, poll it, read its dataset. The token goes only in the
 // Authorization header (URLs end up in logs); errors are reported as codes with the HTTP status.
 const BASE = "https://api.apify.com/v2";
 const TIMEOUT_MS = 30_000;
+// Datasets come back whole (up to 1000 items with the kept fields); run objects are a few KB.
+const MAX_BYTES = 20_000_000;
 
 export const TERMINAL_STATUSES = new Set(["SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED"]);
 
@@ -32,7 +35,11 @@ async function call(path: string, init: RequestInit, f: typeof fetch, token: str
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) throw new ApifyError(response.status);
-  return response.status === 204 ? null : (response.json() as Promise<unknown>);
+  return response.status === 204
+    ? null
+    : readJson(response, MAX_BYTES).catch(() => {
+        throw new ApifyError(502);
+      });
 }
 
 const runPayload = z.object({

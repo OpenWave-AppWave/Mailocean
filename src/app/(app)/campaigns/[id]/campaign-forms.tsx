@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -336,6 +337,7 @@ export function DeleteCampaign({ campaignId, name }: { campaignId: string; name:
 /** A command, not an edit: copies the saved campaign as a new draft (without lists) and opens it. */
 export function DuplicateCampaign({ campaignId }: { campaignId: string }) {
   const t = useTranslations("campaigns");
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -349,7 +351,7 @@ export function DuplicateCampaign({ campaignId }: { campaignId: string }) {
           onClick={() =>
             startTransition(async () => {
               const result = await duplicateCampaignAction(campaignId);
-              if (!result.ok) return setError(t(`errors.${result.error}`));
+              if (!result.ok) return setError(errorText(result.error));
               router.push(`/campaigns/${result.id}`);
             })
           }
@@ -369,6 +371,7 @@ export function DuplicateCampaign({ campaignId }: { campaignId: string }) {
  */
 export function LaunchControls({ campaignId, status, ready, compact = false }: { campaignId: string; status: "draft" | "active" | "paused"; ready: boolean; compact?: boolean }) {
   const t = useTranslations();
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
   const unsaved = useUnsaved();
   const [error, setError] = useState<string>();
@@ -377,7 +380,7 @@ export function LaunchControls({ campaignId, status, ready, compact = false }: {
     startTransition(async () => {
       setError(undefined);
       const result = await action();
-      if (!result.ok) return setError(t(`campaigns.errors.${result.error ?? "generic"}`));
+      if (!result.ok) return setError(errorText(result.error ?? "generic"));
       then();
     });
   const hint = status === "active" ? null : unsaved ? t("campaigns.saveBar.launchBlocked") : ready ? null : t("campaigns.launch.notReady");

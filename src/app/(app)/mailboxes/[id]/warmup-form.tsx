@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -10,6 +11,7 @@ import { setWarmupAction } from "../actions";
 
 export function WarmupForm({ id, initial }: { id: string; initial: { enabled: boolean; dailyMax: number; replyRate: number } }) {
   const t = useTranslations("mailboxes.warmup");
+  const errorText = useErrorText("mailboxes.warmup");
   const router = useRouter();
   const [values, setValues] = useState({ enabled: initial.enabled, dailyMax: String(initial.dailyMax), replyRate: String(initial.replyRate) });
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
@@ -20,10 +22,7 @@ export function WarmupForm({ id, initial }: { id: string; initial: { enabled: bo
     startTransition(async () => {
       setMessage({});
       const result = await setWarmupAction(id, values);
-      if (!result.ok) {
-        const known = ["invalid_warmup", "warmup_unverified", "mailbox_unavailable", "rate_limited"];
-        return setMessage({ error: t(`errors.${known.includes(result.error) ? result.error : "generic"}`) });
-      }
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       setMessage({ success: "queued" in result && result.queued && !initial.enabled ? t("queued") : t("saved") });
       router.refresh();
     });

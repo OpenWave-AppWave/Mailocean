@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -41,6 +42,7 @@ const WARMUP_STYLE: Record<Row["warmup"], string> = {
 /** The mailbox list with selection, bulk actions and a one-click warm-up switch per row. */
 export function MailboxTable({ rows }: { rows: Row[] }) {
   const t = useTranslations("mailboxes");
+  const errorText = useErrorText("mailboxes.bulk");
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
@@ -56,7 +58,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
     startTransition(async () => {
       const result = await bulkMailboxAction({ ids, action });
       setBusy(null);
-      if (!result.ok) return setMessage({ error: t(`bulk.errors.${result.error === "rate_limited" ? "rate_limited" : "generic"}`) });
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       setMessage({ success: t(`bulk.done.${action}`, { count: result.changed }) });
       router.refresh();
     });

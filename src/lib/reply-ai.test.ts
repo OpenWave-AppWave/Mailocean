@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { classifyReply, draftAnswerToReply } from "./reply-ai";
 
-const answer = (value: unknown) => ({
-  ok: true,
-  status: 200,
-  json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] }),
-});
+const answer = (value: unknown) => Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
 
 describe("classifyReply", () => {
   it("sends only texts and the product, and returns a known category", async () => {

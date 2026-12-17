@@ -174,7 +174,10 @@
       "actions": "Actions",
       "active": "Active",
       "deactivated": "Deactivated",
-      "actionsFor": "Actions for {name}"
+      "actionsFor": "Actions for {name}",
+      "deactivatedTitle": "Deactivated ({count})",
+      "deactivatedRecent": "Most recently deactivated: {shown} of {count}.",
+      "showAllDeactivated": "Show all ({count})"
     },
     "temporaryPassword": {
       "action": "Set temporary password",
@@ -224,7 +227,13 @@
         "password_reset": "Password reset by email",
         "smtp_saved": "System mail server saved",
         "smtp_removed": "System mail server removed",
-        "password_changed": "Password changed"
+        "password_changed": "Password changed",
+        "mailbox_added": "Mailbox added",
+        "mailbox_credentials_changed": "Mailbox sign-in changed",
+        "mailbox_removed": "Mailbox removed",
+        "domain_added": "Sending domain added (new DKIM key)",
+        "dmarc_report_changed": "DMARC report address changed",
+        "hubspot_settings_saved": "HubSpot settings saved"
       },
       "system": "System"
     }

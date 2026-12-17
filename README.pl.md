@@ -4,6 +4,8 @@
 
 Otwartoźródłowe narzędzie do cold mailingu dla małych zespołów sprzedaży, uruchamiane na własnym serwerze. Podłączasz własne skrzynki, szukasz leadów, wysyłasz osobiste sekwencje wielu wiadomości, a wszystkie odpowiedzi obsługujesz we wspólnej skrzynce posortowanej przez AI.
 
+Należy do pakietu aplikacji Ocean i korzysta ze wspólnego design systemu Ocean (Sea Glass).
+
 Jeden obraz Dockera uruchamia aplikację webową i worker w tle, na bazie PostgreSQL. Interfejs jest po polsku i po angielsku, w jasnym i ciemnym motywie.
 
 ## Czym jest MailOcean
@@ -99,14 +101,14 @@ echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
 echo "ENCRYPTION_KEYS=k1:$(openssl rand -base64 32)"
 ```
 
-W `DATABASE_URL` zamień `<POSTGRES_PASSWORD>` na to samo hasło. Zostaw `BETTER_AUTH_URL=http://localhost:3000`. Potem uruchom stack i utwórz pierwsze konto. Hasło podajesz dwa razy w terminalu, nigdy jako argument polecenia.
+W `DATABASE_URL` zamień `<POSTGRES_PASSWORD>` na to samo hasło. Zostaw `BETTER_AUTH_URL=http://localhost:3000` i odkomentuj `COMPOSE_FILE=compose.yaml:compose.dev.yaml`: na Twoim komputerze ten plik dodaje bazę i lokalne usługi testowe. Potem uruchom stack i utwórz pierwsze konto. Hasło podajesz dwa razy w terminalu, nigdy jako argument polecenia.
 
 ```sh
 docker compose up --build -d --wait
-docker compose exec web node cli.mjs create-member --email ty@example.com --name "Imię Nazwisko"
+docker compose exec web node cli.mjs create-member --email ty@example.org --name "Imię Nazwisko"
 ```
 
-Otwórz http://localhost:3000. Stan aplikacji jest pod `/api/health`. Lokalnie `compose.override.yaml` dodaje:
+Otwórz http://localhost:3000. Stan aplikacji jest pod `/api/health`. Lokalnie `compose.dev.yaml` dodaje:
 - PostgreSQL na `127.0.0.1:5433`;
 - GreenMail, testowy serwer pocztowy dla testów end-to-end;
 - mapowanie portów tylko na loopbacku.
@@ -136,10 +138,10 @@ docker compose up -d db     # tylko Postgres
 pnpm db:migrate             # migracje
 pnpm dev                    # aplikacja na http://localhost:3000
 pnpm dev:worker             # worker, w drugim terminalu
-pnpm cli create-member --email ty@example.com --name "Imię Nazwisko"
+pnpm cli create-member --email ty@example.org --name "Imię Nazwisko"
 ```
 
-Zasady pracy nad projektem dla ludzi i agentów AI są w [AGENTS.md](AGENTS.md). Design system opisuje [DESIGN.md](DESIGN.md), a specyfikacje funkcji leżą w `specs/`.
+Zasady pracy nad projektem dla ludzi i agentów AI są w [AGENTS.md](AGENTS.md), a design system opisuje [DESIGN.md](DESIGN.md).
 
 ## Testy
 
@@ -156,9 +158,9 @@ Przed testami end-to-end zatrzymaj worker (`docker compose stop worker`). Jeśli
 
 ## Wdrożenie
 
-Sam `compose.yaml` to stack produkcyjny: web i worker z jednego obrazu, a PostgreSQL poza nim, np. jako baza zarządzana. Obie usługi mają healthcheck:
+Sam `compose.yaml` to stack produkcyjny: web i worker z jednego obrazu, a PostgreSQL poza nim, np. jako baza zarządzana. Na serwerze nigdy nie ustawiaj `COMPOSE_FILE`. Obie usługi mają healthcheck:
 - web wywołuje `/api/health`;
-- heartbeat workera musi być młodszy niż 5 minut.
+- heartbeat workera musi być młodszy niż 90 sekund (odświeża go każde zadanie i ping bazy co 30 sekund).
 
 Przed usługą web postaw reverse proxy z TLS. Wdrożenie referencyjne działa na Coolify z build packiem Docker Compose i bazą PostgreSQL zarządzaną przez Coolify.
 

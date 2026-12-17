@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -33,6 +34,7 @@ const StateContext = createContext<{ dirty: Section[]; errors: Record<string, st
 /** Shares one save bar between every form of a campaign page, and warns before leaving with unsaved changes. */
 export function SaveProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("campaigns");
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
   const slots = useRef(new Map<string, RefObject<Slot>>());
   const [dirty, setDirtySections] = useState<Section[]>([]);
@@ -159,7 +161,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
                 <ul role="alert" className="grid gap-1 text-sm text-destructive">
                   {failed.map(([id, code]) => (
                     <li key={id}>
-                      {failedLabels[id]}: {t(`errors.${code}`)}
+                      {failedLabels[id]}: {errorText(code)}
                     </li>
                   ))}
                 </ul>
@@ -277,6 +279,6 @@ export function useSavedForm<T>({
 
 /** A form's save error, next to its fields (the bar announces it). */
 export function SectionError({ code }: { code?: string }) {
-  const t = useTranslations("campaigns.errors");
-  return code ? <p className="text-sm text-destructive">{t(code)}</p> : null;
+  const errorText = useErrorText("campaigns");
+  return code ? <p className="text-sm text-destructive">{errorText(code)}</p> : null;
 }
