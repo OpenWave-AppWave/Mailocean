@@ -55,8 +55,23 @@ an original exists. The user approves every install.
 ## State
 
 Read `.aqua/state.json` at the start of a stage and write it at the end. The
-schema is in `state.md`. The file is committed to the repo and never contains
-secrets.
+schema is in `state.md`. The file is gitignored and never contains secrets.
+
+## What stays out of the repository
+
+Assume every repository may become public. These stay local and are
+gitignored from the first commit:
+
+- `.aqua/` (state, decisions, history) and `docs/aqua.md`
+- per-feature security notes: `specs/<id>/notes.md` and
+  `specs/<id>/checklists/security.md` (accepted risks, attack paths)
+- anything naming infrastructure: server addresses, hosting resource ids,
+  provider accounts, details of the dev machine
+
+Committed files (README, AGENTS.md, CLAUDE.md, specs, tests) may name the
+public URL and the kind of host, nothing more. If such data is already on a
+public remote, tell the user: removing it takes a history rewrite and a fresh
+remote, which needs their go-ahead.
 
 ## Secrets
 

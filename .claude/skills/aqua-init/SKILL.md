@@ -28,7 +28,8 @@ Work in the project directory. If it already contains files, list them and
 ask before touching anything.
 
 1. `git init` with the default branch from the state file. Write `.gitignore`
-   first, including every env file, before any other file exists.
+   first, including every env file and the local-only paths from
+   `protocol.md`, before any other file exists.
 2. Scaffold with the framework's own official generator at the version chosen.
    Do not hand-write what a generator produces. Keep the scaffold minimal:
    no optional extras the project has not asked for.
@@ -41,9 +42,14 @@ ask before touching anything.
    - secret scanning (`gitleaks` pre-commit hook or CI job)
    - a README stub with how to install, run and test
 4. Apply the stage 2 decisions: `Dockerfile` (multi-stage, non-root, pinned
-   base image), `.dockerignore`, `compose.yaml` with the backing services,
-   health check, and the CI pipeline or platform config for the chosen target.
-   If Docker was declined, write the config for the chosen path instead.
+   base image), `.dockerignore`, `compose.yaml` with the backing services, a
+   health check for every long-running service (a worker without HTTP touches
+   a heartbeat file on each job and is checked for its age), and the CI
+   pipeline or platform config for the chosen target. If Docker was declined,
+   write the config for the chosen path instead.
+   Keep the root short: tool configs go next to what they serve when the tool
+   accepts a config path (tests, migrations), and build and test output goes
+   to ignored folders.
 5. **Spec Kit.** If the `specify` CLI is missing, install it with
    `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git`
    (ask first). Then run

@@ -1,65 +1,204 @@
 # MailOcean
 
-Open-source cold email outreach tool: connect SMTP/IMAP mailboxes, run campaigns with sequences and follow-ups, classify replies with AI and build a lead base. Work in progress.
+**English** | [Polski](README.pl.md)
 
-## Stack
+Open-source, self-hosted cold email outreach for small sales teams. Connect your own mailboxes, find leads, send personal multi-step sequences and work every reply from one shared inbox sorted by AI.
 
-Next.js (App Router) and a separate Node worker, PostgreSQL with Drizzle ORM, pg-boss for jobs, better-auth for sign-in, next-intl for Polish and English. One Docker image runs both the web app and the worker.
+One Docker image runs the web app and a background worker on PostgreSQL. The interface is in Polish and English, with light and dark themes.
 
-## Run with Docker
+## What it is
 
-```sh
-cp .env.example .env   # set POSTGRES_PASSWORD (hex) and use it in DATABASE_URL; set BETTER_AUTH_SECRET (openssl rand -base64 32)
-docker compose up --build
+MailOcean is a tool in the style of Instantly or Lemlist for a team doing B2B outreach from its own domains. It sends a few plain-text messages per mailbox per day, which look like mail written by a person. It spreads the sending across many mailboxes and stops a sequence as soon as the contact answers. Replies count as results: they land in a shared inbox, AI sorts them, and leads move into a simple CRM.
+
+It is not a newsletter tool. It does not do bulk HTML mailings to subscribers who signed up.
+
+## Features
+
+- **Mailboxes and domains**
+  - SMTP/IMAP mailboxes with server auto-discovery and bulk import, plus Microsoft 365 through OAuth.
+  - Warm-up between your own mailboxes.
+  - Daily limits that ramp up gradually.
+  - Mailbox health checks.
+  - DNS checks (SPF, DKIM, DMARC), DMARC report parsing and blocklist checks (Spamhaus DQS).
+- **Lead finder**
+  - Apollo people search: searching is free, revealing contacts costs credits.
+  - Google Maps business searches through Apify, with search areas drawn on a map.
+- **Contacts**
+  - CSV import and export, lists, custom fields and filters kept in the URL.
+  - Address verification: DNS checks, plus MillionVerifier.
+  - A global blocklist.
+- **Campaigns**
+  - A guided builder: Audience → Sequence → Schedule → Review and launch.
+  - Multi-step sequences with A/B variants, variables, conditions and spintax.
+  - A live preview for a real contact and reusable sequence templates.
+  - Sending windows in each recipient's time zone.
+  - Duplicating a campaign.
+- **AI writing** (OpenAI)
+  - Sequence drafts written from your product description and an "Improve this step" action.
+  - A personal first line for each contact, written from public sources: website, LinkedIn, Google Maps.
+  - Images and memes in follow-ups, chosen by their description.
+  - A value message with a file, offered after a "no".
+- **Replies**
+  - A shared inbox fetched over IMAP.
+  - AI sorts replies into categories: interested, meeting, question, not now, not interested, unsubscribe, wrong person, other.
+  - An out-of-office return date postpones the next step.
+  - Keyboard shortcuts and answering from the app.
+- **Deliverability guards**
+  - Sending pauses automatically when the bounce rate climbs.
+  - The recipient's address is verified before the first step is sent.
+  - Every message has an unsubscribe link, and unsubscribes are honoured everywhere.
+- **CRM**: a board of lead stages, tasks and notes, and a two-way HubSpot sync.
+- **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
+- **Team**
+  - No public sign-up: members join through invite links.
+  - Password reset by email.
+  - Account history, which cannot be edited.
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Browser] --> W[web: Next.js]
+  W --> DB[(PostgreSQL)]
+  K[worker: pg-boss schedules] --> DB
+  K --> M[Your mailboxes: SMTP / IMAP / Microsoft 365]
+  W --> API[OpenAI, Apify, Apollo, HubSpot, MillionVerifier]
+  K --> API
 ```
 
-The app listens on http://localhost:3000 and reports its status at `/api/health`. Locally, `compose.override.yaml` adds Postgres and the port mappings. The web container applies database migrations before it starts.
+The **web** container serves the app and applies database migrations before it starts. The **worker** runs the schedules:
+- every minute it sends due steps and prepares personal lines;
+- every few minutes it fetches replies, runs warm-up, syncs HubSpot and collects Maps results;
+- several times a day it checks mailbox health;
+- every day it checks DNS and removes scraped source data older than 30 days.
 
-## First account
+Only the worker sends campaign mail.
 
-There is no public sign-up. Create the first member inside the web container; the password is prompted twice and never passed as an argument:
+## Requirements
+
+- **Quick start:** Docker with Compose v2.
+- **Development on the host:** Node.js 26 and pnpm 12. Node 26 no longer bundles corepack, so install it first: `npm install -g corepack && corepack enable`.
+- **Sending real mail:**
+  - your own mailboxes with SMTP and IMAP access, or Microsoft 365;
+  - on domains with SPF, DKIM and DMARC set up;
+  - ideally separate domains for outreach, so your main domain's reputation stays safe.
+
+## Quick start with Docker
 
 ```sh
+git clone https://github.com/OpenWave-AppWave/Mailocean.git
+cd Mailocean
+cp .env.example .env
+```
+
+Generate the required values and paste them into `.env`:
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+echo "ENCRYPTION_KEYS=k1:$(openssl rand -base64 32)"
+```
+
+In `DATABASE_URL`, replace `<POSTGRES_PASSWORD>` with the same password. Leave `BETTER_AUTH_URL=http://localhost:3000`. Then start the stack and create the first member. The password is prompted twice and is never passed as an argument.
+
+```sh
+docker compose up --build -d --wait
 docker compose exec web node cli.mjs create-member --email you@example.com --name "Your Name"
 ```
 
-Further members are invited from the Team page with one-time links (valid 48 hours). A member who forgot their password gets a temporary one from a teammate on the same page.
+Open http://localhost:3000. The app reports its status at `/api/health`. Locally, `compose.override.yaml` adds:
+- PostgreSQL on `127.0.0.1:5433`;
+- GreenMail, a test mail server used by the end-to-end tests;
+- port mappings on loopback only.
 
-## Deploy
+## First steps in the app
 
-`compose.yaml` alone is the production stack (web + worker). It needs `DATABASE_URL` pointing at an existing Postgres, `BETTER_AUTH_SECRET`, `ENCRYPTION_KEYS` and `BETTER_AUTH_URL` (the public URL, used for invite links and secure cookies). The reference deployment runs on Coolify with the Docker Compose build pack (`/compose.yaml`) and a Coolify-managed Postgres; create the first member from the web container's terminal.
+1. **Integrations**, grouped by purpose:
+   - **AI:** an OpenAI key, which the AI features need;
+   - optionally **Lead finder** (Apollo, Apify), **CRM** (HubSpot) and **Deliverability** (MillionVerifier, Spamhaus DQS);
+   - **System mail:** the SMTP server for invites and password resets.
+
+   Every key is checked with its provider before it is saved, and stored encrypted.
+2. **Microsoft 365 mailboxes (optional):**
+   - register an app in Microsoft Entra ID with the redirect URI `<BETTER_AUTH_URL>/api/microsoft/callback`;
+   - save its ID and secret in Integrations → Microsoft 365;
+   - add the mailboxes with "Connect with Microsoft".
+3. **Mailboxes:** add them one by one or import many at once, then start warm-up.
+4. **Domains:** check the DNS records MailOcean suggests.
+5. **Contacts:** import a CSV file or use the Lead finder.
+6. **Campaigns:** choose the audience and the sending mailboxes, write or generate the sequence, set the schedule and launch.
+
+## Development on the host
+
+```sh
+pnpm install
+docker compose up -d db     # Postgres only
+pnpm db:migrate             # apply migrations
+pnpm dev                    # web app on http://localhost:3000
+pnpm dev:worker             # worker, in a second terminal
+pnpm cli create-member --email you@example.com --name "Your Name"
+```
+
+The project conventions for people and AI agents are in [AGENTS.md](AGENTS.md). The design system is in [DESIGN.md](DESIGN.md), and feature specifications are in `specs/`.
+
+## Tests
+
+```sh
+pnpm lint && pnpm typecheck
+pnpm test                   # unit tests (Vitest)
+pnpm test:db                # data-layer tests, need the compose database
+pnpm exec playwright install chromium
+pnpm test:smoke             # smoke tests against a running app (BASE_URL, default http://localhost:3000)
+pnpm test:e2e               # full end-to-end suite, needs the local Docker stack
+```
+
+Stop the worker before the end-to-end tests (`docker compose stop worker`). If real API keys are configured, the worker could otherwise run paid lookups on test data.
+
+## Deployment
+
+`compose.yaml` on its own is the production stack: web and worker from one image, with PostgreSQL outside it, for example a managed database. Both services have health checks:
+- web calls `/api/health`;
+- the worker's heartbeat must be younger than 5 minutes.
+
+Put a reverse proxy with TLS in front of the web service. The reference deployment uses Coolify with the Docker Compose build pack and a Coolify-managed PostgreSQL.
+
+1. Set `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (the public HTTPS address) and `ENCRYPTION_KEYS`. Treat them as runtime secrets, not build arguments.
+2. Deploy. Migrations run automatically when the web container starts.
+3. Create the first member from the web container's terminal with `node cli.mjs create-member …`.
+4. Back up the database and keep `ENCRYPTION_KEYS` safe. Without them, stored mailbox passwords, DKIM keys and API keys cannot be decrypted.
 
 ## Environment variables
 
 | Name | Meaning |
 |---|---|
-| `DATABASE_URL` | Postgres connection string for web and worker |
-| `POSTGRES_PASSWORD` | Local compose only: password of the bundled Postgres (hex, embedded in `DATABASE_URL`) |
+| `DATABASE_URL` | PostgreSQL connection string for web and worker |
+| `POSTGRES_PASSWORD` | Local compose only: password of the bundled PostgreSQL (hex, embedded in `DATABASE_URL`) |
 | `BETTER_AUTH_SECRET` | Session signing secret, at least 32 random characters |
-| `BETTER_AUTH_URL` | Public URL of the app (web and worker); invite links, unsubscribe links and secure cookies derive from it |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `HUBSPOT_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Optional, read once: the worker's first start moves them into the panel. Service keys and the AI model are managed only in Integrations → API keys / AI model (stored encrypted); afterwards these variables are ignored |
-| `ENCRYPTION_KEYS` | Keys for mailbox passwords, DKIM private keys and unsubscribe-link signatures (web and worker): `id:base64(32 bytes)`, comma-separated, first one encrypts (rotation: put the new key first, keep the old ones) |
+| `BETTER_AUTH_URL` | Public URL of the app; invite links, unsubscribe links, the Microsoft redirect and secure cookies derive from it |
+| `ENCRYPTION_KEYS` | Keys for stored secrets and unsubscribe-link signatures: `id:base64(32 bytes)`, comma-separated. The first key encrypts. To rotate, put a new key first and keep the old ones |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `HUBSPOT_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Optional, read once: the worker's first start moves them into the panel. After that, keys and the AI model are managed only in Integrations, and these variables are ignored |
+| `INSECURE_MAIL_TEST_HOSTS` | Local tests only: lets the named host (GreenMail) skip address, port and certificate checks. Never set it in production |
 
-`.env.example` lists them; keep real values in the gitignored `.env`.
+The Microsoft app credentials and the MillionVerifier key are entered only in the panel.
 
-## Develop on the host
+## Security
 
-```sh
-pnpm install
-docker compose up -d db
-pnpm db:migrate   # apply migrations to the compose database
-pnpm dev          # web app
-pnpm dev:worker   # worker
-```
+- **Stored secrets** (mailbox passwords, OAuth tokens, DKIM keys, API keys) are encrypted with AES-256-GCM under `ENCRYPTION_KEYS`, and read queries never return them.
+- **Connections to user-supplied mail servers** go only to vetted public addresses.
+- **Sign-in:**
+  - sign-in and password forms are rate-limited;
+  - there is no public sign-up;
+  - new passwords are checked against known breaches.
+- **Pages** are served with a strict Content Security Policy.
 
-## Test
+## Responsible use
 
-```sh
-pnpm lint && pnpm typecheck
-pnpm test         # unit tests (Vitest)
-pnpm test:smoke   # smoke tests against a running app (BASE_URL, default http://localhost:3000)
-pnpm test:e2e     # full end-to-end suite (Playwright)
-```
+Cold email is regulated. In the EU, GDPR covers processing contact data. Many countries also require prior consent for commercial messages by email, sometimes even to businesses: in Poland, for example, Article 398 of the Electronic Communications Law. You are responsible for complying with the law where you and your recipients are.
+
+MailOcean supports this:
+- every message carries an unsubscribe link;
+- unsubscribes go to a global blocklist;
+- a sequence stops when the contact replies.
 
 ## License
 

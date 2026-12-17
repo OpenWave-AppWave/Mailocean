@@ -13,6 +13,11 @@ and read a skill's source before proposing an install.
 | `web-design-guidelines` | vercel-labs/agent-skills | Review UI code against web interface guidelines. |
 | an accessibility review skill | for example `design:accessibility-review` | WCAG 2.1 AA audit before a UI feature is closed. |
 
+If the project belongs to a family of apps with a shared design system (a
+`design-system/` folder next to the project), start from it: copy its tokens
+and components and follow its rules. Only the app's name, mark and sign-in
+copy differ.
+
 ## How they fit the workflow
 
 1. **Init.** Pick the visual direction once (`ui-ux-pro-max` to explore,

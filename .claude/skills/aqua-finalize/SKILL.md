@@ -55,21 +55,26 @@ files.
 
 ## README.md
 
-For humans: what it does, how to run it locally (with and without Docker as
-applicable), how to test, how to deploy, the environment variables by name
-with a one-line meaning each, and the licence.
+For humans: what it does and for whom, its main features, how to run it
+locally (with and without Docker as applicable), how to test, how to deploy,
+the environment variables by name with a one-line meaning each, and the
+licence. Write it in English. When `state.language` is not English, add
+`README.<language>.md` with the same content in that language and link the
+two from the top of each.
 
 ## docs/aqua.md
 
-A record of the decisions: the goal and problem, the final stack with the
-reason for each layer, the deployment setup, the toolkit and why each item is
-there, the agent team, the tracker mapping, and the feature history with spec
-links. Generated from `decisions` and `features.history` in the state file.
+Local and gitignored, like the state file. A record of the decisions: the
+goal and problem, the final stack with the reason for each layer, the
+deployment setup, the toolkit and why each item is there, the agent team, the
+tracker mapping, and the feature history with spec links. Generated from
+`decisions` and `features.history` in the state file.
 
 ## Check
 
 1. Run every command written into the docs and confirm it works.
-2. Confirm no secret, token or private URL appears in any of the files.
+2. Confirm no secret, token, private URL or infrastructure detail (server
+   address, resource id, dev machine) appears in the committed files.
 3. Confirm the files agree with each other and with the state file.
 4. Set `stages.finalize` to `done` and commit.
 

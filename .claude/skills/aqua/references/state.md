@@ -1,7 +1,9 @@
 # `.aqua/state.json`
 
-One file per project, at the project root, committed to git. It holds
-decisions and progress. It never holds secrets, only the names of the
+One file per project, at the project root. It holds decisions and progress.
+It is local: gitignored from the first commit, because decisions and history
+name infrastructure and accepted risks (see "What stays out of the
+repository" in `protocol.md`). It never holds secrets, only the names of the
 environment variables that carry them.
 
 ```json

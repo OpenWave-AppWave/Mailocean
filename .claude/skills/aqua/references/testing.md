@@ -44,6 +44,12 @@ in `features.history` which feature caused it.
 
 Record results in `features.lastE2E` and in the feature's history entry.
 
+## After a production deploy
+
+Run the smoke tests against the public URL, call the health endpoint, and
+check that the platform reports every service healthy. The deploy is not done
+until all three are green.
+
 ## What to test
 
 Ponytail's rule applies: risky logic ships with a test. Cover branching

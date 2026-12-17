@@ -88,6 +88,9 @@ connected.
 Do not generate Dockerfiles or pipeline files here. The repo does not exist
 yet. Stage 3 creates them from these decisions.
 
+Hosting resource ids and server addresses go to the local state file or the
+gitignored env file, never to committed docs.
+
 Write `deploy` to the state file (including `secretNames`, never values), add
 the answers to `decisions`, set `stages.deploy` to `done` or `skipped`, give a
 short summary and continue to `aqua-init`.

@@ -156,7 +156,8 @@ On the feature's full diff:
 
 Use the security reviewer agent if the project has one. Fix every high and
 critical finding and re-run the check that found it. Record lower findings in
-the feature notes with a decision for each.
+the feature notes (`specs/<id>/notes.md`, local only) with a decision for
+each.
 
 ### 3.8 Review for excess
 

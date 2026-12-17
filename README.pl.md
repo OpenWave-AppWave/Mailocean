@@ -1,0 +1,205 @@
+# MailOcean
+
+[English](README.md) | **Polski**
+
+Otwartoźródłowe narzędzie do cold mailingu dla małych zespołów sprzedaży, uruchamiane na własnym serwerze. Podłączasz własne skrzynki, szukasz leadów, wysyłasz osobiste sekwencje wielu wiadomości, a wszystkie odpowiedzi obsługujesz we wspólnej skrzynce posortowanej przez AI.
+
+Jeden obraz Dockera uruchamia aplikację webową i worker w tle, na bazie PostgreSQL. Interfejs jest po polsku i po angielsku, w jasnym i ciemnym motywie.
+
+## Czym jest MailOcean
+
+MailOcean to narzędzie w stylu Instantly albo Lemlist dla zespołu, który prowadzi sprzedaż B2B z własnych domen. Z każdej skrzynki wysyła dziennie kilka wiadomości w zwykłym tekście, które wyglądają jak napisane przez człowieka. Rozkłada wysyłkę na wiele skrzynek i zatrzymuje sekwencję, gdy kontakt odpowie. Wynikiem są odpowiedzi: trafiają do wspólnej skrzynki, AI je sortuje, a leady przechodzą do prostego CRM.
+
+To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subskrybentów, którzy sami się zapisali.
+
+## Funkcje
+
+- **Skrzynki i domeny**
+  - Skrzynki SMTP/IMAP z automatycznym wykrywaniem serwerów i importem wielu naraz, a także Microsoft 365 przez OAuth.
+  - Rozgrzewka między własnymi skrzynkami.
+  - Dzienne limity zwiększane stopniowo.
+  - Kontrola stanu skrzynek.
+  - Sprawdzanie DNS (SPF, DKIM, DMARC), odczyt raportów DMARC i sprawdzanie list blokad (Spamhaus DQS).
+- **Wyszukiwarka leadów**
+  - Wyszukiwanie osób w Apollo: samo wyszukiwanie jest darmowe, odsłonięcie kontaktu kosztuje kredyty.
+  - Wyszukiwanie firm w Mapach Google przez Apify, z obszarami zaznaczonymi na mapie.
+- **Kontakty**
+  - Import i eksport CSV, listy, pola własne i filtry zapisywane w adresie strony.
+  - Weryfikacja adresów: sprawdzanie DNS oraz MillionVerifier.
+  - Wspólna lista blokad.
+- **Kampanie**
+  - Kreator krok po kroku: Odbiorcy → Sekwencja → Harmonogram → Przegląd i start.
+  - Sekwencje wielu kroków z wariantami A/B, zmiennymi, warunkami i spintaxem.
+  - Podgląd na żywo dla prawdziwego kontaktu i szablony sekwencji do ponownego użycia.
+  - Okna wysyłki liczone w strefie czasowej odbiorcy.
+  - Duplikowanie kampanii.
+- **Pisanie z AI** (OpenAI)
+  - Szkice sekwencji pisane na podstawie opisu produktu i przycisk „Popraw ten krok”.
+  - Osobista pierwsza linijka dla każdego kontaktu, napisana z publicznych źródeł: strony WWW, LinkedIna, Map Google.
+  - Obrazki i memy w follow-upach, dobierane po opisie.
+  - Wiadomość z wartością i plikiem, proponowana po odpowiedzi „nie”.
+- **Odpowiedzi**
+  - Wspólna skrzynka pobierana przez IMAP.
+  - AI sortuje odpowiedzi na kategorie: zainteresowany, spotkanie, pytanie, nie teraz, niezainteresowany, wypis, zła osoba, inne.
+  - Data powrotu z autorespondera przesuwa kolejny krok.
+  - Skróty klawiszowe i odpisywanie z aplikacji.
+- **Ochrona dostarczalności**
+  - Wysyłka zatrzymuje się sama, gdy rośnie odsetek bounce'ów.
+  - Adres odbiorcy jest weryfikowany przed wysłaniem pierwszego kroku.
+  - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach.
+- **CRM**: tablica etapów leadów, zadania i notatki oraz dwustronna synchronizacja z HubSpotem.
+- **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
+- **Zespół**
+  - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
+  - Reset hasła mailem.
+  - Historia zmian kont, której nie da się edytować.
+
+## Jak to działa
+
+```mermaid
+flowchart LR
+  B[Przeglądarka] --> W[web: Next.js]
+  W --> DB[(PostgreSQL)]
+  K[worker: harmonogramy pg-boss] --> DB
+  K --> M[Twoje skrzynki: SMTP / IMAP / Microsoft 365]
+  W --> API[OpenAI, Apify, Apollo, HubSpot, MillionVerifier]
+  K --> API
+```
+
+Kontener **web** obsługuje aplikację i przed startem stosuje migracje bazy. **Worker** uruchamia harmonogramy:
+- co minutę wysyła zaplanowane kroki i przygotowuje osobiste linijki;
+- co kilka minut pobiera odpowiedzi, prowadzi rozgrzewkę, synchronizuje HubSpota i zbiera wyniki z Map;
+- kilka razy dziennie sprawdza stan skrzynek;
+- codziennie sprawdza DNS i usuwa zebrane dane źródłowe starsze niż 30 dni.
+
+Maile kampanii wysyła wyłącznie worker.
+
+## Wymagania
+
+- **Szybki start:** Docker z Compose v2.
+- **Praca na hoście:** Node.js 26 i pnpm 12. Node 26 nie zawiera już corepacka, więc najpierw: `npm install -g corepack && corepack enable`.
+- **Wysyłka prawdziwych maili:**
+  - własne skrzynki z dostępem SMTP i IMAP albo Microsoft 365;
+  - na domenach ze skonfigurowanymi SPF, DKIM i DMARC;
+  - najlepiej osobne domeny do outreachu, żeby nie ryzykować reputacji głównej domeny.
+
+## Szybki start z Dockerem
+
+```sh
+git clone https://github.com/OpenWave-AppWave/Mailocean.git
+cd Mailocean
+cp .env.example .env
+```
+
+Wygeneruj wymagane wartości i wklej je do `.env`:
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+echo "ENCRYPTION_KEYS=k1:$(openssl rand -base64 32)"
+```
+
+W `DATABASE_URL` zamień `<POSTGRES_PASSWORD>` na to samo hasło. Zostaw `BETTER_AUTH_URL=http://localhost:3000`. Potem uruchom stack i utwórz pierwsze konto. Hasło podajesz dwa razy w terminalu, nigdy jako argument polecenia.
+
+```sh
+docker compose up --build -d --wait
+docker compose exec web node cli.mjs create-member --email ty@example.com --name "Imię Nazwisko"
+```
+
+Otwórz http://localhost:3000. Stan aplikacji jest pod `/api/health`. Lokalnie `compose.override.yaml` dodaje:
+- PostgreSQL na `127.0.0.1:5433`;
+- GreenMail, testowy serwer pocztowy dla testów end-to-end;
+- mapowanie portów tylko na loopbacku.
+
+## Pierwsze kroki w aplikacji
+
+1. **Integracje**, pogrupowane według zastosowania:
+   - **AI:** klucz OpenAI, którego potrzebują funkcje AI;
+   - opcjonalnie **Szukanie leadów** (Apollo, Apify), **CRM** (HubSpot) i **Dostarczalność** (MillionVerifier, Spamhaus DQS);
+   - **Poczta systemowa:** serwer SMTP do zaproszeń i resetu hasła.
+
+   Każdy klucz jest sprawdzany u dostawcy przed zapisem i przechowywany w postaci zaszyfrowanej.
+2. **Skrzynki Microsoft 365 (opcjonalnie):**
+   - zarejestruj aplikację w Microsoft Entra ID z adresem przekierowania `<BETTER_AUTH_URL>/api/microsoft/callback`;
+   - zapisz jej ID i sekret w Integracje → Microsoft 365;
+   - dodawaj skrzynki przyciskiem „Połącz z Microsoft”.
+3. **Skrzynki:** dodaj je pojedynczo albo zaimportuj wiele naraz, a potem włącz rozgrzewkę.
+4. **Domeny:** sprawdź rekordy DNS, które podpowiada MailOcean.
+5. **Kontakty:** zaimportuj plik CSV albo skorzystaj z wyszukiwarki leadów.
+6. **Kampanie:** wybierz odbiorców i skrzynki wysyłające, napisz albo wygeneruj sekwencję, ustaw harmonogram i wystartuj.
+
+## Praca na hoście
+
+```sh
+pnpm install
+docker compose up -d db     # tylko Postgres
+pnpm db:migrate             # migracje
+pnpm dev                    # aplikacja na http://localhost:3000
+pnpm dev:worker             # worker, w drugim terminalu
+pnpm cli create-member --email ty@example.com --name "Imię Nazwisko"
+```
+
+Zasady pracy nad projektem dla ludzi i agentów AI są w [AGENTS.md](AGENTS.md). Design system opisuje [DESIGN.md](DESIGN.md), a specyfikacje funkcji leżą w `specs/`.
+
+## Testy
+
+```sh
+pnpm lint && pnpm typecheck
+pnpm test                   # testy jednostkowe (Vitest)
+pnpm test:db                # testy warstwy danych, potrzebują bazy z compose
+pnpm exec playwright install chromium
+pnpm test:smoke             # smoke na działającej aplikacji (BASE_URL, domyślnie http://localhost:3000)
+pnpm test:e2e               # pełne testy end-to-end, potrzebują lokalnego stacku Dockera
+```
+
+Przed testami end-to-end zatrzymaj worker (`docker compose stop worker`). Jeśli są ustawione prawdziwe klucze API, worker mógłby uruchomić płatne wyszukiwania na danych testowych.
+
+## Wdrożenie
+
+Sam `compose.yaml` to stack produkcyjny: web i worker z jednego obrazu, a PostgreSQL poza nim, np. jako baza zarządzana. Obie usługi mają healthcheck:
+- web wywołuje `/api/health`;
+- heartbeat workera musi być młodszy niż 5 minut.
+
+Przed usługą web postaw reverse proxy z TLS. Wdrożenie referencyjne działa na Coolify z build packiem Docker Compose i bazą PostgreSQL zarządzaną przez Coolify.
+
+1. Ustaw `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (publiczny adres HTTPS) i `ENCRYPTION_KEYS`. Traktuj je jako sekrety czasu uruchomienia, nie argumenty buildu.
+2. Wdróż. Migracje uruchamiają się same przy starcie kontenera web.
+3. Utwórz pierwsze konto z terminala kontenera web: `node cli.mjs create-member …`.
+4. Rób kopie zapasowe bazy i przechowuj bezpiecznie `ENCRYPTION_KEYS`. Bez nich zapisanych haseł skrzynek, kluczy DKIM ani kluczy API nie da się odszyfrować.
+
+## Zmienne środowiskowe
+
+| Nazwa | Znaczenie |
+|---|---|
+| `DATABASE_URL` | Adres połączenia z PostgreSQL dla web i workera |
+| `POSTGRES_PASSWORD` | Tylko lokalny compose: hasło dołączonej bazy (hex, wpisane też w `DATABASE_URL`) |
+| `BETTER_AUTH_SECRET` | Sekret podpisujący sesje, co najmniej 32 losowe znaki |
+| `BETTER_AUTH_URL` | Publiczny adres aplikacji; wynikają z niego linki zaproszeń i wypisu, przekierowanie Microsoft i bezpieczne ciasteczka |
+| `ENCRYPTION_KEYS` | Klucze do zapisanych sekretów i podpisów linków wypisu: `id:base64(32 bajty)`, rozdzielone przecinkami. Pierwszy klucz szyfruje. Przy rotacji dopisz nowy klucz na początku i zostaw stare |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `HUBSPOT_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Opcjonalne, czytane raz: pierwszy start workera przenosi je do panelu. Potem klucze i model AI zmienia się tylko w Integracjach, a te zmienne są ignorowane |
+| `INSECURE_MAIL_TEST_HOSTS` | Tylko testy lokalne: pozwala wskazanemu hostowi (GreenMail) pominąć kontrolę adresu, portu i certyfikatu. Nigdy nie ustawiaj na produkcji |
+
+Dane aplikacji Microsoft i klucz MillionVerifier wpisuje się tylko w panelu.
+
+## Bezpieczeństwo
+
+- **Zapisane sekrety** (hasła skrzynek, tokeny OAuth, klucze DKIM, klucze API) są szyfrowane AES-256-GCM kluczami z `ENCRYPTION_KEYS`, a zapytania odczytu nigdy ich nie zwracają.
+- **Połączenia z serwerami pocztowymi** podanymi przez użytkownika idą tylko na sprawdzone adresy publiczne.
+- **Logowanie:**
+  - formularze logowania i haseł mają limity prób;
+  - nie ma publicznej rejestracji;
+  - nowe hasła są sprawdzane w bazie znanych wycieków.
+- **Strony** mają restrykcyjną politykę Content Security Policy.
+
+## Odpowiedzialne użycie
+
+Cold mailing podlega przepisom. W UE przetwarzanie danych kontaktowych reguluje RODO. W wielu krajach na informację handlową wysyłaną e-mailem potrzebna jest uprzednia zgoda, czasem także w relacjach z firmami. W Polsce wymaga jej art. 398 Prawa komunikacji elektronicznej. Za zgodność z prawem w swoim kraju i w krajach odbiorców odpowiada użytkownik.
+
+MailOcean w tym pomaga:
+- każda wiadomość ma link do wypisu;
+- wypisy trafiają na wspólną listę blokad;
+- sekwencja zatrzymuje się, gdy kontakt odpowie.
+
+## Licencja
+
+[MIT](LICENSE)
