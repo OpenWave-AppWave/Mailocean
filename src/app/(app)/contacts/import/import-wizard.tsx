@@ -1,5 +1,6 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -46,6 +47,7 @@ function initialMapping(header: string[]): Mapping[] {
 
 export function ImportWizard({ lists }: { lists: { id: string; name: string }[] }) {
   const t = useTranslations();
+  const errorText = useErrorText("contacts");
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [target, setTarget] = useState<"new" | "existing">(lists.length ? "existing" : "new");
   const [listId, setListId] = useState(lists[0]?.id ?? "");
@@ -99,7 +101,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
       fileName: parsed.fileName,
       ...(target === "new" ? { newListName: newListName.trim() } : { listId }),
     });
-    if (!started.ok) return setError(t(`contacts.errors.${started.error}`));
+    if (!started.ok) return setError(errorText(started.error));
     const total: Summary = { created: 0, updated: 0, invalid: 0, skipped: [] };
     setProgress({ done: 0, total: parsed.rows.length });
     let chunk: ReturnType<typeof toRow>[] = [];
@@ -130,7 +132,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
     } catch (cause) {
       setProgress(null);
       const code = cause instanceof Error ? cause.message : "generic";
-      return setError(t.has(`contacts.errors.${code}`) ? t(`contacts.errors.${code}`) : t("errors.generic"));
+      return setError(errorText(code));
     }
     setProgress(null);
     setParsed(null);

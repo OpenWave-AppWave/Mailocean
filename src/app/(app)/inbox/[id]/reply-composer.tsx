@@ -1,6 +1,8 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { FileText, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -46,13 +48,13 @@ export function ReplyComposer({
     }
   }
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [sending, startSending] = useTransition();
-  const [drafting, startDrafting] = useTransition();
+  const [sending, startSending] = useLongTask();
+  const [drafting, startDrafting] = useLongTask();
   // Someone other than the contact wrote: the member confirms the recipient before anything goes out.
   const otherRecipient = to !== contactEmail;
   const [confirmed, setConfirmed] = useState(false);
 
-  const errorText = (code: string) => (t.has(`errors.${code}`) ? t(`errors.${code}`) : t("errors.generic"));
+  const errorText = useErrorText("inbox.composer");
   const send = () =>
     startSending(async () => {
       setMessage({});

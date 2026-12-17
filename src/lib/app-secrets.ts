@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { accountEvent, appSecret, appSetting, SECRET_NAMES, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/read-capped";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 
@@ -100,7 +101,8 @@ const CHECKS: Record<SecretName, Check> = {
     const response = await answer(f, "https://api.apollo.io/api/v1/auth/health", { "x-api-key": v, "Cache-Control": "no-cache" });
     if (!response || !response.ok) return byStatus(response);
     // Apollo answers 200 for any key and says whether it signed in.
-    const body = (await response.json().catch(() => null)) as { is_logged_in?: unknown } | null;
+    // Key checks answer a few hundred bytes.
+    const body = (await readJson(response, 64_000).catch(() => null)) as { is_logged_in?: unknown } | null;
     return body?.is_logged_in === true ? "ok" : "invalid";
   },
   // Spamhaus DQS keys are only used in DNS names: check the shape, not a lookup.
@@ -112,7 +114,7 @@ const CHECKS: Record<SecretName, Check> = {
   millionverifier: async (v, f) => {
     const response = await answer(f, `https://api.millionverifier.com/api/v3/credits?api=${encodeURIComponent(v)}`, {});
     if (!response || !response.ok) return byStatus(response);
-    const body = (await response.json().catch(() => null)) as { credits?: unknown } | null;
+    const body = (await readJson(response, 64_000).catch(() => null)) as { credits?: unknown } | null;
     return typeof body?.credits === "number" ? "ok" : "invalid";
   },
 };

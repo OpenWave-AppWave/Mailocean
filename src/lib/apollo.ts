@@ -2,12 +2,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { secret } from "@/lib/app-secrets";
 import type { PeopleFilters } from "@/lib/apollo-filters";
+import { readJson } from "@/lib/read-capped";
 
 export { EMAIL_STATUSES, EMPLOYEE_RANGES, type PeopleFilters, SENIORITIES } from "@/lib/apollo-filters";
 
 // Apollo.io API with fetch. The key goes only in the x-api-key header to the fixed host; errors are codes.
 const BASE = "https://api.apollo.io/api/v1";
 const TIMEOUT_MS = 30_000;
+// A search page holds at most 100 people, a reveal 10.
+const MAX_BYTES = 5_000_000;
 
 export class ApolloError extends Error {
   constructor(readonly status: number) {
@@ -107,7 +110,7 @@ export function apolloClient(key?: string, f: typeof fetch = fetch, wait: (ms: n
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.ok) {
-        const parsed = schema.safeParse(await response.json());
+        const parsed = schema.safeParse(await readJson(response, MAX_BYTES).catch(() => null));
         if (!parsed.success) throw new ApolloError(502);
         return parsed.data;
       }

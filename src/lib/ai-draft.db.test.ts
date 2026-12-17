@@ -41,11 +41,7 @@ describe("describeMedia", () => {
     const pdf = await addMedia(actor, { name: "poradnik.pdf", alt: "", bytes: Buffer.from("%PDF-1.4\n%%EOF\n") });
     if (!image.ok || !pdf.ok) throw new Error("setup");
     const description = "Kot wpatrzony w kalendarz. Pasuje do przypomnienia.";
-    const fake = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ description }) }] }] }),
-    }));
+    const fake = vi.fn(async () => Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ description }) }] }] }));
     const options = { apiKey: "k", model: "m", fetch: fake as unknown as typeof fetch };
 
     expect(await describeMedia(pdf.id, "pl", options)).toEqual({ ok: false, error: "not_found" });

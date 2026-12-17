@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -22,6 +23,7 @@ import { deleteProductAction, type ProductFormInput, saveProductAction } from ".
 
 export function ProductForm({ productId, initial }: { productId: string | null; initial: ProductFormInput }) {
   const t = useTranslations();
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
@@ -32,7 +34,7 @@ export function ProductForm({ productId, initial }: { productId: string | null; 
     startTransition(async () => {
       setMessage({});
       const result = await saveProductAction(productId, values);
-      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       if (productId === null) return router.push("/campaigns/products");
       setMessage({ success: t("campaigns.saved") });
     });

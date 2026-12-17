@@ -2,6 +2,7 @@
 
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, useState, useTransition } from "react";
@@ -67,6 +68,7 @@ export function ContactsTable({
   dir?: "asc" | "desc";
 }) {
   const t = useTranslations();
+  const errorText = useErrorText("contacts");
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
@@ -96,13 +98,13 @@ export function ContactsTable({
       let target = listId;
       if (op === "add_to_list" && listId === NEW_LIST) {
         const created = await createListAction(newList);
-        if (!created.ok) return setMessage({ error: t(`contacts.errors.${created.error}`) });
+        if (!created.ok) return setMessage({ error: errorText(created.error) });
         target = created.id;
         setNewList("");
       }
       const selection = allMatching ? { query, expected: total } : { ids: [...selected] };
       const result = await bulkContactsAction({ ...selection, op, listId: target, block });
-      if (!result.ok) return setMessage({ error: t(`contacts.errors.${result.error}`, { max: MAX_BULK }) });
+      if (!result.ok) return setMessage({ error: result.error === "too_many_contacts" ? t("contacts.errors.too_many_contacts", { max: MAX_BULK }) : errorText(result.error) });
       setMessage({ success: t(`contacts.bulk.done.${op}`, { count: result.count }) });
       clear();
       router.refresh();

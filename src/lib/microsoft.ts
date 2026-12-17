@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { mailbox } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/read-capped";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 
 // Microsoft 365 and Outlook.com mailboxes (feature 019): OAuth 2.0 authorization code flow with PKCE on the
@@ -78,7 +79,8 @@ async function tokenRequest(app: { clientId: string; clientSecret: string }, bod
   } catch {
     throw new MicrosoftError("oauth_failed");
   }
-  const payload = (await response.json().catch(() => ({}))) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; id_token?: unknown; error?: unknown };
+  // Tokens are a few KB.
+  const payload = ((await readJson(response, 64_000).catch(() => null)) ?? {}) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; id_token?: unknown; error?: unknown };
   // invalid_grant: the refresh token was revoked, expired or the password changed: a member must sign in again.
   if (!response.ok) throw new MicrosoftError(payload.error === "invalid_grant" ? "oauth_expired" : "oauth_failed");
   if (typeof payload.access_token !== "string") throw new MicrosoftError("oauth_failed");

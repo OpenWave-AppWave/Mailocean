@@ -4,7 +4,7 @@ import { ImapFlow } from "imapflow";
 import nodemailer, { type SendMailOptions } from "nodemailer";
 import { expect } from "./fixtures";
 
-// Helpers for mail e2e against GreenMail (compose.override.yaml): IMAPS and SMTP on the loopback, self-signed.
+// Helpers for mail e2e against GreenMail (compose.dev.yaml): IMAPS and SMTP on the loopback, self-signed.
 
 export const compose = (...args: string[]) => execFileSync("docker", ["compose", ...args], { encoding: "utf8" });
 export const sendTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "send-tick").trim().split("\n").at(-1) ?? "{}");

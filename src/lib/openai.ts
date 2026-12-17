@@ -1,4 +1,5 @@
 import { aiModel, secret } from "@/lib/app-secrets";
+import { readJson } from "@/lib/read-capped";
 
 const ENDPOINT = "https://api.openai.com/v1/responses";
 const TIMEOUT_MS = 60_000;
@@ -46,7 +47,8 @@ export async function respond<T>(
       console.error(`${request.label}: OpenAI answered ${response.status}`);
       return { ok: false, error: "ai_failed" };
     }
-    const payload = (await response.json()) as { output?: { type: string; content?: { type: string; text?: string }[] }[] };
+    // One structured answer (plus reasoning items): far below this.
+    const payload = (await readJson(response, 2_000_000)) as { output?: { type: string; content?: { type: string; text?: string }[] }[] };
     const text = payload.output?.flatMap((item) => (item.type === "message" ? (item.content ?? []) : [])).find((c) => c.type === "output_text")?.text;
     const value = request.parse(JSON.parse(text ?? "null"));
     if (value === null) {
@@ -84,7 +86,8 @@ export async function listModels(f: typeof fetch = fetch): Promise<string[] | nu
   try {
     const response = await f("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${apiKey}` }, redirect: "error", signal: AbortSignal.timeout(3_000) });
     if (!response.ok) return null;
-    const payload = (await response.json()) as { data?: { id?: unknown }[] };
+    // A few hundred model ids.
+    const payload = (await readJson(response, 1_000_000)) as { data?: { id?: unknown }[] };
     const models = textModels(Array.isArray(payload.data) ? payload.data.map((m) => m.id) : []);
     listCache = { key: apiKey, models, at: Date.now() };
     return models;

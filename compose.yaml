@@ -1,5 +1,5 @@
 # Production stack (Coolify). The database is a Coolify-managed Postgres reached through DATABASE_URL.
-# Local development adds Postgres and port mappings from compose.override.yaml.
+# Local development adds Postgres, GreenMail, test hooks and port mappings from compose.dev.yaml (COMPOSE_FILE in .env).
 x-app-env: &app-env
   DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
   ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?ENCRYPTION_KEYS is required}
@@ -37,11 +37,11 @@ services:
     depends_on:
       web:
         condition: service_healthy
-    # Healthy while pg-boss keeps handing out jobs: one-minute schedules touch the heartbeat file (src/worker/index.ts).
+    # Healthy while the heartbeat file is fresh: touched by every pg-boss job and every 30 s after a database ping (src/worker/index.ts).
     healthcheck:
-      test: ["CMD", "node", "-e", "process.exit(Date.now() - require('fs').statSync('/tmp/worker-heartbeat').mtimeMs < 300000 ? 0 : 1)"]
+      test: ["CMD", "node", "-e", "const s = require('fs').statSync('/tmp/worker-heartbeat', { throwIfNoEntry: false }); process.exit(s && Date.now() - s.mtimeMs < 90000 ? 0 : 1)"]
       interval: 30s
       timeout: 5s
-      start_period: 60s
+      start_period: 30s
       retries: 3
     restart: unless-stopped

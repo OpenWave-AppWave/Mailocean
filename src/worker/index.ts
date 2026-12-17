@@ -1,9 +1,9 @@
-import { writeFile } from "node:fs/promises";
+import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { apifyConfigured } from "@/lib/apify";
 import { importFromEnv } from "@/lib/app-secrets";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
-import { withoutQueryValues } from "@/lib/db";
+import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
@@ -12,15 +12,12 @@ import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
+import { beat, beating } from "@/worker/job";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
 for (const name of ["DATABASE_URL", "ENCRYPTION_KEYS", "BETTER_AUTH_URL"]) if (!process.env[name]) throw new Error(`${name} is not set`);
 if (!databaseUrl) throw new Error("DATABASE_URL is not set");
-
-// The compose healthcheck reads this file's age: it is touched whenever pg-boss hands out a job (several per minute).
-const HEARTBEAT = "/tmp/worker-heartbeat";
-const beat = () => void writeFile(HEARTBEAT, "").catch(() => {});
 
 const boss = new PgBoss(databaseUrl);
 boss.on("error", (error) => console.error("pg-boss error", error instanceof Error ? error.message : error));
@@ -129,18 +126,34 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
 for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.createQueue(name, { expireInSeconds });
   await boss.schedule(name, cron, null, { tz: "Europe/Warsaw" });
-  await boss.work(name, async ([job]) => {
-    beat();
-    const line = await run(job.signal);
-    if (line) console.log(`${name}: ${line}`);
-  });
+  await boss.work(
+    name,
+    beating(async (signal) => {
+      const line = await run(signal);
+      if (line) console.log(`${name}: ${line}`);
+    }),
+  );
 }
-beat();
 console.log("worker ready");
+
+// Heartbeat for the container healthcheck (compose.yaml): rewritten whenever pg-boss hands out a job (beating) and
+// every 30 s while the database answers.
+async function heartbeat() {
+  try {
+    await db.execute(sql`select 1`);
+  } catch (error) {
+    console.error("worker database ping failed", error instanceof Error ? error.message : error);
+    return;
+  }
+  await beat();
+}
+await heartbeat();
+const heartbeatTimer = setInterval(heartbeat, 30_000);
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, async () => {
     console.log(`${signal} received, stopping worker`);
+    clearInterval(heartbeatTimer);
     await boss.stop();
   });
 }

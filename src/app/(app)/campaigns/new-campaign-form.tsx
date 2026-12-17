@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -12,6 +13,7 @@ import { createCampaignAction } from "./actions";
 
 export function NewCampaignForm({ products }: { products: { id: string; name: string }[] }) {
   const t = useTranslations();
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
   const [name, setName] = useState("");
   const [productId, setProductId] = useState("");
@@ -22,7 +24,7 @@ export function NewCampaignForm({ products }: { products: { id: string; name: st
     event.preventDefault();
     startTransition(async () => {
       const result = await createCampaignAction({ name, productId });
-      if (!result.ok) return setError(t(`campaigns.errors.${result.error}`));
+      if (!result.ok) return setError(errorText(result.error));
       router.push(`/campaigns/${result.id}`);
     });
   }

@@ -1,9 +1,11 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
 import { Textarea } from "@/components/textarea";
 import {
@@ -43,7 +45,7 @@ export function Personalization({
   defaultInstruction: string;
 }) {
   const t = useTranslations("campaigns.personalization");
-  const te = useTranslations("campaigns.errors");
+  const te = useErrorText("campaigns");
   const tc = useTranslations("common");
   const router = useRouter();
   const settings = useSavedForm({
@@ -61,10 +63,13 @@ export function Personalization({
   const [confirm, setConfirm] = useState<{ scope: "missing" | "all"; estimate: Estimate } | null>(null);
   const [busy, startBusy] = useTransition();
 
+  // Loads overlap (a save's refresh, a filter click, the poll): only the newest answer may replace the list.
+  const latest = useRef(0);
   const load = useCallback(
     async (f: Filter, p: number) => {
+      const request = ++latest.current;
       const next = await listLinesAction(campaignId, f, p);
-      if (next) setData(next);
+      if (next && request === latest.current) setData(next);
     },
     [campaignId],
   );
@@ -241,12 +246,15 @@ export function Personalization({
 
 function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page["rows"][number]; onChange: () => Promise<void> }) {
   const t = useTranslations("campaigns.personalization");
-  const te = useTranslations("campaigns.errors");
+  const te = useErrorText("campaigns");
+  const lineError = useErrorText("campaigns.personalization");
   const tc = useTranslations("common");
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(row.line ?? "");
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [saving, startTransition] = useTransition();
+  const [regenerating, startRegenerating] = useLongTask();
+  const pending = saving || regenerating;
   const name = [row.firstName, row.lastName].filter(Boolean).join(" ") || row.email;
   const inputId = `line-${row.contactId}`;
 
@@ -300,7 +308,7 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
             ) : row.status === "pending" ? (
               <p className="animate-pulse text-sm text-text-secondary">{t("waiting")}</p>
             ) : (
-              <p className="text-sm text-warning">{t(`errors.${row.error ?? "ai_failed"}`)}</p>
+              <p className="text-sm text-warning">{lineError(row.error ?? "ai_failed")}</p>
             )}
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="ghost" aria-label={t("editFor", { name })} onClick={() => setEditing(true)}>
@@ -314,7 +322,7 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
                 aria-label={t("regenerateFor", { name })}
                 disabled={row.status === "pending"}
                 onClick={() =>
-                  startTransition(async () => {
+                  startRegenerating(async () => {
                     const result = await runLong("regenerateLine", campaignId, row.contactId);
                     if (!result.ok) return setError(te(result.error));
                     await onChange();

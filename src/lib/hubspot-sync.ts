@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { contact, contactNote, type HubspotConfig, hubspotLink, integration, LEAD_STATUSES, leadEvent, memberMessage, reply, user } from "@/db/schema";
+import { accountEvent, contact, contactNote, type HubspotConfig, hubspotLink, integration, LEAD_STATUSES, leadEvent, memberMessage, reply, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { blockedAddresses, createContact } from "@/lib/contacts";
 import { MAX_LEAD_VALUE, setLeadDetails, setLeadStage } from "@/lib/crm";
@@ -70,7 +70,10 @@ export async function saveHubspotSettings(memberId: string, input: { enabled: bo
     updatedAt: new Date(),
     ...(input.enabled && restart && { cursors: { deals: Date.now() } }),
   };
-  await db.insert(integration).values({ id: ID, ...values }).onConflictDoUpdate({ target: integration.id, set: values });
+  await db.transaction(async (tx) => {
+    await tx.insert(integration).values({ id: ID, ...values }).onConflictDoUpdate({ target: integration.id, set: values });
+    await tx.insert(accountEvent).values({ type: "hubspot_settings_saved", actorId: memberId, detail: pipeline.label });
+  });
   return { ok: true };
 }
 

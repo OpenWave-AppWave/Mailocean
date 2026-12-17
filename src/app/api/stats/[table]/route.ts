@@ -1,8 +1,8 @@
 import { getTranslations } from "next-intl/server";
+import { memberForRead, unauthorized } from "@/lib/api-auth";
 import { toCsv } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
-import { requireMember } from "@/lib/session";
 import { campaignTable, mailboxTable, memberTable, SEGMENTS, segmentTable, series, statsRange, variantStats } from "@/lib/stats";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +11,8 @@ const text = (value: string | number | null | undefined) => (value === null || v
 
 /** CSV of one statistics table, for the same scope and period as the page (query string). Members only. */
 export async function GET(request: Request, { params }: RouteContext<"/api/stats/[table]">) {
-  const { user } = await requireMember();
+  const user = await memberForRead(request);
+  if (!user) return unauthorized();
   const { table } = await params;
   if (!(TABLES as readonly string[]).includes(table)) return new Response(null, { status: 404 });
   // Each export runs the table's queries over up to a year: a budget per member.

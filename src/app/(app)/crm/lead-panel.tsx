@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { useFormatter, useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -38,7 +39,7 @@ export function LeadPanel(props: {
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<{ part: "details" | "task" | "note"; error?: string; success?: string } | null>(null);
   const [pending, startTransition] = useTransition();
-  const errorText = (code: string) => t(`errors.${["invalid_value", "invalid_task", "invalid_note", "not_found"].includes(code) ? code : "generic"}`);
+  const errorText = useErrorText("crm");
 
   const run = (part: "details" | "task" | "note", action: () => Promise<{ ok: boolean; error?: string }>, done: () => void) =>
     startTransition(async () => {

@@ -232,6 +232,13 @@
       "when": 1797443658230,
       "tag": "0032_misty_next_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797536917221,
+      "tag": "0033_foamy_rocket_raccoon",
+      "breakpoints": true
     }
   ]
 }

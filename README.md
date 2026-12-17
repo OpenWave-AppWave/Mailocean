@@ -4,6 +4,8 @@
 
 Open-source, self-hosted cold email outreach for small sales teams. Connect your own mailboxes, find leads, send personal multi-step sequences and work every reply from one shared inbox sorted by AI.
 
+It is part of the Ocean suite of apps and uses the shared Ocean design system (Sea Glass).
+
 One Docker image runs the web app and a background worker on PostgreSQL. The interface is in Polish and English, with light and dark themes.
 
 ## What it is
@@ -99,14 +101,14 @@ echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
 echo "ENCRYPTION_KEYS=k1:$(openssl rand -base64 32)"
 ```
 
-In `DATABASE_URL`, replace `<POSTGRES_PASSWORD>` with the same password. Leave `BETTER_AUTH_URL=http://localhost:3000`. Then start the stack and create the first member. The password is prompted twice and is never passed as an argument.
+In `DATABASE_URL`, replace `<POSTGRES_PASSWORD>` with the same password. Leave `BETTER_AUTH_URL=http://localhost:3000` and uncomment `COMPOSE_FILE=compose.yaml:compose.dev.yaml`: on your own machine, that file adds the database and the local test services. Then start the stack and create the first member. The password is prompted twice and is never passed as an argument.
 
 ```sh
 docker compose up --build -d --wait
-docker compose exec web node cli.mjs create-member --email you@example.com --name "Your Name"
+docker compose exec web node cli.mjs create-member --email you@example.org --name "Your Name"
 ```
 
-Open http://localhost:3000. The app reports its status at `/api/health`. Locally, `compose.override.yaml` adds:
+Open http://localhost:3000. The app reports its status at `/api/health`. Locally, `compose.dev.yaml` adds:
 - PostgreSQL on `127.0.0.1:5433`;
 - GreenMail, a test mail server used by the end-to-end tests;
 - port mappings on loopback only.
@@ -136,10 +138,10 @@ docker compose up -d db     # Postgres only
 pnpm db:migrate             # apply migrations
 pnpm dev                    # web app on http://localhost:3000
 pnpm dev:worker             # worker, in a second terminal
-pnpm cli create-member --email you@example.com --name "Your Name"
+pnpm cli create-member --email you@example.org --name "Your Name"
 ```
 
-The project conventions for people and AI agents are in [AGENTS.md](AGENTS.md). The design system is in [DESIGN.md](DESIGN.md), and feature specifications are in `specs/`.
+The project conventions for people and AI agents are in [AGENTS.md](AGENTS.md), and the design system is in [DESIGN.md](DESIGN.md).
 
 ## Tests
 
@@ -156,9 +158,9 @@ Stop the worker before the end-to-end tests (`docker compose stop worker`). If r
 
 ## Deployment
 
-`compose.yaml` on its own is the production stack: web and worker from one image, with PostgreSQL outside it, for example a managed database. Both services have health checks:
+`compose.yaml` on its own is the production stack: web and worker from one image, with PostgreSQL outside it, for example a managed database. Never set `COMPOSE_FILE` on a server. Both services have health checks:
 - web calls `/api/health`;
-- the worker's heartbeat must be younger than 5 minutes.
+- the worker's heartbeat must be younger than 90 seconds (it is refreshed by every job and by a database ping every 30 seconds).
 
 Put a reverse proxy with TLS in front of the web service. The reference deployment uses Coolify with the Docker Compose build pack and a Coolify-managed PostgreSQL.
 

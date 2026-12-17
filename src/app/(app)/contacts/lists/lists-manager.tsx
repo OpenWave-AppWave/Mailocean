@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
@@ -25,6 +26,7 @@ type List = { id: string; name: string; size: number; createdBy: string; created
 
 export function ListsManager({ lists }: { lists: List[] }) {
   const t = useTranslations();
+  const errorText = useErrorText("contacts");
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
@@ -33,7 +35,7 @@ export function ListsManager({ lists }: { lists: List[] }) {
     startTransition(async () => {
       setMessage({});
       const result = await action();
-      if (!result.ok) return setMessage({ error: t(`contacts.errors.${result.error ?? "generic"}`) });
+      if (!result.ok) return setMessage({ error: errorText(result.error ?? "generic") });
       after?.();
     });
 

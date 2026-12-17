@@ -1,7 +1,7 @@
 import { createMember, expect, newPassword, newUserPage, signIn, test } from "./fixtures";
 import { decodedBody, inbox } from "./mail";
 
-// GreenMail (compose.override.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
+// GreenMail (compose.dev.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
 // its private address, port 3465 and self-signed certificate through.
 test("a member who forgot the password gets a one-time link over the system SMTP server", async ({ page, browser }) => {
   await signIn(page, createMember("smtp-admin"));

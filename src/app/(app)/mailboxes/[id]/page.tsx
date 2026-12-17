@@ -121,7 +121,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           </p>
         )}
         {!warmup.enabled && !warmup.starting && warmup.error && (
-          <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.startFailed", { reason: t(`mailboxes.warmup.errors.${warmup.error === "mailbox_unavailable" ? "mailbox_unavailable" : "warmup_unverified"}`) })}</p>
+          <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.startFailed", { reason: t(warmup.error === "mailbox_unavailable" ? "mailboxes.warmup.errors.mailbox_unavailable" : "mailboxes.warmup.errors.warmup_unverified") })}</p>
         )}
         {warmup.starting && <AutoRefresh />}
         <WarmupForm id={mailbox.id} initial={{ enabled: warmup.enabled || warmup.starting, dailyMax: warmup.dailyMax, replyRate: warmup.replyRate }} />

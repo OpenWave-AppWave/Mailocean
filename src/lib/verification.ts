@@ -3,6 +3,7 @@ import { appSetting, contact, VERIFICATIONS } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/read-capped";
 
 // Feature 025: address verification by MillionVerifier before mail goes out.
 
@@ -25,7 +26,8 @@ export function millionVerifier(key: string, f: typeof fetch = fetch): Verifier 
         signal: AbortSignal.timeout(20_000),
       });
       if (!response.ok) return { error: response.status === 401 || response.status === 403 ? "invalid_key" : "unreachable" };
-      body = (await response.json().catch(() => null)) as typeof body;
+      // A verdict is a few hundred bytes.
+      body = (await readJson(response, 64_000).catch(() => null)) as typeof body;
     } catch {
       return { error: "unreachable" };
     }

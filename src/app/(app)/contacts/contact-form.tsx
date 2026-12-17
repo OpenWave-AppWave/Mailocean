@@ -2,6 +2,7 @@
 
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
+import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -32,6 +33,7 @@ const ZONE_KEY = "timezone";
 
 export function ContactForm({ contactId, initial, lists, timeZones }: { contactId: string | null; initial: Values; lists: { id: string; name: string }[]; timeZones?: string[] }) {
   const t = useTranslations();
+  const errorText = useErrorText("contacts");
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [message, setMessage] = useState<{ error?: string; success?: string; existingId?: string }>({});
@@ -44,7 +46,7 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
     const result = await runLong("saveContact", contactId, values);
     setPending(false);
     if (!result.ok) {
-      return setMessage({ error: t(`contacts.errors.${result.error}`), existingId: "existingId" in result ? String(result.existingId) : undefined });
+      return setMessage({ error: errorText(result.error), existingId: "existingId" in result ? String(result.existingId) : undefined });
     }
     if (contactId === null && "id" in result) return router.push(`/contacts/${result.id}`);
     setMessage({ success: t("contacts.saved") });
@@ -150,6 +152,7 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
 
 export function DeleteContact({ contactId, email }: { contactId: string; email: string }) {
   const t = useTranslations();
+  const errorText = useErrorText("contacts");
   const router = useRouter();
   const [block, setBlock] = useState(false);
   const [error, setError] = useState<string>();
@@ -178,7 +181,7 @@ export function DeleteContact({ contactId, email }: { contactId: string; email: 
               onClick={() =>
                 startTransition(async () => {
                   const result = await deleteContactAction(contactId, block);
-                  if (!result.ok) return setError(t(`contacts.errors.${result.error}`));
+                  if (!result.ok) return setError(errorText(result.error));
                   router.push("/contacts");
                 })
               }

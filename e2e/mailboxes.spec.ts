@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { createMember, expect, signIn, test } from "./fixtures";
 
-// GreenMail (compose.override.yaml): login "jan", implicit TLS on 3465 (SMTP) and 3993 (IMAP), self-signed.
+// GreenMail (compose.dev.yaml): login "jan", implicit TLS on 3465 (SMTP) and 3993 (IMAP), self-signed.
 const GREENMAIL = { username: "jan", password: "greenmail-pass-123", smtpHost: "greenmail", smtpPort: "3465", imapHost: "greenmail", imapPort: "3993" };
 const address = () => `e2e.${randomBytes(4).toString("hex")}@mo-${randomBytes(3).toString("hex")}.example.test`;
 

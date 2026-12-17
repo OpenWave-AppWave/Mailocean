@@ -2,7 +2,9 @@
 
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, GripVertical, ImageIcon } from "lucide-react";
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -96,7 +98,10 @@ export function SequenceEditor({
   const steps = editor.value;
   const setSteps = editor.setValue;
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
+  const [saving, startTransition] = useTransition();
+  const [generating, startGenerating] = useLongTask();
+  const pending = saving || generating;
+  const errorText = useErrorText("campaigns");
   const [ai, setAi] = useState({ steps: 6, language: "pl" as "pl" | "en", tone: "direct" as Tone, personalLine: true });
   const [modes, setModes] = useState<Record<string, RewriteMode>>({});
   const [improving, setImproving] = useState<string | null>(null);
@@ -160,10 +165,10 @@ export function SequenceEditor({
   };
 
   function writeDraft() {
-    startTransition(async () => {
+    startGenerating(async () => {
       setMessage({});
       const result = await runLong("aiDraft", campaignId, ai);
-      if (!result.ok) return setMessage({ error: t(`campaigns.errors.${result.error}`) });
+      if (!result.ok) return setMessage({ error: errorText(result.error) });
       const drafted = {
         steps: result.steps.map((s) => ({ key: newKey(), delayDays: s.delayDays, active: 0, variants: s.variants.map((v) => ({ key: newKey(), ...v })) })),
         value: result.value,
@@ -179,10 +184,10 @@ export function SequenceEditor({
     const variant = step.variants[step.active] ?? step.variants[0];
     setImproving(step.key);
     setStepNote(null);
-    startTransition(async () => {
+    startGenerating(async () => {
       const result = await runLong("aiRewriteStep", campaignId, { stepIndex: index, subject: variant.subject, body: variant.body, mode: modes[step.key] ?? "shorter" });
       setImproving(null);
-      if (!result.ok) return setStepNote({ key: step.key, error: t(`campaigns.errors.${result.error}`) });
+      if (!result.ok) return setStepNote({ key: step.key, error: errorText(result.error) });
       setSteps((current) =>
         current.map((s) => (s.key === step.key ? { ...s, variants: s.variants.map((v) => (v.key === variant.key ? { ...v, subject: result.subject, body: result.body } : v)) } : s)),
       );
@@ -198,7 +203,7 @@ export function SequenceEditor({
     // The value message is its own section and saves at once; the steps still wait for the save bar.
     startTransition(async () => {
       const saved = await saveValueMessageAction(campaignId, value);
-      setMessage(saved.ok ? { success: t("campaigns.sequence.ai.insertedWithValue") } : { error: t(`campaigns.errors.${saved.error}`) });
+      setMessage(saved.ok ? { success: t("campaigns.sequence.ai.insertedWithValue") } : { error: errorText(saved.error) });
       if (saved.ok) router.refresh();
     });
   };
@@ -226,7 +231,7 @@ export function SequenceEditor({
     startTransition(async () => {
       setTemplateError(undefined);
       const result = await saveTemplateAction(templateName, input);
-      if (!result.ok) return setTemplateError(t(`campaigns.errors.${result.error}`));
+      if (!result.ok) return setTemplateError(errorText(result.error));
       setNaming(false);
       setTemplateName("");
       setMessage({ success: t("campaigns.templates.saved") });

@@ -1,8 +1,10 @@
 "use client";
 
+import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Textarea } from "@/components/textarea";
@@ -23,6 +25,7 @@ const number = (value: string) => (value.trim() === "" ? null : Math.max(0, Math
 export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] }) {
   const t = useTranslations("prospects.apollo");
   const tp = useTranslations("prospects");
+  const errorText = useErrorText("prospects");
   const [form, setForm] = useState({
     titles: "",
     similarTitles: true,
@@ -44,8 +47,8 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
   const [error, setError] = useState<string>();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [addedTo, setAddedTo] = useState("");
-  const [searching, startSearch] = useTransition();
-  const [adding, startAdding] = useTransition();
+  const [searching, startSearch] = useLongTask();
+  const [adding, startAdding] = useLongTask();
 
   const filters = (): FilterInput => ({
     titles: split(form.titles),
@@ -71,7 +74,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
         setSummary(null);
       }
       const result = await runLong("searchApollo", filters(), page);
-      if (!result.ok) return setError(tp(`errors.${result.error}`));
+      if (!result.ok) return setError(errorText(result.error));
       setResults({ people: result.people, total: result.total, page });
       setSelected(new Set());
     });
@@ -228,10 +231,10 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
               startAdding(async () => {
                 setError(undefined);
                 const result = await runLong("addApollo", [...selected], listId);
-                if (!result.ok) return setError(tp(`errors.${result.error}`));
+                if (!result.ok) return setError(errorText(result.error));
                 setSummary(result.summary);
                 setAddedTo(listId);
-                if (result.summary.error) setError(tp(`errors.${result.summary.error}`));
+                if (result.summary.error) setError(errorText(result.summary.error));
                 search(results.page, true);
               })
             }

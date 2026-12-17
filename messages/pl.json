@@ -174,7 +174,10 @@
       "actions": "Akcje",
       "active": "Aktywny",
       "deactivated": "Dezaktywowany",
-      "actionsFor": "Akcje dla {name}"
+      "actionsFor": "Akcje dla {name}",
+      "deactivatedTitle": "Dezaktywowani ({count})",
+      "deactivatedRecent": "Ostatnio dezaktywowani: {shown} z {count}.",
+      "showAllDeactivated": "Pokaż wszystkich ({count})"
     },
     "temporaryPassword": {
       "action": "Ustaw hasło tymczasowe",
@@ -224,7 +227,13 @@
         "password_reset": "Reset hasła przez e-mail",
         "smtp_saved": "Zapisano serwer poczty systemowej",
         "smtp_removed": "Usunięto serwer poczty systemowej",
-        "password_changed": "Zmiana hasła"
+        "password_changed": "Zmiana hasła",
+        "mailbox_added": "Dodano skrzynkę",
+        "mailbox_credentials_changed": "Zmieniono logowanie skrzynki",
+        "mailbox_removed": "Usunięto skrzynkę",
+        "domain_added": "Dodano domenę wysyłkową (nowy klucz DKIM)",
+        "dmarc_report_changed": "Zmieniono adres raportów DMARC",
+        "hubspot_settings_saved": "Zapisano ustawienia HubSpota"
       },
       "system": "System"
     }

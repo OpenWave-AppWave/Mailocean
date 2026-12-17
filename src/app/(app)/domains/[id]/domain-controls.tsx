@@ -1,9 +1,10 @@
 "use client";
 
 import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ export function DomainControls({ id, dmarcReportEmail }: { id: string; dmarcRepo
   const router = useRouter();
   const [email, setEmail] = useState(dmarcReportEmail);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useLongTask();
   const run = (action: () => Promise<{ ok: boolean; error?: string }>, success?: string) =>
     startTransition(async () => {
       setMessage({});

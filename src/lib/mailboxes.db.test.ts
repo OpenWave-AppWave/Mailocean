@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mailbox, sendingDomain } from "@/db/schema";
+import { accountEvent, mailbox, sendingDomain } from "@/db/schema";
 import { db } from "@/lib/db";
 import { navStats } from "@/lib/nav-stats";
 import type { ConnectionResult, Credentials } from "@/lib/mail-connection";
@@ -11,6 +11,7 @@ import {
   checkAllMailboxes,
   checkDomain,
   connectMailbox,
+  deleteMailbox,
   getMailbox,
   listMailboxes,
   setMailboxesPaused,
@@ -78,12 +79,29 @@ describe("connectMailbox", () => {
   });
 });
 
+describe("team history", () => {
+  it("records adding a mailbox and its new domain, a credential change and the removal, but not a settings-only edit", async () => {
+    const email = address();
+    const created = await connectMailbox(actor, { ...settings, email, provider: "generic", password: "original-pass" }, works);
+    if (!created.ok) throw new Error(created.error);
+    await updateMailbox(actor, created.id, { ...settings, dailyLimit: 25, password: null }, works);
+    await updateMailbox(actor, created.id, { ...settings, password: "new-pass" }, works);
+    expect(await deleteMailbox(actor, created.id)).toEqual({ ok: true });
+    const events = await db
+      .select({ type: accountEvent.type, detail: accountEvent.detail })
+      .from(accountEvent)
+      .where(and(eq(accountEvent.actorId, actor), sql`${accountEvent.detail} in (${email}, ${email.split("@")[1]})`))
+      .orderBy(accountEvent.createdAt);
+    expect(events.map((e) => e.type)).toEqual(["domain_added", "mailbox_added", "mailbox_credentials_changed", "mailbox_removed"]);
+  });
+});
+
 describe("updateMailbox", () => {
   it("keeps the stored password unless a new one is given, and re-tests connection changes", async () => {
     const created = await connectMailbox(actor, { ...settings, email: address(), provider: "generic", password: "original-pass" }, works);
     if (!created.ok) throw new Error(created.error);
-    expect(await updateMailbox(created.id, { ...settings, dailyLimit: 40, signature: "Pozdrawiam", password: null }, wrongPassword)).toEqual({ ok: true });
-    expect(await updateMailbox(created.id, { ...settings, password: "new-pass" }, wrongPassword)).toEqual({ ok: false, error: "imap_wrong_password" });
+    expect(await updateMailbox(actor, created.id, { ...settings, dailyLimit: 40, signature: "Pozdrawiam", password: null }, wrongPassword)).toEqual({ ok: true });
+    expect(await updateMailbox(actor, created.id, { ...settings, password: "new-pass" }, wrongPassword)).toEqual({ ok: false, error: "imap_wrong_password" });
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, created.id));
     expect(row.dailyLimit).toBe(40);
     expect(decryptSecret(row.password ?? "", `mailbox:${row.id}:password`)).toBe("original-pass");
@@ -98,9 +116,9 @@ describe("updateMailbox", () => {
       return { smtp: null, imap: null };
     };
     const moved = { ...settings, smtp: { host: "smtp.attacker.test", port: 465 } };
-    expect(await updateMailbox(created.id, { ...moved, password: null }, spy)).toEqual({ ok: false, error: "password_required" });
+    expect(await updateMailbox(actor, created.id, { ...moved, password: null }, spy)).toEqual({ ok: false, error: "password_required" });
     expect(seen).toEqual([]);
-    expect(await updateMailbox(created.id, { ...settings, username: "ola2", password: null }, spy)).toEqual({ ok: true });
+    expect(await updateMailbox(actor, created.id, { ...settings, username: "ola2", password: null }, spy)).toEqual({ ok: true });
     expect(seen).toEqual(["smtp.example.test:original-pass"]);
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, created.id));
     expect(row.smtpHost).toBe("smtp.example.test");
@@ -120,7 +138,7 @@ describe("health", () => {
       expect((await navStats()).broken).toBe(1);
       await checkAllMailboxes(unreachable);
       expect(await getMailbox(created.id)).toMatchObject({ status: "connection_failed", statusDetail: "smtp_timeout" });
-      await updateMailbox(created.id, { ...settings, password: "fixed" }, works);
+      await updateMailbox(actor, created.id, { ...settings, password: "fixed" }, works);
       expect(await getMailbox(created.id)).toMatchObject({ status: "ok", statusDetail: null });
       expect((await navStats()).broken).toBe(0);
     } finally {
@@ -214,7 +232,7 @@ describe("mailbox list filters and bulk changes", () => {
 
     // Another login must prove the address again: a queued warm-up start is dropped with the old login.
     await db.update(mailbox).set({ warmupRequestedAt: new Date() }).where(eq(mailbox.id, celina));
-    expect(await updateMailbox(celina, { ...settings, username: "someone-else", password: null }, works)).toEqual({ ok: true });
+    expect(await updateMailbox(actor, celina, { ...settings, username: "someone-else", password: null }, works)).toEqual({ ok: true });
     const [after] = await db.select({ enabled: mailbox.warmupEnabled, requested: mailbox.warmupRequestedAt }).from(mailbox).where(eq(mailbox.id, celina));
     expect(after).toEqual({ enabled: false, requested: null });
     await db.update(mailbox).set({ warmupEnabled: false, warmupRequestedAt: null }).where(eq(mailbox.domainId, domainId));
