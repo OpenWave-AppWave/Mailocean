@@ -12,7 +12,7 @@ import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
-import { beat, beating } from "@/worker/job";
+import { beat, beating, withTimeout } from "@/worker/job";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -137,10 +137,10 @@ for (const { name, cron, expireInSeconds, run } of schedules) {
 console.log("worker ready");
 
 // Heartbeat for the container healthcheck (compose.yaml): rewritten whenever pg-boss hands out a job (beating) and
-// every 30 s while the database answers.
+// every 30 s while the database answers within 5 s.
 async function heartbeat() {
   try {
-    await db.execute(sql`select 1`);
+    await withTimeout(db.execute(sql`select 1`), 5_000);
   } catch (error) {
     console.error("worker database ping failed", error instanceof Error ? error.message : error);
     return;
