@@ -107,7 +107,9 @@ export function BlocklistTable({ entries }: { entries: Entry[] }) {
       <TableBody>
         {entries.map((e) => (
           <TableRow key={e.id}>
-            <TableCell className="max-w-[min(18rem,100cqw_-_6rem)] truncate font-mono text-sm">{e.value}</TableCell>
+            <TableCell className="font-mono text-sm">
+              <div className="max-w-[min(16.5rem,100cqw_-_7.5rem)] truncate">{e.value}</div>
+            </TableCell>
             <TableCell className="hidden text-sm @lg:table-cell">{t(`kinds.${e.kind}`)}</TableCell>
             <TableCell className="hidden text-sm text-text-secondary @2xl:table-cell">
               {e.createdBy || t("system")} · <span className="tabular-nums">{e.created}</span>

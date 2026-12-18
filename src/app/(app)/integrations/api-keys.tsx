@@ -72,7 +72,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
           save();
         }}
       >
-        <div className="grid min-w-56 flex-1 gap-1.5">
+        <div className="grid min-w-[min(14rem,100%)] flex-1 gap-1.5">
           <Label htmlFor={id}>{t("label", { name: label })}</Label>
           <Input id={id} type="password" autoComplete="off" spellCheck={false} placeholder={t("placeholder")} value={value} onChange={(e) => setValue(e.target.value)} />
         </div>

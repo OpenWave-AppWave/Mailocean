@@ -140,7 +140,9 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
                       <td className={s.passed < s.messages ? "px-3 py-2 text-right tabular-nums text-destructive" : "px-3 py-2 text-right tabular-nums"}>{share(s.passed, s.messages)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{share(s.spf, s.messages)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{share(s.dkim, s.messages)}</td>
-                      <td className="max-w-48 truncate py-2 pl-3 text-text-secondary">{s.reporters.join(", ")}</td>
+                      <td className="py-2 pl-3 text-text-secondary">
+                        <div className="max-w-45 truncate">{s.reporters.join(", ")}</div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -77,7 +77,7 @@ export function ListsManager({ lists }: { lists: List[] }) {
             <TableBody>
               {lists.map((l) => (
                 <TableRow key={l.id}>
-                  <TableCell className="max-w-[min(18rem,100cqw_-_9rem)]">
+                  <TableCell>
                     {editing?.id === l.id ? (
                       <form
                         className="flex items-center gap-2"
@@ -95,7 +95,7 @@ export function ListsManager({ lists }: { lists: List[] }) {
                         </Button>
                       </form>
                     ) : (
-                      <Link href={`/contacts?list=${l.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
+                      <Link href={`/contacts?list=${l.id}`} className="block max-w-[min(16.5rem,100cqw_-_10.5rem)] truncate font-medium underline-offset-2 hover:underline">
                         {l.name}
                       </Link>
                     )}

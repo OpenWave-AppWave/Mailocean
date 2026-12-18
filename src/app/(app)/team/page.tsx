@@ -50,8 +50,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <TableBody>
         {members.map((member) => (
           <TableRow key={member.id}>
-            <TableCell className="max-w-[min(16rem,100cqw_-_4rem)]">
-              <div className="flex min-w-0 items-center gap-3">
+            <TableCell>
+              <div className="flex max-w-[min(14.5rem,100cqw_-_5.5rem)] min-w-0 items-center gap-3">
                 <BlobAvatar seed={member.email} label={member.name} />
                 <div className="min-w-0">
                   <div className="truncate font-medium">
@@ -134,7 +134,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableBody>
               {team.invites.map((invite) => (
                 <TableRow key={invite.id}>
-                  <TableCell className="max-w-[min(20rem,100cqw_-_12rem)] truncate font-medium">{invite.email}</TableCell>
+                  <TableCell className="font-medium">
+                    <div className="max-w-[min(18.5rem,100cqw_-_13.5rem)] truncate">{invite.email}</div>
+                  </TableCell>
                   <TableCell className="hidden text-text-secondary @3xl:table-cell">{invite.createdBy}</TableCell>
                   <TableCell className="hidden text-text-secondary tabular-nums @md:table-cell">{when(invite.expiresAt)}</TableCell>
                   <TableCell>
@@ -171,14 +173,20 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableBody>
               {team.events.map((event) => (
                 <TableRow key={event.id}>
-                  <TableCell className="min-w-32 whitespace-normal">{t(`team.events.types.${event.type}`)}</TableCell>
-                  <TableCell className="hidden min-w-32 whitespace-normal wrap-anywhere text-text-secondary @lg:table-cell">
-                    {event.actor ?? (event.type === "api_key_saved" || event.type === "ai_model_changed" || event.type === "password_reset_requested" ? t("team.events.system") : t("team.events.cli"))}
-                    {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
+                  <TableCell className="whitespace-normal">
+                    <div className="min-w-32">{t(`team.events.types.${event.type}`)}</div>
                   </TableCell>
-                  <TableCell className="hidden min-w-32 whitespace-normal wrap-anywhere text-text-secondary @md:table-cell">
-                    {event.target ?? event.email ?? event.detail}
-                    {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
+                  <TableCell className="hidden whitespace-normal text-text-secondary @lg:table-cell">
+                    <div className="min-w-32 wrap-anywhere">
+                      {event.actor ?? (event.type === "api_key_saved" || event.type === "ai_model_changed" || event.type === "password_reset_requested" ? t("team.events.system") : t("team.events.cli"))}
+                      {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-normal text-text-secondary @md:table-cell">
+                    <div className="min-w-32 wrap-anywhere">
+                      {event.target ?? event.email ?? event.detail}
+                      {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
+                    </div>
                   </TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(event.createdAt)}</TableCell>
                 </TableRow>

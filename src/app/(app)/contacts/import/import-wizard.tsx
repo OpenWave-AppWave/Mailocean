@@ -168,7 +168,9 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
                 {summary.skipped.slice(0, SHOWN_SKIPS).map((s) => (
                   <TableRow key={s.line}>
                     <TableCell className="tabular-nums">{s.line}</TableCell>
-                    <TableCell className="max-w-64 truncate">{s.email}</TableCell>
+                    <TableCell>
+                      <div className="max-w-58 truncate">{s.email}</div>
+                    </TableCell>
                     <TableCell>{t(`contacts.import.reasons.${s.reason}`)}</TableCell>
                   </TableRow>
                 ))}
@@ -231,13 +233,17 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
                   const customKey = guess?.kind === "custom" ? guess.key : normaliseKey(h);
                   return (
                     <TableRow key={`${column}-${h}`}>
-                      <TableCell className="max-w-48 truncate font-medium">{h || t("contacts.import.unnamed", { n: column + 1 })}</TableCell>
-                      <TableCell className="max-w-64 truncate text-sm text-text-secondary">
-                        {parsed.rows
-                          .slice(0, 3)
-                          .map((r) => r[column])
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <TableCell className="font-medium">
+                        <div className="max-w-42 truncate">{h || t("contacts.import.unnamed", { n: column + 1 })}</div>
+                      </TableCell>
+                      <TableCell className="text-sm text-text-secondary">
+                        <div className="max-w-58 truncate">
+                          {parsed.rows
+                            .slice(0, 3)
+                            .map((r) => r[column])
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <NativeSelect

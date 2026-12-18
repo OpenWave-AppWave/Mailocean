@@ -137,8 +137,8 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                   }
                 />
               </TableCell>
-              <TableCell className="max-w-[min(20rem,100cqw_-_2.5rem)]">
-                <div className="flex min-w-0 items-center gap-3">
+              <TableCell>
+                <div className="flex max-w-[min(18.5rem,100cqw_-_4rem)] min-w-0 items-center gap-3">
                   <BlobAvatar seed={m.id} label={m.displayName || m.email} />
                   <div className="min-w-0">
                     <Link href={`/mailboxes/${m.id}`} className="block truncate font-medium underline-offset-2 hover:underline">

@@ -246,9 +246,9 @@ export function ContactsTable({
                   onChange={() => toggle(r.id)}
                 />
               </TableCell>
-              {/* cqw: on a phone the contact column shrinks to what the checkbox leaves of the table. */}
-              <TableCell className="max-w-[min(16rem,100cqw_-_2.5rem)]">
-                <div className="flex min-w-0 items-center gap-3">
+              <TableCell>
+                {/* Width caps sit inside the cell (a <td>'s max-width is undefined in CSS); cqw: on a phone the contact shrinks to what the checkbox leaves of the table. */}
+                <div className="flex max-w-[min(14.5rem,100cqw_-_4rem)] min-w-0 items-center gap-3">
                   <BlobAvatar seed={r.id} label={r.name || r.email} />
                   <div className="min-w-0">
                     <Link href={`/contacts/${r.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
@@ -258,13 +258,19 @@ export function ContactsTable({
                   </div>
                 </div>
               </TableCell>
-              <TableCell className="hidden max-w-40 @3xl:table-cell">
-                <div className="truncate text-sm">{r.company}</div>
-                {r.title && <div className="truncate text-xs text-muted-foreground">{r.title}</div>}
+              <TableCell className="hidden @3xl:table-cell">
+                <div className="max-w-34">
+                  <div className="truncate text-sm">{r.company}</div>
+                  {r.title && <div className="truncate text-xs text-muted-foreground">{r.title}</div>}
+                </div>
               </TableCell>
-              <TableCell className="hidden max-w-28 truncate text-sm text-text-secondary @5xl:table-cell">{r.location}</TableCell>
+              <TableCell className="hidden text-sm text-text-secondary @5xl:table-cell">
+                <div className="max-w-22 truncate">{r.location}</div>
+              </TableCell>
               <TableCell className="hidden text-sm whitespace-nowrap @4xl:table-cell">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
-              <TableCell className="hidden max-w-28 truncate text-sm text-text-secondary @5xl:table-cell">{r.lists.join(", ")}</TableCell>
+              <TableCell className="hidden text-sm text-text-secondary @5xl:table-cell">
+                <div className="max-w-22 truncate">{r.lists.join(", ")}</div>
+              </TableCell>
               <TableCell className="hidden @md:table-cell">
                 <ContactStatus status={r.status} verification={r.verification} />
               </TableCell>

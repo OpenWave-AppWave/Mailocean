@@ -170,11 +170,15 @@ export function MailboxImport() {
               {parsed.rows.map((row) => (
                 <TableRow key={row.line}>
                   <TableCell className="text-text-secondary tabular-nums">{row.line}</TableCell>
-                  <TableCell className="max-w-64">
-                    <div className="truncate font-medium">{row.email || "—"}</div>
-                    {row.displayName && <div className="truncate text-xs text-muted-foreground">{row.displayName}</div>}
+                  <TableCell>
+                    <div className="max-w-58">
+                      <div className="truncate font-medium">{row.email || "—"}</div>
+                      {row.displayName && <div className="truncate text-xs text-muted-foreground">{row.displayName}</div>}
+                    </div>
                   </TableCell>
-                  <TableCell className="max-w-56 truncate text-sm text-text-secondary">{servers(row) ?? t("mailboxes.import.autoServers")}</TableCell>
+                  <TableCell className="text-sm text-text-secondary">
+                    <div className="max-w-50 truncate">{servers(row) ?? t("mailboxes.import.autoServers")}</div>
+                  </TableCell>
                   <TableCell className="text-sm text-text-secondary tabular-nums">{row.dailyLimit ?? dailyLimit}</TableCell>
                   <TableCell className="text-sm">
                     <RowStatus

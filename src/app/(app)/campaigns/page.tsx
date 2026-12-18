@@ -54,13 +54,17 @@ export default async function CampaignsPage() {
             <TableBody>
               {campaigns.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="max-w-[min(16rem,100cqw_-_9rem)]">
-                    <Link href={`/campaigns/${c.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
-                      <MorphName name={`campaign-${c.id}`}>{c.name}</MorphName>
-                    </Link>
-                    <div className="truncate text-xs text-muted-foreground">{c.createdBy}</div>
+                  <TableCell>
+                    <div className="max-w-[min(14.5rem,100cqw_-_10.5rem)]">
+                      <Link href={`/campaigns/${c.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
+                        <MorphName name={`campaign-${c.id}`}>{c.name}</MorphName>
+                      </Link>
+                      <div className="truncate text-xs text-muted-foreground">{c.createdBy}</div>
+                    </div>
                   </TableCell>
-                  <TableCell className="hidden max-w-48 truncate text-sm @4xl:table-cell">{c.product ?? "—"}</TableCell>
+                  <TableCell className="hidden text-sm @4xl:table-cell">
+                    <div className="max-w-42 truncate">{c.product ?? "—"}</div>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={c.status === "active" ? "success" : c.status === "paused" ? "warning" : "neutral"}>{t(`status.${c.status}`)}</Badge>
                   </TableCell>
