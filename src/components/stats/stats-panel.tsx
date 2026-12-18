@@ -145,7 +145,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         {/* Outcomes first and large, with their trend; the warning counts sit beside them, smaller. */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
           {tiles.slice(0, 3).map((tile, i) => (
-            <dl key={tile.key} className="glass-panel grid animate-enter grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2 rounded-lg p-5" style={{ animationDelay: `${i * 40}ms` }}>
+            <dl key={tile.key} className="glass-panel grid min-w-0 animate-enter grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2 rounded-lg p-4 sm:p-5" style={{ animationDelay: `${i * 40}ms` }}>
               <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <span aria-hidden className={cn("size-2 rounded-full", tile.key === "sent" ? "bg-chart-2" : "bg-chart-1")} />
                 {t(`tiles.${tile.key}`)}
@@ -169,9 +169,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               <dd className="col-span-2 text-xs text-text-secondary">{tile.note}</dd>
             </dl>
           ))}
-          <div className="grid gap-3 sm:gap-4">
+          <div className="grid min-w-0 gap-3 sm:gap-4">
             {tiles.slice(3).map((tile, i) => (
-              <dl key={tile.key} className="glass-panel grid animate-enter content-center gap-1 rounded-lg px-5 py-4" style={{ animationDelay: `${(i + 3) * 40}ms` }}>
+              <dl key={tile.key} className="glass-panel grid min-w-0 animate-enter content-center gap-1 rounded-lg px-4 py-4 sm:px-5" style={{ animationDelay: `${(i + 3) * 40}ms` }}>
                 <dt className="text-xs font-medium text-muted-foreground">{t(`tiles.${tile.key}`)}</dt>
                 <dd className="flex items-baseline gap-2">
                   <AnimatedNumber value={tile.value} className={cn("text-xl font-semibold tracking-tight", tile.warn && "text-destructive")} />
@@ -210,7 +210,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         </Section>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      {/* The heatmap needs about 23rem: it takes a full row until three cards fit beside each other. */}
+      <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
         <Section id="stats-categories" title={t("categories")}>
           {report.categories.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noReplies")}</p>
@@ -257,13 +258,14 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           )}
           <p className="text-xs text-text-secondary">{t("deliverability.note")}</p>
         </Section>
-        <Section id="stats-timing" title={t("timing.title")}>
+        <Section id="stats-timing" title={t("timing.title")} className="md:col-span-2 2xl:col-span-1">
           <p className="text-sm">
             {report.medianHours === null
               ? t("timing.noMedian")
               : t("timing.median", { time: report.medianHours < 48 ? t("timing.hours", { count: Math.round(report.medianHours) }) : t("timing.days", { count: Math.round(report.medianHours / 24) }) })}
           </p>
-          <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+          {/* relative: the cells' absolutely placed sr-only labels stay inside the scroll box. */}
+          <div className="relative overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
             <table className="text-[10px] text-text-secondary">
               <caption className="sr-only">{t("timing.heatmap")}</caption>
               <thead>
@@ -311,7 +313,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.variants.every((v) => v.sent === 0) ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[32rem] text-sm">
                 <thead className="text-left text-xs text-text-secondary">
                   <tr>
@@ -352,7 +354,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.campaigns.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[40rem] text-sm">
                 <thead className="text-xs text-text-secondary">
                   <tr>
@@ -394,7 +396,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.mailboxes.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[40rem] text-sm">
                 <thead className="text-xs text-text-secondary">
                   <tr>
@@ -438,7 +440,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         {report.members.length === 0 ? (
           <p className="text-sm text-text-secondary">{t("noActivity")}</p>
         ) : (
-          <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+          <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
             <table className="w-full min-w-[40rem] text-sm">
               <thead className="text-xs text-text-secondary">
                 <tr>
@@ -476,7 +478,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
       <Section id="stats-segments" title={t("segments.heading")} action={csv("segments")}>
         <div className="grid gap-6 md:grid-cols-2">
           {SEGMENTS.map((segment) => (
-            <div key={segment} className="grid content-start gap-2">
+            <div key={segment} className="grid min-w-0 content-start gap-2">
               <h3 className="text-sm font-medium">{t(`segments.${segment}`)}</h3>
               {report.segments[segment].length === 0 ? (
                 <p className="text-sm text-text-secondary">{t("noActivity")}</p>

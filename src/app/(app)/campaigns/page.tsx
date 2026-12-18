@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -42,31 +43,31 @@ export default async function CampaignsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("columns.name")}</TableHead>
-                <TableHead>{t("columns.product")}</TableHead>
+                <TableHead className="hidden @4xl:table-cell">{t("columns.product")}</TableHead>
                 <TableHead>{t("columns.status")}</TableHead>
-                <TableHead className="text-right">{t("columns.audience")}</TableHead>
-                <TableHead className="text-right">{t("columns.mailboxes")}</TableHead>
-                <TableHead className="text-right">{t("columns.steps")}</TableHead>
-                <TableHead>{t("columns.readiness")}</TableHead>
+                <TableHead className="hidden text-right @xl:table-cell">{t("columns.audience")}</TableHead>
+                <TableHead className="hidden text-right @3xl:table-cell">{t("columns.mailboxes")}</TableHead>
+                <TableHead className="hidden text-right @3xl:table-cell">{t("columns.steps")}</TableHead>
+                <TableHead className="hidden @lg:table-cell">{t("columns.readiness")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {campaigns.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="max-w-64">
+                  <TableCell className="max-w-[min(16rem,100cqw_-_9rem)]">
                     <Link href={`/campaigns/${c.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
                       <MorphName name={`campaign-${c.id}`}>{c.name}</MorphName>
                     </Link>
                     <div className="truncate text-xs text-muted-foreground">{c.createdBy}</div>
                   </TableCell>
-                  <TableCell className="max-w-48 truncate text-sm">{c.product ?? "—"}</TableCell>
+                  <TableCell className="hidden max-w-48 truncate text-sm @4xl:table-cell">{c.product ?? "—"}</TableCell>
                   <TableCell>
                     <Badge variant={c.status === "active" ? "success" : c.status === "paused" ? "warning" : "neutral"}>{t(`status.${c.status}`)}</Badge>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{c.audience}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.mailboxes}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.steps}</TableCell>
-                  <TableCell className={c.ready ? "text-sm text-success" : "text-sm text-text-secondary"}>
+                  <TableCell className="hidden text-right tabular-nums @xl:table-cell">{c.audience}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums @3xl:table-cell">{c.mailboxes}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums @3xl:table-cell">{c.steps}</TableCell>
+                  <TableCell className={cn("hidden text-sm @lg:table-cell", c.ready ? "text-success" : "text-text-secondary")}>
                     {c.ready === null ? "—" : c.ready ? t("ready") : t("notReady")}
                   </TableCell>
                 </TableRow>

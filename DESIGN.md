@@ -229,7 +229,7 @@ The spacing base is Tailwind's `--spacing: 0.25rem`. Use only steps 1, 2, 3, 4, 
 
 | Token | Value | Use |
 |---|---|---|
-| `--sidebar-width` | 15rem (240px). Icon rail 4rem below `lg` | App shell |
+| `--sidebar-width` | 15rem (240px), or the 4rem icon rail the member chose; from `lg` only | App shell |
 | `--topbar-height` | 3.5rem (56px) | Sticky top bar |
 | `--row-height` | 2.5rem (40px) | Table rows. Inbox rows are 4.5rem (72px) |
 | `--control-height` | 2.25rem (36px). `sm` 2rem, `lg` 2.5rem | Buttons, inputs, selects |
@@ -237,7 +237,7 @@ The spacing base is Tailwind's `--spacing: 0.25rem`. Use only steps 1, 2, 3, 4, 
 | Panel padding | 20px (`p-5`) cards, 24px dialogs | |
 | Gaps | 16px between panels, 8–12px inside | |
 
-Breakpoints are the Tailwind defaults. Below `lg` the sidebar collapses to the icon rail; below `md` it becomes an off-canvas sheet. The inbox is two-pane at `lg` and up, single-pane with a back button below. Tables scroll horizontally inside their panel with the first column sticky; the page itself never scrolls sideways.
+Breakpoints are the Tailwind defaults. Below `lg` the sidebar is an off-canvas sheet behind the top bar's menu button, so tablets get the full width. The inbox is two-pane at `lg` and up, single-pane with a back button below. The page itself never scrolls sideways: the table container is an `@container` (inline-size containment, so a wide table scrolls inside its panel instead of widening the page), and columns hide by priority with container queries on the cells (`hidden @xl:table-cell`); the first column caps at `max-w-[min(16rem,100cqw_-_…)]` so it fits a phone. Other scroll boxes (`overflow-x-auto` around raw tables, tab rows, code samples) get `contain-inline-size` for the same reason, and native file inputs get `w-full`. Check pages at 360, 390, 768, 1024, 1280 and 1920 px.
 
 ## Elevation & Depth
 

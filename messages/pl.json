@@ -608,6 +608,7 @@
     "title": "Domeny",
     "empty": "Domeny pojawią się po dodaniu pierwszej skrzynki.",
     "check": "Sprawdź DNS",
+    "lastCheck": "Ostatnie sprawdzenie",
     "checking": "Sprawdzam…",
     "checkedAt": "Sprawdzono {date}",
     "neverChecked": "Jeszcze nie sprawdzono",

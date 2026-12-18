@@ -67,8 +67,8 @@ export function ListsManager({ lists }: { lists: List[] }) {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("contacts.lists.name")}</TableHead>
-                <TableHead className="text-right">{t("contacts.lists.size")}</TableHead>
-                <TableHead>{t("contacts.lists.createdBy")}</TableHead>
+                <TableHead className="hidden text-right @md:table-cell">{t("contacts.lists.size")}</TableHead>
+                <TableHead className="hidden @xl:table-cell">{t("contacts.lists.createdBy")}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t("contacts.lists.actions")}</span>
                 </TableHead>
@@ -77,7 +77,7 @@ export function ListsManager({ lists }: { lists: List[] }) {
             <TableBody>
               {lists.map((l) => (
                 <TableRow key={l.id}>
-                  <TableCell className="max-w-72">
+                  <TableCell className="max-w-[min(18rem,100cqw_-_9rem)]">
                     {editing?.id === l.id ? (
                       <form
                         className="flex items-center gap-2"
@@ -100,12 +100,12 @@ export function ListsManager({ lists }: { lists: List[] }) {
                       </Link>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{l.size}</TableCell>
-                  <TableCell className="text-sm text-text-secondary">
+                  <TableCell className="hidden text-right tabular-nums @md:table-cell">{l.size}</TableCell>
+                  <TableCell className="hidden text-sm text-text-secondary @xl:table-cell">
                     {l.createdBy} · <span className="tabular-nums">{l.created}</span>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
                       <Button size="sm" variant="ghost" onClick={() => setEditing({ id: l.id, name: l.name })} aria-label={t("contacts.lists.rename", { name: l.name })}>
                         {t("contacts.lists.renameShort")}
                       </Button>

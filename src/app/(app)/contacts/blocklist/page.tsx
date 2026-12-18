@@ -30,10 +30,10 @@ export default async function BlocklistPage({ searchParams }: PageProps<"/contac
           <h2 id="blocklist-entries" className="text-base font-semibold">
             {t("entries")}
           </h2>
-          <form role="search" className="flex items-end gap-2">
-            <div className="grid gap-1">
+          <form role="search" className="flex w-full items-end gap-2 sm:w-auto">
+            <div className="grid flex-1 gap-1">
               <Label htmlFor="blocklist-q">{t("search")}</Label>
-              <Input id="blocklist-q" name="q" type="search" defaultValue={query} className="w-56" />
+              <Input id="blocklist-q" name="q" type="search" defaultValue={query} className="w-full sm:w-56" />
             </div>
             <Button type="submit" variant="secondary">
               {t("searchButton")}

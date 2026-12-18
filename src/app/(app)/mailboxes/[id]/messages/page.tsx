@@ -152,7 +152,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
         )}
       </LiveFilterForm>
 
-      <section aria-labelledby="messages-count" className="glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="messages-count" className="@container glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="messages-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("count", { count: result.total })}
         </h2>
@@ -167,7 +167,8 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto rounded-md focus-visible:outline-2 md:block" tabIndex={0}>
+            {/* The table needs 56rem; a narrower panel (phone, tablet, open sidebar) gets the list. */}
+            <div className="hidden overflow-x-auto rounded-md focus-visible:outline-2 @4xl:block" tabIndex={0}>
               <table className="w-full min-w-[56rem] text-sm">
                 <caption className="sr-only">{t("caption")}</caption>
                 <thead className="text-xs text-text-secondary">
@@ -196,7 +197,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
                 </tbody>
               </table>
             </div>
-            <ul className="grid divide-y divide-border md:hidden" aria-label={t("caption")}>
+            <ul className="grid divide-y divide-border @4xl:hidden" aria-label={t("caption")}>
               {rows.map((r) => (
                 <li key={r.key} className="grid gap-1.5 py-3 text-sm first:pt-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">

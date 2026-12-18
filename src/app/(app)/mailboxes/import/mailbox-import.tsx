@@ -111,7 +111,7 @@ export function MailboxImport() {
           {t("mailboxes.import.sourceTitle")}
         </h2>
         <p className="text-sm text-text-secondary">{t("mailboxes.import.help", { max: MAX_MAILBOX_ROWS })}</p>
-        <pre className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-xs">email,password,name,smtp_host,smtp_port,imap_host,imap_port,daily_limit</pre>
+        <pre className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-xs contain-inline-size">email,password,name,smtp_host,smtp_port,imap_host,imap_port,daily_limit</pre>
         <p className="text-xs text-muted-foreground">{t("mailboxes.import.columnsHelp")}</p>
         <div className="grid gap-1.5">
           <Label htmlFor="mailbox-file">{t("mailboxes.import.file")}</Label>
@@ -126,7 +126,7 @@ export function MailboxImport() {
               if (file.size > MAX_FILE_BYTES) return setError(t("mailboxes.import.fileTooLarge"));
               read(decodeCsv(new Uint8Array(await file.arrayBuffer())));
             }}
-            className="text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+            className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
           />
         </div>
         <Textarea id="mailbox-paste" label={t("mailboxes.import.paste")} rows={5} spellCheck={false} autoComplete="off" value={text} disabled={running} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />

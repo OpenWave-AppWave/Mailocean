@@ -116,7 +116,7 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
         ) : (
           <>
             <p className="text-sm">{t("dmarc.summary", { messages: dmarc.messages, passed: share(dmarc.passed, dmarc.messages), reports: dmarc.reports })}</p>
-            <div className="overflow-x-auto rounded-md focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full text-sm">
                 <caption className="sr-only">{t("dmarc.caption")}</caption>
                 <thead className="text-xs text-text-secondary">

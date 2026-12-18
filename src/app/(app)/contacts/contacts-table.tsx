@@ -119,11 +119,11 @@ export function ContactsTable({
     if (nextDir !== defaultDir(column)) next.set("dir", nextDir);
     return next.size ? `/contacts?${next}` : "/contacts";
   };
-  const header = (column: Sort, label: string) => {
+  const header = (column: Sort, label: string, className?: string) => {
     const active = column === sort;
     const Icon = !active ? ArrowUpDownIcon : direction === "asc" ? ArrowUpIcon : ArrowDownIcon;
     return (
-      <TableHead aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined}>
+      <TableHead aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined} className={className}>
         <Link href={sortHref(column)} scroll={false} className="group/sort -mx-1 inline-flex items-center gap-1 rounded px-1 transition-colors hover:text-foreground">
           {label}
           <Icon
@@ -220,12 +220,12 @@ export function ContactsTable({
               />
             </TableHead>
             {header("name", t("contacts.columns.contact"))}
-            {header("company", t("contacts.columns.company"))}
-            {header("city", t("contacts.columns.location"))}
-            <TableHead>{t("contacts.columns.stage")}</TableHead>
-            <TableHead>{t("contacts.columns.lists")}</TableHead>
-            <TableHead>{t("contacts.columns.status")}</TableHead>
-            {header("added", t("contacts.columns.added"))}
+            {header("company", t("contacts.columns.company"), "hidden @3xl:table-cell")}
+            {header("city", t("contacts.columns.location"), "hidden @5xl:table-cell")}
+            <TableHead className="hidden @4xl:table-cell">{t("contacts.columns.stage")}</TableHead>
+            <TableHead className="hidden @5xl:table-cell">{t("contacts.columns.lists")}</TableHead>
+            <TableHead className="hidden @md:table-cell">{t("contacts.columns.status")}</TableHead>
+            {header("added", t("contacts.columns.added"), "hidden @2xl:table-cell")}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -246,7 +246,8 @@ export function ContactsTable({
                   onChange={() => toggle(r.id)}
                 />
               </TableCell>
-              <TableCell className="max-w-72">
+              {/* cqw: on a phone the contact column shrinks to what the checkbox leaves of the table. */}
+              <TableCell className="max-w-[min(16rem,100cqw_-_2.5rem)]">
                 <div className="flex min-w-0 items-center gap-3">
                   <BlobAvatar seed={r.id} label={r.name || r.email} />
                   <div className="min-w-0">
@@ -257,17 +258,17 @@ export function ContactsTable({
                   </div>
                 </div>
               </TableCell>
-              <TableCell className="max-w-48">
+              <TableCell className="hidden max-w-40 @3xl:table-cell">
                 <div className="truncate text-sm">{r.company}</div>
                 {r.title && <div className="truncate text-xs text-muted-foreground">{r.title}</div>}
               </TableCell>
-              <TableCell className="max-w-36 truncate text-sm text-text-secondary">{r.location}</TableCell>
-              <TableCell className="text-sm whitespace-nowrap">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
-              <TableCell className="max-w-40 truncate text-sm text-text-secondary">{r.lists.join(", ")}</TableCell>
-              <TableCell>
+              <TableCell className="hidden max-w-28 truncate text-sm text-text-secondary @5xl:table-cell">{r.location}</TableCell>
+              <TableCell className="hidden text-sm whitespace-nowrap @4xl:table-cell">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
+              <TableCell className="hidden max-w-28 truncate text-sm text-text-secondary @5xl:table-cell">{r.lists.join(", ")}</TableCell>
+              <TableCell className="hidden @md:table-cell">
                 <ContactStatus status={r.status} verification={r.verification} />
               </TableCell>
-              <TableCell className="whitespace-nowrap">
+              <TableCell className="hidden whitespace-nowrap @2xl:table-cell">
                 <div className="text-sm text-text-secondary tabular-nums">{r.added}</div>
                 <div className="text-xs text-muted-foreground">{t(`contacts.filters.sources.${r.source}`)}</div>
               </TableCell>

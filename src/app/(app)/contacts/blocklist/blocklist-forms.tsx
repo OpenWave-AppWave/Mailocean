@@ -74,7 +74,7 @@ export function BlocklistForm() {
           type="file"
           accept=".csv,.txt,text/csv,text/plain"
           onChange={loadFile}
-          className="text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+          className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
         />
       </div>
       <Button type="submit" className="justify-self-start" disabled={pending || !text.trim()}>
@@ -97,8 +97,8 @@ export function BlocklistTable({ entries }: { entries: Entry[] }) {
       <TableHeader>
         <TableRow>
           <TableHead>{t("value")}</TableHead>
-          <TableHead>{t("kind")}</TableHead>
-          <TableHead>{t("addedBy")}</TableHead>
+          <TableHead className="hidden @lg:table-cell">{t("kind")}</TableHead>
+          <TableHead className="hidden @2xl:table-cell">{t("addedBy")}</TableHead>
           <TableHead>
             <span className="sr-only">{t("remove")}</span>
           </TableHead>
@@ -107,9 +107,9 @@ export function BlocklistTable({ entries }: { entries: Entry[] }) {
       <TableBody>
         {entries.map((e) => (
           <TableRow key={e.id}>
-            <TableCell className="max-w-72 truncate font-mono text-sm">{e.value}</TableCell>
-            <TableCell className="text-sm">{t(`kinds.${e.kind}`)}</TableCell>
-            <TableCell className="text-sm text-text-secondary">
+            <TableCell className="max-w-[min(18rem,100cqw_-_6rem)] truncate font-mono text-sm">{e.value}</TableCell>
+            <TableCell className="hidden text-sm @lg:table-cell">{t(`kinds.${e.kind}`)}</TableCell>
+            <TableCell className="hidden text-sm text-text-secondary @2xl:table-cell">
               {e.createdBy || t("system")} · <span className="tabular-nums">{e.created}</span>
             </TableCell>
             <TableCell className="text-right">
