@@ -186,9 +186,11 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
                       <td className="py-2 pr-3">{r.time}</td>
                       <td className="px-3 py-2">{r.direction}</td>
                       <td className="px-3 py-2">{r.type}</td>
-                      <td className="max-w-56 truncate px-3 py-2">{r.counterpart}</td>
-                      <td className="max-w-72 truncate px-3 py-2" title={r.subject}>
-                        {r.subject}
+                      <td className="px-3 py-2">
+                        <div className="max-w-50 truncate">{r.counterpart}</div>
+                      </td>
+                      <td className="px-3 py-2" title={r.subject}>
+                        <div className="max-w-66 truncate">{r.subject}</div>
                       </td>
                       <td className="px-3 py-2">{r.status}</td>
                       <td className="px-3 py-2">{r.links}</td>

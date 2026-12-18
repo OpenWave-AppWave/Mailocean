@@ -29,8 +29,8 @@ export default async function MailboxStatsPage({ params, searchParams }: PagePro
   const report = await withoutQueryValues(statsReport({ mailboxId: id }, range));
   return (
     <div className="group/live grid gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="truncate text-xl font-semibold tracking-tight">{box.email}</h1>
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+        <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight">{box.email}</h1>
         <StatsRangeForm {...rangeFormProps(range)} />
       </div>
       <MailboxTabs id={id} />

@@ -35,9 +35,13 @@ export default async function TemplatesPage() {
           <TableBody>
             {templates.map((tpl) => (
               <TableRow key={tpl.id}>
-                <TableCell className="max-w-64 truncate font-medium">{tpl.name}</TableCell>
+                <TableCell className="font-medium">
+                  <div className="max-w-58 truncate">{tpl.name}</div>
+                </TableCell>
                 <TableCell className="hidden text-right tabular-nums @md:table-cell">{tpl.steps}</TableCell>
-                <TableCell className="hidden max-w-48 truncate text-sm @xl:table-cell">{tpl.createdBy ?? "—"}</TableCell>
+                <TableCell className="hidden text-sm @xl:table-cell">
+                  <div className="max-w-42 truncate">{tpl.createdBy ?? "—"}</div>
+                </TableCell>
                 <TableCell className="hidden text-sm tabular-nums @lg:table-cell">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
                 <TableCell className="text-right">
                   <DeleteTemplate id={tpl.id} name={tpl.name} />

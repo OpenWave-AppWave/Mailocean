@@ -38,12 +38,14 @@ export default async function ProductsPage() {
           <TableBody>
             {products.map((p) => (
               <TableRow key={p.id}>
-                <TableCell className="max-w-56">
-                  <Link href={`/campaigns/products/${p.id}`} className="block truncate font-medium underline-offset-2 hover:underline">
+                <TableCell>
+                  <Link href={`/campaigns/products/${p.id}`} className="block max-w-50 truncate font-medium underline-offset-2 hover:underline">
                     {p.name}
                   </Link>
                 </TableCell>
-                <TableCell className="hidden max-w-96 truncate text-sm text-text-secondary @lg:table-cell">{p.description}</TableCell>
+                <TableCell className="hidden text-sm text-text-secondary @lg:table-cell">
+                  <div className="max-w-90 truncate">{p.description}</div>
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{p.campaigns}</TableCell>
               </TableRow>
             ))}

@@ -31,12 +31,13 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
       </a>
       <Sidebar collapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED} badges={badges} meter={meter} user={account} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass-float sticky top-0 z-30 flex h-14 items-center gap-2 border-x-0 border-t-0 px-4 md:px-6">
+        {/* Tighter below sm so menu, wordmark, search, theme and account fit a 320 px phone. */}
+        <header className="glass-float sticky top-0 z-30 flex h-14 items-center gap-1 border-x-0 border-t-0 px-3 sm:gap-2 sm:px-4 md:px-6">
           <MobileNav badges={badges} meter={meter} user={account} />
           <Wordmark className="lg:hidden" />
           <div className="flex-1" />
           <CommandPalette />
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
             <ThemeToggle />
             <AccountMenu name={user.name} email={user.email} />
           </div>

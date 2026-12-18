@@ -368,8 +368,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                 <tbody className="divide-y divide-border">
                   {report.campaigns.map((c) => (
                     <tr key={c.id} className="transition-colors hover:bg-accent/40">
-                      <th scope="row" className="max-w-56 truncate py-2 pr-3 text-left font-medium">
-                        <Link href={`/campaigns/${c.id}/stats`} className="hover:underline">
+                      <th scope="row" className="py-2 pr-3 text-left font-medium">
+                        <Link href={`/campaigns/${c.id}/stats`} className="block max-w-53 truncate hover:underline">
                           {c.name}
                         </Link>
                       </th>
@@ -413,8 +413,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                     const placed = m.warmup ? m.warmup.inbox + m.warmup.spam + m.warmup.missing : 0;
                     return (
                       <tr key={m.id} className="transition-colors hover:bg-accent/40">
-                        <th scope="row" className="max-w-64 truncate py-2 pr-3 text-left font-medium">
-                          <Link href={`/mailboxes/${m.id}/stats`} className="hover:underline">
+                        <th scope="row" className="py-2 pr-3 text-left font-medium">
+                          <Link href={`/mailboxes/${m.id}/stats`} className="block max-w-61 truncate hover:underline">
                             {m.email}
                           </Link>
                         </th>
@@ -454,8 +454,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               <tbody className="divide-y divide-border">
                 {report.members.map((m) => (
                   <tr key={m.id}>
-                    <th scope="row" className="max-w-56 truncate py-2 pr-3 text-left font-medium">
-                      {m.name}
+                    <th scope="row" className="py-2 pr-3 text-left font-medium">
+                      <div className="max-w-53 truncate">{m.name}</div>
                     </th>
                     <td className={td}>{m.sent}</td>
                     <td className={td}>{m.contacted}</td>
@@ -483,39 +483,43 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               {report.segments[segment].length === 0 ? (
                 <p className="text-sm text-text-secondary">{t("noActivity")}</p>
               ) : (
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-text-secondary">
-                    <tr>
-                      <th scope="col" className={th}>
-                        {t("segments.value")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("columns.contacted")}
-                      </th>
-                      <th scope="col" className={th}>
-                        {t("columns.replyRate")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {report.segments[segment].map((g) => (
-                      <tr key={g.value ?? "other"}>
-                        <th scope="row" className="max-w-48 truncate py-1.5 pr-3 text-left font-normal">
-                          {g.value === null ? <span className="text-text-secondary">{t("segments.other")}</span> : segment === "source" ? t(`segments.sources.${g.value === "Google Maps" ? "maps" : g.value === "Apollo" ? "apollo" : g.value}`) : g.value}
+                <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+                  <table className="w-full text-sm">
+                    <thead className="text-xs text-text-secondary">
+                      <tr>
+                        <th scope="col" className={th}>
+                          {t("segments.value")}
                         </th>
-                        <td className={td}>{g.contacted}</td>
-                        <td className={td}>
-                          <span className="inline-flex items-center justify-end gap-2">
-                            <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
-                              <span className="block h-full rounded-full bg-chart-1" style={{ width: `${(rate(g.replied, g.contacted) ?? 0) * 100}%` }} />
-                            </span>
-                            {pct(rate(g.replied, g.contacted))}
-                          </span>
-                        </td>
+                        <th scope="col" className={th}>
+                          {t("columns.contacted")}
+                        </th>
+                        <th scope="col" className={th}>
+                          {t("columns.replyRate")}
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {report.segments[segment].map((g) => (
+                        <tr key={g.value ?? "other"}>
+                          <th scope="row" className="py-1.5 pr-3 text-left font-normal">
+                            <div className="max-w-45 truncate">
+                              {g.value === null ? <span className="text-text-secondary">{t("segments.other")}</span> : segment === "source" ? t(`segments.sources.${g.value === "Google Maps" ? "maps" : g.value === "Apollo" ? "apollo" : g.value}`) : g.value}
+                            </div>
+                          </th>
+                          <td className={td}>{g.contacted}</td>
+                          <td className={td}>
+                            <span className="inline-flex items-center justify-end gap-2">
+                              <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
+                                <span className="block h-full rounded-full bg-chart-1" style={{ width: `${(rate(g.replied, g.contacted) ?? 0) * 100}%` }} />
+                              </span>
+                              {pct(rate(g.replied, g.contacted))}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           ))}

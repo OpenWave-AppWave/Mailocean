@@ -37,9 +37,9 @@ export function AiModelForm({ current, models }: { current: string; models: stri
       }}
     >
       <div className="flex flex-wrap items-end gap-2">
-        <div className="grid gap-1.5">
+        <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="ai-model">{t("label")}</Label>
-          <NativeSelect id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} className="min-w-64">
+          <NativeSelect id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} className="min-w-[min(16rem,100%)]">
             {options.map((m) => (
               <option key={m} value={m}>
                 {m}
