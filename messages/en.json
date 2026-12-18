@@ -608,6 +608,7 @@
     "title": "Domains",
     "empty": "Domains appear once the first mailbox is added.",
     "check": "Check DNS",
+    "lastCheck": "Last check",
     "checking": "Checking…",
     "checkedAt": "Checked {date}",
     "neverChecked": "Not checked yet",

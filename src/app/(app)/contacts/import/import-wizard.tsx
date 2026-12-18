@@ -208,7 +208,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           disabled={progress !== null}
           ref={fileRef}
           onChange={(e) => readFile(e.target.files?.[0])}
-          className="text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+          className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
         />
       </div>
 

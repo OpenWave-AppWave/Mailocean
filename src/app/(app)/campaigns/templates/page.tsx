@@ -24,9 +24,9 @@ export default async function TemplatesPage() {
           <TableHeader>
             <TableRow>
               <TableHead>{t("columns.name")}</TableHead>
-              <TableHead className="text-right">{t("columns.steps")}</TableHead>
-              <TableHead>{t("columns.createdBy")}</TableHead>
-              <TableHead>{t("columns.createdAt")}</TableHead>
+              <TableHead className="hidden text-right @md:table-cell">{t("columns.steps")}</TableHead>
+              <TableHead className="hidden @xl:table-cell">{t("columns.createdBy")}</TableHead>
+              <TableHead className="hidden @lg:table-cell">{t("columns.createdAt")}</TableHead>
               <TableHead>
                 <span className="sr-only">{t("columns.actions")}</span>
               </TableHead>
@@ -36,9 +36,9 @@ export default async function TemplatesPage() {
             {templates.map((tpl) => (
               <TableRow key={tpl.id}>
                 <TableCell className="max-w-64 truncate font-medium">{tpl.name}</TableCell>
-                <TableCell className="text-right tabular-nums">{tpl.steps}</TableCell>
-                <TableCell className="max-w-48 truncate text-sm">{tpl.createdBy ?? "—"}</TableCell>
-                <TableCell className="text-sm tabular-nums">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
+                <TableCell className="hidden text-right tabular-nums @md:table-cell">{tpl.steps}</TableCell>
+                <TableCell className="hidden max-w-48 truncate text-sm @xl:table-cell">{tpl.createdBy ?? "—"}</TableCell>
+                <TableCell className="hidden text-sm tabular-nums @lg:table-cell">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
                 <TableCell className="text-right">
                   <DeleteTemplate id={tpl.id} name={tpl.name} />
                 </TableCell>

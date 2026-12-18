@@ -112,11 +112,10 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
               />
             </TableHead>
             <TableHead>{t("columns.mailbox")}</TableHead>
-            <TableHead>{t("columns.status")}</TableHead>
-            <TableHead>{t("columns.warmup")}</TableHead>
-            <TableHead className="text-right">{t("columns.usage")}</TableHead>
-            <TableHead>{t("columns.domain")}</TableHead>
-            <TableHead>{t("columns.checked")}</TableHead>
+            <TableHead className="hidden @md:table-cell">{t("columns.status")}</TableHead>
+            <TableHead className="hidden @3xl:table-cell">{t("columns.warmup")}</TableHead>
+            <TableHead className="hidden text-right @2xl:table-cell">{t("columns.usage")}</TableHead>
+            <TableHead className="hidden @5xl:table-cell">{t("columns.domain")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -138,7 +137,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                   }
                 />
               </TableCell>
-              <TableCell className="max-w-80">
+              <TableCell className="max-w-[min(20rem,100cqw_-_2.5rem)]">
                 <div className="flex min-w-0 items-center gap-3">
                   <BlobAvatar seed={m.id} label={m.displayName || m.email} />
                   <div className="min-w-0">
@@ -151,10 +150,15 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                   </div>
                 </div>
               </TableCell>
-              <TableCell>
-                <MailboxStatusBadge status={m.status} paused={m.paused} />
+              <TableCell className="hidden @md:table-cell">
+                <div className="grid justify-items-start gap-1">
+                  <MailboxStatusBadge status={m.status} paused={m.paused} />
+                  <span className="text-xs whitespace-nowrap text-text-secondary tabular-nums">
+                    {t("columns.checked")}: {m.checked}
+                  </span>
+                </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden @3xl:table-cell">
                 <div className="flex items-center gap-2 whitespace-nowrap">
                   <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${WARMUP_STYLE[m.warmup]}`}>
                     <span aria-hidden className={`size-1.5 rounded-full bg-current ${m.warmup === "starting" ? "animate-pulse" : ""}`} />
@@ -174,14 +178,13 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                   )}
                 </div>
               </TableCell>
-              <TableCell className="text-right tabular-nums">{m.usage}</TableCell>
-              <TableCell>
+              <TableCell className="hidden text-right tabular-nums @2xl:table-cell">{m.usage}</TableCell>
+              <TableCell className="hidden @5xl:table-cell">
                 <Link href={`/domains/${m.domainId}`} className="grid gap-1 underline-offset-2 hover:underline">
                   <span className="text-sm">{m.domain}</span>
                   <DnsSummary check={m.dnsCheck} />
                 </Link>
               </TableCell>
-              <TableCell className="text-sm text-text-secondary tabular-nums">{m.checked}</TableCell>
             </TableRow>
           ))}
         </TableBody>

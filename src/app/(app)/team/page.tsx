@@ -40,8 +40,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <TableHeader>
         <TableRow>
           <TableHead>{t("team.members.name")}</TableHead>
-          <TableHead>{t("team.members.status")}</TableHead>
-          <TableHead>{t("team.members.lastSignIn")}</TableHead>
+          <TableHead className="hidden @md:table-cell">{t("team.members.status")}</TableHead>
+          <TableHead className="hidden @lg:table-cell">{t("team.members.lastSignIn")}</TableHead>
           <TableHead className="w-12">
             <span className="sr-only">{t("team.members.actions")}</span>
           </TableHead>
@@ -50,7 +50,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <TableBody>
         {members.map((member) => (
           <TableRow key={member.id}>
-            <TableCell className="max-w-64">
+            <TableCell className="max-w-[min(16rem,100cqw_-_4rem)]">
               <div className="flex min-w-0 items-center gap-3">
                 <BlobAvatar seed={member.email} label={member.name} />
                 <div className="min-w-0">
@@ -62,10 +62,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                 </div>
               </div>
             </TableCell>
-            <TableCell>
+            <TableCell className="hidden @md:table-cell">
               {member.deactivatedAt ? <Badge variant="neutral">{t("team.members.deactivated")}</Badge> : <Badge variant="success">{t("team.members.active")}</Badge>}
             </TableCell>
-            <TableCell className="text-sm text-text-secondary tabular-nums">{member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}</TableCell>
+            <TableCell className="hidden text-sm text-text-secondary tabular-nums @lg:table-cell">{member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}</TableCell>
             <TableCell>{member.id !== user.id && <MemberActions id={member.id} name={member.name} deactivated={Boolean(member.deactivatedAt)} />}</TableCell>
           </TableRow>
         ))}
@@ -124,8 +124,8 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableHeader>
               <TableRow>
                 <TableHead>{t("team.invites.email")}</TableHead>
-                <TableHead>{t("team.invites.createdBy")}</TableHead>
-                <TableHead>{t("team.invites.expires")}</TableHead>
+                <TableHead className="hidden @3xl:table-cell">{t("team.invites.createdBy")}</TableHead>
+                <TableHead className="hidden @md:table-cell">{t("team.invites.expires")}</TableHead>
                 <TableHead className="w-12">
                   <span className="sr-only">{t("team.invites.revoke")}</span>
                 </TableHead>
@@ -134,9 +134,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableBody>
               {team.invites.map((invite) => (
                 <TableRow key={invite.id}>
-                  <TableCell className="font-medium">{invite.email}</TableCell>
-                  <TableCell className="text-text-secondary">{invite.createdBy}</TableCell>
-                  <TableCell className="text-text-secondary tabular-nums">{when(invite.expiresAt)}</TableCell>
+                  <TableCell className="max-w-[min(20rem,100cqw_-_12rem)] truncate font-medium">{invite.email}</TableCell>
+                  <TableCell className="hidden text-text-secondary @3xl:table-cell">{invite.createdBy}</TableCell>
+                  <TableCell className="hidden text-text-secondary tabular-nums @md:table-cell">{when(invite.expiresAt)}</TableCell>
                   <TableCell>
                     <form action={revokeInviteAction}>
                       <input type="hidden" name="inviteId" value={invite.id} />
@@ -163,20 +163,20 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <TableHeader>
               <TableRow>
                 <TableHead>{t("team.events.event")}</TableHead>
-                <TableHead>{t("team.events.actor")}</TableHead>
-                <TableHead>{t("team.events.target")}</TableHead>
+                <TableHead className="hidden @lg:table-cell">{t("team.events.actor")}</TableHead>
+                <TableHead className="hidden @md:table-cell">{t("team.events.target")}</TableHead>
                 <TableHead>{t("team.events.when")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {team.events.map((event) => (
                 <TableRow key={event.id}>
-                  <TableCell>{t(`team.events.types.${event.type}`)}</TableCell>
-                  <TableCell className="text-text-secondary">
+                  <TableCell className="min-w-32 whitespace-normal">{t(`team.events.types.${event.type}`)}</TableCell>
+                  <TableCell className="hidden min-w-32 whitespace-normal wrap-anywhere text-text-secondary @lg:table-cell">
                     {event.actor ?? (event.type === "api_key_saved" || event.type === "ai_model_changed" || event.type === "password_reset_requested" ? t("team.events.system") : t("team.events.cli"))}
                     {event.actorEmail && <div className="text-xs text-muted-foreground">{event.actorEmail}</div>}
                   </TableCell>
-                  <TableCell className="text-text-secondary">
+                  <TableCell className="hidden min-w-32 whitespace-normal wrap-anywhere text-text-secondary @md:table-cell">
                     {event.target ?? event.email ?? event.detail}
                     {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
                   </TableCell>

@@ -10,10 +10,11 @@ import { cn } from "cn"
 function Table({ className, containerClassName, ...props }: React.ComponentProps<"table"> & { containerClassName?: string }) {
   return (
     // Focusable so keyboard users can scroll a table that is wider than its panel (WCAG 2.1.1).
+    // `@container`: a wide table scrolls here instead of widening the page, and cells can hide below a width (`hidden @xl:table-cell`).
     <div
       data-slot="table-container"
       tabIndex={0}
-      className={cn("relative w-full overflow-auto rounded-md", containerClassName)}
+      className={cn("@container relative w-full overflow-auto rounded-md", containerClassName)}
     >
       <table
         data-slot="table"

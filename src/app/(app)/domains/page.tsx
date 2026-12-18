@@ -23,8 +23,8 @@ export default async function DomainsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("title")}</TableHead>
-                <TableHead>{t("results")}</TableHead>
-                <TableHead>{t("check")}</TableHead>
+                <TableHead className="hidden @md:table-cell">{t("results")}</TableHead>
+                <TableHead className="hidden @lg:table-cell">{t("lastCheck")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -35,10 +35,10 @@ export default async function DomainsPage() {
                       {d.name}
                     </Link>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden @md:table-cell">
                     <DnsSummary check={d.dnsCheck} />
                   </TableCell>
-                  <TableCell className="text-sm text-text-secondary tabular-nums">
+                  <TableCell className="hidden text-sm text-text-secondary tabular-nums @lg:table-cell">
                     {d.dnsCheckedAt ? format.dateTime(d.dnsCheckedAt, { dateStyle: "short", timeStyle: "short" }) : t("neverChecked")}
                   </TableCell>
                 </TableRow>

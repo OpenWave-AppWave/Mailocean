@@ -31,7 +31,7 @@ export default async function ProductsPage() {
           <TableHeader>
             <TableRow>
               <TableHead>{t("name")}</TableHead>
-              <TableHead>{t("description")}</TableHead>
+              <TableHead className="hidden @lg:table-cell">{t("description")}</TableHead>
               <TableHead className="text-right">{t("campaigns")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -43,7 +43,7 @@ export default async function ProductsPage() {
                     {p.name}
                   </Link>
                 </TableCell>
-                <TableCell className="max-w-96 truncate text-sm text-text-secondary">{p.description}</TableCell>
+                <TableCell className="hidden max-w-96 truncate text-sm text-text-secondary @lg:table-cell">{p.description}</TableCell>
                 <TableCell className="text-right tabular-nums">{p.campaigns}</TableCell>
               </TableRow>
             ))}
