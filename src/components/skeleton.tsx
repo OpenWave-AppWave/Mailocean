@@ -37,7 +37,7 @@ export function SkeletonTable({ rows = 6, cols = 4, className }: { rows?: number
 export function SkeletonStats() {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-24 rounded-lg" />
         ))}

@@ -33,7 +33,7 @@ export default async function MediaPage() {
         {items.length === 0 ? (
           <p className="text-sm text-text-secondary">{t("empty")}</p>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 @4xl/main:grid-cols-3">
             {items.map((m, i) => (
               <li key={m.id} className="grid animate-enter content-start gap-2 rounded-md border border-border p-3" style={{ animationDelay: `${Math.min(i, 12) * 16}ms` }}>
                 <div className="flex h-40 items-center justify-center rounded-md bg-muted/50">
