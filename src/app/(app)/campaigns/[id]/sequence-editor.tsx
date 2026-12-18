@@ -243,7 +243,7 @@ export function SequenceEditor({
   const days = steps.map((_, i) => steps.slice(1, i + 1).reduce((sum, s) => sum + s.delayDays, 0));
   return (
     <div className="grid gap-5">
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid gap-3 rounded-md border border-border p-3">
           <p className="text-sm font-medium">{t("campaigns.sequence.ai.title")}</p>
           <div className="flex flex-wrap items-end gap-3">
@@ -324,7 +324,7 @@ export function SequenceEditor({
       </div>
       <FormMessage error={message.error} success={message.success} />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
+      <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
         <div className="grid gap-4">
           <ol id="sequence-steps" aria-label={t("campaigns.sequence.timeline.label")} className="grid gap-4 scroll-mt-40">
             {steps.map((step, index) => {
@@ -615,7 +615,7 @@ export function SequenceEditor({
           <SectionError code={editor.error} />
         </div>
 
-        <aside aria-labelledby="live-preview" className="grid gap-3 rounded-md bg-muted p-4 lg:sticky lg:top-36">
+        <aside aria-labelledby="live-preview" className="grid gap-3 rounded-md bg-muted p-4 @4xl/main:sticky @4xl/main:top-36">
           <LivePreview campaignId={campaignId} mailboxes={mailboxes} steps={input} focus={{ step: focusIndex, variant: steps[focusIndex]?.active ?? 0 }} />
         </aside>
       </div>

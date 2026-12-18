@@ -42,7 +42,8 @@ export async function AppShell({ user, children }: { user: { id: string; name: s
             <AccountMenu name={user.name} email={user.email} />
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+        {/* @container/main: page layouts switch on the room the page gets (@xl/main: … @5xl/main:), not on the viewport, since the sidebar takes 240 px from lg. */}
+        <main id="main" className="@container/main mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
           {paused.length > 0 && (
             <section aria-labelledby="guard-banner" className="mb-5 grid gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
               <h2 id="guard-banner" className="font-semibold">

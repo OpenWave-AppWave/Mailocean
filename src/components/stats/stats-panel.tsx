@@ -143,7 +143,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {t("totals")}
         </h2>
         {/* Outcomes first and large, with their trend; the warning counts sit beside them, smaller. */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 @4xl/main:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
           {tiles.slice(0, 3).map((tile, i) => (
             <dl key={tile.key} className="glass-panel grid min-w-0 animate-enter grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2 rounded-lg p-4 sm:p-5" style={{ animationDelay: `${i * 40}ms` }}>
               <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -185,7 +185,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         <p className="text-xs text-text-secondary">{t("comparedWith", { days: range.days })}</p>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-6 @4xl/main:grid-cols-[2fr_1fr]">
         <Section id="stats-over-time" title={t("overTime")} action={csv("series")}>
           <StatsChart points={report.series} weekly={range.weekly} />
         </Section>
@@ -210,8 +210,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         </Section>
       </div>
 
-      {/* The heatmap needs about 23rem: it takes a full row until three cards fit beside each other. */}
-      <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+      {/* The heatmap needs about 25rem with its padding, more than a third of the widest page: it takes its own row. */}
+      <div className="grid gap-6 @2xl/main:grid-cols-2">
         <Section id="stats-categories" title={t("categories")}>
           {report.categories.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noReplies")}</p>
@@ -258,7 +258,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           )}
           <p className="text-xs text-text-secondary">{t("deliverability.note")}</p>
         </Section>
-        <Section id="stats-timing" title={t("timing.title")} className="md:col-span-2 2xl:col-span-1">
+        <Section id="stats-timing" title={t("timing.title")} className="@2xl/main:col-span-2">
           <p className="text-sm">
             {report.medianHours === null
               ? t("timing.noMedian")
@@ -476,7 +476,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
       </Section>
 
       <Section id="stats-segments" title={t("segments.heading")} action={csv("segments")}>
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 @2xl/main:grid-cols-2">
           {SEGMENTS.map((segment) => (
             <div key={segment} className="grid min-w-0 content-start gap-2">
               <h3 className="text-sm font-medium">{t(`segments.${segment}`)}</h3>
