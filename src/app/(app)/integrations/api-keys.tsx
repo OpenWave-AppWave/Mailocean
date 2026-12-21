@@ -7,12 +7,12 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { SecretName } from "@/lib/app-secrets";
 import { clearSecretAction } from "./actions";
-import { AppIcon } from "./app-icon";
 
 export type KeyStatus = { name: SecretName; set: boolean; last4: string | null; changed: string | null; warning?: string | null };
 
@@ -51,20 +51,14 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
     });
 
   return (
-    <li className="grid gap-3 rounded-lg border border-border/70 p-4">
+    <li className="grid gap-3 surface-panel p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <AppIcon app={status.name.startsWith("microsoft") ? "microsoft" : status.name} size={20} />
-          {label}
-        </h3>
-        <span className={status.set ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
-          {status.set && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
-          {status.set ? t("source.panel", { last4: status.last4 ?? "" }) : t("source.none")}
-        </span>
+        <h3 className="text-base font-medium">{label}</h3>
+        {status.set ? <Badge variant="success">{t("source.panel", { last4: status.last4 ?? "" })}</Badge> : <Badge variant="neutral">{t("source.none")}</Badge>}
       </div>
       <p className="text-sm text-text-secondary">{t(`purpose.${status.name}`)}</p>
       {status.changed && <p className="text-xs text-muted-foreground">{status.changed}</p>}
-      {status.warning && <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">{status.warning}</p>}
+      {status.warning && <p className="bg-warning/10 px-3 py-2 text-sm text-warning">{status.warning}</p>}
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {

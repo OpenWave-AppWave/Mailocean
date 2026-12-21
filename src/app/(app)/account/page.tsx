@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
 import { requireMember } from "@/lib/session";
 import { PasswordForm, ProfileForm } from "./account-forms";
 
@@ -11,27 +13,21 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
   return (
-    <div className="grid gap-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t("account.title")}</h1>
-      <section aria-labelledby="profile-title" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h2 id="profile-title" className="text-base font-semibold">
-          {t("account.profile")}
-        </h2>
+    <div className="grid max-w-work gap-10">
+      <PageHeader title={t("account.title")} />
+      <Panel aria-labelledby="profile-title" title={<span id="profile-title">{t("account.profile")}</span>}>
         <ProfileForm name={user.name} email={user.email} />
-      </section>
-      <section aria-labelledby="password-title" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h2 id="password-title" className="text-base font-semibold">
-          {t("account.passwordTitle")}
-        </h2>
+      </Panel>
+      <Panel aria-labelledby="password-title" title={<span id="password-title">{t("account.passwordTitle")}</span>}>
         <PasswordForm />
-      </section>
-      <section aria-labelledby="language-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="language-title" className="text-base font-semibold">
-          {t("language.label")}
-        </h2>
-        <p className="text-sm text-text-secondary">{t("account.languageHelp")}</p>
-        <LocaleSwitcher withLabel />
-      </section>
+      </Panel>
+      <Panel aria-labelledby="language-title" title={<span id="language-title">{t("language.label")}</span>}>
+        {/* Takes effect at once, so there is no save button. */}
+        <div className="grid justify-items-start gap-1.5">
+          <LocaleSwitcher />
+          <p className="text-xs text-muted-foreground">{t("account.languageHelp")}</p>
+        </div>
+      </Panel>
     </div>
   );
 }
