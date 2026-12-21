@@ -15,7 +15,6 @@ import { WarmupForm } from "./warmup-form";
 import { MailboxTabs } from "./tabs";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Facts } from "@/components/facts";
-import { PageHeader } from "@/components/page-header";
 import { StatusLine } from "@/components/status-line";
 import { MorphName } from "@/components/morph-name";
 import { rampedLimit } from "@/lib/send-guard";
@@ -43,14 +42,17 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const detail = mailbox.statusDetail;
   return (
     <div className="grid max-w-work gap-6">
-      <PageHeader
-        title={<MorphName name={`mailbox-${mailbox.id}`}>{mailbox.email}</MorphName>}
-        description={
+      {/* PageHeader's title cannot truncate: a long address would widen the page on a phone. Same look, title truncated. */}
+      <header className="grid gap-1">
+        <h1 className="truncate text-2xl font-medium">
+          <MorphName name={`mailbox-${mailbox.id}`}>{mailbox.email}</MorphName>
+        </h1>
+        <div className="max-w-2xl text-sm text-text-secondary">
           <Link href={`/domains/${mailbox.domainId}`} className="underline decoration-1 underline-offset-2 hover:text-foreground">
             {t("mailboxes.detail.domainLink", { domain: mailbox.domain })}
           </Link>
-        }
-      />
+        </div>
+      </header>
       <MailboxTabs id={mailbox.id} />
       <section aria-labelledby="health-title" className="surface-panel grid gap-3 p-5">
         <h2 id="health-title" className="text-base font-medium">
