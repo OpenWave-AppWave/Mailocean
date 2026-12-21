@@ -2,6 +2,7 @@
   "name": "mailocean",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "next dev",
     "dev:worker": "pnpm build:server && node --env-file=.env dist/worker.mjs",
