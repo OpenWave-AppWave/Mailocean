@@ -41,7 +41,9 @@
     "you": "You",
     "required": "required",
     "skipToContent": "Skip to content",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "close": "Close",
+    "copyFailed": "Could not copy. Select the text and copy it yourself."
   },
   "toast": {
     "label": "Notifications",
@@ -249,7 +251,10 @@
     "passwordHelp": "At least 12 characters. Your other sessions end.",
     "changePassword": "Change password",
     "passwordChanged": "Password changed. Your other sessions have ended.",
-    "languageHelp": "Applies to the whole interface on all your devices."
+    "languageHelp": "Applies to the whole interface on all your devices.",
+    "menu": "Account menu",
+    "page": "Account",
+    "signOut": "Sign out"
   },
   "invite": {
     "title": "Join MailOcean",
@@ -2156,5 +2161,78 @@
       "ramping": "Today {used} of {limit} sent: day {day} of the ramp, which adds 5 a day up to {max}.",
       "full": "Today {used} of {limit} sent."
     }
+  },
+  "filters": {
+    "applied": "Applied filters",
+    "remove": "Remove filter: {filter}",
+    "clear": "Clear filters",
+    "more": "Filters",
+    "moreCount": "Filters ({count})"
+  },
+  "error": {
+    "title": "This page did not load",
+    "description": "It may be a brief connection problem. Try again in a moment.",
+    "code": "Error code:",
+    "retry": "Try again"
+  },
+  "shell": {
+    "nav": "Main navigation",
+    "menu": "Menu",
+    "skipToContent": "Skip to content",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
+  },
+  "date": {
+    "pick": "Open calendar",
+    "pickTime": "Pick a time",
+    "clear": "Clear date",
+    "time": "Time",
+    "presets": "Quick picks",
+    "placeholder": {
+      "date": "e.g. 12/20/2026",
+      "datetime": "e.g. tomorrow 9:00",
+      "time": "e.g. 9:30"
+    },
+    "unreadable": {
+      "date": "Can’t read this date. Try 12/20/2026 or “tomorrow”.",
+      "datetime": "Can’t read this date. Try 12/20/2026 9:00 or “tomorrow 9”.",
+      "time": "Can’t read this time. Try 9:30 or 14."
+    }
+  },
+  "chart": {
+    "today": "today",
+    "partial": "Today is still running: the last bar is lighter.",
+    "todayRunning": "today (running)",
+    "running": "{day} (running)",
+    "week": "week of {day}",
+    "average": "average {value}",
+    "total": "Total in the period: {value}",
+    "readout": "{day}: {value}",
+    "keys": "Left and right arrows move between days, Home and End go to the first and last.",
+    "showTable": "Show table",
+    "hideTable": "Hide table",
+    "funnelShare": "{value} of leads",
+    "funnelStep": "{value} of the previous step",
+    "funnelDropped": "−{count}",
+    "funnelDroppedLabel": "{count, plural, one {# dropped} other {# dropped}} on the way"
+  },
+  "select": {
+    "placeholder": "Choose…",
+    "search": "Search",
+    "empty": "Nothing matches “{query}”.",
+    "none": "Nothing to choose from."
+  },
+  "field": {
+    "showPassword": "Show password"
+  },
+  "player": {
+    "play": "Play {name}",
+    "pause": "Pause {name}",
+    "position": "Position in {name}",
+    "valueText": "{at} of {total}",
+    "rate": "Playback speed: {rate}×",
+    "mute": "Mute",
+    "error": "The recording could not be played. Reload the page or download the file.",
+    "seekTo": "Play from {time}"
   }
 }

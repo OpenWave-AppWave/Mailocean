@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { Wordmark } from "@/components/wave-mark";
+import { GLYPHS, Wordmark } from "@/components/wave-mark";
 import { withoutQueryValues } from "@/lib/db";
 import { describeUnsubscribe } from "@/lib/sending";
 import { UnsubscribeButton } from "./unsubscribe-button";
@@ -15,7 +15,7 @@ export default async function UnsubscribePage({ params }: PageProps<"/u/[token]"
   const [target, t] = await Promise.all([withoutQueryValues(describeUnsubscribe(token)), getTranslations("unsubscribe")]);
   return (
     <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-6 p-6">
-      <Wordmark large className="justify-self-center" />
+      <Wordmark large name="mailocean" glyph={GLYPHS.mailocean} className="justify-self-center" />
       <section className="glass-panel grid gap-4 rounded-xl p-6 text-center">
         <h1 className="text-lg font-semibold">{t("title")}</h1>
         {target ? (

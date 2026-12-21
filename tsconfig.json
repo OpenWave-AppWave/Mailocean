@@ -31,5 +31,11 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    // shortcut: synced DS date controls need date-fns and react-day-picker, which MailOcean does not install; drop when a page uses DateField or the DS omits them for MailOcean.
+    "src/components/date-field.tsx",
+    "src/components/date-parse.ts",
+    "src/components/ui/calendar.tsx"
+  ]
 }

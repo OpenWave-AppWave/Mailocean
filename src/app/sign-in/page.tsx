@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { AuthLayout } from "@/components/auth-layout";
+import { GLYPHS, Wordmark } from "@/components/wave-mark";
 import { safeNext } from "@/lib/redirects";
 import { getSession } from "@/lib/session";
 import { smtpConfigured } from "@/lib/system-mail";
@@ -18,7 +19,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (session && !session.user.deactivatedAt) redirect(target);
   const [t, canReset] = await Promise.all([getTranslations("signIn"), smtpConfigured()]);
   return (
-    <AuthLayout title={t("title")} description={t("subtitle")}>
+    <AuthLayout brand={<Wordmark name="mailocean" glyph={GLYPHS.mailocean} />} title={t("title")} description={t("subtitle")}>
       <SignInForm next={target} canReset={canReset} />
     </AuthLayout>
   );
