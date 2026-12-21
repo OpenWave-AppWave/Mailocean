@@ -13,8 +13,8 @@ export default async function CampaignSettingsPage({ params }: PageProps<"/campa
   if (!data) notFound();
   return (
     <div className="grid gap-5">
-      <section aria-labelledby="settings" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h3 id="settings" className="text-base font-semibold">
+      <section aria-labelledby="settings" className="surface-panel grid gap-3 p-5">
+        <h3 id="settings" className="text-base font-medium">
           {t("settings.title")}
         </h3>
         <SettingsForm
@@ -24,8 +24,8 @@ export default async function CampaignSettingsPage({ params }: PageProps<"/campa
           defaultUnsubscribeText={DEFAULT_UNSUBSCRIBE_TEXT[locale === "en" ? "en" : "pl"]}
         />
       </section>
-      <section aria-labelledby="campaign-actions" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h3 id="campaign-actions" className="text-base font-semibold">
+      <section aria-labelledby="campaign-actions" className="surface-panel grid gap-4 p-5">
+        <h3 id="campaign-actions" className="text-base font-medium">
           {t("settings.actions")}
         </h3>
         <DuplicateCampaign campaignId={id} />

@@ -30,8 +30,8 @@ export function NewCampaignForm({ products }: { products: { id: string; name: st
   }
 
   return (
-    <form onSubmit={submit} aria-labelledby="new-campaign" className="glass-dense grid gap-3 rounded-lg p-5">
-      <h2 id="new-campaign" className="text-base font-semibold">
+    <form onSubmit={submit} aria-labelledby="new-campaign" className="surface-panel grid gap-3 p-5">
+      <h2 id="new-campaign" className="text-base font-medium">
         {t("campaigns.new")}
       </h2>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

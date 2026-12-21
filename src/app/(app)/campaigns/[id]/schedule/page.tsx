@@ -10,8 +10,8 @@ export default async function CampaignSchedulePage({ params }: PageProps<"/campa
   const [data, t] = await Promise.all([loadCampaign(id), getTranslations("campaigns.schedule")]);
   if (!data) notFound();
   return (
-    <section aria-labelledby="schedule" className="glass-dense grid gap-3 rounded-lg p-5">
-      <h3 id="schedule" className="text-base font-semibold">
+    <section aria-labelledby="schedule" className="surface-panel grid gap-3 p-5">
+      <h3 id="schedule" className="text-base font-medium">
         {t("title")}
       </h3>
       <ScheduleForm

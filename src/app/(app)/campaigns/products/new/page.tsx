@@ -11,8 +11,8 @@ export default async function NewProductPage() {
   await requireMember();
   const t = await getTranslations("campaigns.products");
   return (
-    <section aria-labelledby="product-title" className="glass-dense grid max-w-3xl gap-4 rounded-lg p-5">
-      <h2 id="product-title" className="text-base font-semibold">
+    <section aria-labelledby="product-title" className="surface-panel grid max-w-2xl gap-4 p-5">
+      <h2 id="product-title" className="text-base font-medium">
         {t("add")}
       </h2>
       <ProductForm productId={null} initial={{ name: "", description: "", url: "", benefits: "", leadMagnet: "", proof: "" }} />

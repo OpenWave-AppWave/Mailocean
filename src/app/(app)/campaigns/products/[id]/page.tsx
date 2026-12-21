@@ -19,8 +19,8 @@ export default async function ProductPage({ params }: PageProps<"/campaigns/prod
   const product = await getProduct(id);
   if (!product) notFound();
   return (
-    <section aria-labelledby="product-title" className="glass-dense grid max-w-3xl gap-4 rounded-lg p-5">
-      <h2 id="product-title" className="text-base font-semibold">
+    <section aria-labelledby="product-title" className="surface-panel grid max-w-2xl gap-4 p-5">
+      <h2 id="product-title" className="text-base font-medium">
         {product.name}
       </h2>
       <ProductForm

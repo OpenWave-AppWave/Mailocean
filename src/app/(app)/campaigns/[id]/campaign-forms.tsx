@@ -20,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -121,7 +122,7 @@ export function AudienceForm({ campaignId, options, initial, size }: { campaignI
         {options.lists.length === 0 && <p className="text-sm text-muted-foreground">{t("noLists")}</p>}
         {options.lists.map((l) => (
           <label key={l.id} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={values.listIds.includes(l.id)} onChange={(e) => toggle("listIds", l.id, e.target.checked)} />
+            <Checkbox className="size-4" checked={values.listIds.includes(l.id)} onChange={(e) => toggle("listIds", l.id, e.target.checked)} />
             {l.name} <span className="text-text-secondary tabular-nums">({t("listSize", { count: l.size })})</span>
           </label>
         ))}
@@ -184,9 +185,8 @@ function MailboxPicker({ mailboxes, selected, onChange }: { mailboxes: PickerMai
               return (
                 <div key={domain} role="group" aria-label={domain} className="grid gap-1.5">
                   <label className="flex items-start gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 accent-[var(--brand-ink)]"
+                    <Checkbox
+                      className="mt-0.5 size-4 shrink-0"
                       ref={(el) => {
                         if (el) el.indeterminate = on > 0 && on < boxes.length;
                       }}
@@ -208,10 +208,10 @@ function MailboxPicker({ mailboxes, selected, onChange }: { mailboxes: PickerMai
                       const state = m.paused ? "paused" : m.status === "ok" ? null : "broken";
                       return (
                         <label key={m.id} className="flex items-start gap-2 text-sm">
-                          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[var(--brand-ink)]" checked={chosen.has(m.id)} onChange={(e) => setMany([m.id], e.target.checked)} />
+                          <Checkbox className="mt-0.5 size-4 shrink-0" checked={chosen.has(m.id)} onChange={(e) => setMany([m.id], e.target.checked)} />
                           <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {m.email} <span className="text-text-secondary">· {t("perDay", { count: m.dailyLimit })}</span>
-                            {state && <span className="text-destructive"> · {t(state)}</span>}
+                            {m.email} <span className="ml-1.5 text-text-secondary">{t("perDay", { count: m.dailyLimit })}</span>
+                            {state && <span className="ml-1.5 text-destructive">{t(state)}</span>}
                           </span>
                         </label>
                       );
@@ -247,9 +247,8 @@ export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: s
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {DAYS.map((day) => (
             <label key={day} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-4 accent-[var(--brand-ink)]"
+              <Checkbox
+                className="size-4"
                 checked={values.sendDays.includes(day)}
                 onChange={(e) => setValues({ ...values, sendDays: e.target.checked ? [...values.sendDays, day] : values.sendDays.filter((d) => d !== day) })}
               />
@@ -286,11 +285,11 @@ export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: s
         className="max-w-32"
       />
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand-ink)]" checked={values.businessDays} onChange={(e) => setValues({ ...values, businessDays: e.target.checked })} />
+        <Checkbox className="mt-0.5 size-4" checked={values.businessDays} onChange={(e) => setValues({ ...values, businessDays: e.target.checked })} />
         {t("businessDays")}
       </label>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand-ink)]" checked={values.stopOnCompanyReply} onChange={(e) => setValues({ ...values, stopOnCompanyReply: e.target.checked })} />
+        <Checkbox className="mt-0.5 size-4" checked={values.stopOnCompanyReply} onChange={(e) => setValues({ ...values, stopOnCompanyReply: e.target.checked })} />
         {t("stopOnCompanyReply")}
       </label>
       <p className="text-xs text-muted-foreground">{t("stopOnReply")}</p>

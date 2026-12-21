@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Settings, X } from "lucide-react";
+import { Check, CircleAlert, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { MorphName } from "@/components/morph-name";
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LaunchControls } from "./campaign-forms";
@@ -77,23 +78,15 @@ export function CampaignHeader({
   // A chosen item moves focus to its field once the menu has closed (the open menu keeps focus inside).
   const chosen = useRef<string | null>(null);
   return (
-    <header data-campaign-header className="glass-float sticky top-16 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-2.5">
-      <h2 className="min-w-0 flex-1 basis-48 truncate text-base font-semibold">
+    <header data-campaign-header className="surface-float sticky top-14 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 lg:top-2">
+      <h2 className="min-w-0 flex-1 basis-48 truncate text-base font-medium">
         <MorphName name={`campaign-${id}`}>{name}</MorphName>
       </h2>
-      <span className={cn("inline-flex items-center gap-2 text-sm", status === "active" ? "font-medium text-success" : "text-text-secondary")}>
-        {status === "active" && (
-          <span aria-hidden="true" className="relative inline-flex size-2">
-            <span className="absolute inset-0 animate-live rounded-full bg-brand" />
-            <span className="relative size-2 rounded-full bg-brand" />
-          </span>
-        )}
-        {t(`status.${status}`)}
-      </span>
+      <Badge variant={status === "active" ? "success" : status === "paused" ? "warning" : "neutral"}>{t(`status.${status}`)}</Badge>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" size="sm" variant="secondary">
-            {readiness.ready ? <Check aria-hidden="true" className="text-success" /> : <CircleAlert aria-hidden="true" className="text-warning" />}
+            <span aria-hidden="true" className={cn("size-1.5 shrink-0", readiness.ready ? "bg-success" : "bg-warning")} />
             <span>
               {t("header.readiness")} <span className="tabular-nums">{t("header.count", { done: readiness.done, total: readiness.total })}</span>
             </span>
@@ -170,9 +163,9 @@ export function Stepper({ id, done }: { id: string; done: Partial<Record<StepNam
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
+                    "flex size-6 shrink-0 items-center justify-center border text-xs font-medium tabular-nums",
                     state === "current" && "border-primary bg-primary text-primary-foreground",
-                    state === "done" && "border-brand-ink text-brand-ink",
+                    state === "done" && "border-foreground text-foreground",
                     state === "todo" && "border-input text-muted-foreground",
                   )}
                 >
@@ -182,7 +175,7 @@ export function Stepper({ id, done }: { id: string; done: Partial<Record<StepNam
                 <span className="sr-only">({t(`state.${state}`)})</span>
               </>
             );
-            const style = "flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium md:min-h-9";
+            const style = "flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium md:min-h-9";
             return (
               <li key={step} className="flex items-center">
                 {i > 0 && <span aria-hidden="true" className="h-px w-3 bg-input sm:w-6" />}
@@ -203,9 +196,8 @@ export function Stepper({ id, done }: { id: string; done: Partial<Record<StepNam
       <Link
         href={`/campaigns/${id}/settings`}
         aria-current={segment === "settings" ? "page" : undefined}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-text-secondary hover:bg-accent hover:text-foreground aria-[current=page]:text-foreground md:min-h-9"
+        className="inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-text-secondary hover:bg-accent hover:text-foreground aria-[current=page]:text-foreground md:min-h-9"
       >
-        <Settings aria-hidden="true" className="size-4" />
         {t("settings")}
       </Link>
     </div>
@@ -224,7 +216,6 @@ export function StepNav({ id }: { id: string }) {
       {previous ? (
         <Button asChild variant="secondary">
           <Link href={`/campaigns/${id}/${previous}`}>
-            <ArrowLeft aria-hidden="true" />
             {t("back", { step: t(previous) })}
           </Link>
         </Button>
@@ -235,7 +226,6 @@ export function StepNav({ id }: { id: string }) {
         <Button asChild>
           <Link href={`/campaigns/${id}/${next}`}>
             {t("next", { step: t(next) })}
-            <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
       )}

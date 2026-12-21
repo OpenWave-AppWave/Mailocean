@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { EmptyState } from "@/components/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listSequenceTemplates } from "@/lib/campaigns";
 import { requireMember } from "@/lib/session";
@@ -13,12 +14,12 @@ export default async function TemplatesPage() {
   await requireMember();
   const [templates, t, format] = await Promise.all([listSequenceTemplates(), getTranslations("campaigns.templates"), getFormatter()]);
   return (
-    <section aria-labelledby="templates" className="glass-dense grid max-w-5xl gap-3 rounded-lg p-5">
-      <h2 id="templates" className="text-base font-semibold">
+    <section aria-labelledby="templates" className="grid max-w-work gap-3">
+      <h2 id="templates" className="text-base font-medium">
         {t("title")}
       </h2>
       {templates.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("empty")}</p>
+        <EmptyState title={t("empty")} headingLevel={3} />
       ) : (
         <Table>
           <TableHeader>
@@ -39,10 +40,10 @@ export default async function TemplatesPage() {
                   <div className="max-w-58 truncate">{tpl.name}</div>
                 </TableCell>
                 <TableCell className="hidden text-right tabular-nums @md:table-cell">{tpl.steps}</TableCell>
-                <TableCell className="hidden text-sm @xl:table-cell">
+                <TableCell className="hidden text-sm text-text-secondary @xl:table-cell">
                   <div className="max-w-42 truncate">{tpl.createdBy ?? "—"}</div>
                 </TableCell>
-                <TableCell className="hidden text-sm tabular-nums @lg:table-cell">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
+                <TableCell className="hidden text-sm text-text-secondary tabular-nums @lg:table-cell">{format.dateTime(tpl.createdAt, { dateStyle: "medium" })}</TableCell>
                 <TableCell className="text-right">
                   <DeleteTemplate id={tpl.id} name={tpl.name} />
                 </TableCell>

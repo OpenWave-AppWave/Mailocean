@@ -1,10 +1,14 @@
 import { cn } from "cn";
-import { ArrowDownRight, ArrowUpRight, Download } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CategoryBadge } from "@/components/category-badge";
+import { DeltaChip } from "@/components/delta-chip";
+import { Funnel } from "@/components/funnel";
+import { Gauge } from "@/components/gauge";
 import { SEGMENTS, type Range, type Scope, statsQuery, type StatsReport, type Totals } from "@/lib/stats";
 import { PauseMailbox } from "./pause-mailbox";
 import { StatsChart } from "./stats-chart";
@@ -12,10 +16,7 @@ import { StatsChart } from "./stats-chart";
 const rate = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 const pct = (value: number | null) => (value === null ? "—" : `${(value * 100).toFixed(value > 0 && value < 0.1 ? 1 : 0)}%`);
 
-/**
- * Small trend over the period (table rows, stat tiles): a line over an area that fades out towards the baseline.
- * The colour comes from `currentColor` (`text-chart-*`); a CSS mask makes the gradient, so no SVG ids are needed.
- */
+/** Small trend over the period (table rows, stat tiles): a rate over time is a line with no fill (DESIGN.md chart grammar). */
 function Sparkline({ values, className = "h-5 w-[72px] text-chart-2" }: { values: number[]; className?: string }) {
   if (values.length < 2 || values.every((v) => v === 0)) return <span className="text-xs text-muted-foreground">—</span>;
   const max = Math.max(...values);
@@ -24,12 +25,8 @@ function Sparkline({ values, className = "h-5 w-[72px] text-chart-2" }: { values
   const points = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 1 - (v / max) * (h - 2)).toFixed(1)}`).join(" ");
   return (
     <span aria-hidden className={cn("relative block", className)}>
-      {/* Masks work reliably on the outer <svg> box, not on shapes inside it: the area gets its own layer. */}
-      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 size-full [mask-image:linear-gradient(to_bottom,black,transparent)]">
-        <polygon points={`0,${h} ${points} ${w},${h}`} fill="currentColor" fillOpacity={0.3} />
-      </svg>
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-        <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="miter" strokeLinecap="square" vectorEffect="non-scaling-stroke" />
       </svg>
     </span>
   );
@@ -37,9 +34,9 @@ function Sparkline({ values, className = "h-5 w-[72px] text-chart-2" }: { values
 
 function Section({ id, title, action, children, className }: { id: string; title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section aria-labelledby={id} className={cn("glass-dense grid content-start gap-3 rounded-lg p-5", className)}>
+    <section aria-labelledby={id} className={cn("grid min-w-0 content-start gap-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="text-base font-semibold">
+        <h2 id={id} className="text-base font-medium">
           {title}
         </h2>
         {action}
@@ -61,8 +58,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
   const [t, format] = await Promise.all([getTranslations("stats"), getFormatter()]);
   const { totals: now, previous: before } = report;
   const csv = (table: string) => (
-    <a href={`/api/stats/${table}?${query}`} download className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary underline-offset-2 hover:text-foreground hover:underline">
-      <Download aria-hidden className="size-3.5" />
+    <a href={`/api/stats/${table}?${query}`} download className="text-xs font-medium text-text-secondary underline-offset-2 hover:text-foreground hover:underline">
       {t("csv.download")}
     </a>
   );
@@ -87,13 +83,15 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
     const change = (value - was) / was;
     if (Math.abs(change) < 0.005) return <span className="text-xs text-text-secondary">±0%</span>;
     const good = lowerIsBetter ? change < 0 : change > 0;
-    const Arrow = change > 0 ? ArrowUpRight : ArrowDownRight;
+    const shown = `${Math.round(Math.abs(change) * 100)}%`;
     return (
-      <span className={cn("inline-flex items-center gap-0.5 text-xs font-medium", good ? "text-success" : "text-destructive")}>
-        <Arrow aria-hidden className="size-3.5" />
-        <span className="sr-only">{change > 0 ? t("up") : t("down")} </span>
-        {Math.round(Math.abs(change) * 100)}%
-      </span>
+      <DeltaChip
+        direction={change > 0 ? "up" : "down"}
+        text={`${change > 0 ? "+" : "−"}${shown}`}
+        verdict={good ? "better" : "worse"}
+        verdictText={t(good ? "better" : "worse")}
+        sentence={`${change > 0 ? t("up") : t("down")} ${shown}, ${t(good ? "better" : "worse")}`}
+      />
     );
   };
   const funnel = [
@@ -104,21 +102,23 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
     ["meetings", report.funnel.meetings],
     ["won", report.funnel.won],
   ] as const;
-  const funnelMax = Math.max(1, ...funnel.map(([, v]) => v));
   const heat = new Map(report.heatmap.map((h) => [`${h.dow}-${h.hour}`, h.total]));
   const heatMax = Math.max(1, ...report.heatmap.map((h) => h.total));
   const days = [1, 2, 3, 4, 5, 6, 7];
 
   return (
-    <div className="grid gap-6 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+    <div className="grid gap-10 transition-opacity duration-150 group-has-[[data-pending]]/live:opacity-60">
       {report.alerts.length > 0 && (
-        <section aria-labelledby="stats-alerts" className="grid gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4">
-          <h2 id="stats-alerts" className="text-sm font-semibold text-warning">
+        <section aria-labelledby="stats-alerts" className="surface-panel grid gap-2 p-4">
+          <h2 id="stats-alerts" className="flex items-start gap-2 text-base font-medium">
+            <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
+              <span className="size-1.5 bg-warning" />
+            </span>
             {t("alerts.title")}
           </h2>
           <ul className="grid gap-2">
             {report.alerts.map((a, i) => (
-              <li key={i} className="flex animate-enter flex-wrap items-center justify-between gap-2 text-sm">
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 text-sm text-text-secondary">
                 <span>
                   {a.kind === "bounce_rate" && t("alerts.bounceRate", { rate: pct(a.rate), sent: a.sent })}
                   {a.kind === "reply_drop" && t("alerts.replyDrop", { now: pct(a.now), before: pct(a.before) })}
@@ -127,7 +127,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                   {a.kind === "dmarc_fail" && t("alerts.dmarcFail", { domain: a.domain, failed: a.failed, messages: a.messages })}
                 </span>
                 {a.kind === "dmarc_fail" && (
-                  <Link href={`/domains/${a.id}`} className="text-sm font-medium underline underline-offset-2">
+                  <Link href={`/domains/${a.id}`} className="text-sm font-medium text-foreground underline decoration-1 underline-offset-2">
                     {t("alerts.openDomain")}
                   </Link>
                 )}
@@ -143,25 +143,21 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {t("totals")}
         </h2>
         {/* Outcomes first and large, with their trend; the warning counts sit beside them, smaller. */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 @4xl/main:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
-          {tiles.slice(0, 3).map((tile, i) => (
-            <dl key={tile.key} className="glass-panel grid min-w-0 animate-enter grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2 rounded-lg p-4 sm:p-5" style={{ animationDelay: `${i * 40}ms` }}>
-              <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span aria-hidden className={cn("size-2 rounded-full", tile.key === "sent" ? "bg-chart-2" : "bg-chart-1")} />
+        <div className="grid grid-cols-2 gap-x-5 gap-y-8 @4xl/main:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,0.8fr)]">
+          {tiles.slice(0, 3).map((tile) => (
+            <dl key={tile.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(2.5rem,1fr)_auto] items-center gap-2">
+              <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span aria-hidden className={cn("size-1.5", tile.key === "sent" ? "bg-chart-2" : "bg-chart-1")} />
                 {t(`tiles.${tile.key}`)}
               </dt>
               <dd>{delta(tile.value, tile.was, tile.lowerIsBetter)}</dd>
-              <dd className="col-span-2 text-3xl leading-none font-semibold tracking-tight">
+              <dd className="col-span-2 text-3xl font-normal tabular-nums">
                 <AnimatedNumber value={tile.value} />
               </dd>
               <dd className="col-span-2 flex items-end self-stretch">
                 {tile.key === "positive" ? (
                   // Share of replies that were positive, as a bar under the number.
-                  <div className="w-full pb-1">
-                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full origin-left animate-tide-in rounded-full bg-linear-to-r from-chart-1/50 to-chart-1" style={{ width: `${(rate(now.positive, now.replied) ?? 0) * 100}%` }} />
-                    </div>
-                  </div>
+                  <Gauge value={now.positive} of={now.replied} className="mb-1 w-full" />
                 ) : (
                   <Sparkline values={report.series.map((p) => (tile.key === "sent" ? p.sent : p.replied))} className={cn("h-full max-h-16 min-h-10 w-full", tile.key === "sent" ? "text-chart-2" : "text-chart-1")} />
                 )}
@@ -169,12 +165,12 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               <dd className="col-span-2 text-xs text-text-secondary">{tile.note}</dd>
             </dl>
           ))}
-          <div className="grid min-w-0 gap-3 sm:gap-4">
-            {tiles.slice(3).map((tile, i) => (
-              <dl key={tile.key} className="glass-panel grid min-w-0 animate-enter content-center gap-1 rounded-lg px-4 py-4 sm:px-5" style={{ animationDelay: `${(i + 3) * 40}ms` }}>
-                <dt className="text-xs font-medium text-muted-foreground">{t(`tiles.${tile.key}`)}</dt>
+          <div className="grid min-w-0 content-start gap-5">
+            {tiles.slice(3).map((tile) => (
+              <dl key={tile.key} className="grid min-w-0 content-center gap-1">
+                <dt className="text-xs text-muted-foreground">{t(`tiles.${tile.key}`)}</dt>
                 <dd className="flex items-baseline gap-2">
-                  <AnimatedNumber value={tile.value} className={cn("text-xl font-semibold tracking-tight", tile.warn && "text-destructive")} />
+                  <AnimatedNumber value={tile.value} className={cn("text-2xl font-normal tabular-nums", tile.warn && "text-destructive")} />
                   {delta(tile.value, tile.was, tile.lowerIsBetter)}
                 </dd>
                 <dd className={tile.warn ? "text-xs font-medium text-destructive" : "text-xs text-text-secondary"}>{tile.note}</dd>
@@ -185,33 +181,22 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         <p className="text-xs text-text-secondary">{t("comparedWith", { days: range.days })}</p>
       </section>
 
-      <div className="grid gap-6 @4xl/main:grid-cols-[2fr_1fr]">
+      <div className="grid gap-10 @4xl/main:grid-cols-[2fr_1fr]">
         <Section id="stats-over-time" title={t("overTime")} action={csv("series")}>
           <StatsChart points={report.series} weekly={range.weekly} />
         </Section>
         <Section id="stats-funnel" title={t("funnel.title")}>
-          <ol className="grid gap-2">
-            {funnel.map(([key, value], i) => (
-              <li key={key} className="grid gap-1">
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span>{t(`funnel.${key}`)}</span>
-                  <span className="tabular-nums">
-                    {format.number(value)}
-                    {i > 0 && funnel[i - 1][1] > 0 && <span className="ml-1.5 text-xs text-text-secondary">{pct(value / funnel[i - 1][1])}</span>}
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full origin-left animate-tide-in rounded-full bg-linear-to-r from-chart-1/45 to-chart-1" style={{ width: `${(value / funnelMax) * 100}%`, animationDelay: `${i * 60}ms` }} />
-                </div>
-              </li>
-            ))}
-          </ol>
+          <Funnel
+            label={t("funnel.title")}
+            emptyNote={t("noActivity")}
+            stages={funnel.map(([key, value], i) => ({ key, label: t(`funnel.${key}`), count: value, tone: `stage${i + 1}` as "stage1" }))}
+          />
           {report.funnel.wonValue > 0 && <p className="text-sm text-text-secondary">{t("funnel.value", { value: format.number(report.funnel.wonValue, { style: "currency", currency: "PLN", maximumFractionDigits: 0 }) })}</p>}
         </Section>
       </div>
 
       {/* The heatmap needs about 25rem with its padding, more than a third of the widest page: it takes its own row. */}
-      <div className="grid gap-6 @2xl/main:grid-cols-2">
+      <div className="grid gap-10 @2xl/main:grid-cols-2">
         <Section id="stats-categories" title={t("categories")}>
           {report.categories.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noReplies")}</p>
@@ -227,7 +212,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           )}
         </Section>
         <Section id="stats-deliverability" title={t("deliverability.title")}>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             {(
               [
                 ["hard", now.bouncedHard],
@@ -237,15 +222,15 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               ] as const
             ).map(([key, value]) => (
               <div key={key} className="grid">
-                <dt className="text-xs text-text-secondary">{t(`deliverability.${key}`)}</dt>
-                <dd className="font-semibold tabular-nums">
+                <dt className="text-xs text-muted-foreground">{t(`deliverability.${key}`)}</dt>
+                <dd className="text-base tabular-nums">
                   {value} <span className="text-xs font-normal text-text-secondary">{pct(rate(value, now.sent))}</span>
                 </dd>
               </div>
             ))}
           </dl>
           {report.mailboxWarmup && (
-            <p className="text-sm">
+            <p className="text-sm text-text-secondary">
               {t("deliverability.warmup", {
                 inbox: pct(rate(report.mailboxWarmup.inbox, report.mailboxWarmup.inbox + report.mailboxWarmup.spam + report.mailboxWarmup.missing)),
                 spam: report.mailboxWarmup.spam,
@@ -254,7 +239,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
             </p>
           )}
           {report.risky.sent > 0 && (
-            <p className="text-sm">{t("deliverability.risky", { sent: report.risky.sent, bounced: report.risky.bounced, rate: pct(rate(report.risky.bounced, report.risky.sent)) })}</p>
+            <p className="text-sm text-text-secondary">{t("deliverability.risky", { sent: report.risky.sent, bounced: report.risky.bounced, rate: pct(rate(report.risky.bounced, report.risky.sent)) })}</p>
           )}
           <p className="text-xs text-text-secondary">{t("deliverability.note")}</p>
         </Section>
@@ -265,8 +250,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
               : t("timing.median", { time: report.medianHours < 48 ? t("timing.hours", { count: Math.round(report.medianHours) }) : t("timing.days", { count: Math.round(report.medianHours / 24) }) })}
           </p>
           {/* relative: the cells' absolutely placed sr-only labels stay inside the scroll box. */}
-          <div className="relative overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
-            <table className="text-[10px] text-text-secondary">
+          <div className="relative overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
+            <table className="text-xs text-muted-foreground">
               <caption className="sr-only">{t("timing.heatmap")}</caption>
               <thead>
                 <tr>
@@ -291,8 +276,8 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                       return (
                         <td key={h} className="p-[1px]">
                           <span
-                            title={`${t(`timing.dow.${d}`)} ${h}:00 · ${v}`}
-                            className="block size-3 rounded-[3px] bg-chart-1"
+                            title={t("timing.cell", { day: t(`timing.dow.${d}`), hour: h, count: v })}
+                            className="block size-3 bg-chart-1"
                             style={{ opacity: v === 0 ? 0.08 : 0.25 + (v / heatMax) * 0.75 }}
                           >
                             <span className="sr-only">{v}</span>
@@ -313,9 +298,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.variants.every((v) => v.sent === 0) ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[32rem] text-sm">
-                <thead className="text-left text-xs text-text-secondary">
+                <thead className="text-left text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--foreground)]">
                   <tr>
                     {["stepVariant", "sent", "replied", "replyRate", "positive"].map((k) => (
                       <th key={k} scope="col" className={th}>
@@ -330,9 +315,14 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                       <th scope="row" className="py-2 pr-3 text-left font-medium">
                         {t("variants.label", { step: v.step + 1, letter: String.fromCharCode(65 + v.position) })}
                         {v.winner && (
-                          <span className="ml-2 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success" title={t("variants.winnerHelp", { p: (v.pValue ?? 0).toFixed(3) })}>
-                            {t("variants.winner")}
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge variant="success" tabIndex={0} className="ml-2">
+                                {t("variants.winner")}
+                              </Badge>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("variants.winnerHelp", { p: (v.pValue ?? 0).toFixed(3) })}</TooltipContent>
+                          </Tooltip>
                         )}
                       </th>
                       <td className={td}>{v.sent}</td>
@@ -354,9 +344,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.campaigns.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[40rem] text-sm">
-                <thead className="text-xs text-text-secondary">
+                <thead className="text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--foreground)]">
                   <tr>
                     {["campaign", "trend", "sent", "contacted", "replied", "replyRate", "positive", "bounced"].map((k) => (
                       <th key={k} scope="col" className={th}>
@@ -367,7 +357,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                 </thead>
                 <tbody className="divide-y divide-border">
                   {report.campaigns.map((c) => (
-                    <tr key={c.id} className="transition-colors hover:bg-accent/40">
+                    <tr key={c.id} className="transition-colors duration-150 hover:bg-accent">
                       <th scope="row" className="py-2 pr-3 text-left font-medium">
                         <Link href={`/campaigns/${c.id}/stats`} className="block max-w-53 truncate hover:underline">
                           {c.name}
@@ -396,9 +386,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           {report.mailboxes.length === 0 ? (
             <p className="text-sm text-text-secondary">{t("noActivity")}</p>
           ) : (
-            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full min-w-[40rem] text-sm">
-                <thead className="text-xs text-text-secondary">
+                <thead className="text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--foreground)]">
                   <tr>
                     {["mailbox", "trend", "sent", "replied", "bounced", "bounceRate", "warmupInbox"].map((k) => (
                       <th key={k} scope="col" className={th}>
@@ -412,7 +402,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                     const bounceRate = rate(m.bounced, m.sent);
                     const placed = m.warmup ? m.warmup.inbox + m.warmup.spam + m.warmup.missing : 0;
                     return (
-                      <tr key={m.id} className="transition-colors hover:bg-accent/40">
+                      <tr key={m.id} className="transition-colors duration-150 hover:bg-accent">
                         <th scope="row" className="py-2 pr-3 text-left font-medium">
                           <Link href={`/mailboxes/${m.id}/stats`} className="block max-w-61 truncate hover:underline">
                             {m.email}
@@ -440,9 +430,9 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
         {report.members.length === 0 ? (
           <p className="text-sm text-text-secondary">{t("noActivity")}</p>
         ) : (
-          <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+          <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
             <table className="w-full min-w-[40rem] text-sm">
-              <thead className="text-xs text-text-secondary">
+              <thead className="text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--foreground)]">
                 <tr>
                   {["member", "sent", "contacted", "replied", "positive", "answers", "won"].map((k) => (
                     <th key={k} scope="col" className={th}>
@@ -476,16 +466,16 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
       </Section>
 
       <Section id="stats-segments" title={t("segments.heading")} action={csv("segments")}>
-        <div className="grid gap-6 @2xl/main:grid-cols-2">
+        <div className="grid gap-x-10 gap-y-8 @2xl/main:grid-cols-2">
           {SEGMENTS.map((segment) => (
             <div key={segment} className="grid min-w-0 content-start gap-2">
-              <h3 className="text-sm font-medium">{t(`segments.${segment}`)}</h3>
+              <h3 className="text-xs font-medium text-text-secondary">{t(`segments.${segment}`)}</h3>
               {report.segments[segment].length === 0 ? (
                 <p className="text-sm text-text-secondary">{t("noActivity")}</p>
               ) : (
-                <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+                <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
                   <table className="w-full text-sm">
-                    <thead className="text-xs text-text-secondary">
+                    <thead className="text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--foreground)]">
                       <tr>
                         <th scope="col" className={th}>
                           {t("segments.value")}
@@ -509,9 +499,7 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
                           <td className={td}>{g.contacted}</td>
                           <td className={td}>
                             <span className="inline-flex items-center justify-end gap-2">
-                              <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
-                                <span className="block h-full rounded-full bg-chart-1" style={{ width: `${(rate(g.replied, g.contacted) ?? 0) * 100}%` }} />
-                              </span>
+                              <Gauge value={g.replied} of={g.contacted} className="w-12" />
                               {pct(rate(g.replied, g.contacted))}
                             </span>
                           </td>
