@@ -2,6 +2,8 @@
 
 **English** | [Polski](README.pl.md)
 
+[![CI](https://github.com/OpenWave-AppWave/Mailocean/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenWave-AppWave/Mailocean/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/OpenWave-AppWave/Mailocean)](LICENSE)
+
 Open-source, self-hosted cold email outreach for small sales teams. Connect your own mailboxes, find leads, send personal multi-step sequences and work every reply from one shared inbox sorted by AI.
 
 It is part of the Ocean suite of apps and uses the shared Ocean design system (Sea Glass).
@@ -201,6 +203,28 @@ MailOcean supports this:
 - every message carries an unsubscribe link;
 - unsubscribes go to a global blocklist;
 - a sequence stops when the contact replies.
+
+## Project status
+
+MailOcean is under active development by the OpenWave-AppWave team. Versions follow Semantic Versioning; before 1.0.0 a
+minor version may change behaviour. Releases are listed on the [Releases](https://github.com/OpenWave-AppWave/Mailocean/releases) page and, from the first
+release on, in `CHANGELOG.md`.
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from the Conventional
+Commit titles of merged pull requests. A release pull request collects the changes since the last version; merging it
+tags the new version and writes `CHANGELOG.md`.
+
+## Contributing
+
+MailOcean is open source, not open contribution: you may use, modify and fork it under the MIT license, but it is
+developed by the OpenWave-AppWave team only, and pull requests from outside the team are closed without review. Report
+bugs and suggest features with the [issue forms](https://github.com/OpenWave-AppWave/Mailocean/issues/new/choose), and ask questions in
+[Discussions](https://github.com/OpenWave-AppWave/Mailocean/discussions). Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Reporting a vulnerability
+
+Report vulnerabilities privately through [private vulnerability reporting](https://github.com/OpenWave-AppWave/Mailocean/security/advisories/new), never in a
+public issue or discussion. We confirm receipt within 5 working days. Details: [SECURITY.md](.github/SECURITY.md).
 
 ## License
 
