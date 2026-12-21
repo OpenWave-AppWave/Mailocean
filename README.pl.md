@@ -2,6 +2,8 @@
 
 [English](README.md) | **Polski**
 
+[![CI](https://github.com/OpenWave-AppWave/Mailocean/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenWave-AppWave/Mailocean/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/OpenWave-AppWave/Mailocean)](LICENSE)
+
 Otwartoźródłowe narzędzie do cold mailingu dla małych zespołów sprzedaży, uruchamiane na własnym serwerze. Podłączasz własne skrzynki, szukasz leadów, wysyłasz osobiste sekwencje wielu wiadomości, a wszystkie odpowiedzi obsługujesz we wspólnej skrzynce posortowanej przez AI.
 
 Należy do pakietu aplikacji Ocean i korzysta ze wspólnego design systemu Ocean (Sea Glass).
@@ -201,6 +203,29 @@ MailOcean w tym pomaga:
 - każda wiadomość ma link do wypisu;
 - wypisy trafiają na wspólną listę blokad;
 - sekwencja zatrzymuje się, gdy kontakt odpowie.
+
+## Stan projektu
+
+MailOcean jest aktywnie rozwijany przez zespół OpenWave-AppWave. Wersje są numerowane według Semantic Versioning; przed
+wersją 1.0.0 wersja minor może zmieniać działanie. Wydania są opisane na stronie [Releases](https://github.com/OpenWave-AppWave/Mailocean/releases), a od
+pierwszego wydania także w `CHANGELOG.md`.
+
+Wydania przygotowuje [release-please](https://github.com/googleapis/release-please) na podstawie tytułów
+scalonych pull requestów, pisanych według Conventional Commits. Zmiany od ostatniej wersji trafiają do jednego pull
+requesta z wydaniem. Po jego scaleniu powstaje tag nowej wersji i wpis w `CHANGELOG.md`.
+
+## Współtworzenie
+
+MailOcean to projekt open source, ale nie open contribution: możesz go używać, zmieniać i forkować na licencji MIT, ale
+rozwija go wyłącznie zespół OpenWave-AppWave, a pull requesty spoza zespołu zamykamy bez przeglądu. Błędy zgłaszaj
+i funkcje proponuj przez [formularze zgłoszeń](https://github.com/OpenWave-AppWave/Mailocean/issues/new/choose), a pytania zadawaj w
+[Discussions](https://github.com/OpenWave-AppWave/Mailocean/discussions). Szczegóły (po angielsku): [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Zgłaszanie podatności
+
+Podatności zgłaszaj prywatnie przez [prywatne zgłaszanie podatności](https://github.com/OpenWave-AppWave/Mailocean/security/advisories/new), nigdy
+w publicznym zgłoszeniu ani dyskusji. Potwierdzamy otrzymanie zgłoszenia w ciągu 5 dni roboczych. Szczegóły (po
+angielsku): [SECURITY.md](.github/SECURITY.md).
 
 ## Licencja
 
