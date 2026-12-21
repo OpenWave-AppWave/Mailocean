@@ -74,7 +74,7 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await expect(page.getByLabel("Lead status")).toHaveValue("in_progress");
   const conversation = page.getByRole("region", { name: "Conversation" });
   await expect(conversation.getByRole("listitem")).toHaveCount(3);
-  await expect(conversation.getByText(`Us · ${member.name}`)).toBeVisible();
+  await expect(conversation.getByText(`${member.name} from our team`)).toBeVisible();
   await expect.poll(async () => (await inbox(recipient)).length).toBe(2);
   const answer = (await inbox(recipient))[1];
   expect(answer.subject).toBe(`Re: ${first.subject}`);
@@ -112,7 +112,7 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   await page.getByRole("link", { name: "Statistics", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/campaigns/${campaignId}/stats`));
   const results = page.getByRole("region", { name: "Steps and A/B variants" });
-  await expect(results.getByRole("row", { name: /Step 1 · A/ })).toContainText("100%");
+  await expect(results.getByRole("row", { name: /Step 1, variant A/ })).toContainText("100%");
   const totals = page.getByRole("region", { name: "Period summary" });
   await expect(totals.getByText("Replies", { exact: true }).locator("..")).toContainText("1");
   await expect(totals.getByText("Positive", { exact: true }).locator("..")).toContainText("1");
@@ -122,7 +122,8 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   const csv = await (await download).path();
   expect(readFileSync(csv, "utf8")).toMatch(/^\uFEFF"Step";"Variant";"Sent";"Replies";"Positive";"Winner"\r\n"1";"A";"1";"1";"1";"0"/);
   await page.goto("/");
-  await page.getByLabel("Period", { exact: true }).selectOption("7");
+  await page.getByLabel("Period", { exact: true }).click();
+  await page.getByRole("option", { name: "Last 7 days" }).click();
   await expect(page).toHaveURL(/days=7/);
   await expect(page.getByRole("region", { name: "Campaigns" }).getByRole("row", { name: new RegExp(`Odp ${r}`) })).toContainText("100%");
 });

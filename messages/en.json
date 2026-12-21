@@ -607,6 +607,10 @@
       "turnOff": "Turn off",
       "rowOn": "Turn on warm-up for {email}",
       "rowOff": "Turn off warm-up for {email}"
+    },
+    "teach": {
+      "new": "Type the address and we find the servers. Microsoft 365 connects with one sign-in.",
+      "import": "Paste or upload a CSV file with many mailboxes at once."
     }
   },
   "domains": {
@@ -667,6 +671,10 @@
       "reporters": "Reported by",
       "unknownSender": "unknown sender?",
       "help": "A server whose mail fails both SPF and DKIM is either a service you use that is not set up for this domain yet, or someone sending in your name. Reports are not authenticated: check an address with your provider before adding it to SPF."
+    },
+    "teach": {
+      "mailbox": "Add mailbox",
+      "mailboxHelp": "The mailbox's domain shows up here with its SPF, DKIM and DMARC results."
     }
   },
   "contacts": {
@@ -910,10 +918,10 @@
     "history": {
       "title": "Sent messages",
       "empty": "Nothing has been sent to this contact yet.",
-      "meta": "{campaign} · step {step} · {mailbox} · {date}",
+      "meta": "{campaign}, step {step}, sent from {mailbox} on {date}",
       "failed": "not sent ({error})",
       "body": "Show message",
-      "handMeta": "Reply by {member} · {mailbox} · {date}"
+      "handMeta": "Reply by {member} from {mailbox} on {date}"
     },
     "findLeads": "Find leads",
     "exportFiltered": "Export these",
@@ -941,6 +949,16 @@
       "unknown": "the server did not answer the check ({date})",
       "invalid": "address does not exist (checked {date})",
       "disposable": "disposable address (checked {date})"
+    },
+    "teach": {
+      "import": "A CSV file from Excel, a CRM or another tool; you match the columns in the wizard.",
+      "new": "One person typed in by hand: address, name, company.",
+      "find": "Search people in Apollo or businesses in Google Maps and add them to a list."
+    },
+    "facts": {
+      "added": "Added",
+      "timeZone": "Time zone",
+      "verification": "Address check"
     }
   },
   "campaigns": {
@@ -1151,8 +1169,8 @@
       "timeline": {
         "label": "Steps of the sequence",
         "start": "Day 0",
-        "after": "+{count, plural, one {# day} other {# days}} · day {day}",
-        "afterBusiness": "+{count, plural, one {# business day} other {# business days}} · business day {day}",
+        "after": "+{count, plural, one {# day} other {# days}} (day {day})",
+        "afterBusiness": "+{count, plural, one {# business day} other {# business days}} (business day {day})",
         "drag": "Drag to reorder (or use the arrow buttons)",
         "moved": "Step {from} moved to position {to}."
       }
@@ -1175,7 +1193,7 @@
       "selectShown": "Select shown",
       "clearAll": "Select none",
       "clearShown": "Unselect shown",
-      "selected": "{count, plural, =0 {No mailbox selected} one {# mailbox selected} other {# mailboxes selected}} · up to {perDay} emails a day",
+      "selected": "{count, plural, =0 {No mailbox selected} one {# mailbox selected} other {# mailboxes selected}}, up to {perDay} emails a day",
       "wholeDomain": "Whole domain {domain}",
       "noMatch": "No mailbox matches."
     },
@@ -1479,7 +1497,7 @@
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
     "block": "Block the address",
-    "fromMember": "Us · {name}",
+    "fromMember": "{name} from our team",
     "handledToast": "Marked as handled.",
     "unhandledToast": "Moved back to unhandled.",
     "back": "All replies",
@@ -1541,7 +1559,21 @@
     "greeting": "Hi, {name}",
     "emptyTitle": "Start with your first campaign",
     "emptyBody": "Connect a mailbox, add contacts and launch a campaign. Sends, replies and A/B results will show up here.",
-    "emptyAction": "Go to campaigns"
+    "emptyAction": "Go to campaigns",
+    "teach": {
+      "mailbox": {
+        "title": "Connect a mailbox",
+        "body": "The address your messages go out from. We check the connection and DNS."
+      },
+      "contacts": {
+        "title": "Import contacts",
+        "body": "A CSV file with addresses. Each address is checked before sending."
+      },
+      "campaign": {
+        "title": "Create a campaign",
+        "body": "Sequence steps, contacts and the mailbox you send from."
+      }
+    }
   },
   "crm": {
     "title": "CRM",
@@ -1553,7 +1585,7 @@
     "filter": "Whose",
     "everyone": "Everyone",
     "mine": "Mine",
-    "summary": "{open, plural, one {# open lead} other {# open leads}} · {pipeline} in the pipeline · {won} won",
+    "summary": "{open, plural, one {# open lead} other {# open leads}}, {pipeline} in the pipeline, {won} won",
     "empty": "No leads in the pipeline yet. Contacts arrive after positive replies or when you set a stage on the contact page.",
     "emptyStage": "Drag a card here.",
     "stages": {
@@ -1622,7 +1654,8 @@
     "removed": "{name} left the pipeline.",
     "formerOwner": "Previous (deactivated)",
     "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them.",
-    "asList": "Sort and filter as a list →"
+    "asList": "Sort and filter as a list →",
+    "journey": "Lead journey"
   },
   "integrations": {
     "title": "Integrations",
@@ -1984,7 +2017,7 @@
     "contactedNote": "{count, plural, one {# new contact} other {# new contacts}}",
     "ofContacted": "{rate} of new contacts",
     "ofReplies": "{rate} of replies",
-    "bounceNote": "{rate} of sent · {hard} hard, {soft} soft",
+    "bounceNote": "{rate} of sent: {hard} hard, {soft} soft",
     "unsubscribedNote": "link or reply",
     "new": "new",
     "up": "up",
@@ -2019,7 +2052,7 @@
       "soft": "Soft bounces",
       "failed": "Failed sends",
       "unsubscribed": "Unsubscribed",
-      "warmup": "Warm-up arrivals: {inbox} in the inbox · {spam} in spam · {missing} missing",
+      "warmup": "Warm-up arrivals: {inbox} in the inbox, {spam} in spam, {missing} missing",
       "note": "Spam complaints are not reported to senders by most providers, so they are not counted.",
       "risky": "To unconfirmed addresses (catch-all, unknown): {sent} sent, {bounced} bounced ({rate})."
     },
@@ -2030,6 +2063,7 @@
       "hours": "{count, plural, one {# hour} other {# hours}}",
       "days": "{count, plural, one {# day} other {# days}}",
       "heatmap": "Replies by weekday and hour (Warsaw time)",
+      "cell": "{day} {hour}:00: {count, plural, one {# reply} other {# replies}}",
       "day": "Day",
       "dow": {
         "1": "Mon",
@@ -2048,7 +2082,7 @@
       "replied": "Replies",
       "replyRate": "Reply rate",
       "positive": "Positive",
-      "label": "Step {step} · {letter}",
+      "label": "Step {step}, variant {letter}",
       "winner": "Winner",
       "winnerHelp": "Better than the other variants with p = {p}",
       "note": "A winner is marked when it beats the other variants of its step with at least 30 sends each and less than a 5% chance that the difference is luck."
@@ -2130,7 +2164,9 @@
       "value": "Group",
       "other": "Other or unknown"
     },
-    "filters": "Statistics period"
+    "filters": "Statistics period",
+    "better": "better",
+    "worse": "worse"
   },
   "guard": {
     "mail": {
