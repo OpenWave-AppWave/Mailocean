@@ -17,12 +17,12 @@ test("contact time zones, the mailbox ramp, DMARC setup and the verification key
   await page.getByLabel("Field value 1").fill("Germany");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: email })).toBeVisible();
-  await expect(page.getByText(/Time zone Europe\/Berlin \(from the country\)/)).toBeVisible();
+  await expect(page.getByText(/Europe\/Berlin \(from the country\), now/)).toBeVisible();
   await page.getByLabel("Time zone").selectOption("Asia/Tokyo");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Time zone Asia\/Tokyo \(set by hand\)/)).toBeVisible();
+  await expect(page.getByText(/Asia\/Tokyo \(set by hand\), now/)).toBeVisible();
   await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Tokyo");
   // The zone is not shown again among the free fields.
   await expect(page.getByLabel("Field value 2")).toHaveCount(0);

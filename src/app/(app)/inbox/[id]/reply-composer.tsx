@@ -3,7 +3,7 @@
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
-import { FileText, Sparkles } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -11,6 +11,7 @@ import { FormMessage } from "@/components/form-message";
 import { MediaThumb } from "@/components/media-thumb";
 import { Textarea } from "@/components/textarea";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { dismissValueAction } from "../actions";
 
 /**
@@ -91,10 +92,10 @@ export function ReplyComposer({
     <section
       aria-labelledby="composer-title"
       data-draft={body.trim() && body !== (value?.body ?? "") ? "" : undefined}
-      className="glass-dense grid min-w-0 grid-cols-1 gap-3 rounded-lg p-5"
+      className="surface-panel grid min-w-0 grid-cols-1 gap-3 p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="composer-title" className="text-base font-semibold">
+        <h2 id="composer-title" className="text-base font-medium">
           {value ? t("value.title") : t("title")}
         </h2>
         <p className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("route", { from, to })}</p>
@@ -112,17 +113,17 @@ export function ReplyComposer({
         className="resize-y text-base leading-6 md:text-sm"
       />
       {value && (value.image || value.attachment) && (
-        <div className="grid gap-3 rounded-md border border-border p-3">
+        <div className="grid gap-3 py-1">
           {value.image && (
             <label className="flex flex-wrap items-center gap-3 text-sm">
-              <input type="checkbox" checked={keep.image} onChange={(e) => setKeep({ ...keep, image: e.target.checked })} className="size-4 accent-[var(--brand-ink)]" />
+              <Checkbox checked={keep.image} onChange={(e) => setKeep({ ...keep, image: e.target.checked })} />
               <span className={keep.image ? "" : "text-text-secondary line-through"}>{t("value.withImage")}</span>
               <MediaThumb id={value.image.id} alt={value.image.alt} size={96} className={`transition-opacity ${keep.image ? "" : "opacity-40"}`} />
             </label>
           )}
           {value.attachment && (
             <label className="flex flex-wrap items-center gap-3 text-sm">
-              <input type="checkbox" checked={keep.attachment} onChange={(e) => setKeep({ ...keep, attachment: e.target.checked })} className="size-4 accent-[var(--brand-ink)]" />
+              <Checkbox checked={keep.attachment} onChange={(e) => setKeep({ ...keep, attachment: e.target.checked })} />
               <FileText aria-hidden="true" className="size-4 text-text-secondary" />
               <span className={keep.attachment ? "" : "text-text-secondary line-through"}>
                 {t("value.withPdf", { name: value.attachment.name, kb: Math.max(1, Math.round(value.attachment.size / 1024)) })}
@@ -132,10 +133,10 @@ export function ReplyComposer({
         </div>
       )}
       {otherRecipient && (
-        <div className="grid gap-2 rounded-md bg-warning/10 p-3 text-sm">
+        <div className="grid gap-2 text-sm">
           <p className="text-warning">{t("otherRecipient", { to, contact: contactEmail })}</p>
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="size-4 accent-[var(--brand-ink)]" />
+            <Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             {t("confirmRecipient", { to })}
           </label>
         </div>
@@ -150,7 +151,6 @@ export function ReplyComposer({
           </Button>
         ) : (
           <Button variant="secondary" pending={drafting} onClick={draft} disabled={sending}>
-            {!drafting && <Sparkles aria-hidden="true" />}
             {drafting ? t("drafting") : t("draft")}
           </Button>
         )}

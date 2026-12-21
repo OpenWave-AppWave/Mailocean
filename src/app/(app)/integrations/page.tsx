@@ -8,6 +8,9 @@ import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
 import { redirectUri } from "@/lib/microsoft";
 import { listModels } from "@/lib/openai";
 import { CopyField } from "@/components/copy-field";
+import { Facts } from "@/components/facts";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { HubspotForm } from "./hubspot-form";
@@ -15,9 +18,7 @@ import { SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
 import { verifierError } from "@/lib/verification";
 import type { SecretName } from "@/lib/app-secrets";
-import { Mail } from "lucide-react";
 import type { ReactNode } from "react";
-import { AppIcon } from "./app-icon";
 
 export async function generateMetadata(): Promise<Metadata> {
   await requireMember();
@@ -72,32 +73,32 @@ export default async function IntegrationsPage() {
   const hubspotOn = settings.row?.enabled && settings.configured && !problem;
 
   return (
-    <div className="grid max-w-3xl gap-6">
-      <div className="grid gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
-        <p className="text-sm text-text-secondary">{t("keys.intro")}</p>
+    <div className="grid max-w-work gap-10">
+      <div className="grid gap-4">
+        <PageHeader title={t("title")} description={t("keys.intro")} />
+        <nav aria-label={t("groups.nav")}>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {GROUPS.map((group) => (
+              <li key={group}>
+                <a href={`#${group}`} className="text-text-secondary underline decoration-1 underline-offset-4 transition-colors duration-150 hover:text-foreground">
+                  {t(`groups.${group}.title`)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
-      <nav aria-label={t("groups.nav")} className="flex flex-wrap gap-2">
-        {GROUPS.map((group) => (
-          <a key={group} href={`#${group}`} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/60 px-3 py-1.5 text-sm font-medium transition-colors duration-120 hover:border-ring/60 hover:bg-muted">
-            <GroupIcon group={group} />
-            {t(`groups.${group}.title`)}
-          </a>
-        ))}
-      </nav>
 
       <Group id="ai" title={t("groups.ai.title")} intro={t("groups.ai.intro")}>
         <ul className="grid gap-3">{card("openai")}</ul>
-        <section aria-labelledby="ai-model-title" className="grid gap-3 rounded-lg border border-border/70 p-4">
+        <section aria-labelledby="ai-model-title" className="grid gap-3 surface-panel p-4">
           <div className="grid gap-1">
-            <h3 id="ai-model-title" className="text-sm font-semibold">
+            <h3 id="ai-model-title" className="text-base font-medium">
               {t("model.title")}
             </h3>
             <p className="text-sm text-text-secondary">{t("model.intro")}</p>
-            <p className="text-sm">
-              {t("model.current", { model: model.model })}
-              {model.updatedAt && <span className="text-xs text-muted-foreground"> · {dated(model.updatedBy, model.updatedAt)}</span>}
-            </p>
+            <p className="text-sm">{t("model.current", { model: model.model })}</p>
+            {model.updatedAt && <p className="text-xs text-muted-foreground">{dated(model.updatedBy, model.updatedAt)}</p>}
           </div>
           {!openaiSet ? (
             <p className="text-sm text-text-secondary">{t("model.needsKey")}</p>
@@ -121,29 +122,24 @@ export default async function IntegrationsPage() {
         title="HubSpot"
         intro={t("intro")}
         status={
-          <span className={hubspotOn ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>
+          <Badge variant={hubspotOn ? "success" : problem ? "danger" : "neutral"}>
             {!settings.configured ? t("status.missing") : problem ? t(problem) : settings.row?.enabled ? t("status.on") : t("status.off")}
-          </span>
+          </Badge>
         }
       >
         <ul className="grid gap-3">{card("hubspot")}</ul>
         {!settings.configured && <p className="text-sm">{t("setup")}</p>}
         {settings.row && (
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            {(
+          <Facts
+            items={(
               [
                 ["lastSync", settings.row.lastSyncAt ? format.dateTime(settings.row.lastSyncAt, { dateStyle: "medium", timeStyle: "short" }) : "—"],
                 ["contacts", settings.links.contacts],
                 ["deals", settings.links.deals],
                 ["notes", settings.links.notes],
               ] as const
-            ).map(([key, value]) => (
-              <div key={key} className="rounded-md border border-border p-3">
-                <dt className="text-xs text-text-secondary">{t(`stats.${key}`)}</dt>
-                <dd className="font-semibold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
+            ).map(([key, value]) => ({ key, label: t(`stats.${key}`), value: <span className="tabular-nums">{value}</span> }))}
+          />
         )}
         {settings.row?.lastError && (
           <p role="alert" className="text-sm text-destructive">
@@ -151,6 +147,7 @@ export default async function IntegrationsPage() {
           </p>
         )}
         {pipeline && (
+          <div className="surface-panel p-4">
           <HubspotForm
             pipelines={pipelines}
             initial={{
@@ -159,6 +156,7 @@ export default async function IntegrationsPage() {
               stageMap: config.pipelineId === pipeline.id && config.stageMap ? { ...suggestStageMap(pipeline), ...config.stageMap } : suggestStageMap(pipeline),
             }}
           />
+          </div>
         )}
       </Group>
 
@@ -170,7 +168,7 @@ export default async function IntegrationsPage() {
       </Group>
 
       <Group id="microsoft" title={t("microsoft.title")} intro={t("microsoft.intro")}>
-        <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
+        <ol className="grid max-w-[68ch] list-decimal gap-1.5 pl-5 text-sm">
           {["1", "2", "3", "4", "5", "6"].map((step) => (
             <li key={step}>{t(`microsoft.steps.${step}`)}</li>
           ))}
@@ -187,14 +185,13 @@ export default async function IntegrationsPage() {
         title={t("smtp.title")}
         intro={t("smtp.intro")}
         status={
-          <span className={smtp ? "inline-flex items-center gap-1.5 text-xs font-medium text-success" : "text-xs text-text-secondary"}>
-            {smtp && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
-            {smtp ? t("smtp.on") : t("smtp.off")}
-          </span>
+          <Badge variant={smtp ? "success" : "neutral"}>{smtp ? t("smtp.on") : t("smtp.off")}</Badge>
         }
       >
         {smtp?.updatedAt && <p className="text-xs text-muted-foreground">{dated(smtp.updatedBy, smtp.updatedAt)}</p>}
-        <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+        <div className="surface-panel p-4">
+          <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+        </div>
       </Group>
     </div>
   );
@@ -203,33 +200,17 @@ export default async function IntegrationsPage() {
 // One section per purpose (UI polish after feature 025): each service sits next to the settings it unlocks.
 const GROUPS = ["ai", "leads", "crm", "deliverability", "microsoft", "mail"] as const;
 type GroupId = (typeof GROUPS)[number];
-const GROUP_APPS: Partial<Record<GroupId, string[]>> = { ai: ["openai"], leads: ["apollo", "apify"], crm: ["hubspot"], deliverability: ["millionverifier", "spamhaus"], microsoft: ["microsoft"] };
-
-/** The apps of a group as small overlapping logos; system mail has no app of its own. */
-function GroupIcon({ group, size = 18 }: { group: GroupId; size?: number }) {
-  const apps = GROUP_APPS[group];
-  if (!apps) return <Mail aria-hidden className="text-text-secondary" style={{ width: size, height: size }} />;
-  return (
-    <span aria-hidden className="flex -space-x-1.5">
-      {apps.map((app) => (
-        <AppIcon key={app} app={app} size={size} />
-      ))}
-    </span>
-  );
-}
-
 function Group({ id, title, intro, status, children }: { id: GroupId; title: string; intro: string; status?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="glass-dense grid scroll-mt-20 gap-4 rounded-lg p-5">
-      <div className="grid gap-1.5">
+    <section id={id} aria-labelledby={`${id}-title`} className="grid scroll-mt-20 gap-3">
+      <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <GroupIcon group={id} size={24} />
-          <h2 id={`${id}-title`} className="text-base font-semibold">
+          <h2 id={`${id}-title`} className="text-base font-medium">
             {title}
           </h2>
           {status}
         </div>
-        <p className="text-sm text-text-secondary">{intro}</p>
+        <p className="max-w-[68ch] text-sm text-text-secondary">{intro}</p>
       </div>
       {children}
     </section>

@@ -12,6 +12,7 @@ import { InviteForm } from "./invite-form";
 import { MemberActions } from "./member-actions";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("team"))("title") };
@@ -74,51 +75,43 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   );
 
   return (
-    <div className="grid gap-6">
+    <div className="grid max-w-work gap-10">
       <PageHeader title={t("team.title")} description={t("pageHeader.team")} />
 
-      <section aria-labelledby="invite-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <div className="grid gap-1">
-          <h2 id="invite-title" className="text-base font-semibold">
-            {t("team.invite.title")}
-          </h2>
-          <p className="text-sm text-text-secondary">{canEmail ? t("team.invite.helpMail") : t("team.invite.help")}</p>
-        </div>
+      <Panel
+        aria-labelledby="invite-title"
+        title={<span id="invite-title">{t("team.invite.title")}</span>}
+        description={canEmail ? t("team.invite.helpMail") : t("team.invite.help")}
+      >
         <InviteForm canEmail={canEmail} />
-      </section>
+      </Panel>
 
-      <section aria-labelledby="members-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="members-title" className="text-base font-semibold">
-          {t("team.members.title")}
-        </h2>
+      <Panel variant="plain" aria-labelledby="members-title" title={<span id="members-title">{t("team.members.title")}</span>}>
         {memberTable(active)}
-      </section>
+      </Panel>
 
       {deactivated.length > 0 && (
-        <section aria-labelledby="deactivated-title" className="glass-dense grid gap-3 rounded-lg p-5">
-          <div className="grid gap-1">
-            <h2 id="deactivated-title" className="text-base font-semibold">
-              {t("team.members.deactivatedTitle", { count: deactivated.length })}
-            </h2>
-            {shownDeactivated.length < deactivated.length && (
-              <p className="text-sm text-text-secondary">{t("team.members.deactivatedRecent", { shown: shownDeactivated.length, count: deactivated.length })}</p>
-            )}
-          </div>
+        <Panel
+          variant="plain"
+          aria-labelledby="deactivated-title"
+          title={<span id="deactivated-title">{t("team.members.deactivatedTitle", { count: deactivated.length })}</span>}
+          description={
+            shownDeactivated.length < deactivated.length ? t("team.members.deactivatedRecent", { shown: shownDeactivated.length, count: deactivated.length }) : undefined
+          }
+          bodyClassName="grid gap-3"
+        >
           {memberTable(shownDeactivated)}
           {shownDeactivated.length < deactivated.length && (
-            <Link href="/team?inactive=all" className="text-sm font-medium underline-offset-4 hover:underline">
+            <Link href="/team?inactive=all" className="justify-self-start text-sm font-medium underline-offset-4 hover:underline">
               {t("team.members.showAllDeactivated", { count: deactivated.length })}
             </Link>
           )}
-        </section>
+        </Panel>
       )}
 
-      <section aria-labelledby="invites-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="invites-title" className="text-base font-semibold">
-          {t("team.invites.title")}
-        </h2>
+      <Panel variant="plain" aria-labelledby="invites-title" title={<span id="invites-title">{t("team.invites.title")}</span>}>
         {team.invites.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("team.invites.empty")}</p>
+          <p className="text-sm text-text-secondary">{t("team.invites.empty")}</p>
         ) : (
           <Table>
             <TableHeader>
@@ -152,14 +145,11 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             </TableBody>
           </Table>
         )}
-      </section>
+      </Panel>
 
-      <section aria-labelledby="events-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="events-title" className="text-base font-semibold">
-          {t("team.events.title")}
-        </h2>
+      <Panel variant="plain" aria-labelledby="events-title" title={<span id="events-title">{t("team.events.title")}</span>}>
         {team.events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("team.events.empty")}</p>
+          <p className="text-sm text-text-secondary">{t("team.events.empty")}</p>
         ) : (
           <Table>
             <TableHeader>
@@ -194,7 +184,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             </TableBody>
           </Table>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

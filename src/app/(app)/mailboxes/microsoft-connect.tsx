@@ -34,9 +34,9 @@ export function MicrosoftConnect({ email, cap, configured, initialError, onBack 
     return (
       <div className="grid gap-3">
         <p className="font-medium">{email}</p>
-        <p className="rounded-md bg-muted p-3 text-sm">
+        <p className="text-sm text-text-secondary">
           {t("mailboxes.microsoft.notConfigured")}{" "}
-          <Link href="/integrations" className="font-medium underline underline-offset-2">
+          <Link href="/integrations" className="font-medium text-foreground underline decoration-1 underline-offset-2">
             {t("mailboxes.microsoft.toIntegrations")}
           </Link>
         </p>
@@ -69,7 +69,7 @@ export function MicrosoftConnect({ email, cap, configured, initialError, onBack 
         <Field id="ms-daily-limit" type="number" min={1} max={cap} required label={t("mailboxes.fields.dailyLimit")} help={t("mailboxes.fields.dailyLimitHelp", { cap })} value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} />
         <Field id="ms-interval" type="number" min={1} max={120} required label={t("mailboxes.fields.minInterval")} value={minInterval} onChange={(e) => setMinInterval(e.target.value)} />
       </div>
-      <p className="rounded-md bg-muted p-3 text-sm">{t("mailboxes.microsoft.smtpAuthHelp")}</p>
+      <p className="max-w-[68ch] text-sm text-text-secondary">{t("mailboxes.microsoft.smtpAuthHelp")}</p>
       <FormMessage error={error} />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" pending={pending}>
@@ -108,7 +108,7 @@ export function MicrosoftReconnect({ mailboxId, email, result }: { mailboxId: st
           <MicrosoftMark />
           {t("mailboxes.microsoft.reconnect")}
         </Button>
-        <span className="text-xs text-text-secondary">{t("mailboxes.microsoft.reconnectHelp")}</span>
+        <span className="text-xs text-muted-foreground">{t("mailboxes.microsoft.reconnectHelp")}</span>
       </div>
       {result === "ok" && <FormMessage success={t("mailboxes.microsoft.connected")} />}
       <FormMessage error={error} />

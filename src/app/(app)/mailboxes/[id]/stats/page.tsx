@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
 import { StatsPanel } from "@/components/stats/stats-panel";
 import { StatsRangeForm } from "@/components/stats/stats-range-form";
 import { withoutQueryValues } from "@/lib/db";
@@ -30,7 +31,9 @@ export default async function MailboxStatsPage({ params, searchParams }: PagePro
   return (
     <div className="group/live grid gap-5">
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-        <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight">{box.email}</h1>
+        <div className="min-w-0 flex-1">
+          <PageHeader title={box.email} />
+        </div>
         <StatsRangeForm {...rangeFormProps(range)} />
       </div>
       <MailboxTabs id={id} />

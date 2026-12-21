@@ -3,9 +3,11 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import { CategoryBadge } from "@/components/category-badge";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { withoutQueryValues } from "@/lib/db";
@@ -87,9 +89,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
       ),
       type: (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex h-5 items-center rounded-full border border-border px-2 text-xs font-medium whitespace-nowrap">
-            {m.type === "warmup" && m.warmupAnswer ? t("types.warmupAnswer") : t(`types.${m.type}`)}
-          </span>
+          <Badge variant="outline">{m.type === "warmup" && m.warmupAnswer ? t("types.warmupAnswer") : t(`types.${m.type}`)}</Badge>
           {m.type === "reply" && <CategoryBadge category={m.category} />}
         </span>
       ),
@@ -108,7 +108,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
       subject: m.subject || t("noSubject"),
       status: (
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[m.status]}`} />
+          <span aria-hidden className={`size-1.5 shrink-0 ${DOT[m.status]}`} />
           {m.status === "failed" && m.error ? t("statuses.failedReason", { error: m.error }) : t(`statuses.${m.status}`)}
         </span>
       ),
@@ -132,7 +132,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
 
   return (
     <div className="group/live grid min-w-0 gap-5">
-      <h1 className="truncate text-xl font-semibold tracking-tight">{box.email}</h1>
+      <PageHeader title={box.email} />
       <MailboxTabs id={id} />
       <LiveFilterForm className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap" aria-label={t("filters.label")}>
         <FilterSelect id="messages-direction" name="direction" label={t("filters.direction")} value={filter.direction} options={[["", t("filters.all")], ...MESSAGE_DIRECTIONS.map((d): [string, string] => [d, t(`filters.directions.${d}`)])]} />
@@ -146,13 +146,13 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
         />
         <FilterSelect id="messages-days" name="days" label={t("filters.period")} value={String(filter.days)} options={MESSAGE_PERIODS.map((d): [string, string] => [String(d), t("filters.lastDays", { count: d })])} />
         {filtered && (
-          <Link href={clear} className="pb-2 text-sm text-text-secondary underline-offset-2 hover:underline">
+          <Link href={clear} className="pb-2 text-sm text-text-secondary underline decoration-1 underline-offset-2 hover:text-foreground">
             {t("filters.clear")}
           </Link>
         )}
       </LiveFilterForm>
 
-      <section aria-labelledby="messages-count" className="@container glass-dense grid min-w-0 gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+      <section aria-labelledby="messages-count" className="@container grid min-w-0 gap-3 transition-opacity duration-150 group-has-[[data-pending]]/live:opacity-60">
         <h2 id="messages-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
           {t("count", { count: result.total })}
         </h2>
@@ -168,10 +168,10 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
         ) : (
           <>
             {/* The table needs 56rem; a narrower panel (phone, tablet, open sidebar) gets the list. */}
-            <div className="hidden overflow-x-auto rounded-md focus-visible:outline-2 @4xl:block" tabIndex={0}>
+            <div className="hidden overflow-x-auto focus-visible:outline-2 @4xl:block" tabIndex={0}>
               <table className="w-full min-w-[56rem] text-sm">
                 <caption className="sr-only">{t("caption")}</caption>
-                <thead className="text-xs text-text-secondary">
+                <thead className="text-xs text-text-secondary shadow-[inset_0_-1px_0_var(--foreground)]">
                   <tr>
                     {columns.map((c) => (
                       <th key={c} scope="col" className="px-3 py-2 text-left font-medium first:pl-0">

@@ -50,7 +50,7 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
         help={t("invite.passwordHelp")}
       />
       {error && <FormMessage error={error} />}
-      <Button pending={pending} type="submit">
+      <Button size="lg" pending={pending} type="submit">
         {pending ? t("invite.submitting") : t("invite.submit")}
       </Button>
     </form>

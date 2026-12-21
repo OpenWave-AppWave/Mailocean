@@ -17,8 +17,8 @@ export default async function MapsPage() {
   const t = await getTranslations("prospects.maps");
   if (!(await apifyConfigured())) {
     return (
-      <section aria-labelledby="maps-setup" className="glass-dense grid max-w-3xl gap-2 rounded-lg p-5">
-        <h2 id="maps-setup" className="text-base font-semibold">
+      <section aria-labelledby="maps-setup" className="surface-panel grid max-w-work gap-2 p-5">
+        <h2 id="maps-setup" className="text-base font-medium">
           {t("setupTitle")}
         </h2>
         <p className="text-sm text-text-secondary">{t("setup")}</p>

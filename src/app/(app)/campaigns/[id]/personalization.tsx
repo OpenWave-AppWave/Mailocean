@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { Gauge } from "@/components/gauge";
 import { Textarea } from "@/components/textarea";
 import {
   AlertDialog,
@@ -18,7 +19,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { estimateLinesAction, listLinesAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
 import { SectionError, useSavedForm } from "./save-bar";
@@ -136,9 +139,8 @@ export function Personalization({
             const locked = source !== "website" && !apify;
             return (
               <label key={source} className={`flex items-start gap-2 text-sm ${locked ? "text-text-secondary" : ""}`}>
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-[var(--brand-ink)]"
+                <Checkbox
+                  className="mt-0.5 size-4"
                   checked={sources.includes(source)}
                   disabled={locked}
                   onChange={(e) => settings.setValue({ prompt, sources: e.target.checked ? [...sources, source] : sources.filter((s) => s !== source) })}
@@ -205,12 +207,10 @@ export function Personalization({
       <div className="grid gap-3">
         <p role="status" className="text-sm tabular-nums">
           {t("progress", { ready, pending, failed, audience: data.audience })}
-          {data.spentUsd > 0 && <span className="text-text-secondary"> · {t("spent", { usd: data.spentUsd.toFixed(2) })}</span>}
+          {data.spentUsd > 0 && <span className="ml-2 text-text-secondary">{t("spent", { usd: data.spentUsd.toFixed(2) })}</span>}
         </p>
         {pending > 0 && (
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-            <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${Math.round(((ready + failed) / Math.max(1, ready + failed + pending)) * 100)}%` }} />
-          </div>
+          <Gauge value={ready + failed} of={ready + failed + pending} />
         )}
         <div className="flex flex-wrap gap-2" role="group" aria-label={t("filterLabel")}>
           {FILTERS.map((f) => (
@@ -262,13 +262,14 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
     <li className="grid gap-2 py-3 sm:grid-cols-[12rem_1fr]">
       <div className="min-w-0 text-sm">
         <p className="truncate font-medium">{name}</p>
-        <p className="truncate text-xs text-text-secondary">{row.company ? `${row.company} · ${row.email}` : row.email}</p>
+        {row.company && <p className="truncate text-xs text-text-secondary">{row.company}</p>}
+        <p className="truncate text-xs text-muted-foreground">{row.email}</p>
         {row.sources.length > 0 && (
           <p className="mt-1 flex flex-wrap gap-1">
             {row.sources.map((s) => (
-              <span key={s} className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium">
+              <Badge key={s} variant="outline">
                 {t(`sourceShort.${s}`)}
-              </span>
+              </Badge>
             ))}
           </p>
         )}
@@ -306,7 +307,7 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
                 {row.setBy === "member" && <span className="ml-2 text-xs text-text-secondary">{t("edited")}</span>}
               </p>
             ) : row.status === "pending" ? (
-              <p className="animate-pulse text-sm text-text-secondary">{t("waiting")}</p>
+              <p className="text-sm text-text-secondary">{t("waiting")}</p>
             ) : (
               <p className="text-sm text-warning">{lineError(row.error ?? "ai_failed")}</p>
             )}

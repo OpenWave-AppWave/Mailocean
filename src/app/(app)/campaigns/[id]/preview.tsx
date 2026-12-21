@@ -110,13 +110,15 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
       )}
       {rendered && (
         <div className="grid gap-4" aria-live="polite">
-          <p className="text-sm text-text-secondary">
-            {rendered.sender ? t("from", { name: rendered.sender.displayName, email: rendered.sender.email }) : t("noSender")} · {t("to", { email: rendered.contact.email })}
-          </p>
+          <div className="grid gap-0.5 text-sm text-text-secondary">
+            <p>{rendered.sender ? t("from", { name: rendered.sender.displayName, email: rendered.sender.email }) : t("noSender")}</p>
+            <p>{t("to", { email: rendered.contact.email })}</p>
+          </div>
           {rendered.steps.map((step, index) => (
-            <article key={step.id} className="grid gap-3 rounded-md border border-border p-4">
-              <h4 className="text-sm font-semibold">
-                {t("step", { number: index + 1 })} · {index === 0 ? t("atLaunch") : t("after", { count: step.delayDays })}
+            <article key={step.id} className="grid gap-3">
+              <h4 className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+                {t("step", { number: index + 1 })}{" "}
+                <span className="text-xs font-normal text-muted-foreground">{index === 0 ? t("atLaunch") : t("after", { count: step.delayDays })}</span>
               </h4>
               {step.variants.map((v, vi) => (
                 <div key={v.id} className="grid gap-1">
@@ -124,7 +126,7 @@ export function Preview({ campaignId, mailboxes }: { campaignId: string; mailbox
                   <p className="text-sm">
                     <span className="font-medium">{t("subject")}:</span> <WithGaps text={v.subject} />
                   </p>
-                  <div className="grid gap-3 rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  <div className="grid max-w-[68ch] gap-3 bg-muted p-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
                     <div>
                       <WithGaps text={v.body} />
                     </div>
@@ -214,7 +216,7 @@ export function LivePreview({
 
   return (
     <>
-      <h4 id="live-preview" className="text-sm font-semibold">
+      <h4 id="live-preview" className="text-base font-medium">
         {t("live.title")}
       </h4>
       <div className="grid gap-2">
@@ -241,10 +243,10 @@ export function LivePreview({
         <p className="text-sm text-muted-foreground">{t("live.loading")}</p>
       ) : (
         <article className="grid gap-2 text-sm">
-          <p className="text-xs font-medium text-text-secondary">
-            {t("step", { number: focus.step + 1 })}
-            {(steps[focus.step]?.variants.length ?? 0) > 1 && <> · {t("variant", { letter: LETTERS[focus.variant] })}</>} ·{" "}
-            {focus.step === 0 ? t("atLaunch") : t("after", { count: step.delayDays })}
+          <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            <span className="font-medium text-text-secondary">{t("step", { number: focus.step + 1 })}</span>{" "}
+            {(steps[focus.step]?.variants.length ?? 0) > 1 && <span>{t("variant", { letter: LETTERS[focus.variant] })} </span>}
+            <span>{focus.step === 0 ? t("atLaunch") : t("after", { count: step.delayDays })}</span>
           </p>
           <p className="text-xs text-text-secondary [overflow-wrap:anywhere]">
             {rendered?.result?.sender ? t("from", { name: rendered.result.sender.displayName, email: rendered.result.sender.email }) : t("noSender")}
@@ -252,7 +254,7 @@ export function LivePreview({
           <p>
             <span className="font-medium">{t("subject")}:</span> <WithGaps text={variant.subject} />
           </p>
-          <div className="grid gap-3 rounded-md border border-border bg-field p-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <div className="grid gap-3 bg-field p-3 whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--border)] [overflow-wrap:anywhere]">
             <div>
               <WithGaps text={variant.body} />
             </div>

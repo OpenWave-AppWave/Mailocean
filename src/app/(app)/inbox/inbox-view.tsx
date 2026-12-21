@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { MailOpen } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -8,7 +7,9 @@ import { CategoryBadge } from "@/components/category-badge";
 import { EmptyState } from "@/components/empty-state";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { REPLY_CATEGORIES } from "@/db/schema";
 import { campaignNames } from "@/lib/campaigns";
@@ -81,12 +82,12 @@ export async function InboxView({ query, selectedId, children }: { query: Record
               ))}
             </NativeSelect>
           </div>
-          <label className="flex h-9 items-center gap-2 text-sm">
-            <input type="checkbox" name="handled" value="1" defaultChecked={filter.showHandled} className="size-4 accent-[var(--brand-ink)]" />
+          <label className="flex h-8 items-center gap-2 text-sm">
+            <Checkbox name="handled" value="1" defaultChecked={filter.showHandled} />
             {t("filters.showHandled")}
           </label>
-          <label className="flex h-9 items-center gap-2 text-sm">
-            <input type="checkbox" name="value" value="1" defaultChecked={filter.valuePending} className="size-4 accent-[var(--brand-ink)]" />
+          <label className="flex h-8 items-center gap-2 text-sm">
+            <Checkbox name="value" value="1" defaultChecked={filter.valuePending} />
             {t("filters.valuePending")}
           </label>
         </LiveFilterForm>
@@ -97,7 +98,7 @@ export async function InboxView({ query, selectedId, children }: { query: Record
         <section
           aria-labelledby="replies-title"
           className={cn(
-            "glass-dense grid gap-1 rounded-lg p-2 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60 lg:sticky lg:top-18 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto",
+            "surface-panel grid py-1 transition-opacity duration-150 group-has-[[data-pending]]/live:opacity-60 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto",
             selectedId && "max-lg:hidden",
           )}
         >
@@ -118,32 +119,31 @@ export async function InboxView({ query, selectedId, children }: { query: Record
             />
           ) : (
             <ul className="grid">
-              {replies.map((r, i) => (
-                // A short cascade on a new view; capped so the last rows are not kept waiting.
-                <li key={r.id} className="animate-enter" style={{ animationDelay: `${Math.min(i, 12) * 16}ms` }}>
+              {replies.map((r) => (
+                <li key={r.id}>
                   <Link
                     href={`/inbox/${r.id}${qs}`}
                     data-reply-id={r.id}
                     aria-current={r.id === selectedId ? "page" : undefined}
-                    className="grid scroll-my-2 gap-1.5 rounded-md px-3 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 aria-[current=page]:bg-accent"
+                    className="relative grid scroll-my-2 gap-1.5 px-3 py-2.5 transition-colors duration-150 hover:bg-accent focus-visible:bg-accent aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-0 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:bg-foreground aria-[current=page]:[&_.reply-from]:font-medium"
                   >
                     <span className="flex min-w-0 items-center gap-3">
                       <BlobAvatar seed={r.fromEmail} label={r.fromName || r.fromEmail} />
                       <span className="grid min-w-0 flex-1">
                         <span className="flex min-w-0 items-baseline justify-between gap-2">
-                          <span className={r.handled ? "truncate text-sm text-text-secondary" : "flex min-w-0 items-center gap-2 text-sm font-semibold"}>
-                            {!r.handled && <span aria-hidden="true" className="size-1.5 shrink-0 animate-pop self-center rounded-full bg-brand" />}
+                          <span className={r.handled ? "reply-from truncate text-sm text-text-secondary" : "reply-from flex min-w-0 items-center gap-2 text-sm font-medium"}>
+                            {!r.handled && <span aria-hidden="true" className="size-1.5 shrink-0 self-center bg-brand-ink" />}
                             <span className="truncate">{r.fromName || r.fromEmail}</span>
                           </span>
-                          <span className="shrink-0 text-xs text-text-secondary tabular-nums">{format.dateTime(r.receivedAt, { dateStyle: "short", timeStyle: "short" })}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{format.dateTime(r.receivedAt, { dateStyle: "short", timeStyle: "short" })}</span>
                         </span>
-                        <span className="truncate text-xs text-muted-foreground">{[r.fromName && r.fromEmail, r.company, r.campaign].filter(Boolean).join(" · ")}</span>
+                        <span className="truncate text-xs text-muted-foreground">{[r.fromName && r.fromEmail, r.company, r.campaign].filter(Boolean).join(", ")}</span>
                       </span>
                     </span>
-                    <span className="truncate text-sm">{r.summary ?? r.subject}</span>
+                    <span className="truncate text-sm text-text-secondary">{r.summary ?? r.subject}</span>
                     {(r.valuePending || filter.kind === "reply" || !r.verified) && (
                       <span className="flex flex-wrap items-center gap-2">
-                        {r.valuePending && <span className="animate-pop rounded-full bg-brand/15 px-2 py-0.5 text-xs font-medium text-brand-ink">{t("valuePending")}</span>}
+                        {r.valuePending && <Badge variant="info">{t("valuePending")}</Badge>}
                         {filter.kind === "reply" && <CategoryBadge category={r.category} />}
                         {!r.verified && <span className="text-xs text-warning">{t("unverified")}</span>}
                       </span>
@@ -156,8 +156,7 @@ export async function InboxView({ query, selectedId, children }: { query: Record
         </section>
 
         {children ?? (
-          <div className="glass-panel hidden min-h-72 content-center justify-items-center gap-2 rounded-xl p-8 text-center lg:grid">
-            <MailOpen aria-hidden="true" strokeWidth={1.75} className="size-5 text-text-secondary" />
+          <div className="hidden min-h-72 content-center justify-items-center gap-1 p-8 text-center shadow-[inset_0_0_0_1px_var(--border)] lg:grid">
             <p className="text-sm font-medium">{t("pick")}</p>
             <p className="text-sm text-text-secondary">{t("pickHint")}</p>
           </div>

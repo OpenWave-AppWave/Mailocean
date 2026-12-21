@@ -6,6 +6,10 @@ import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
+import { STAGE_VARIANT } from "@/components/lead-stage";
+import { StagePath } from "@/components/stage-path";
+import { TimelineList } from "@/components/timeline-list";
+import { LEAD_STATUSES } from "@/db/schema";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
 import { Textarea } from "@/components/textarea";
@@ -66,8 +70,20 @@ export function LeadPanel(props: {
   const feedback = (part: "details" | "task" | "note") =>
     message?.part === part && <FormMessage error={message.error} success={message.success} />;
 
+  const journey = LEAD_STATUSES.filter((st): st is Exclude<(typeof LEAD_STATUSES)[number], "lost"> => st !== "lost");
+  const reached = journey.findIndex((st) => st === props.stage);
+
   return (
     <div className="grid gap-6">
+      {props.stage && (
+        <StagePath
+          label={t("journey")}
+          steps={journey.map((st) => ({ key: st, label: t(`stages.${st}`), tone: STAGE_VARIANT[st] }))}
+          // A lost lead's last step is not stored: the exit shows alone rather than a path it may not have taken.
+          current={props.stage === "lost" ? -1 : reached}
+          exit={props.stage === "lost" ? { label: t("stages.lost"), tone: "danger" } : undefined}
+        />
+      )}
       <form onSubmit={saveDetails} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <div className="grid gap-1.5">
           <Label htmlFor="lead-stage">{t("stage")}</Label>
@@ -102,15 +118,15 @@ export function LeadPanel(props: {
       {feedback("details")}
 
       <section aria-labelledby="lead-tasks" className="grid gap-3">
-        <h3 id="lead-tasks" className="text-sm font-semibold">
+        <h3 id="lead-tasks" className="text-base font-medium">
           {t("tasks")}
         </h3>
         {props.tasks.length > 0 && (
-          <ul className="grid gap-2">
+          <ul className="grid">
             {props.tasks.map((task) => {
               const overdue = !task.doneAt && task.dueOn < props.today;
               return (
-                <li key={task.id} className="flex items-center gap-3 rounded-md bg-muted/60 px-3 py-2 text-sm">
+                <li key={task.id} className="flex min-h-10 items-center gap-3 py-1 text-sm shadow-[inset_0_-1px_0_var(--border)]">
                   <TaskCheckbox taskId={task.id} done={task.doneAt !== null} label={t("taskDone", { title: task.title })} />
                   <span className={cn("min-w-0 flex-1 truncate", task.doneAt && "text-muted-foreground line-through")}>{task.title}</span>
                   <span className={cn("text-xs tabular-nums", overdue ? "font-medium text-destructive" : "text-text-secondary")}>
@@ -143,7 +159,7 @@ export function LeadPanel(props: {
       </section>
 
       <section aria-labelledby="lead-notes" className="grid gap-3">
-        <h3 id="lead-notes" className="text-sm font-semibold">
+        <h3 id="lead-notes" className="text-base font-medium">
           {t("notes")}
         </h3>
         <form onSubmit={saveNote} className="grid gap-3">
@@ -154,16 +170,17 @@ export function LeadPanel(props: {
         </form>
         {feedback("note")}
         {props.notes.length > 0 && (
-          <ul className="grid gap-2">
-            {props.notes.map((n) => (
-              <li key={n.id} className="grid gap-1 rounded-md bg-muted/60 p-3">
-                <p className="text-xs text-text-secondary">
-                  {n.author ?? "—"} · <span className="tabular-nums">{format.dateTime(n.at, { dateStyle: "medium", timeStyle: "short" })}</span>
-                </p>
-                <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
-              </li>
-            ))}
-          </ul>
+          <TimelineList
+            label={t("notes")}
+            items={props.notes.map((n) => ({
+              id: n.id,
+              at: n.at.toISOString(),
+              time: format.dateTime(n.at, { dateStyle: "medium", timeStyle: "short" }),
+              marker: "note" as const,
+              title: n.author ?? "—",
+              comment: n.body,
+            }))}
+          />
         )}
       </section>
     </div>

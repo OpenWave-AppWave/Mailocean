@@ -20,7 +20,7 @@ test("an invite creates exactly one account and signs the invitee in", async ({ 
   await invitee.goto(link);
   await expect(invitee.getByLabel("Email")).toHaveValue(email);
   await invitee.getByLabel("Full name").fill("Jan Invitee");
-  await invitee.getByLabel("Password").fill(newPassword());
+  await invitee.getByLabel("Password", { exact: true }).fill(newPassword());
   await invitee.getByRole("button", { name: "Create account" }).click();
   await expect(invitee.getByRole("heading", { name: "Hi, Jan Invitee" })).toBeVisible();
 

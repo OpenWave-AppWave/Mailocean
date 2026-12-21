@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Field } from "@/components/field";
-import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/textarea";
 import type { SettingsInput } from "./actions";
 
 export type SettingsValues = { [K in keyof SettingsInput]: string };
@@ -48,20 +48,7 @@ export function SettingsFields({
         <Field id="dailyLimit" type="number" inputMode="numeric" min={1} max={cap} label={t("dailyLimit")} help={t("dailyLimitHelp", { cap })} required {...bind("dailyLimit")} />
         <Field id="minIntervalMinutes" type="number" inputMode="numeric" min={1} max={120} label={t("minInterval")} required {...bind("minIntervalMinutes")} />
       </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="signature">{t("signature")}</Label>
-        <textarea
-          id="signature"
-          rows={4}
-          maxLength={2000}
-          aria-describedby="signature-help"
-          className="rounded-md border border-input bg-field px-3 py-2 text-sm"
-          {...bind("signature")}
-        />
-        <p id="signature-help" className="text-xs text-muted-foreground">
-          {t("signatureHelp")}
-        </p>
-      </div>
+      <Textarea id="signature" label={t("signature")} help={t("signatureHelp")} rows={4} maxLength={2000} {...bind("signature")} />
     </div>
   );
 }

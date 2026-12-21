@@ -122,7 +122,7 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   const audience = page.getByRole("region", { name: "Recipients and mailboxes" });
   await audience.getByLabel("Find mailboxes").fill(r);
   await audience.getByLabel(`Whole domain ${domain}`).check();
-  await expect(audience.getByText(/^2 mailboxes selected · up to \d+ emails a day$/)).toBeVisible();
+  await expect(audience.getByText(/^2 mailboxes selected, up to \d+ emails a day$/)).toBeVisible();
   await audience.getByLabel(`b.${r}@${domain}`).uncheck();
   await expect(audience.getByText(/^1 mailbox selected/)).toBeVisible();
   await expect(audience.getByLabel(`Whole domain ${domain}`)).not.toBeChecked();
@@ -134,7 +134,7 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   await page.getByRole("link", { name: `b.${r}@${domain}` }).click();
   const campaigns = page.getByRole("region", { name: "Campaigns" });
   await expect(campaigns.getByText("Not in any campaign yet.")).toBeVisible();
-  await campaigns.getByLabel("Add to campaign").selectOption({ label: `${name} · Draft` });
+  await campaigns.getByLabel("Add to campaign").selectOption({ label: `${name} (Draft)` });
   await campaigns.getByRole("button", { name: "Add" }).click();
   await expect(campaigns.getByRole("link", { name })).toBeVisible();
 

@@ -10,11 +10,11 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   await smtp.getByLabel("SMTP server").fill("greenmail");
   await smtp.getByLabel("Port").fill("3465");
   await smtp.getByLabel("Login").fill("jan");
-  await smtp.getByLabel("Password").fill("wrong-password-123");
+  await smtp.getByLabel("Password", { exact: true }).fill("wrong-password-123");
   await smtp.getByLabel("Sender address").fill("no-reply@mailocean.test");
   await smtp.getByRole("button", { name: "Test and save" }).click();
   await expect(smtp.getByText(/^Not saved: wrong login or password/)).toBeVisible();
-  await smtp.getByLabel("Password").fill("greenmail-pass-123");
+  await smtp.getByLabel("Password", { exact: true }).fill("greenmail-pass-123");
   await smtp.getByRole("button", { name: "Test and save" }).click();
   await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();

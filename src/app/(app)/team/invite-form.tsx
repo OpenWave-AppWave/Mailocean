@@ -25,7 +25,7 @@ export function InviteForm({ canEmail }: { canEmail: boolean }) {
         {canEmail && <input type="hidden" name="send" value="on" />}
       </form>
       {state.link && state.expiresAt && (
-        <div className="grid gap-2 rounded-lg bg-muted p-4" role="status">
+        <div className="grid gap-2 bg-muted p-4" role="status">
           <p className="text-sm font-medium">{t("team.invite.created", { email: state.email ?? "" })}</p>
           {state.mailed && <p className="text-sm text-success">{t("team.invite.mailed", { email: state.email ?? "" })}</p>}
           {state.mailError && (

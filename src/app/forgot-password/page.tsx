@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthLayout } from "@/components/auth-layout";
+import { GLYPHS, Wordmark } from "@/components/wave-mark";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/session";
 import { smtpConfigured } from "@/lib/system-mail";
@@ -17,7 +18,7 @@ export default async function ForgotPasswordPage() {
   if (session && !session.user.deactivatedAt) redirect("/account");
   if (!configured) {
     return (
-      <AuthLayout title={t("title")} description={t("notConfigured")}>
+      <AuthLayout brand={<Wordmark name="mailocean" glyph={GLYPHS.mailocean} />} title={t("title")} description={t("notConfigured")}>
         <Link href="/sign-in" className={buttonVariants({ variant: "secondary" })}>
           {t("toSignIn")}
         </Link>
@@ -25,7 +26,7 @@ export default async function ForgotPasswordPage() {
     );
   }
   return (
-    <AuthLayout title={t("title")} description={t("subtitle")}>
+    <AuthLayout brand={<Wordmark name="mailocean" glyph={GLYPHS.mailocean} />} title={t("title")} description={t("subtitle")}>
       <ForgotForm />
     </AuthLayout>
   );

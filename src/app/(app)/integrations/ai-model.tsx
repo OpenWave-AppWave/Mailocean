@@ -7,9 +7,9 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 /** Picks the OpenAI model every AI feature uses; the server tests it before switching. */
 export function AiModelForm({ current, models }: { current: string; models: string[] }) {
@@ -39,13 +39,7 @@ export function AiModelForm({ current, models }: { current: string; models: stri
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="ai-model">{t("label")}</Label>
-          <NativeSelect id="ai-model" value={model} onChange={(e) => setModel(e.target.value)} className="min-w-[min(16rem,100%)]">
-            {options.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select id="ai-model" value={model} onValueChange={setModel} className="min-w-[min(16rem,100%)] font-mono" options={options.map((m) => ({ value: m, label: m }))} />
         </div>
         <Button type="submit" pending={pending} disabled={model === current}>
           {t("save")}

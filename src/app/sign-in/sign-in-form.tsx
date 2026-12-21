@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
+import { hitClass } from "@/components/ui/control";
 import { authClient } from "@/lib/auth-client";
 
 export function SignInForm({ next, canReset }: { next: string; canReset: boolean }) {
@@ -40,13 +42,23 @@ export function SignInForm({ next, canReset }: { next: string; canReset: boolean
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <Field id="email" name="email" type="email" autoComplete="username" required maxLength={254} label={t("common.email")} />
-      <Field id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} label={t("common.password")} />
+      <Field
+        id="password"
+        name="password"
+        type="password"
+        reveal
+        autoComplete="current-password"
+        required
+        maxLength={128}
+        label={t("common.password")}
+      />
       {error && <FormMessage error={error} />}
-      <Button pending={pending} type="submit">
-        {pending ? t("signIn.submitting") : t("signIn.submit")}
+      <Button size="lg" pending={pending} pendingLabel={t("signIn.submitting")} type="submit">
+        {t("signIn.submit")}
       </Button>
+      {/* After the button, so Tab goes from the email straight to the password (WCAG 2.4.3). */}
       {canReset && (
-        <Link href="/forgot-password" className="justify-self-center text-sm text-text-secondary underline-offset-2 hover:underline">
+        <Link href="/forgot-password" className={cn(hitClass, "justify-self-center text-sm text-text-secondary underline-offset-4 hover:text-foreground hover:underline")}>
           {t("signIn.forgot")}
         </Link>
       )}

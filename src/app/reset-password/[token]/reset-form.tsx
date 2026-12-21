@@ -50,7 +50,7 @@ export function ResetForm({ token, email }: { token: string; email: string }) {
       />
       <Field id="repeat" name="repeat" type="password" autoComplete="new-password" required minLength={12} maxLength={128} label={t("passwordReset.repeat")} />
       {error && <FormMessage error={error} />}
-      <Button pending={pending} type="submit">
+      <Button size="lg" pending={pending} type="submit">
         {pending ? t("passwordReset.saving") : t("passwordReset.save")}
       </Button>
     </form>

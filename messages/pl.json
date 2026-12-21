@@ -41,7 +41,9 @@
     "you": "Ty",
     "required": "wymagane",
     "skipToContent": "Przejdź do treści",
-    "loading": "Ładowanie…"
+    "loading": "Ładowanie…",
+    "close": "Zamknij",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie."
   },
   "toast": {
     "label": "Powiadomienia",
@@ -249,7 +251,10 @@
     "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
     "changePassword": "Zmień hasło",
     "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
-    "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach."
+    "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
+    "menu": "Menu konta",
+    "page": "Konto",
+    "signOut": "Wyloguj"
   },
   "invite": {
     "title": "Dołącz do MailOcean",
@@ -602,6 +607,10 @@
       "turnOff": "Wyłącz",
       "rowOn": "Włącz rozgrzewkę dla {email}",
       "rowOff": "Wyłącz rozgrzewkę dla {email}"
+    },
+    "teach": {
+      "new": "Wpisz adres, a my znajdziemy serwery. Microsoft 365 łączysz jednym logowaniem.",
+      "import": "Wklej albo wgraj plik CSV z wieloma skrzynkami naraz."
     }
   },
   "domains": {
@@ -662,6 +671,10 @@
       "reporters": "Zgłosił",
       "unknownSender": "obcy nadawca?",
       "help": "Serwer, którego poczta nie przechodzi ani SPF, ani DKIM, to usługa, której jeszcze nie skonfigurowano dla tej domeny, albo ktoś, kto podszywa się pod domenę. Raporty nie są uwierzytelnione: zanim dodasz adres do SPF, sprawdź go u swojego dostawcy."
+    },
+    "teach": {
+      "mailbox": "Dodaj skrzynkę",
+      "mailboxHelp": "Domena skrzynki trafi tutaj razem z wynikami SPF, DKIM i DMARC."
     }
   },
   "contacts": {
@@ -684,8 +697,8 @@
     "customValue": "Wartość pola {n}",
     "removeField": "Usuń",
     "addField": "Dodaj pole",
-    "addedBy": "Dodany {date} przez {name}",
-    "addedFromImport": "Dodany {date} przez {name} z importu {file}",
+    "addedBy": "{date}, przez {name}",
+    "addedFromImport": "{date}, przez {name}, z importu {file}",
     "tabs": {
       "label": "Sekcje kontaktów",
       "contacts": "Kontakty",
@@ -905,10 +918,10 @@
     "history": {
       "title": "Wysłane wiadomości",
       "empty": "Do tego kontaktu nic jeszcze nie wysłano.",
-      "meta": "{campaign} · krok {step} · {mailbox} · {date}",
+      "meta": "{campaign}, krok {step}, wysłane ze skrzynki {mailbox} {date}",
       "failed": "nie wysłano ({error})",
       "body": "Pokaż treść",
-      "handMeta": "Odpowiedź od {member} · {mailbox} · {date}"
+      "handMeta": "Odpowiedź od {member} ze skrzynki {mailbox} {date}"
     },
     "findLeads": "Znajdź leady",
     "exportFiltered": "Eksportuj te",
@@ -927,15 +940,25 @@
       "label": "Strefa czasowa",
       "automatic": "Automatycznie (z kraju)",
       "help": "Godziny wysyłki kampanii liczą się w tej strefie. Automatycznie: z kraju i stanu, a bez nich strefa kampanii.",
-      "known": "Strefa {zone} ({source, select, manual {ustawiona ręcznie} region {ze stanu} other {z kraju}}), u kontaktu jest {time}",
-      "unknown": "Strefa nieznana: obowiązuje strefa kampanii"
+      "known": "{zone} ({source, select, manual {ustawiona ręcznie} region {ze stanu} other {z kraju}}), u kontaktu jest {time}",
+      "unknown": "Nieznana: obowiązuje strefa kampanii"
     },
     "verification": {
-      "ok": "adres zweryfikowany {date}",
-      "catch_all": "domena catch-all (sprawdzono {date}): adresu nie da się potwierdzić",
-      "unknown": "serwer nie odpowiedział na weryfikację ({date})",
-      "invalid": "adres nie istnieje (sprawdzono {date})",
-      "disposable": "adres jednorazowy (sprawdzono {date})"
+      "ok": "Zweryfikowany {date}",
+      "catch_all": "Domena catch-all (sprawdzono {date}): adresu nie da się potwierdzić",
+      "unknown": "Serwer nie odpowiedział na weryfikację ({date})",
+      "invalid": "Adres nie istnieje (sprawdzono {date})",
+      "disposable": "Adres jednorazowy (sprawdzono {date})"
+    },
+    "teach": {
+      "import": "Plik CSV z Excela, CRM albo innego narzędzia; kolumny dopasujesz w kreatorze.",
+      "new": "Jedna osoba wpisana ręcznie: adres, imię, firma.",
+      "find": "Szukaj ludzi w Apollo albo firm w Mapach Google i dodaj ich do listy."
+    },
+    "facts": {
+      "added": "Dodany",
+      "timeZone": "Strefa czasowa",
+      "verification": "Weryfikacja adresu"
     }
   },
   "campaigns": {
@@ -1146,8 +1169,8 @@
       "timeline": {
         "label": "Kroki sekwencji",
         "start": "Dzień 0",
-        "after": "+{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}} · dzień {day}",
-        "afterBusiness": "+{count, plural, one {# dzień roboczy} few {# dni robocze} many {# dni roboczych} other {# dnia roboczego}} · dzień roboczy {day}",
+        "after": "+{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}} (dzień {day})",
+        "afterBusiness": "+{count, plural, one {# dzień roboczy} few {# dni robocze} many {# dni roboczych} other {# dnia roboczego}} (dzień roboczy {day})",
         "drag": "Przeciągnij, aby zmienić kolejność (albo użyj strzałek)",
         "moved": "Krok {from} przeniesiony na pozycję {to}."
       }
@@ -1170,7 +1193,7 @@
       "selectShown": "Zaznacz widoczne",
       "clearAll": "Odznacz wszystkie",
       "clearShown": "Odznacz widoczne",
-      "selected": "{count, plural, =0 {Nie wybrano skrzynek} one {Wybrano # skrzynkę} few {Wybrano # skrzynki} many {Wybrano # skrzynek} other {Wybrano # skrzynki}} · do {perDay} maili dziennie",
+      "selected": "{count, plural, =0 {Nie wybrano skrzynek} one {Wybrano # skrzynkę} few {Wybrano # skrzynki} many {Wybrano # skrzynek} other {Wybrano # skrzynki}}, do {perDay} maili dziennie",
       "wholeDomain": "Cała domena {domain}",
       "noMatch": "Żadna skrzynka nie pasuje."
     },
@@ -1474,7 +1497,7 @@
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres",
-    "fromMember": "My · {name}",
+    "fromMember": "{name} z naszego zespołu",
     "handledToast": "Oznaczono jako obsłużone.",
     "unhandledToast": "Przywrócono do nieobsłużonych.",
     "back": "Wszystkie odpowiedzi",
@@ -1536,7 +1559,21 @@
     "greeting": "Cześć, {name}",
     "emptyTitle": "Zacznij od pierwszej kampanii",
     "emptyBody": "Podłącz skrzynkę, dodaj kontakty i uruchom kampanię. Tutaj zobaczysz wysyłki, odpowiedzi i wyniki testów A/B.",
-    "emptyAction": "Przejdź do kampanii"
+    "emptyAction": "Przejdź do kampanii",
+    "teach": {
+      "mailbox": {
+        "title": "Podłącz skrzynkę",
+        "body": "Adres, z którego wyjdą wiadomości. Sprawdzimy połączenie i DNS."
+      },
+      "contacts": {
+        "title": "Zaimportuj kontakty",
+        "body": "Plik CSV z adresami. Każdy adres sprawdzimy przed wysyłką."
+      },
+      "campaign": {
+        "title": "Utwórz kampanię",
+        "body": "Kroki sekwencji, kontakty i skrzynka, z której wysyłasz."
+      }
+    }
   },
   "crm": {
     "title": "CRM",
@@ -1548,7 +1585,7 @@
     "filter": "Czyje",
     "everyone": "Wszyscy",
     "mine": "Moje",
-    "summary": "{open, plural, one {# otwarty lead} few {# otwarte leady} many {# otwartych leadów} other {# otwartego leada}} · w lejku {pipeline} · wygrane {won}",
+    "summary": "{open, plural, one {# otwarty lead} few {# otwarte leady} many {# otwartych leadów} other {# otwartego leada}}, w lejku {pipeline}, wygrane {won}",
     "empty": "W lejku nie ma jeszcze leadów. Kontakty trafiają tu po pozytywnych odpowiedziach albo gdy ustawisz im etap na karcie kontaktu.",
     "emptyStage": "Przeciągnij tu kartę.",
     "stages": {
@@ -1617,7 +1654,8 @@
     "removed": "{name} poza lejkiem.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
     "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie.",
-    "asList": "Sortuj i filtruj na liście →"
+    "asList": "Sortuj i filtruj na liście →",
+    "journey": "Droga leada"
   },
   "integrations": {
     "title": "Integracje",
@@ -1979,7 +2017,7 @@
     "contactedNote": "{count, plural, one {# nowy kontakt} few {# nowe kontakty} many {# nowych kontaktów} other {# nowego kontaktu}}",
     "ofContacted": "{rate} nowych kontaktów",
     "ofReplies": "{rate} odpowiedzi",
-    "bounceNote": "{rate} wysłanych · {hard} twardych, {soft} miękkich",
+    "bounceNote": "{rate} wysłanych: {hard} twardych, {soft} miękkich",
     "unsubscribedNote": "link lub odpowiedź",
     "new": "nowe",
     "up": "wzrost",
@@ -2014,7 +2052,7 @@
       "soft": "Odbicia miękkie",
       "failed": "Nieudane wysyłki",
       "unsubscribed": "Wypisani",
-      "warmup": "Rozgrzewka: {inbox} w skrzynce odbiorczej · {spam} w spamie · {missing} nie dotarło",
+      "warmup": "Rozgrzewka: {inbox} w skrzynce odbiorczej, {spam} w spamie, {missing} nie dotarło",
       "note": "Większość dostawców nie przekazuje nadawcom zgłoszeń spamu, więc ich nie liczymy.",
       "risky": "Do niepotwierdzonych adresów (catch-all, nieznane): wysłano {sent}, odbiło się {bounced} ({rate})."
     },
@@ -2025,6 +2063,7 @@
       "hours": "{count, plural, one {# godzina} few {# godziny} many {# godzin} other {# godziny}}",
       "days": "{count, plural, one {# dzień} other {# dni}}",
       "heatmap": "Odpowiedzi według dnia tygodnia i godziny (czas warszawski)",
+      "cell": "{day} {hour}:00: {count, plural, one {# odpowiedź} few {# odpowiedzi} many {# odpowiedzi} other {# odpowiedzi}}",
       "day": "Dzień",
       "dow": {
         "1": "Pn",
@@ -2043,7 +2082,7 @@
       "replied": "Odpowiedzi",
       "replyRate": "% odpowiedzi",
       "positive": "Pozytywne",
-      "label": "Krok {step} · {letter}",
+      "label": "Krok {step}, wariant {letter}",
       "winner": "Zwycięzca",
       "winnerHelp": "Lepszy od pozostałych wariantów, p = {p}",
       "note": "Zwycięzcę oznaczamy, gdy wygrywa z pozostałymi wariantami kroku przy co najmniej 30 wysyłkach każdego i szansie poniżej 5%, że różnica jest przypadkiem."
@@ -2125,7 +2164,9 @@
       "value": "Grupa",
       "other": "Inne lub nieznane"
     },
-    "filters": "Okres statystyk"
+    "filters": "Okres statystyk",
+    "better": "lepiej",
+    "worse": "gorzej"
   },
   "guard": {
     "mail": {
@@ -2156,5 +2197,78 @@
       "ramping": "Dziś wysłano {used} z {limit}: dzień {day} rozkręcania, limit rośnie o 5 dziennie do {max}.",
       "full": "Dziś wysłano {used} z {limit}."
     }
+  },
+  "filters": {
+    "applied": "Zastosowane filtry",
+    "remove": "Usuń filtr: {filter}",
+    "clear": "Wyczyść filtry",
+    "more": "Filtry",
+    "moreCount": "Filtry ({count})"
+  },
+  "error": {
+    "title": "Nie udało się wczytać tej strony",
+    "description": "Może to być chwilowy problem z połączeniem. Spróbuj ponownie za chwilę.",
+    "code": "Kod błędu:",
+    "retry": "Spróbuj ponownie"
+  },
+  "shell": {
+    "nav": "Nawigacja główna",
+    "menu": "Menu",
+    "skipToContent": "Przejdź do treści",
+    "collapse": "Zwiń panel boczny",
+    "expand": "Rozwiń panel boczny"
+  },
+  "date": {
+    "pick": "Otwórz kalendarz",
+    "pickTime": "Wybierz godzinę",
+    "clear": "Wyczyść datę",
+    "time": "Godzina",
+    "presets": "Szybki wybór",
+    "placeholder": {
+      "date": "np. 20.12.2026",
+      "datetime": "np. jutro 9:00",
+      "time": "np. 9:30"
+    },
+    "unreadable": {
+      "date": "Nie rozpoznaję tej daty. Wpisz np. 20.12.2026 albo „jutro”.",
+      "datetime": "Nie rozpoznaję tej daty. Wpisz np. 20.12.2026 9:00 albo „jutro 9”.",
+      "time": "Nie rozpoznaję tej godziny. Wpisz np. 9:30 albo 14."
+    }
+  },
+  "chart": {
+    "today": "dziś",
+    "partial": "Dziś jeszcze trwa: ostatni słupek jest jaśniejszy.",
+    "todayRunning": "dziś (trwa)",
+    "running": "{day} (trwa)",
+    "week": "tydzień od {day}",
+    "average": "średnio {value}",
+    "total": "Razem w okresie: {value}",
+    "readout": "{day}: {value}",
+    "keys": "Strzałki w lewo i w prawo przechodzą między dniami, Home i End do pierwszego i ostatniego.",
+    "showTable": "Pokaż tabelę",
+    "hideTable": "Ukryj tabelę",
+    "funnelShare": "{value} leadów",
+    "funnelStep": "{value} z poprzedniego kroku",
+    "funnelDropped": "−{count}",
+    "funnelDroppedLabel": "{count, plural, one {# odpadł} few {# odpadły} other {# odpadło}} po drodze"
+  },
+  "select": {
+    "placeholder": "Wybierz…",
+    "search": "Szukaj",
+    "empty": "Nic nie pasuje do „{query}”.",
+    "none": "Brak pozycji do wyboru."
+  },
+  "field": {
+    "showPassword": "Pokaż hasło"
+  },
+  "player": {
+    "play": "Odtwórz: {name}",
+    "pause": "Wstrzymaj: {name}",
+    "position": "Pozycja w nagraniu: {name}",
+    "valueText": "{at} z {total}",
+    "rate": "Prędkość odtwarzania: {rate}×",
+    "mute": "Wycisz",
+    "error": "Nie udało się odtworzyć nagrania. Odśwież stronę albo pobierz plik.",
+    "seekTo": "Odtwórz od {time}"
   }
 }

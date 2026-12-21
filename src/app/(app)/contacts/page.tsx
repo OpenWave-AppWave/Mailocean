@@ -5,6 +5,7 @@ import { ChevronRightIcon, XIcon } from "lucide-react";
 import { LiveFilterForm } from "@/components/live-filter-form";
 import { NativeSelect } from "@/components/native-select";
 import { buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/empty-state";
@@ -69,23 +70,16 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
   const sorting = { sort: filter.sort, dir: filter.dir };
 
   if (!filtered && result.total === 0) {
+    // Nothing here yet: one teaching list of the ways contacts arrive (sparse-page rule).
     return (
       <EmptyState
         title={t("empty")}
         description={t("emptyBody")}
-        action={
-          <>
-            <Link href="/contacts/import" className={buttonVariants()}>
-              {t("tabs.import")}
-            </Link>
-            <Link href="/contacts/new" className={buttonVariants({ variant: "ghost" })}>
-              {t("add")}
-            </Link>
-            <Link href="/prospects" className={buttonVariants({ variant: "ghost" })}>
-              {t("findLeads")}
-            </Link>
-          </>
-        }
+        options={[
+          { key: "import", title: t("tabs.import"), description: t("teach.import"), href: "/contacts/import" },
+          { key: "new", title: t("add"), description: t("teach.new"), href: "/contacts/new" },
+          { key: "find", title: t("findLeads"), description: t("teach.find"), href: "/prospects" },
+        ]}
       />
     );
   }
@@ -136,7 +130,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
               href={href({ ...view.filter, ...sorting })}
               scroll={false}
               aria-current={viewActive(view.filter) ? "page" : undefined}
-              className="shrink-0 rounded-full border border-border px-3 py-1 text-sm whitespace-nowrap transition-colors duration-120 hover:bg-accent active:scale-[.98] aria-[current=page]:border-brand-ink aria-[current=page]:bg-brand/15 aria-[current=page]:font-medium"
+              className="inline-flex h-8 shrink-0 items-center rounded-xs px-3 text-sm whitespace-nowrap text-text-secondary transition-colors duration-150 hover:bg-accent hover:text-foreground aria-[current=page]:bg-foreground aria-[current=page]:font-medium aria-[current=page]:text-background"
             >
               {t(`views.${view.key}`)}
             </Link>
@@ -166,12 +160,12 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
           <FilterSelect id="filter-added" name="added" label={t("filters.added")} value={filter.added} any={t("filters.anyTime")} options={ADDED.map((s) => [s, t(`filters.addedOptions.${s}`)])} />
         </div>
 
-        <details open={moreOpen} className="group/more rounded-lg border border-border/70 px-3 py-2">
+        <details open={moreOpen} className="group/more">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-text-secondary select-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-240 ease-glide group-open/more:rotate-90" />
+            <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open/more:rotate-90" />
             {t("filters.more")}
           </summary>
-          <div className="grid animate-enter gap-3 pt-3 pb-1">
+          <div className="grid gap-3 pt-3 pb-1">
             <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
               <FilterSelect id="filter-owner" name="owner" label={t("filters.owner")} value={filter.owner} any={t("filters.anyOwner")} options={[["me", t("filters.ownerMe")], ...members.map((m): [string, string] => [m.id, m.name])]} />
               {TEXT_FIELDS.map((key) => (
@@ -185,7 +179,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
               <legend className="mb-1.5 text-sm font-medium">{t("filters.has")}</legend>
               {HAS.map((h) => (
                 <label key={h} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="has" value={h} defaultChecked={filter.has?.includes(h)} className="size-4 accent-[var(--brand-ink)]" />
+                  <Checkbox name="has" value={h} defaultChecked={filter.has?.includes(h)} />
                   {t(`filters.hasOptions.${h}`)}
                 </label>
               ))}
@@ -202,7 +196,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
               href={href({ ...filter, [c.key]: undefined, page: 1 })}
               scroll={false}
               aria-label={t("filters.remove", { label: c.label })}
-              className="inline-flex animate-pop items-center gap-1 rounded-full bg-brand/15 py-0.5 pr-1.5 pl-2.5 text-xs font-medium text-foreground transition-colors hover:bg-brand/25"
+              className="inline-flex items-center gap-1 rounded-xs bg-accent py-0.5 pr-1.5 pl-2 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-muted"
             >
               <span className="max-w-56 truncate">{c.label}</span>
               <XIcon aria-hidden className="size-3.5" />
@@ -214,8 +208,8 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
         </div>
       )}
 
-      <section aria-labelledby="contacts-count" className="glass-dense grid gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
-        <h2 id="contacts-count" aria-live="polite" className="text-sm font-medium text-text-secondary tabular-nums">
+      <section aria-labelledby="contacts-count" className="grid gap-3 transition-opacity duration-150 group-has-[[data-pending]]/live:opacity-60">
+        <h2 id="contacts-count" aria-live="polite" className="text-xs font-medium text-text-secondary tabular-nums">
           {t("count", { count: result.total })}
         </h2>
         {result.total === 0 ? (

@@ -1,6 +1,5 @@
 "use client";
 
-import { Keyboard } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
@@ -59,9 +58,8 @@ export function InboxKeys({ ids, current, query }: { ids: string[]; current?: st
       <Popover.Trigger asChild>
         {/* Shortcuts need a keyboard: the hint shows from tablet width up. */}
         <Button variant="ghost" size="sm" className="hidden text-text-secondary md:inline-flex">
-          <Keyboard aria-hidden="true" />
           {t("button")}
-          <kbd aria-hidden="true" className="rounded border border-border px-1.5 font-sans text-xs">
+          <kbd aria-hidden="true" className="rounded-xs px-1 font-sans text-xs text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
             ?
           </kbd>
         </Button>
@@ -72,14 +70,14 @@ export function InboxKeys({ ids, current, query }: { ids: string[]; current?: st
           sideOffset={6}
           aria-label={t("title")}
           data-shortcut-help=""
-          className="glass-float z-50 grid w-72 gap-3 rounded-lg p-4 text-sm shadow-lg data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className="surface-float unroll z-(--z-popover) grid w-72 gap-3 p-4 text-sm"
         >
-          <p className="font-semibold">{t("title")}</p>
+          <p className="font-medium">{t("title")}</p>
           <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
             {HELP.map(([key, label]) => (
               <div key={key} className="contents">
                 <dt>
-                  <kbd className="inline-grid min-w-6 place-items-center rounded border border-border bg-muted px-1.5 font-sans text-xs font-medium">{key}</kbd>
+                  <kbd className="inline-grid min-w-6 place-items-center rounded-xs px-1.5 font-sans text-xs font-medium shadow-[inset_0_0_0_1px_var(--border)]">{key}</kbd>
                 </dt>
                 <dd className="text-text-secondary">{t(label)}</dd>
               </div>

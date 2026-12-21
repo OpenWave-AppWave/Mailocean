@@ -63,6 +63,8 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   await section.getByRole("button", { name: "Edit the line for Anna" }).click();
   await section.getByLabel("Line for Anna").fill("Widziałam, że otwieracie nowy magazyn.");
   await section.getByRole("button", { name: "Save", exact: true }).click();
+  // The open textarea matches the text too: wait for the saved line itself, or the filter click races the save's reload.
+  await expect(section.getByLabel("Line for Anna", { exact: true })).toHaveCount(0);
   await expect(section.getByText("Widziałam, że otwieracie nowy magazyn.")).toBeVisible();
   await section.getByRole("button", { name: "Edited" }).click();
   await expect(section.getByText("Bartek")).toHaveCount(0);

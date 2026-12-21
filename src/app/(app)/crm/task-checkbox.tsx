@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { setTaskDoneAction } from "./actions";
 
 /** Marks a task done (or open again); the list refreshes once the server agrees. */
@@ -10,12 +11,10 @@ export function TaskCheckbox({ taskId, done, label }: { taskId: string; done: bo
   const [checked, setChecked] = useState(done);
   const [pending, startTransition] = useTransition();
   return (
-    <input
-      type="checkbox"
+    <Checkbox
       aria-label={label}
       checked={checked}
       disabled={pending}
-      className="size-4 shrink-0 accent-[var(--brand-ink)]"
       onChange={(e) => {
         const next = e.target.checked;
         setChecked(next);

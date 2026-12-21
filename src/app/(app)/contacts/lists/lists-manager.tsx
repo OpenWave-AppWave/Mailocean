@@ -40,9 +40,10 @@ export function ListsManager({ lists }: { lists: List[] }) {
     });
 
   return (
-    <div className="grid max-w-4xl gap-4">
+    <div className="grid max-w-work gap-10">
+      <div className="grid gap-3">
       <form
-        className="glass-dense flex flex-col gap-3 rounded-lg p-5 sm:flex-row sm:items-end"
+        className="surface-panel flex flex-col gap-3 p-5 sm:flex-row sm:items-end"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           run(() => createListAction(name), () => setName(""));
@@ -56,12 +57,13 @@ export function ListsManager({ lists }: { lists: List[] }) {
         </Button>
       </form>
       <FormMessage error={message.error} success={message.success} />
-      <section aria-labelledby="lists-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="lists-title" className="text-base font-semibold">
+      </div>
+      <section aria-labelledby="lists-title" className="grid gap-3">
+        <h2 id="lists-title" className="text-base font-medium">
           {t("contacts.tabs.lists")}
         </h2>
         {lists.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("contacts.lists.empty")}</p>
+          <p className="text-sm text-text-secondary">{t("contacts.lists.empty")}</p>
         ) : (
           <Table>
             <TableHeader>
@@ -102,7 +104,8 @@ export function ListsManager({ lists }: { lists: List[] }) {
                   </TableCell>
                   <TableCell className="hidden text-right tabular-nums @md:table-cell">{l.size}</TableCell>
                   <TableCell className="hidden text-sm text-text-secondary @xl:table-cell">
-                    {l.createdBy} · <span className="tabular-nums">{l.created}</span>
+                    <div>{l.createdBy}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">{l.created}</div>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex flex-wrap justify-end gap-1">

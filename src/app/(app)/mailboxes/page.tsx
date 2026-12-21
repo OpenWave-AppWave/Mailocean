@@ -63,14 +63,14 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
         }
       />
       {empty ? (
+        // Nothing to list yet: one teaching state with the ways to add the first mailbox (sparse-page rule).
         <EmptyState
           title={t("mailboxes.empty")}
           description={t("mailboxes.emptyBody")}
-          action={
-            <Link href="/mailboxes/new" className={buttonVariants()}>
-              {t("mailboxes.add")}
-            </Link>
-          }
+          options={[
+            { key: "new", title: t("mailboxes.add"), description: t("mailboxes.teach.new"), href: "/mailboxes/new" },
+            { key: "import", title: t("mailboxes.addMany"), description: t("mailboxes.teach.import"), href: "/mailboxes/import" },
+          ]}
         />
       ) : (
         <>
@@ -124,7 +124,7 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
               </NativeSelect>
             </div>
             {filtered && (
-              <Link href="/mailboxes" className="pb-2 text-sm text-text-secondary underline-offset-2 hover:underline">
+              <Link href="/mailboxes" className="pb-2 text-sm text-text-secondary underline decoration-1 underline-offset-2 hover:text-foreground">
                 {t("mailboxes.filters.clear")}
               </Link>
             )}

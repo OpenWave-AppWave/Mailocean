@@ -133,13 +133,13 @@ export function SaveProvider({ children }: { children: ReactNode }) {
         {children}
         <section aria-label={t("saveBar.label")} className="sticky bottom-4 z-20 mt-5 empty:hidden">
           {(unsaved || failed.length > 0 || saved) && (
-            <div className="glass-float grid gap-2 rounded-lg px-4 py-3">
+            <div className="surface-float grid gap-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <p className="min-w-0 flex-1 text-sm font-medium">
                   {unsaved ? (
                     <>
                       {t("saveBar.unsaved")}
-                      <span className="font-normal text-text-secondary"> · {dirty.map((s) => s.label).join(", ")}</span>
+                      <span className="ml-2 font-normal text-text-secondary">{dirty.map((s) => s.label).join(", ")}</span>
                     </>
                   ) : null}
                 </p>

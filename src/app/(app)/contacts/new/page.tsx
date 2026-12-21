@@ -12,8 +12,8 @@ export default async function NewContactPage() {
   await requireMember();
   const [lists, t] = await Promise.all([listLists(), getTranslations("contacts")]);
   return (
-    <section aria-labelledby="new-contact" className="glass-dense grid max-w-3xl gap-4 rounded-lg p-5">
-      <h2 id="new-contact" className="text-base font-semibold">
+    <section aria-labelledby="new-contact" className="surface-panel grid max-w-work gap-4 p-5">
+      <h2 id="new-contact" className="text-base font-medium">
         {t("add")}
       </h2>
       <ContactForm

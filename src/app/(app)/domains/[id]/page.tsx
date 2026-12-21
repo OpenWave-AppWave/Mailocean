@@ -3,6 +3,9 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyField } from "@/components/copy-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusLine } from "@/components/status-line";
+import { statusMark } from "../dns-summary";
 import { type CheckStatus, type ListStatus, suggestedRecords } from "@/lib/domain-auth";
 import { getDomain } from "@/lib/mailboxes";
 import { dmarcSummary, isConnectedMailbox } from "@/lib/dmarc";
@@ -15,8 +18,6 @@ export async function generateMetadata({ params }: PageProps<"/domains/[id]">): 
   return { title: /^[0-9a-f-]{36}$/i.test(id) ? ((await getDomain(id))?.name ?? "") : "" };
 }
 
-const tone = (status: CheckStatus | ListStatus) =>
-  status === "ok" || status === "clean" ? "text-success" : status === "unchecked" || status === "not_configured" ? "text-muted-foreground" : "text-destructive";
 
 export default async function DomainPage({ params }: PageProps<"/domains/[id]">) {
   const { id } = await params;
@@ -48,24 +49,27 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
     : [];
 
   return (
-    <div className="grid max-w-4xl gap-6">
-      <h1 className="text-xl font-semibold tracking-tight">{domain.name}</h1>
+    <div className="grid max-w-work gap-10">
+      <PageHeader title={domain.name} />
 
-      <section aria-labelledby="results-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="results-title" className="surface-panel grid gap-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="results-title" className="text-base font-semibold">
+          <h2 id="results-title" className="text-base font-medium">
             {t("results")}
           </h2>
-          <span className="text-sm text-text-secondary tabular-nums">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {domain.dnsCheckedAt ? t("checkedAt", { date: format.dateTime(domain.dnsCheckedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("neverChecked")}
           </span>
         </div>
         {rows.length > 0 && (
           <ul className="grid gap-1 text-sm sm:grid-cols-2">
             {rows.map((row) => (
-              <li key={row.name} className="flex flex-wrap gap-x-2">
+              <li key={row.name} className="flex flex-wrap items-center gap-x-2">
                 <span className="font-medium">{row.name}:</span>
-                <span className={tone(row.status)}>{t(`status.${row.status}`)}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className={`size-1.5 shrink-0 ${statusMark(row.status)}`} />
+                  {t(`status.${row.status}`)}
+                </span>
                 {row.note && <span className="text-text-secondary">({row.note})</span>}
               </li>
             ))}
@@ -74,21 +78,22 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
         <DomainControls id={domain.id} dmarcReportEmail={domain.dmarcReportEmail ?? ""} />
       </section>
 
-      <section aria-labelledby="records-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="records-title" className="text-base font-semibold">
+      <section aria-labelledby="records-title" className="grid gap-3">
+        <h2 id="records-title" className="text-base font-medium">
           {t("records")}
         </h2>
         <p className="text-sm text-text-secondary">{t("recordsHelp")}</p>
-        {domain.provider === "microsoft" && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">{t("microsoftDkimHelp")}</p>}
+        {domain.provider === "microsoft" && <StatusLine tone="stale" items={[t("microsoftDkimHelp")]} />}
         <ul className="grid gap-4">
           {records.map((record) => {
             const kind = record.kind === "dmarc_report" ? t("reportAuth") : record.kind.toUpperCase();
             return (
-              <li key={record.kind} className="grid gap-2 rounded-md border border-border p-3">
-                <p className="text-sm font-medium">
-                  {kind} · {record.type}
-                </p>
-                {record.kind === "dmarc_report" && <p className="text-xs text-text-secondary">{t("reportAuthHelp", { domain: record.name.split("._report._dmarc.")[1] })}</p>}
+              <li key={record.kind} className="surface-panel grid gap-3 p-4">
+                <h3 className="flex items-baseline gap-2 text-sm font-medium">
+                  {kind}
+                  <span className="font-mono text-xs font-normal text-muted-foreground">{record.type}</span>
+                </h3>
+                {record.kind === "dmarc_report" && <p className="text-xs text-muted-foreground">{t("reportAuthHelp", { domain: record.name.split("._report._dmarc.")[1] })}</p>}
                 <div className="grid gap-1">
                   <span className="text-xs text-muted-foreground">{t("recordName")}</span>
                   <CopyField value={record.name} label={`${kind} ${t("recordName")}`} />
@@ -103,24 +108,24 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
         </ul>
       </section>
 
-      <section aria-labelledby="dmarc-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="dmarc-title" className="grid gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="dmarc-title" className="text-base font-semibold">
+          <h2 id="dmarc-title" className="text-base font-medium">
             {t("dmarc.title")}
           </h2>
-          {dmarc.latest && <span className="text-sm text-text-secondary tabular-nums">{t("dmarc.latest", { date: format.dateTime(dmarc.latest, { dateStyle: "medium" }) })}</span>}
+          {dmarc.latest && <span className="text-xs text-muted-foreground tabular-nums">{t("dmarc.latest", { date: format.dateTime(dmarc.latest, { dateStyle: "medium" }) })}</span>}
         </div>
-        {!readable && <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">{domain.dmarcReportEmail ? t("dmarc.notConnected", { email: domain.dmarcReportEmail }) : t("dmarc.noAddress")}</p>}
+        {!readable && <StatusLine tone="stale" items={[domain.dmarcReportEmail ? t("dmarc.notConnected", { email: domain.dmarcReportEmail }) : t("dmarc.noAddress")]} />}
         {dmarc.reports === 0 ? (
           <p className="text-sm text-text-secondary">{t("dmarc.empty")}</p>
         ) : (
           <>
             <p className="text-sm">{t("dmarc.summary", { messages: dmarc.messages, passed: share(dmarc.passed, dmarc.messages), reports: dmarc.reports })}</p>
-            <div className="overflow-x-auto rounded-md contain-inline-size focus-visible:outline-2" tabIndex={0}>
+            <div className="overflow-x-auto contain-inline-size focus-visible:outline-2" tabIndex={0}>
               <table className="w-full text-sm">
                 <caption className="sr-only">{t("dmarc.caption")}</caption>
                 <thead className="text-xs text-text-secondary">
-                  <tr className="border-b border-border">
+                  <tr className="shadow-[inset_0_-1px_0_var(--foreground)]">
                     <th className="py-2 pr-3 text-left font-medium">{t("dmarc.ip")}</th>
                     <th className="px-3 py-2 text-right font-medium">{t("dmarc.messages")}</th>
                     <th className="px-3 py-2 text-right font-medium">{t("dmarc.passed")}</th>
@@ -131,7 +136,7 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
                 </thead>
                 <tbody>
                   {dmarc.sources.map((s) => (
-                    <tr key={s.ip} className="border-b border-border/60 last:border-0">
+                    <tr key={s.ip} className="border-b border-border last:border-0">
                       <td className="py-2 pr-3 font-mono text-xs">
                         {s.ip}
                         {s.passed === 0 && <span className="ml-2 font-sans text-xs font-medium text-destructive">{t("dmarc.unknownSender")}</span>}
@@ -148,13 +153,13 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-text-secondary">{t("dmarc.help")}</p>
+            <p className="text-xs text-muted-foreground">{t("dmarc.help")}</p>
           </>
         )}
       </section>
 
-      <section aria-labelledby="domain-mailboxes" className="glass-dense grid gap-2 rounded-lg p-5">
-        <h2 id="domain-mailboxes" className="text-base font-semibold">
+      <section aria-labelledby="domain-mailboxes" className="grid gap-2">
+        <h2 id="domain-mailboxes" className="text-base font-medium">
           {t("mailboxes")}
         </h2>
         <ul className="grid gap-1 text-sm">
