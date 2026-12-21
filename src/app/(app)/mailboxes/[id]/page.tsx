@@ -14,6 +14,9 @@ import { MailboxCampaigns } from "./mailbox-campaigns";
 import { WarmupForm } from "./warmup-form";
 import { MailboxTabs } from "./tabs";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { Facts } from "@/components/facts";
+import { PageHeader } from "@/components/page-header";
+import { StatusLine } from "@/components/status-line";
 import { MorphName } from "@/components/morph-name";
 import { rampedLimit } from "@/lib/send-guard";
 import { usedToday } from "@/lib/sending";
@@ -39,18 +42,18 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
   return (
-    <div className="grid max-w-3xl gap-6">
-      <div className="grid gap-1">
-        <h1 className="truncate text-xl font-semibold tracking-tight">
-          <MorphName name={`mailbox-${mailbox.id}`}>{mailbox.email}</MorphName>
-        </h1>
-        <Link href={`/domains/${mailbox.domainId}`} className="text-sm text-text-secondary underline-offset-2 hover:underline">
-          {t("mailboxes.detail.domainLink", { domain: mailbox.domain })}
-        </Link>
-      </div>
+    <div className="grid max-w-work gap-6">
+      <PageHeader
+        title={<MorphName name={`mailbox-${mailbox.id}`}>{mailbox.email}</MorphName>}
+        description={
+          <Link href={`/domains/${mailbox.domainId}`} className="underline decoration-1 underline-offset-2 hover:text-foreground">
+            {t("mailboxes.detail.domainLink", { domain: mailbox.domain })}
+          </Link>
+        }
+      />
       <MailboxTabs id={mailbox.id} />
-      <section aria-labelledby="health-title" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="health-title" className="text-base font-semibold">
+      <section aria-labelledby="health-title" className="surface-panel grid gap-3 p-5">
+        <h2 id="health-title" className="text-base font-medium">
           {t("mailboxes.detail.health")}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
@@ -67,9 +70,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           </span>
         </div>
         {mailbox.paused && mailbox.autoPause && (
-          <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
-            {t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })}
-          </p>
+          <StatusLine tone="error" items={[t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })]} />
         )}
         <p className="text-sm text-text-secondary tabular-nums">
           {ramp.ramping ? t("guard.ramp.ramping", { used, limit: ramp.limit, day: ramp.day, max: mailbox.dailyLimit }) : t("guard.ramp.full", { used, limit: ramp.limit })}
@@ -77,57 +78,51 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         <MailboxControls id={mailbox.id} email={mailbox.email} paused={mailbox.paused} />
         {mailbox.provider === "microsoft" && <MicrosoftReconnect mailboxId={mailbox.id} email={mailbox.email} result={microsoftResult} />}
       </section>
-      <section aria-labelledby="campaigns-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="campaigns-title" className="surface-panel grid gap-3 p-5">
         <div className="grid gap-1">
-          <h2 id="campaigns-title" className="text-base font-semibold">
+          <h2 id="campaigns-title" className="text-base font-medium">
             {t("mailboxes.campaigns.title")}
           </h2>
           <p className="text-sm text-text-secondary">{t("mailboxes.campaigns.intro")}</p>
         </div>
         <MailboxCampaigns mailboxId={mailbox.id} campaigns={campaigns} />
       </section>
-      <section aria-labelledby="warmup-title" className="glass-dense grid gap-4 rounded-lg p-5">
+      <section aria-labelledby="warmup-title" className="surface-panel grid gap-4 p-5">
         <div className="grid gap-1">
-          <h2 id="warmup-title" className="text-base font-semibold">
+          <h2 id="warmup-title" className="text-base font-medium">
             {t("mailboxes.warmup.title")}
           </h2>
           <p className="text-sm text-text-secondary">{t("mailboxes.warmup.intro")}</p>
         </div>
         {warmup.enabled && (
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(
+          <Facts
+            items={(
               [
                 ["day", String(warmup.day)],
                 ["today", `${warmup.sentToday} / ${warmup.quota}`],
                 ["inboxRate", placed ? `${Math.round((warmup.inbox / placed) * 100)}%` : "—"],
                 ["spam", String(warmup.spam + warmup.missing)],
               ] as const
-            ).map(([key, value]) => (
-              <div key={key} className="grid gap-0.5 rounded-md bg-muted/60 p-3">
-                <dt className="text-xs text-muted-foreground">{t(`mailboxes.warmup.stats.${key}`)}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
+            ).map(([key, value]) => ({ key, label: t(`mailboxes.warmup.stats.${key}`), value: <span className="text-base tabular-nums">{value}</span> }))}
+          />
         )}
         {warmup.enabled && placed > 0 && (
-          <p className="text-xs text-text-secondary">{t("mailboxes.warmup.week", { inbox: warmup.inbox, spam: warmup.spam, missing: warmup.missing })}</p>
+          <p className="text-xs text-muted-foreground">{t("mailboxes.warmup.week", { inbox: warmup.inbox, spam: warmup.spam, missing: warmup.missing })}</p>
         )}
-        {warmup.enabled && warmup.pool < 2 && <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.pool")}</p>}
+        {warmup.enabled && warmup.pool < 2 && <StatusLine tone="stale" items={[t("mailboxes.warmup.pool")]} />}
         {warmup.starting && (
-          <p role="status" className="flex items-center gap-2 rounded-md bg-muted/60 p-3 text-sm">
-            <span aria-hidden className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />
-            {t("mailboxes.warmup.starting")}
-          </p>
+          <div role="status">
+            <StatusLine tone="stale" items={[t("mailboxes.warmup.starting")]} />
+          </div>
         )}
         {!warmup.enabled && !warmup.starting && warmup.error && (
-          <p className="rounded-md bg-warning/10 p-3 text-sm text-warning">{t("mailboxes.warmup.startFailed", { reason: t(warmup.error === "mailbox_unavailable" ? "mailboxes.warmup.errors.mailbox_unavailable" : "mailboxes.warmup.errors.warmup_unverified") })}</p>
+          <StatusLine tone="stale" items={[t("mailboxes.warmup.startFailed", { reason: t(warmup.error === "mailbox_unavailable" ? "mailboxes.warmup.errors.mailbox_unavailable" : "mailboxes.warmup.errors.warmup_unverified") })]} />
         )}
         {warmup.starting && <AutoRefresh />}
         <WarmupForm id={mailbox.id} initial={{ enabled: warmup.enabled || warmup.starting, dailyMax: warmup.dailyMax, replyRate: warmup.replyRate }} />
       </section>
-      <section aria-labelledby="settings-title" className="glass-dense grid gap-4 rounded-lg p-5">
-        <h2 id="settings-title" className="text-base font-semibold">
+      <section aria-labelledby="settings-title" className="surface-panel grid gap-4 p-5">
+        <h2 id="settings-title" className="text-base font-medium">
           {t("mailboxes.detail.settings")}
         </h2>
         <EditMailboxForm

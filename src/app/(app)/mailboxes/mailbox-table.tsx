@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/empty-state";
 import { FormMessage } from "@/components/form-message";
 import { MorphName } from "@/components/morph-name";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { DnsSummary } from "../domains/dns-summary";
@@ -32,12 +34,7 @@ type Row = {
 };
 type BulkAction = "warmup_on" | "warmup_off" | "pause" | "resume";
 
-const WARMUP_STYLE: Record<Row["warmup"], string> = {
-  on: "text-success",
-  starting: "text-text-secondary",
-  failed: "text-warning",
-  off: "text-muted-foreground",
-};
+const WARMUP_BADGE = { on: "success", starting: "info", failed: "warning", off: "neutral" } as const;
 
 /** The mailbox list with selection, bulk actions and a one-click warm-up switch per row. */
 export function MailboxTable({ rows }: { rows: Row[] }) {
@@ -66,7 +63,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
 
   if (rows.length === 0)
     return (
-      <div className="glass-dense rounded-lg">
+      <div>
         <EmptyState
           compact
           title={t("filters.none")}
@@ -80,13 +77,13 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
     );
 
   return (
-    <section aria-label={t("title")} className="glass-dense grid gap-3 rounded-lg p-5 transition-opacity duration-120 group-has-[[data-pending]]/live:opacity-60">
+    <section aria-label={t("title")} className="grid gap-3 transition-opacity duration-150 group-has-[[data-pending]]/live:opacity-60">
       <div className="flex min-h-9 flex-wrap items-center gap-2">
         <span className="text-sm text-text-secondary tabular-nums" aria-live="polite">
           {selected.length ? t("bulk.selected", { count: selected.length }) : t("bulk.count", { count: rows.length })}
         </span>
         {selected.length > 0 && (
-          <div className="flex animate-enter flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             {(["warmup_on", "warmup_off", "pause", "resume"] as const).map((action) => (
               <Button key={action} size="sm" variant={action === "warmup_on" ? "default" : "secondary"} pending={busy === action} disabled={busy !== null} onClick={() => act(selected, action, action)}>
                 {t(`bulk.actions.${action}`)}
@@ -100,14 +97,10 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
-              <input
-                type="checkbox"
-                className="size-4 accent-[var(--brand-ink)]"
+              <Checkbox
                 aria-label={t("bulk.selectAll")}
                 checked={all}
-                ref={(el) => {
-                  if (el) el.indeterminate = selected.length > 0 && !all;
-                }}
+                indeterminate={selected.length > 0 && !all}
                 onChange={(e) => setPicked(new Set(e.target.checked ? rows.map((r) => r.id) : []))}
               />
             </TableHead>
@@ -122,9 +115,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
           {rows.map((m) => (
             <TableRow key={m.id} data-state={picked.has(m.id) ? "selected" : undefined}>
               <TableCell>
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--brand-ink)]"
+                <Checkbox
                   aria-label={t("bulk.select", { email: m.email })}
                   checked={picked.has(m.id)}
                   onChange={(e) =>
@@ -145,7 +136,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
                       <MorphName name={`mailbox-${m.id}`}>{m.email}</MorphName>
                     </Link>
                     <div className="truncate text-xs text-muted-foreground">
-                      {m.displayName} · {t("columns.addedBy")}: {m.createdBy}
+                      {m.displayName}, {t("columns.addedBy")}: {m.createdBy}
                     </div>
                   </div>
                 </div>
@@ -160,10 +151,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
               </TableCell>
               <TableCell className="hidden @3xl:table-cell">
                 <div className="flex items-center gap-2 whitespace-nowrap">
-                  <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${WARMUP_STYLE[m.warmup]}`}>
-                    <span aria-hidden className={`size-1.5 rounded-full bg-current ${m.warmup === "starting" ? "animate-pulse" : ""}`} />
-                    {t(`filters.warmups.${m.warmup}`)}
-                  </span>
+                  <Badge variant={WARMUP_BADGE[m.warmup]}>{t(`filters.warmups.${m.warmup}`)}</Badge>
                   {m.warmup !== "starting" && (
                     <Button
                       size="xs"

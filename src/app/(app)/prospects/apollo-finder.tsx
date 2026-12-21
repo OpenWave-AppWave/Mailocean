@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { EMAIL_STATUSES, EMPLOYEE_RANGES, SENIORITIES } from "@/lib/apollo-filters";
 import { type FilterInput } from "./actions";
 import { AddToList, type Summary, SummaryText } from "./add-to-list";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Person = { id: string; firstName: string; lastName: string; title: string | null; company: string | null; hasEmail: boolean; saved: boolean };
 
@@ -86,16 +87,16 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
   const choosable = results?.people.filter((p) => !p.saved && p.hasEmail) ?? [];
 
   return (
-    <div className="grid gap-5">
+    <div className="grid max-w-work gap-10">
       <form
-        className="glass-dense grid gap-4 rounded-lg p-5"
+        className="surface-panel grid gap-4 p-5"
         aria-labelledby="apollo-filters"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           search(1);
         }}
       >
-        <h2 id="apollo-filters" className="text-base font-semibold">
+        <h2 id="apollo-filters" className="text-base font-medium">
           {t("filters")}
         </h2>
         <p className="text-xs text-text-secondary">{t("filtersHelp")}</p>
@@ -104,7 +105,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
           <Textarea id="apollo-keywords" label={t("keywords")} rows={2} maxLength={200} value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} />
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form.similarTitles} onChange={(e) => setForm({ ...form, similarTitles: e.target.checked })} />
+          <Checkbox checked={form.similarTitles} onChange={(e) => setForm({ ...form, similarTitles: e.target.checked })} />
           {t("similarTitles")}
         </label>
         <fieldset className="grid gap-2">
@@ -112,7 +113,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {SENIORITIES.map((s) => (
               <label key={s} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form.seniorities.includes(s)} onChange={(e) => toggle("seniorities", s, e.target.checked)} />
+                <Checkbox checked={form.seniorities.includes(s)} onChange={(e) => toggle("seniorities", s, e.target.checked)} />
                 {t(`seniorities.${s}`)}
               </label>
             ))}
@@ -127,7 +128,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {EMPLOYEE_RANGES.map((r) => (
               <label key={r} className="flex items-center gap-2 text-sm tabular-nums">
-                <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form.employeeRanges.includes(r)} onChange={(e) => toggle("employeeRanges", r, e.target.checked)} />
+                <Checkbox checked={form.employeeRanges.includes(r)} onChange={(e) => toggle("employeeRanges", r, e.target.checked)} />
                 {r === "10001,1000000" ? "10 000+" : r.replace(",", "–")}
               </label>
             ))}
@@ -146,7 +147,7 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {EMAIL_STATUSES.map((s) => (
               <label key={s} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form.emailStatuses.includes(s)} onChange={(e) => toggle("emailStatuses", s, e.target.checked)} />
+                <Checkbox checked={form.emailStatuses.includes(s)} onChange={(e) => toggle("emailStatuses", s, e.target.checked)} />
                 {t(`emailStatuses.${s.replace(/ /g, "_")}`)}
               </label>
             ))}
@@ -161,16 +162,14 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
       </form>
 
       {results && (
-        <section aria-labelledby="apollo-results" className="glass-dense grid gap-4 rounded-lg p-5">
+        <section aria-labelledby="apollo-results" className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="apollo-results" className="text-base font-semibold">
+            <h2 id="apollo-results" className="text-base font-medium">
               {t("results", { count: results.total })}
             </h2>
             {choosable.length > 0 && (
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--brand-ink)]"
+                <Checkbox
                   checked={choosable.every((p) => selected.has(p.id))}
                   onChange={(e) => setSelected(e.target.checked ? new Set(choosable.map((p) => p.id)) : new Set())}
                 />
@@ -184,10 +183,8 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
             <ul className="divide-y divide-border">
               {results.people.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-2.5">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={t("select", { name: `${p.firstName} ${p.lastName}` })}
-                    className="size-4 accent-[var(--brand-ink)]"
                     disabled={p.saved || !p.hasEmail}
                     checked={selected.has(p.id)}
                     onChange={(e) => {

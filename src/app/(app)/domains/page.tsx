@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listDomains } from "@/lib/mailboxes";
 import { requireMember } from "@/lib/session";
@@ -13,11 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DomainsPage() {
   const [, domains, t, format] = await Promise.all([requireMember(), listDomains(), getTranslations("domains"), getFormatter()]);
   return (
-    <div className="grid gap-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
-      <section className="glass-dense rounded-lg p-5">
+    <div className="grid max-w-work gap-6">
+      <PageHeader title={t("title")} />
+      <section>
         {domains.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          // Domains appear with their first mailbox: the one step to teach is adding it.
+          <EmptyState title={t("empty")} options={[{ key: "mailbox", title: t("teach.mailbox"), description: t("teach.mailboxHelp"), href: "/mailboxes/new" }]} />
         ) : (
           <Table>
             <TableHeader>
