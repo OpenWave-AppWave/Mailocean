@@ -38,7 +38,7 @@ export async function addGreenMailMailbox(page: Page, email: string, account: { 
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Sender name").fill("Ola Sprzedaż");
   await page.getByLabel("Login").fill(account.login);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByLabel("SMTP server").fill("greenmail");
   await page.getByLabel("SMTP port").fill("3465");
   await page.getByLabel("IMAP server").fill("greenmail");

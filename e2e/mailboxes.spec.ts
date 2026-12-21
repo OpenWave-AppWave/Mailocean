@@ -16,7 +16,7 @@ async function fillSettings(page: Page, overrides: Partial<typeof GREENMAIL> = {
   const s = { ...GREENMAIL, ...overrides };
   await page.getByLabel("Sender name").fill("E2E Sender");
   await page.getByLabel("Login").fill(s.username);
-  await page.getByLabel("Password").fill(s.password);
+  await page.getByLabel("Password", { exact: true }).fill(s.password);
   await page.getByLabel("SMTP server").fill(s.smtpHost);
   await page.getByLabel("SMTP port").fill(s.smtpPort);
   await page.getByLabel("IMAP server").fill(s.imapHost);
@@ -35,7 +35,7 @@ test("a mailbox is stored only after both logins succeed", async ({ page }) => {
   await page.getByRole("button", { name: "Test and save" }).click();
   await expect(formAlert(page)).toContainText("wrong login or password");
 
-  await page.getByLabel("Password").fill(GREENMAIL.password);
+  await page.getByLabel("Password", { exact: true }).fill(GREENMAIL.password);
   await page.getByRole("button", { name: "Test and save" }).click();
   await expect(page).toHaveURL(/\/mailboxes$/);
   const row = page.getByRole("row", { name: new RegExp(email.replace(".", "\\.")) });
@@ -57,7 +57,7 @@ test("internal hosts, disallowed ports and Microsoft mailboxes are refused", asy
   // Microsoft never gets a password form: either "Connect with Microsoft" or the one-time app setup note.
   await startAdding(page, "someone@hotmail.com");
   await expect(page.getByText("someone@hotmail.com", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
 });
 
 test("a mailbox can be edited, tested, paused and removed, and its domain shows the records", async ({ page }) => {
@@ -161,7 +161,7 @@ test("a Microsoft 365 address connects through Microsoft sign-in, with clear err
     await page.getByLabel("Mailbox address").fill(email);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("button", { name: "Connect with Microsoft" })).toBeVisible();
-    await expect(page.getByLabel("Password")).toHaveCount(0);
+    await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
     await page.getByLabel("Daily limit").fill("25");
     // Never reach Microsoft from the test: stop at its sign-in page and read where we were sent.
     await page.route("https://login.microsoftonline.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Microsoft</title>" }));
