@@ -32,7 +32,7 @@ export default async function MediaPage() {
           {t("listTitle", { count: items.length })}
         </h2>
         {items.length === 0 ? (
-          <EmptyState title={t("empty")} />
+          <EmptyState title={t("empty")} headingLevel={3} compact />
         ) : (
           <ul className="grid grid-cols-1 gap-5 @xl/main:grid-cols-2 @4xl/main:grid-cols-3">
             {items.map((m) => (

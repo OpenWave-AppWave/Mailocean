@@ -51,18 +51,17 @@ export function SignInForm({ next, canReset }: { next: string; canReset: boolean
         required
         maxLength={128}
         label={t("common.password")}
-        aside={
-          canReset && (
-            <Link href="/forgot-password" className={cn(hitClass, "text-sm text-text-secondary underline-offset-4 hover:text-foreground hover:underline")}>
-              {t("signIn.forgot")}
-            </Link>
-          )
-        }
       />
       {error && <FormMessage error={error} />}
       <Button size="lg" pending={pending} pendingLabel={t("signIn.submitting")} type="submit">
         {t("signIn.submit")}
       </Button>
+      {/* After the button, so Tab goes from the email straight to the password (WCAG 2.4.3). */}
+      {canReset && (
+        <Link href="/forgot-password" className={cn(hitClass, "justify-self-center text-sm text-text-secondary underline-offset-4 hover:text-foreground hover:underline")}>
+          {t("signIn.forgot")}
+        </Link>
+      )}
     </form>
   );
 }

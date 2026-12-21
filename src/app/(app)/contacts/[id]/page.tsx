@@ -98,7 +98,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       />
       <DeleteContact contactId={contact.id} email={contact.email} />
     </section>
-    <section aria-labelledby="contact-lead" className="surface-panel grid gap-4 p-5">
+    <section aria-labelledby="contact-lead" className="grid gap-4">
       <h2 id="contact-lead" className="text-base font-medium">
         {tCrm("lead")}
       </h2>

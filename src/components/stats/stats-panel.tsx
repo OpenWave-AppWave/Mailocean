@@ -186,11 +186,23 @@ export async function StatsPanel({ report, range, scope }: { report: StatsReport
           <StatsChart points={report.series} weekly={range.weekly} />
         </Section>
         <Section id="stats-funnel" title={t("funnel.title")}>
-          <Funnel
-            label={t("funnel.title")}
-            emptyNote={t("noActivity")}
-            stages={funnel.map(([key, value], i) => ({ key, label: t(`funnel.${key}`), count: value, tone: `stage${i + 1}` as "stage1" }))}
-          />
+          {/* Enrolled counts only contacts added in the period: when it is 0 but later stages are not, list the counts as they are. */}
+          {funnel[0][1] === 0 && funnel.some(([, v]) => v > 0) ? (
+            <dl className="grid gap-2 text-sm">
+              {funnel.map(([key, value]) => (
+                <div key={key} className="flex items-baseline justify-between gap-2">
+                  <dt>{t(`funnel.${key}`)}</dt>
+                  <dd className="tabular-nums">{format.number(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <Funnel
+              label={t("funnel.title")}
+              emptyNote={t("noActivity")}
+              stages={funnel.map(([key, value], i) => ({ key, label: t(`funnel.${key}`), count: value, tone: `stage${i + 1}` as "stage1" }))}
+            />
+          )}
           {report.funnel.wonValue > 0 && <p className="text-sm text-text-secondary">{t("funnel.value", { value: format.number(report.funnel.wonValue, { style: "currency", currency: "PLN", maximumFractionDigits: 0 }) })}</p>}
         </Section>
       </div>

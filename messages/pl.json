@@ -697,8 +697,8 @@
     "customValue": "Wartość pola {n}",
     "removeField": "Usuń",
     "addField": "Dodaj pole",
-    "addedBy": "Dodany {date} przez {name}",
-    "addedFromImport": "Dodany {date} przez {name} z importu {file}",
+    "addedBy": "{date}, przez {name}",
+    "addedFromImport": "{date}, przez {name}, z importu {file}",
     "tabs": {
       "label": "Sekcje kontaktów",
       "contacts": "Kontakty",
@@ -940,15 +940,15 @@
       "label": "Strefa czasowa",
       "automatic": "Automatycznie (z kraju)",
       "help": "Godziny wysyłki kampanii liczą się w tej strefie. Automatycznie: z kraju i stanu, a bez nich strefa kampanii.",
-      "known": "Strefa {zone} ({source, select, manual {ustawiona ręcznie} region {ze stanu} other {z kraju}}), u kontaktu jest {time}",
-      "unknown": "Strefa nieznana: obowiązuje strefa kampanii"
+      "known": "{zone} ({source, select, manual {ustawiona ręcznie} region {ze stanu} other {z kraju}}), u kontaktu jest {time}",
+      "unknown": "Nieznana: obowiązuje strefa kampanii"
     },
     "verification": {
-      "ok": "adres zweryfikowany {date}",
-      "catch_all": "domena catch-all (sprawdzono {date}): adresu nie da się potwierdzić",
-      "unknown": "serwer nie odpowiedział na weryfikację ({date})",
-      "invalid": "adres nie istnieje (sprawdzono {date})",
-      "disposable": "adres jednorazowy (sprawdzono {date})"
+      "ok": "Zweryfikowany {date}",
+      "catch_all": "Domena catch-all (sprawdzono {date}): adresu nie da się potwierdzić",
+      "unknown": "Serwer nie odpowiedział na weryfikację ({date})",
+      "invalid": "Adres nie istnieje (sprawdzono {date})",
+      "disposable": "Adres jednorazowy (sprawdzono {date})"
     },
     "teach": {
       "import": "Plik CSV z Excela, CRM albo innego narzędzia; kolumny dopasujesz w kreatorze.",

@@ -697,8 +697,8 @@
     "customValue": "Field value {n}",
     "removeField": "Remove",
     "addField": "Add field",
-    "addedBy": "Added {date} by {name}",
-    "addedFromImport": "Added {date} by {name} from import {file}",
+    "addedBy": "{date} by {name}",
+    "addedFromImport": "{date} by {name} from import {file}",
     "tabs": {
       "label": "Contact sections",
       "contacts": "Contacts",
@@ -940,15 +940,15 @@
       "label": "Time zone",
       "automatic": "Automatic (from country)",
       "help": "Campaign sending hours count in this time zone. Automatic uses the country and state; without them, the campaign's zone.",
-      "known": "Time zone {zone} ({source, select, manual {set by hand} region {from the state} other {from the country}}), now {time} there",
-      "unknown": "Time zone unknown: the campaign's zone applies"
+      "known": "{zone} ({source, select, manual {set by hand} region {from the state} other {from the country}}), now {time} there",
+      "unknown": "Unknown: the campaign's zone applies"
     },
     "verification": {
-      "ok": "address verified {date}",
-      "catch_all": "catch-all domain (checked {date}): the address cannot be confirmed",
-      "unknown": "the server did not answer the check ({date})",
-      "invalid": "address does not exist (checked {date})",
-      "disposable": "disposable address (checked {date})"
+      "ok": "Verified {date}",
+      "catch_all": "Catch-all domain (checked {date}): the address cannot be confirmed",
+      "unknown": "The server did not answer the check ({date})",
+      "invalid": "The address does not exist (checked {date})",
+      "disposable": "Disposable address (checked {date})"
     },
     "teach": {
       "import": "A CSV file from Excel, a CRM or another tool; you match the columns in the wizard.",

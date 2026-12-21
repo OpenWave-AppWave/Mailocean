@@ -79,8 +79,8 @@ export function LeadPanel(props: {
         <StagePath
           label={t("journey")}
           steps={journey.map((st) => ({ key: st, label: t(`stages.${st}`), tone: STAGE_VARIANT[st] }))}
-          // A lost lead's last step is not stored: the exit follows the first step.
-          current={props.stage === "lost" ? 0 : reached}
+          // A lost lead's last step is not stored: the exit shows alone rather than a path it may not have taken.
+          current={props.stage === "lost" ? -1 : reached}
           exit={props.stage === "lost" ? { label: t("stages.lost"), tone: "danger" } : undefined}
         />
       )}
