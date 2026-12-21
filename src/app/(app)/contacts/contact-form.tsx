@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useErrorText } from "@/lib/error-text";
@@ -120,9 +121,7 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {lists.map((l) => (
               <label key={l.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--brand-ink)]"
+                <Checkbox
                   checked={values.listIds.includes(l.id)}
                   onChange={(e) =>
                     setValues({ ...values, listIds: e.target.checked ? [...values.listIds, l.id] : values.listIds.filter((x) => x !== l.id) })
@@ -171,7 +170,7 @@ export function DeleteContact({ contactId, email }: { contactId: string; email: 
             <AlertDialogDescription>{t("contacts.deleteBody")}</AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={block} onChange={(e) => setBlock(e.target.checked)} />
+            <Checkbox checked={block} onChange={(e) => setBlock(e.target.checked)} />
             {t("contacts.alsoBlock")}
           </label>
           <AlertDialogFooter>

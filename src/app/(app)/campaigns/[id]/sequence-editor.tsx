@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/field";
 import { Label } from "@/components/ui/label";
 import { MediaThumb } from "@/components/media-thumb";
@@ -244,7 +245,7 @@ export function SequenceEditor({
   return (
     <div className="grid gap-5">
       <div className="grid items-start gap-4 @5xl/main:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="grid gap-3 rounded-md border border-border p-3">
+        <div className="surface-panel grid gap-3 p-4">
           <p className="text-sm font-medium">{t("campaigns.sequence.ai.title")}</p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
@@ -275,7 +276,7 @@ export function SequenceEditor({
               </NativeSelect>
             </div>
             <label className="flex items-center gap-2 self-center text-sm">
-              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={ai.personalLine} onChange={(e) => setAi({ ...ai, personalLine: e.target.checked })} />
+              <Checkbox className="size-4" checked={ai.personalLine} onChange={(e) => setAi({ ...ai, personalLine: e.target.checked })} />
               {t("campaigns.sequence.ai.personalLine")}
             </label>
             <Button pending={pending && !improving} type="button" variant="secondary" disabled={pending || !hasProduct} onClick={writeDraft}>
@@ -296,7 +297,7 @@ export function SequenceEditor({
           </p>
         </div>
 
-        <div className="grid gap-3 rounded-md border border-border p-3">
+        <div className="surface-panel grid gap-3 p-4">
           <p className="text-sm font-medium">{t("campaigns.templates.title")}</p>
           {chosenTemplate ? (
             <div className="flex flex-wrap items-end gap-2">
@@ -356,11 +357,11 @@ export function SequenceEditor({
                 >
                   {/* The timeline: a line through the steps with a dot at each. */}
                   <span aria-hidden="true" className={cn("absolute start-[5px] top-0 w-px bg-border", index === steps.length - 1 ? "h-6" : "-bottom-4")} />
-                  <span aria-hidden="true" className={cn("absolute start-0 top-4 size-[11px] rounded-full border-2 border-brand-ink", focused ? "bg-brand-ink" : "bg-card")} />
+                  <span aria-hidden="true" className={cn("absolute start-0.5 top-[18px] size-2", focused ? "bg-foreground" : "bg-muted-foreground")} />
                   <div
                     className={cn(
-                      "grid gap-3 rounded-md border p-4 transition-[border-color] duration-[120ms]",
-                      overKey === step.key && dragKey !== step.key ? "border-brand-ink" : focused ? "border-input" : "border-border",
+                      "surface-panel grid gap-3 p-4",
+                      overKey === step.key && dragKey !== step.key ? "outline outline-1 -outline-offset-1 outline-brand-ink" : focused && "outline outline-1 -outline-offset-1 outline-input",
                       dragKey === step.key && "opacity-60",
                     )}
                   >
@@ -370,7 +371,7 @@ export function SequenceEditor({
                         aria-hidden="true"
                         draggable
                         title={t("campaigns.sequence.timeline.drag")}
-                        className="-ms-1 hidden cursor-grab rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing md:inline-flex"
+                        className="-ms-1 hidden cursor-grab rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing md:inline-flex"
                         onDragStart={(event) => {
                           const card = event.currentTarget.closest("li");
                           if (card) event.dataTransfer.setDragImage(card, 24, 24);
@@ -385,8 +386,8 @@ export function SequenceEditor({
                       >
                         <GripVertical className="size-4" />
                       </span>
-                      <h4 className="text-sm font-semibold">{t("campaigns.sequence.step", { number })}</h4>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-text-secondary tabular-nums">
+                      <h4 className="text-sm font-medium">{t("campaigns.sequence.step", { number })}</h4>
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {index === 0
                           ? t("campaigns.sequence.timeline.start")
                           : t(businessDays ? "campaigns.sequence.timeline.afterBusiness" : "campaigns.sequence.timeline.after", { count: step.delayDays, day: days[index] })}
@@ -558,7 +559,7 @@ export function SequenceEditor({
                             </p>
                           </div>
                           {variant.imageId && (
-                            <MediaThumb key={variant.imageId} id={variant.imageId} alt={images.find((i) => i.id === variant.imageId)?.alt ?? ""} size={120} className="animate-pop" />
+                            <MediaThumb key={variant.imageId} id={variant.imageId} alt={images.find((i) => i.id === variant.imageId)?.alt ?? ""} size={120} />
                           )}
                         </div>
                       )}
@@ -615,7 +616,7 @@ export function SequenceEditor({
           <SectionError code={editor.error} />
         </div>
 
-        <aside aria-labelledby="live-preview" className="grid gap-3 rounded-md bg-muted p-4 @4xl/main:sticky @4xl/main:top-36">
+        <aside aria-labelledby="live-preview" className="surface-panel grid gap-3 p-4 @4xl/main:sticky @4xl/main:top-16">
           <LivePreview campaignId={campaignId} mailboxes={mailboxes} steps={input} focus={{ step: focusIndex, variant: steps[focusIndex]?.active ?? 0 }} />
         </aside>
       </div>
@@ -628,7 +629,7 @@ export function SequenceEditor({
           </AlertDialogHeader>
           {draft?.value && (
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={replaceValue} onChange={(e) => setReplaceValue(e.target.checked)} />
+              <Checkbox className="size-4" checked={replaceValue} onChange={(e) => setReplaceValue(e.target.checked)} />
               {hasValue ? t("campaigns.sequence.ai.replaceValue") : t("campaigns.sequence.ai.addValue")}
             </label>
           )}

@@ -7,9 +7,10 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
-import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { LEAD_STATUSES } from "@/db/schema";
 import type { Pipeline } from "@/lib/hubspot";
 import { suggestStageMap } from "@/lib/hubspot-stages";
@@ -43,25 +44,20 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
       }}
     >
       <label className="flex items-center gap-2 text-sm font-medium">
-        <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={values.enabled} onChange={(e) => setValues({ ...values, enabled: e.target.checked })} />
+        <Checkbox checked={values.enabled} onChange={(e) => setValues({ ...values, enabled: e.target.checked })} />
         {t("enabled")}
       </label>
       <div className="grid gap-1.5 sm:max-w-sm">
         <Label htmlFor="hubspot-pipeline">{t("pipeline")}</Label>
-        <NativeSelect
+        <Select
           id="hubspot-pipeline"
           value={values.pipelineId}
-          onChange={(e) => {
-            const next = pipelines.find((p) => p.id === e.target.value);
+          onValueChange={(id) => {
+            const next = pipelines.find((p) => p.id === id);
             if (next) setValues({ ...values, pipelineId: next.id, stageMap: suggestStageMap(next) });
           }}
-        >
-          {pipelines.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </NativeSelect>
+          options={pipelines.map((p) => ({ value: p.id, label: p.label }))}
+        />
       </div>
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-sm font-medium">{t("mapping")}</legend>
@@ -70,13 +66,12 @@ export function HubspotForm({ pipelines, initial }: { pipelines: Pipeline[]; ini
           {LEAD_STATUSES.map((stage) => (
             <div key={stage} className="grid gap-1.5">
               <Label htmlFor={`hubspot-stage-${stage}`}>{t("stageFor", { stage: stages(stage) })}</Label>
-              <NativeSelect id={`hubspot-stage-${stage}`} value={values.stageMap[stage]} onChange={(e) => setValues({ ...values, stageMap: { ...values.stageMap, [stage]: e.target.value } })}>
-                {pipeline?.stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select
+                id={`hubspot-stage-${stage}`}
+                value={values.stageMap[stage]}
+                onValueChange={(id) => setValues({ ...values, stageMap: { ...values.stageMap, [stage]: id } })}
+                options={(pipeline?.stages ?? []).map((s) => ({ value: s.id, label: s.label }))}
+              />
             </div>
           ))}
         </div>

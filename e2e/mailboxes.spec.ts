@@ -118,7 +118,7 @@ test("many mailboxes are added from pasted CSV rows, each tested, with per-row r
   ].join("\n");
 
   await page.goto("/mailboxes");
-  await page.getByRole("link", { name: "Add many" }).click();
+  await page.getByRole("link", { name: "Add many", exact: true }).click();
   await page.getByLabel("Or paste the rows").fill(rows);
   await page.getByRole("button", { name: "Check rows" }).click();
   const preview = page.getByRole("region", { name: "4 mailboxes" });

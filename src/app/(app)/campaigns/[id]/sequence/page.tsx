@@ -30,9 +30,9 @@ export default async function CampaignSequencePage({ params }: PageProps<"/campa
   const mailboxes = options.mailboxes.filter((m) => data.mailboxIds.includes(m.id)).map((m) => ({ id: m.id, email: m.email }));
 
   return (
-    <div className="grid gap-5">
-      <section aria-labelledby="sequence" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h3 id="sequence" className="text-base font-semibold">
+    <div className="grid gap-10">
+      <section aria-labelledby="sequence" className="grid gap-3">
+        <h3 id="sequence" className="text-base font-medium">
           {t("sequence.title")}
         </h3>
         <SequenceEditor
@@ -48,8 +48,8 @@ export default async function CampaignSequencePage({ params }: PageProps<"/campa
         />
       </section>
 
-      <section aria-labelledby="value" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h3 id="value" className="text-base font-semibold">
+      <section aria-labelledby="value" className="surface-panel grid gap-3 p-5">
+        <h3 id="value" className="text-base font-medium">
           {t("value.title")}
         </h3>
         <ValueMessage
@@ -61,8 +61,8 @@ export default async function CampaignSequencePage({ params }: PageProps<"/campa
         />
       </section>
 
-      <section id="personalization" aria-labelledby="personalization-title" className="glass-dense grid scroll-mt-40 gap-3 rounded-lg p-5">
-        <h3 id="personalization-title" className="text-base font-semibold">
+      <section id="personalization" aria-labelledby="personalization-title" className="surface-panel grid scroll-mt-40 gap-3 p-5">
+        <h3 id="personalization-title" className="text-base font-medium">
           {t("personalization.title")}
         </h3>
         <Personalization

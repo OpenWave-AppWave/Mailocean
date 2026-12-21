@@ -82,7 +82,7 @@ export function AddToList({
 export function SummaryText({ summary, listId }: { summary: Summary; listId: string }) {
   const t = useTranslations("prospects");
   return (
-    <p role="status" className="flex animate-enter flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-success">
+    <p role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-success">
       <span>
         {t("summary", { added: summary.added, existing: summary.existing, noEmail: summary.noEmail, blocked: summary.blocked + summary.failed })}
         {summary.credits !== undefined && ` ${t("credits", { count: summary.credits })}`}

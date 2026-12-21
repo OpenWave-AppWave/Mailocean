@@ -11,6 +11,8 @@ import { LEAD_STATUSES } from "@/db/schema";
 import { setStageAction } from "./actions";
 import { LeadStageSelect } from "./lead-stage-select";
 import { BlobAvatar } from "@/components/blob-avatar";
+import { STAGE_VARIANT } from "@/components/lead-stage";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/toast";
 
 type Stage = (typeof LEAD_STATUSES)[number];
@@ -54,7 +56,6 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
   const toast = useToast();
   const [over, setOver] = useState<Stage | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [moved, setMoved] = useState<string | null>(null);
   // Touch drag: the finger's position for the floating label; the ref blocks a parallel HTML5 drag.
   const [ghost, setGhost] = useState<{ name: string; x: number; y: number } | null>(null);
   const touchDrag = useRef<string | null>(null);
@@ -67,7 +68,6 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
   /** `undoOf`: this move reverts one to `undoOf` (the stage the lead should still be in); the server refuses otherwise. */
   function move(lead: Moving, stage: Stage | null, undoOf?: Stage | null) {
     const undo = undoOf !== undefined;
-    setMoved(lead.id);
     startTransition(async () => {
       moveOptimistic({ id: lead.id, stage });
       const result = await setStageAction(lead.id, stage ?? "", undo ? { stage: undoOf ?? "", leadAt: lead.leadAt } : undefined);
@@ -152,15 +152,16 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
               onDragLeave={() => setOver((current) => (current === stage ? null : current))}
               onDrop={drop(stage)}
               className={cn(
-                "glass-dense grid w-72 shrink-0 snap-start content-start gap-3 rounded-lg p-3 transition-colors duration-[120ms]",
-                target && "border-brand-ink ring-2 ring-brand/40",
+                // Columns sit on the plane; the cards are the work units.
+                "grid w-72 shrink-0 snap-start content-start gap-3 py-1 transition-colors duration-150",
+                target && "bg-accent",
               )}
             >
               <header className="flex items-baseline justify-between gap-2 px-1">
-                <h2 id={`stage-${stage}`} className="text-sm font-semibold">
-                  {t(`stages.${stage}`)} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+                <h2 id={`stage-${stage}`} className="flex items-center gap-2 text-sm font-medium">
+                  <Badge variant={STAGE_VARIANT[stage]}>{t(`stages.${stage}`)}</Badge> <span className="font-normal text-text-secondary tabular-nums">{count}</span>
                 </h2>
-                {total > 0 && <span className="text-xs text-text-secondary tabular-nums">{money(total)}</span>}
+                {total > 0 && <span className="text-xs text-muted-foreground tabular-nums">{money(total)}</span>}
               </header>
               {/* Long columns scroll on their own, so every stage stays in view. */}
               <ol className="-mr-1 grid max-h-[calc(100dvh-17rem)] gap-2 overflow-y-auto pr-1">
@@ -178,10 +179,9 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                       }}
                       onDragEnd={endDrag}
                       className={cn(
-                        "grid animate-enter cursor-grab gap-2 rounded-md border border-border bg-muted p-3 transition-[background-color,border-color,opacity] duration-[120ms] hover:border-input active:cursor-grabbing",
+                        "surface-panel grid cursor-grab gap-2 p-3 transition-[background-color,opacity] duration-150 hover:bg-accent active:cursor-grabbing",
                         dragging === lead.id && "opacity-50",
-                        moved === lead.id && "flash",
-                      )}
+                                      )}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <BlobAvatar seed={lead.id} label={lead.name} size={30} />
@@ -195,7 +195,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                         <span
                           aria-hidden="true"
                           {...grip(lead)}
-                          className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                          className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-muted-foreground transition-colors hover:text-foreground"
                         >
                           <GripVertical className="size-4" />
                         </span>
@@ -220,7 +220,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                   );
                 })}
               </ol>
-              {target && <div aria-hidden="true" className="h-14 rounded-md border-2 border-dashed border-brand-ink/50" />}
+              {target && <div aria-hidden="true" className="h-14 border border-dashed border-foreground" />}
               {inStage.length === 0 && <p className="px-1 text-xs text-muted-foreground">{t("emptyStage")}</p>}
             </section>
           );
@@ -230,7 +230,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
         createPortal(
           <div
             aria-hidden="true"
-            className="glass-float pointer-events-none fixed z-50 max-w-60 truncate rounded-md px-3 py-2 text-sm font-medium shadow-lg"
+            className="surface-float pointer-events-none fixed z-50 max-w-60 truncate px-3 py-2 text-sm font-medium"
             style={{ left: ghost.x, top: ghost.y, transform: "translate(-50%, calc(-100% - 16px))" }}
           >
             {ghost.name}

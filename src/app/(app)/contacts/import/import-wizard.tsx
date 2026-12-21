@@ -1,5 +1,6 @@
 "use client";
 
+import { Radio } from "@/components/ui/checkbox";
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
@@ -141,15 +142,15 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
 
   if (summary) {
     return (
-      <section aria-labelledby="import-summary" className="glass-dense grid max-w-3xl gap-4 rounded-lg p-5">
-        <h2 id="import-summary" className="text-base font-semibold">
+      <section aria-labelledby="import-summary" className="surface-panel grid max-w-work gap-4 p-5">
+        <h2 id="import-summary" className="text-base font-medium">
           {t("contacts.import.summary")}
         </h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-5 sm:grid-cols-4">
           {(["created", "updated", "invalid", "skipped"] as const).map((key) => (
-            <div key={key} className="rounded-md border border-border p-3">
-              <dt className="text-xs text-text-secondary">{t(`contacts.import.counts.${key}`)}</dt>
-              <dd className="text-xl font-semibold tabular-nums">{key === "skipped" ? summary.skipped.length : summary[key]}</dd>
+            <div key={key} className="grid gap-1">
+              <dt className="text-xs text-muted-foreground">{t(`contacts.import.counts.${key}`)}</dt>
+              <dd className="text-2xl tabular-nums">{key === "skipped" ? summary.skipped.length : summary[key]}</dd>
             </div>
           ))}
         </dl>
@@ -194,9 +195,9 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
   }
 
   return (
-    <section aria-labelledby="import-title" className="glass-dense grid max-w-4xl gap-5 rounded-lg p-5">
+    <section aria-labelledby="import-title" className="surface-panel grid max-w-work gap-5 p-5">
       <div className="grid gap-1">
-        <h2 id="import-title" className="text-base font-semibold">
+        <h2 id="import-title" className="text-base font-medium">
           {t("contacts.import.title")}
         </h2>
         <p className="text-sm text-text-secondary">{t("contacts.import.help", { max: MAX_IMPORT_ROWS })}</p>
@@ -210,7 +211,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           disabled={progress !== null}
           ref={fileRef}
           onChange={(e) => readFile(e.target.files?.[0])}
-          className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+          className="w-full text-sm file:mr-3 file:h-9 file:rounded-xs file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
         />
       </div>
 
@@ -272,7 +273,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
             {lists.length > 0 && (
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="radio" name="target" className="size-4 accent-[var(--brand-ink)]" checked={target === "existing"} onChange={() => setTarget("existing")} />
+                  <Radio name="target" checked={target === "existing"} onChange={() => setTarget("existing")} />
                   {t("contacts.import.existingList")}
                 </label>
                 <NativeSelect aria-label={t("contacts.import.existingList")} value={listId} disabled={target !== "existing"} onChange={(e) => setListId(e.target.value)}>
@@ -285,7 +286,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
               </div>
             )}
             <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="target" className="size-4 accent-[var(--brand-ink)]" checked={target === "new"} onChange={() => setTarget("new")} />
+              <Radio name="target" checked={target === "new"} onChange={() => setTarget("new")} />
               {t("contacts.import.newList")}
             </label>
             {target === "new" && (
@@ -300,7 +301,7 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
           {progress ? (
             <div className="grid gap-1.5">
               <Label htmlFor="import-progress">{t("contacts.import.progress", { done: progress.done, total: progress.total })}</Label>
-              <progress id="import-progress" max={progress.total} value={progress.done} className="h-2 w-full accent-[var(--brand-ink)]" />
+              <progress id="import-progress" max={progress.total} value={progress.done} className="h-2 w-full accent-foreground" />
               <p className="text-xs text-muted-foreground">{t("contacts.import.keepOpen")}</p>
             </div>
           ) : (

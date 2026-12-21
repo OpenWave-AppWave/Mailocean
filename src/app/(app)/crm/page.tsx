@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
+import { SegmentedControl } from "@/components/segmented-control";
 import { buttonVariants } from "@/components/ui/button";
 import { BOARD_LIMIT, leadBoard, stageTotals, todayIn } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
@@ -22,23 +23,16 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
   const won = totals.find((s) => s.stage === "won")?.value ?? 0;
   const money = (value: number) => format.number(value, { style: "currency", currency: "PLN", maximumFractionDigits: 0 });
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label={t("filter")} className="flex gap-2">
-          {[
-            { href: "/crm", label: t("everyone"), current: !mine },
-            { href: "/crm?owner=me", label: t("mine"), current: mine },
-          ].map((f) => (
-            <Link
-              key={f.href}
-              href={f.href}
-              aria-current={f.current ? "page" : undefined}
-              className="rounded-full border border-border px-3 py-1 text-sm transition-colors hover:bg-accent aria-[current=page]:border-brand-ink aria-[current=page]:bg-brand/15 aria-[current=page]:font-medium"
-            >
-              {f.label}
-            </Link>
-          ))}
-        </nav>
+        <SegmentedControl
+          label={t("filter")}
+          value={mine ? "me" : "all"}
+          items={[
+            { value: "all", href: "/crm", label: t("everyone") },
+            { value: "me", href: "/crm?owner=me", label: t("mine") },
+          ]}
+        />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <p className="text-sm text-text-secondary">
             {t("summary", { open: open.reduce((sum, s) => sum + s.count, 0), pipeline: money(pipeline), won: money(won) })}

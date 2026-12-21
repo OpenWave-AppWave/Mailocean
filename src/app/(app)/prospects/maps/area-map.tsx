@@ -61,7 +61,7 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
         aria-label={t("mapLabel")}
         aria-describedby="maps-areas-help"
         // isolate: Leaflet's panes (z-index 400+) must not cover menus and dialogs.
-        className="isolate h-72 overflow-hidden rounded-md border sm:h-80"
+        className="isolate h-72 overflow-hidden border sm:h-80"
       />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" size="sm" disabled={areas.length >= MAX_AREAS} onClick={() => map.current && add(map.current.getCenter())}>
@@ -86,7 +86,7 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
                 <input
                   id={`maps-area-${i}`}
                   type="range"
-                  className="w-36 accent-[var(--brand-ink)]"
+                  className="w-36 accent-foreground"
                   min={MIN_RADIUS_KM}
                   max={MAX_RADIUS_KM}
                   step={1}

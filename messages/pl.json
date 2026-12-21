@@ -607,6 +607,10 @@
       "turnOff": "Wyłącz",
       "rowOn": "Włącz rozgrzewkę dla {email}",
       "rowOff": "Wyłącz rozgrzewkę dla {email}"
+    },
+    "teach": {
+      "new": "Wpisz adres, a my znajdziemy serwery. Microsoft 365 łączysz jednym logowaniem.",
+      "import": "Wklej albo wgraj plik CSV z wieloma skrzynkami naraz."
     }
   },
   "domains": {
@@ -667,6 +671,10 @@
       "reporters": "Zgłosił",
       "unknownSender": "obcy nadawca?",
       "help": "Serwer, którego poczta nie przechodzi ani SPF, ani DKIM, to usługa, której jeszcze nie skonfigurowano dla tej domeny, albo ktoś, kto podszywa się pod domenę. Raporty nie są uwierzytelnione: zanim dodasz adres do SPF, sprawdź go u swojego dostawcy."
+    },
+    "teach": {
+      "mailbox": "Dodaj skrzynkę",
+      "mailboxHelp": "Domena skrzynki trafi tutaj razem z wynikami SPF, DKIM i DMARC."
     }
   },
   "contacts": {
@@ -941,6 +949,16 @@
       "unknown": "serwer nie odpowiedział na weryfikację ({date})",
       "invalid": "adres nie istnieje (sprawdzono {date})",
       "disposable": "adres jednorazowy (sprawdzono {date})"
+    },
+    "teach": {
+      "import": "Plik CSV z Excela, CRM albo innego narzędzia; kolumny dopasujesz w kreatorze.",
+      "new": "Jedna osoba wpisana ręcznie: adres, imię, firma.",
+      "find": "Szukaj ludzi w Apollo albo firm w Mapach Google i dodaj ich do listy."
+    },
+    "facts": {
+      "added": "Dodany",
+      "timeZone": "Strefa czasowa",
+      "verification": "Weryfikacja adresu"
     }
   },
   "campaigns": {
@@ -1541,7 +1559,21 @@
     "greeting": "Cześć, {name}",
     "emptyTitle": "Zacznij od pierwszej kampanii",
     "emptyBody": "Podłącz skrzynkę, dodaj kontakty i uruchom kampanię. Tutaj zobaczysz wysyłki, odpowiedzi i wyniki testów A/B.",
-    "emptyAction": "Przejdź do kampanii"
+    "emptyAction": "Przejdź do kampanii",
+    "teach": {
+      "mailbox": {
+        "title": "Podłącz skrzynkę",
+        "body": "Adres, z którego wyjdą wiadomości. Sprawdzimy połączenie i DNS."
+      },
+      "contacts": {
+        "title": "Zaimportuj kontakty",
+        "body": "Plik CSV z adresami. Każdy adres sprawdzimy przed wysyłką."
+      },
+      "campaign": {
+        "title": "Utwórz kampanię",
+        "body": "Kroki sekwencji, kontakty i skrzynka, z której wysyłasz."
+      }
+    }
   },
   "crm": {
     "title": "CRM",
@@ -1553,7 +1585,7 @@
     "filter": "Czyje",
     "everyone": "Wszyscy",
     "mine": "Moje",
-    "summary": "{open, plural, one {# otwarty lead} few {# otwarte leady} many {# otwartych leadów} other {# otwartego leada}} · w lejku {pipeline} · wygrane {won}",
+    "summary": "{open, plural, one {# otwarty lead} few {# otwarte leady} many {# otwartych leadów} other {# otwartego leada}}, w lejku {pipeline}, wygrane {won}",
     "empty": "W lejku nie ma jeszcze leadów. Kontakty trafiają tu po pozytywnych odpowiedziach albo gdy ustawisz im etap na karcie kontaktu.",
     "emptyStage": "Przeciągnij tu kartę.",
     "stages": {
@@ -1622,7 +1654,8 @@
     "removed": "{name} poza lejkiem.",
     "formerOwner": "Dotychczasowy (nieaktywny)",
     "limited": "Tablica pokazuje {shown} najnowszych z {total} leadów; liczby i wartości obejmują wszystkie.",
-    "asList": "Sortuj i filtruj na liście →"
+    "asList": "Sortuj i filtruj na liście →",
+    "journey": "Droga leada"
   },
   "integrations": {
     "title": "Integracje",
@@ -2130,7 +2163,9 @@
       "value": "Grupa",
       "other": "Inne lub nieznane"
     },
-    "filters": "Okres statystyk"
+    "filters": "Okres statystyk",
+    "better": "lepiej",
+    "worse": "gorzej"
   },
   "guard": {
     "mail": {

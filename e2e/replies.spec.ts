@@ -122,7 +122,8 @@ test("a reply in the thread appears in the inbox, gets answered from MailOcean a
   const csv = await (await download).path();
   expect(readFileSync(csv, "utf8")).toMatch(/^\uFEFF"Step";"Variant";"Sent";"Replies";"Positive";"Winner"\r\n"1";"A";"1";"1";"1";"0"/);
   await page.goto("/");
-  await page.getByLabel("Period", { exact: true }).selectOption("7");
+  await page.getByLabel("Period", { exact: true }).click();
+  await page.getByRole("option", { name: "Last 7 days" }).click();
   await expect(page).toHaveURL(/days=7/);
   await expect(page.getByRole("region", { name: "Campaigns" }).getByRole("row", { name: new RegExp(`Odp ${r}`) })).toContainText("100%");
 });

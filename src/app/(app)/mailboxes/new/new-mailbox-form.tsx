@@ -85,7 +85,7 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
       <div className="grid gap-1">
         <p className="font-medium">{found.email}</p>
         <p className="text-sm text-text-secondary">{t(`mailboxes.new.${source[found.source]}`)}</p>
-        {found.provider !== "generic" && <p className="rounded-md bg-muted p-3 text-sm">{t("mailboxes.new.googleHelp")}</p>}
+        {found.provider !== "generic" && <p className="max-w-[68ch] text-sm text-text-secondary">{t("mailboxes.new.googleHelp")}</p>}
       </div>
       <SettingsFields
         values={values}

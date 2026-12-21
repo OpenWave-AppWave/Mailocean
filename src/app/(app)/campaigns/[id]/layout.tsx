@@ -26,7 +26,7 @@ export default async function CampaignLayout({ children, params }: LayoutProps<"
 
   return (
     <SaveProvider>
-      <div className="grid gap-5">
+      <div className="grid max-w-work gap-6">
         <CampaignHeader id={id} name={data.name} status={data.status} readiness={readiness} />
         {data.status === "draft" ? (
           <Stepper id={id} done={readiness.stepsDone} />

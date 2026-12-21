@@ -15,8 +15,8 @@ export default async function ApolloPage() {
   const t = await getTranslations("prospects.apollo");
   if (!(await apolloConfigured())) {
     return (
-      <section aria-labelledby="apollo-setup" className="glass-dense grid max-w-3xl gap-2 rounded-lg p-5">
-        <h2 id="apollo-setup" className="text-base font-semibold">
+      <section aria-labelledby="apollo-setup" className="surface-panel grid max-w-work gap-2 p-5">
+        <h2 id="apollo-setup" className="text-base font-medium">
           {t("setupTitle")}
         </h2>
         <p className="text-sm text-text-secondary">{t("setup")}</p>

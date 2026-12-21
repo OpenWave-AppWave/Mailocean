@@ -6,9 +6,11 @@ import Link from "next/link";
 import Papa from "papaparse";
 import { useEffect, useState } from "react";
 import { Field } from "@/components/field";
+import { Gauge } from "@/components/gauge";
 import { FormMessage } from "@/components/form-message";
 import { Textarea } from "@/components/textarea";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { decodeCsv } from "@/lib/contact-import";
@@ -106,12 +108,12 @@ export function MailboxImport() {
 
   return (
     <div className="grid gap-5">
-      <section aria-labelledby="import-source" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="import-source" className="text-base font-semibold">
+      <section aria-labelledby="import-source" className="surface-panel grid gap-3 p-5">
+        <h2 id="import-source" className="text-base font-medium">
           {t("mailboxes.import.sourceTitle")}
         </h2>
         <p className="text-sm text-text-secondary">{t("mailboxes.import.help", { max: MAX_MAILBOX_ROWS })}</p>
-        <pre className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-xs contain-inline-size">email,password,name,smtp_host,smtp_port,imap_host,imap_port,daily_limit</pre>
+        <pre className="overflow-x-auto bg-muted px-3 py-2 font-mono text-xs contain-inline-size">email,password,name,smtp_host,smtp_port,imap_host,imap_port,daily_limit</pre>
         <p className="text-xs text-muted-foreground">{t("mailboxes.import.columnsHelp")}</p>
         <div className="grid gap-1.5">
           <Label htmlFor="mailbox-file">{t("mailboxes.import.file")}</Label>
@@ -126,7 +128,7 @@ export function MailboxImport() {
               if (file.size > MAX_FILE_BYTES) return setError(t("mailboxes.import.fileTooLarge"));
               read(decodeCsv(new Uint8Array(await file.arrayBuffer())));
             }}
-            className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+            className="w-full text-sm file:mr-3 file:h-9 file:rounded-xs file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium file:text-foreground"
           />
         </div>
         <Textarea id="mailbox-paste" label={t("mailboxes.import.paste")} rows={5} spellCheck={false} autoComplete="off" value={text} disabled={running} onChange={(e) => setText(e.target.value)} className="font-mono text-xs" />
@@ -139,9 +141,9 @@ export function MailboxImport() {
       </section>
 
       {parsed && (
-        <section aria-labelledby="import-preview" className="glass-dense grid animate-enter gap-4 rounded-lg p-5">
+        <section aria-labelledby="import-preview" className="grid gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="import-preview" className="text-base font-semibold">
+            <h2 id="import-preview" className="text-base font-medium">
               {t("mailboxes.import.previewTitle", { count: parsed.rows.length })}
             </h2>
             {parsed.tooMany && <p className="text-sm text-warning">{t("mailboxes.import.tooMany", { max: MAX_MAILBOX_ROWS })}</p>}
@@ -150,7 +152,7 @@ export function MailboxImport() {
             <Field id="import-limit" label={t("mailboxes.import.dailyLimit")} type="number" min={1} max={2000} value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} disabled={running} className="w-28" />
             <Field id="import-interval" label={t("mailboxes.import.interval")} type="number" min={1} max={120} value={minInterval} onChange={(e) => setMinInterval(e.target.value)} disabled={running} className="w-28" />
             <label className="flex h-9 items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={warmup} disabled={running} onChange={(e) => setWarmup(e.target.checked)} />
+              <Checkbox checked={warmup} disabled={running} onChange={(e) => setWarmup(e.target.checked)} />
               {t("mailboxes.import.warmup")}
             </label>
           </div>
@@ -199,9 +201,7 @@ export function MailboxImport() {
 
           {Object.keys(outcomes).length > 0 && (
             <div className="grid gap-1.5" role="status" aria-live="polite">
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-brand transition-[width] duration-240 ease-glide" style={{ width: `${Math.round(((done + failed) / Math.max(valid, 1)) * 100)}%` }} />
-              </div>
+              <Gauge value={done + failed} of={Math.max(valid, 1)} />
               <p className="text-sm text-text-secondary tabular-nums">{t("mailboxes.import.progress", { done, failed })}</p>
               {waitingForMicrosoft > 0 && <p className="text-sm text-text-secondary">{t("mailboxes.import.microsoftQueue", { count: waitingForMicrosoft })}</p>}
             </div>
@@ -236,7 +236,7 @@ function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useT
     );
   if (outcome.state === "microsoft")
     return (
-      <span className="grid animate-pop justify-items-start gap-1">
+      <span className="grid justify-items-start gap-1">
         <Button type="button" size="sm" variant="secondary" onClick={onMicrosoft}>
           {t("mailboxes.import.microsoftSignIn")}
         </Button>
@@ -245,13 +245,13 @@ function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useT
     );
   if (outcome.state === "failed")
     return (
-      <span className="inline-flex animate-pop items-start gap-1.5 text-destructive">
+      <span className="inline-flex items-start gap-1.5 text-destructive">
         <XIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
         {errorText(t, outcome.error)}
       </span>
     );
   return (
-    <span className="inline-flex animate-pop items-start gap-1.5 text-success">
+    <span className="inline-flex items-start gap-1.5 text-success">
       <CheckIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       <span>
         {t("mailboxes.import.connected")}
@@ -262,5 +262,5 @@ function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useT
 
 function servers(row: MailboxRow) {
   if (!row.smtpHost && !row.imapHost) return null;
-  return [row.smtpHost && `SMTP ${row.smtpHost}:${row.smtpPort ?? 465}`, row.imapHost && `IMAP ${row.imapHost}:${row.imapPort ?? 993}`].filter(Boolean).join(" · ");
+  return [row.smtpHost && `SMTP ${row.smtpHost}:${row.smtpPort ?? 465}`, row.imapHost && `IMAP ${row.imapHost}:${row.imapPort ?? 993}`].filter(Boolean).join(", ");
 }

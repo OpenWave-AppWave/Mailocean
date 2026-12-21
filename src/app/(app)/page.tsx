@@ -1,10 +1,8 @@
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatsPanel } from "@/components/stats/stats-panel";
 import { StatsRangeForm } from "@/components/stats/stats-range-form";
-import { buttonVariants } from "@/components/ui/button";
 import { campaignNames } from "@/lib/campaigns";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
@@ -18,17 +16,19 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const nothingYet = campaigns.length === 0;
 
   return (
-    <div className="group/live grid gap-6">
+    <div className="group/live grid gap-10">
       <PageHeader title={t("greeting", { name: user.name })} description={th("dashboard")} actions={!nothingYet && <StatsRangeForm {...rangeFormProps(range)} />} />
       {nothingYet ? (
+        // Nothing sent yet: one teaching state, the three first steps in order (sparse-page rule).
         <EmptyState
           title={t("emptyTitle")}
           description={t("emptyBody")}
-          action={
-            <Link href="/campaigns" className={buttonVariants()}>
-              {t("emptyAction")}
-            </Link>
-          }
+          options={(["mailbox", "contacts", "campaign"] as const).map((k) => ({
+            key: k,
+            title: t(`teach.${k}.title`),
+            description: t(`teach.${k}.body`),
+            href: { mailbox: "/mailboxes/new", contacts: "/contacts/import", campaign: "/campaigns" }[k],
+          }))}
         />
       ) : (
         <StatsPanel report={report} range={range} scope={{}} />

@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -19,10 +18,10 @@ export default async function CampaignsPage() {
   await requireMember();
   const [campaigns, products, t, te] = await Promise.all([listCampaigns(), listProducts(), getTranslations("campaigns"), getTranslations("emptyStates")]);
   return (
-    <div className="grid max-w-5xl gap-4">
+    <div className="grid max-w-work gap-10">
       <NewCampaignForm products={products.map((p) => ({ id: p.id, name: p.name }))} />
-      <section aria-labelledby="campaigns-list" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h2 id="campaigns-list" className="text-base font-semibold">
+      <section aria-labelledby="campaigns-list" className="grid gap-3">
+        <h2 id="campaigns-list" className="text-base font-medium">
           {t("list")}
         </h2>
         {campaigns.length === 0 ? (
@@ -71,8 +70,8 @@ export default async function CampaignsPage() {
                   <TableCell className="hidden text-right tabular-nums @xl:table-cell">{c.audience}</TableCell>
                   <TableCell className="hidden text-right tabular-nums @3xl:table-cell">{c.mailboxes}</TableCell>
                   <TableCell className="hidden text-right tabular-nums @3xl:table-cell">{c.steps}</TableCell>
-                  <TableCell className={cn("hidden text-sm @lg:table-cell", c.ready ? "text-success" : "text-text-secondary")}>
-                    {c.ready === null ? "—" : c.ready ? t("ready") : t("notReady")}
+                  <TableCell className="hidden text-sm text-text-secondary @lg:table-cell">
+                    {c.ready === null ? "—" : <Badge variant={c.ready ? "success" : "neutral"}>{c.ready ? t("ready") : t("notReady")}</Badge>}
                   </TableCell>
                 </TableRow>
               ))}

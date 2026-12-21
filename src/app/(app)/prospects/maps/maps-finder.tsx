@@ -19,9 +19,10 @@ import type { MapsArea } from "@/lib/maps-areas";
 import { MAX_MAPS_PLACES, mapsMaxUsd, mapsPlaces } from "@/lib/maps-cost";
 import { type MapsFormInput, refreshMapsAction, startMapsAction } from "../actions";
 import { AddToList, type Summary, SummaryText } from "../add-to-list";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // Leaflet touches `window` when imported.
-const AreaMap = dynamic(() => import("./area-map"), { ssr: false, loading: () => <div className="h-72 rounded-md border sm:h-80" /> });
+const AreaMap = dynamic(() => import("./area-map"), { ssr: false, loading: () => <div className="h-72 shadow-[inset_0_0_0_1px_var(--border)] sm:h-80" /> });
 
 type Search = { id: string; terms: string[]; location: string; areas: number; status: "running" | "done" | "failed"; places: number; createdAt: string };
 const STARS = ["", "three", "threeAndHalf", "four", "fourAndHalf"] as const;
@@ -83,11 +84,11 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
   const withEmail = active?.results.filter((p) => p.emails.length > 0) ?? [];
 
   return (
-    <div className="grid gap-5">
+    <div className="grid max-w-work gap-10">
       {/* Other searches running in parallel show up in the history twice a minute. */}
       {running && <AutoRefresh everyMs={30_000} />}
       <form
-        className="glass-dense grid gap-4 rounded-lg p-5"
+        className="surface-panel grid gap-4 p-5"
         aria-labelledby="maps-form"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
@@ -102,7 +103,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
           });
         }}
       >
-        <h2 id="maps-form" className="text-base font-semibold">
+        <h2 id="maps-form" className="text-base font-medium">
           {t("title")}
         </h2>
         <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -137,7 +138,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {(["withWebsite", "skipClosed", "emails"] as const).map((key) => (
             <label key={key} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
+              <Checkbox checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
               {t(key)}
             </label>
           ))}
@@ -153,9 +154,9 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
       </form>
 
       {searches.length > 0 && (
-        <section aria-labelledby="maps-results" className="glass-dense grid gap-4 rounded-lg p-5">
+        <section aria-labelledby="maps-results" className="grid gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="maps-results" className="text-base font-semibold">
+            <h2 id="maps-results" className="text-base font-medium">
               {t("results")}
             </h2>
             <div className="grid gap-1.5">
@@ -181,7 +182,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                       t(`searchStatus.${s.status}`, { count: s.places }),
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join(", ")}
                   </option>
                 ))}
               </NativeSelect>
@@ -189,8 +190,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
           </div>
           {!active ? null : active.status === "running" ? (
             <p role="status" className="flex items-center gap-2 text-sm text-text-secondary">
-              {/* The dot pulses, not the text: fading text drops below the contrast minimum. */}
-              <span aria-hidden className="size-2 animate-pulse rounded-full bg-[var(--brand)]" />
+              <span aria-hidden className="size-1.5 shrink-0 bg-brand-ink" />
               {t("running")}
             </p>
           ) : active.status === "failed" ? (
@@ -203,9 +203,7 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                 <span className="tabular-nums">{t("found", { count: active.results.length, emails: withEmail.length })}</span>
                 {withEmail.length > 0 && (
                   <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-[var(--brand-ink)]"
+                    <Checkbox
                       checked={withEmail.slice(0, 100).every((p) => selected.has(p.placeId))}
                       onChange={(e) => setSelected(e.target.checked ? new Set(withEmail.slice(0, 100).map((p) => p.placeId)) : new Set())}
                     />
@@ -216,10 +214,9 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
               <ul className="divide-y divide-border">
                 {active.results.map((p) => (
                   <li key={p.placeId} className="flex items-start gap-3 py-2.5">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={t("select", { name: p.name })}
-                      className="mt-1 size-4 accent-[var(--brand-ink)]"
+                      className="mt-0.5"
                       disabled={p.emails.length === 0}
                       checked={selected.has(p.placeId)}
                       onChange={(e) => {
@@ -232,9 +229,9 @@ export function MapsFinder({ lists, searches, first }: { lists: { id: string; na
                     <div className="grid min-w-0 flex-1 gap-0.5">
                       <span className="truncate text-sm font-medium">{p.name}</span>
                       <span className="truncate text-xs text-text-secondary">
-                        {[p.category, p.rating !== undefined ? `★ ${p.rating}${p.reviews !== undefined ? ` (${p.reviews})` : ""}` : null, p.city].filter(Boolean).join(" · ")}
+                        {[p.category, p.rating !== undefined ? `★ ${p.rating}${p.reviews !== undefined ? ` (${p.reviews})` : ""}` : null, p.city].filter(Boolean).join(", ")}
                       </span>
-                      <span className="truncate text-xs">{[p.website?.replace(/^https?:\/\//, "").replace(/\/$/, ""), p.phone, p.emails.join(", ") || t("noEmail")].filter(Boolean).join(" · ")}</span>
+                      <span className="truncate text-xs">{[p.website?.replace(/^https?:\/\//, "").replace(/\/$/, ""), p.phone, p.emails.join(", ") || t("noEmail")].filter(Boolean).join(", ")}</span>
                     </div>
                   </li>
                 ))}

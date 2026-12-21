@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Button } from "@/components/ui/button";
@@ -31,12 +32,7 @@ export function WarmupForm({ id, initial }: { id: string; initial: { enabled: bo
   return (
     <form onSubmit={save} className="grid gap-4">
       <label className="flex items-center gap-2 text-sm font-medium">
-        <input
-          type="checkbox"
-          checked={values.enabled}
-          onChange={(e) => setValues({ ...values, enabled: e.target.checked })}
-          className="size-4 accent-[var(--brand-ink)]"
-        />
+        <Checkbox checked={values.enabled} onChange={(e) => setValues({ ...values, enabled: e.target.checked })} />
         {t("enable")}
       </label>
       <div className="grid items-start gap-4 sm:grid-cols-2">

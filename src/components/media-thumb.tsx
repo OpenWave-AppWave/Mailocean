@@ -10,7 +10,7 @@ export function MediaThumb({ id, alt, size = 160, className = "" }: { id: string
       height={size}
       unoptimized
       loading="lazy"
-      className={`rounded-md border border-border bg-surface object-contain ${className}`}
+      className={`rounded-xs bg-muted object-contain outline-1 -outline-offset-1 outline-foreground/10 ${className}`}
       style={{ width: "auto", height: "auto", maxWidth: `min(100%, ${size}px)`, maxHeight: size }}
     />
   );

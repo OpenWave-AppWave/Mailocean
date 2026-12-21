@@ -35,12 +35,12 @@ export function MailboxCampaigns({ mailboxId, campaigns }: { mailboxId: string; 
       ) : (
         <ul className="grid gap-1.5">
           {assigned.map((c) => (
-            <li key={c.id} className="flex animate-enter flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-sm">
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm shadow-[inset_0_-1px_0_var(--border)]">
               <span className="flex min-w-0 items-center gap-2">
                 <Link href={`/campaigns/${c.id}`} className="truncate font-medium underline-offset-2 hover:underline">
                   {c.name}
                 </Link>
-                <span className="text-xs text-text-secondary">{tc(c.status)}</span>
+                <span className="text-xs text-muted-foreground">{tc(c.status)}</span>
               </span>
               <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => change(c.id, false)} aria-label={t("removeFrom", { name: c.name })}>
                 {t("remove")}

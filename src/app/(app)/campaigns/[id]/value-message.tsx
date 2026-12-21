@@ -58,7 +58,7 @@ export function ValueMessage({
               </option>
             ))}
           </NativeSelect>
-          {value.imageId && <MediaThumb key={value.imageId} id={value.imageId} alt={images.find((i) => i.id === value.imageId)?.alt ?? ""} size={120} className="mt-1 animate-pop" />}
+          {value.imageId && <MediaThumb key={value.imageId} id={value.imageId} alt={images.find((i) => i.id === value.imageId)?.alt ?? ""} size={120} className="mt-1" />}
         </div>
         <div className="grid content-start gap-1.5">
           <Label htmlFor="value-pdf">{t("campaigns.value.pdf")}</Label>

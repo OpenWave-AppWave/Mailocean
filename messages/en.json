@@ -607,6 +607,10 @@
       "turnOff": "Turn off",
       "rowOn": "Turn on warm-up for {email}",
       "rowOff": "Turn off warm-up for {email}"
+    },
+    "teach": {
+      "new": "Type the address and we find the servers. Microsoft 365 connects with one sign-in.",
+      "import": "Paste or upload a CSV file with many mailboxes at once."
     }
   },
   "domains": {
@@ -667,6 +671,10 @@
       "reporters": "Reported by",
       "unknownSender": "unknown sender?",
       "help": "A server whose mail fails both SPF and DKIM is either a service you use that is not set up for this domain yet, or someone sending in your name. Reports are not authenticated: check an address with your provider before adding it to SPF."
+    },
+    "teach": {
+      "mailbox": "Add mailbox",
+      "mailboxHelp": "The mailbox's domain shows up here with its SPF, DKIM and DMARC results."
     }
   },
   "contacts": {
@@ -941,6 +949,16 @@
       "unknown": "the server did not answer the check ({date})",
       "invalid": "address does not exist (checked {date})",
       "disposable": "disposable address (checked {date})"
+    },
+    "teach": {
+      "import": "A CSV file from Excel, a CRM or another tool; you match the columns in the wizard.",
+      "new": "One person typed in by hand: address, name, company.",
+      "find": "Search people in Apollo or businesses in Google Maps and add them to a list."
+    },
+    "facts": {
+      "added": "Added",
+      "timeZone": "Time zone",
+      "verification": "Address check"
     }
   },
   "campaigns": {
@@ -1541,7 +1559,21 @@
     "greeting": "Hi, {name}",
     "emptyTitle": "Start with your first campaign",
     "emptyBody": "Connect a mailbox, add contacts and launch a campaign. Sends, replies and A/B results will show up here.",
-    "emptyAction": "Go to campaigns"
+    "emptyAction": "Go to campaigns",
+    "teach": {
+      "mailbox": {
+        "title": "Connect a mailbox",
+        "body": "The address your messages go out from. We check the connection and DNS."
+      },
+      "contacts": {
+        "title": "Import contacts",
+        "body": "A CSV file with addresses. Each address is checked before sending."
+      },
+      "campaign": {
+        "title": "Create a campaign",
+        "body": "Sequence steps, contacts and the mailbox you send from."
+      }
+    }
   },
   "crm": {
     "title": "CRM",
@@ -1553,7 +1585,7 @@
     "filter": "Whose",
     "everyone": "Everyone",
     "mine": "Mine",
-    "summary": "{open, plural, one {# open lead} other {# open leads}} · {pipeline} in the pipeline · {won} won",
+    "summary": "{open, plural, one {# open lead} other {# open leads}}, {pipeline} in the pipeline, {won} won",
     "empty": "No leads in the pipeline yet. Contacts arrive after positive replies or when you set a stage on the contact page.",
     "emptyStage": "Drag a card here.",
     "stages": {
@@ -1622,7 +1654,8 @@
     "removed": "{name} left the pipeline.",
     "formerOwner": "Previous (deactivated)",
     "limited": "The board shows the newest {shown} of {total} leads; counts and values cover all of them.",
-    "asList": "Sort and filter as a list →"
+    "asList": "Sort and filter as a list →",
+    "journey": "Lead journey"
   },
   "integrations": {
     "title": "Integrations",
@@ -2130,7 +2163,9 @@
       "value": "Group",
       "other": "Other or unknown"
     },
-    "filters": "Statistics period"
+    "filters": "Statistics period",
+    "better": "better",
+    "worse": "worse"
   },
   "guard": {
     "mail": {

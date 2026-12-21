@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { audienceOptions } from "@/lib/campaigns";
+import { Badge } from "@/components/ui/badge";
 import { requireMember } from "@/lib/session";
 import { LaunchControls } from "../campaign-forms";
 import { ReadinessList } from "../campaign-nav";
@@ -19,27 +20,25 @@ export default async function CampaignReviewPage({ params }: PageProps<"/campaig
 
   return (
     <div className="grid gap-5">
-      <section aria-labelledby="readiness" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="readiness" className="surface-panel grid gap-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 id="readiness" className="text-base font-semibold">
+          <h3 id="readiness" className="text-base font-medium">
             {t("readiness.title")}
           </h3>
-          <span className={readiness?.ready ? "text-sm font-medium text-success" : "text-sm text-text-secondary"}>
-            {readiness?.ready ? t("readiness.ready") : t("readiness.notReady")}
-          </span>
+          <Badge variant={readiness?.ready ? "success" : "neutral"}>{readiness?.ready ? t("readiness.ready") : t("readiness.notReady")}</Badge>
         </div>
         <ReadinessList items={readiness?.items ?? []} />
       </section>
 
-      <section aria-labelledby="preview" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h3 id="preview" className="text-base font-semibold">
+      <section aria-labelledby="preview" className="surface-panel grid gap-3 p-5">
+        <h3 id="preview" className="text-base font-medium">
           {t("preview.title")}
         </h3>
         <Preview campaignId={id} mailboxes={mailboxes} />
       </section>
 
-      <section aria-labelledby="launch" className="glass-dense grid gap-3 rounded-lg p-5">
-        <h3 id="launch" className="text-base font-semibold">
+      <section aria-labelledby="launch" className="surface-panel grid gap-3 p-5">
+        <h3 id="launch" className="text-base font-medium">
           {t("review.launchTitle")}
         </h3>
         <p className="text-sm text-text-secondary">{t("review.launchHelp")}</p>
