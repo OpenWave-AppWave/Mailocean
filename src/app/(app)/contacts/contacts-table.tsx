@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { FormMessage } from "@/components/form-message";
 import { MorphName } from "@/components/morph-name";
@@ -21,7 +21,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { STAGE_VARIANT } from "@/components/lead-stage";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
@@ -124,11 +127,11 @@ export function ContactsTable({
     const Icon = !active ? ArrowUpDownIcon : direction === "asc" ? ArrowUpIcon : ArrowDownIcon;
     return (
       <TableHead aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined} className={className}>
-        <Link href={sortHref(column)} scroll={false} className="group/sort -mx-1 inline-flex items-center gap-1 rounded px-1 transition-colors hover:text-foreground">
+        <Link href={sortHref(column)} scroll={false} className="group/sort -mx-1 inline-flex items-center gap-1 rounded-xs px-1 transition-colors hover:text-foreground">
           {label}
           <Icon
             aria-hidden
-            className={`size-3.5 transition-[opacity,transform] duration-120 ${active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60"}`}
+            className={`size-3.5 transition-[opacity,transform] duration-150 ${active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60"}`}
           />
         </Link>
       </TableHead>
@@ -138,7 +141,7 @@ export function ContactsTable({
   return (
     <div className="grid gap-3">
       {allSelected && total > rows.length && (
-        <p className="flex animate-enter flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-brand/10 px-3 py-2 text-sm">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-accent px-3 py-2 text-sm">
           {allMatching ? (
             <>
               <span>{t("contacts.bulk.allMatchingSelected", { count: total })}</span>
@@ -159,7 +162,7 @@ export function ContactsTable({
         </p>
       )}
       {count > 0 && (
-        <div role="group" aria-label={t("contacts.bulk.label")} className="flex animate-enter flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 p-2">
+        <div role="group" aria-label={t("contacts.bulk.label")} className="surface-panel flex flex-wrap items-center gap-2 p-2">
           <span className="px-1 text-sm font-medium tabular-nums">{t("contacts.bulk.selected", { count })}</span>
           <NativeSelect aria-label={t("contacts.bulk.targetList")} value={targetList} onChange={(e) => setTargetList(e.target.value)}>
             {lists.map((l) => (
@@ -192,7 +195,7 @@ export function ContactsTable({
                 <AlertDialogDescription>{t("contacts.deleteBody")}</AlertDialogDescription>
               </AlertDialogHeader>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-[var(--brand-ink)]" checked={block} onChange={(e) => setBlock(e.target.checked)} />
+                <Checkbox checked={block} onChange={(e) => setBlock(e.target.checked)} />
                 {t("contacts.alsoBlock")}
               </label>
               <AlertDialogFooter>
@@ -211,9 +214,7 @@ export function ContactsTable({
         <TableHeader>
           <TableRow>
             <TableHead className="w-8">
-              <input
-                type="checkbox"
-                className="size-4 accent-[var(--brand-ink)]"
+              <Checkbox
                 aria-label={t("contacts.bulk.selectPage")}
                 checked={allSelected}
                 onChange={() => (allSelected ? clear() : setSelected(new Set(rows.map((r) => r.id))))}
@@ -229,18 +230,13 @@ export function ContactsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r, i) => (
+          {rows.map((r) => (
             <TableRow
               key={r.id}
               data-state={allMatching || selected.has(r.id) ? "selected" : undefined}
-              className="animate-enter"
-              // A short cascade on a new view; capped so the last rows are not kept waiting.
-              style={{ animationDelay: `${Math.min(i, 12) * 16}ms` } as CSSProperties}
             >
               <TableCell>
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--brand-ink)]"
+                <Checkbox
                   aria-label={t("contacts.bulk.select", { email: r.email })}
                   checked={allMatching || selected.has(r.id)}
                   onChange={() => toggle(r.id)}
@@ -267,7 +263,7 @@ export function ContactsTable({
               <TableCell className="hidden text-sm text-text-secondary @5xl:table-cell">
                 <div className="max-w-22 truncate">{r.location}</div>
               </TableCell>
-              <TableCell className="hidden text-sm whitespace-nowrap @4xl:table-cell">{r.stage ? t(`crm.stages.${r.stage}`) : ""}</TableCell>
+              <TableCell className="hidden whitespace-nowrap @4xl:table-cell">{r.stage && <Badge variant={STAGE_VARIANT[r.stage]}>{t(`crm.stages.${r.stage}`)}</Badge>}</TableCell>
               <TableCell className="hidden text-sm text-text-secondary @5xl:table-cell">
                 <div className="max-w-22 truncate">{r.lists.join(", ")}</div>
               </TableCell>

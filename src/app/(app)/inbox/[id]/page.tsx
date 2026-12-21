@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryBadge } from "@/components/category-badge";
@@ -31,12 +30,11 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
     <InboxView query={query} selectedId={id}>
     <div key={id} className="grid min-w-0 grid-cols-1 gap-5">
       <Link href={back.size ? `/inbox?${back}` : "/inbox"} className="inline-flex items-center gap-1.5 justify-self-start text-sm text-text-secondary underline-offset-2 hover:underline lg:hidden">
-        <ArrowLeft aria-hidden="true" className="size-4" />
         {t("back")}
       </Link>
-      <section aria-labelledby="reply-title" className="glass-dense grid gap-3 rounded-lg p-5">
+      <section aria-labelledby="reply-title" className="surface-panel grid gap-3 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="reply-title" className="min-w-0 truncate text-base font-semibold">
+          <h2 id="reply-title" className="min-w-0 truncate text-base font-medium">
             {data.reply.subject || t("noSubject")}
           </h2>
           {data.reply.kind === "reply" ? <CategoryBadge category={data.reply.category} /> : <span className="text-sm text-text-secondary">{t(`kinds.${data.reply.kind}`)}</span>}
@@ -45,10 +43,10 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           <Link href={`/contacts/${data.contact.id}`} className="underline underline-offset-2">
             {name || data.contact.email}
           </Link>
-          {data.contact.company && ` · ${data.contact.company}`}
+          {data.contact.company && `, ${data.contact.company}`}
           {data.campaign?.name && (
             <>
-              {" · "}
+              {", "}
               <Link href={`/campaigns/${data.campaign.id}`} className="underline underline-offset-2">
                 {data.campaign.name}
               </Link>
@@ -56,10 +54,13 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           )}
         </p>
         {data.reply.summary && (
-          <p className="rounded-md bg-muted/60 p-3 text-sm">
-            <span className="font-medium">{t("summary")}:</span> {data.reply.summary}
-            {data.reply.categorySetBy === "ai" && <span className="text-text-secondary"> · {t("byAi")}</span>}
-          </p>
+          <div className="grid gap-1 text-sm">
+            <p className="text-xs text-muted-foreground">
+              {t("summary")}
+              {data.reply.categorySetBy === "ai" && `, ${t("byAi")}`}
+            </p>
+            <p className="max-w-[68ch]">{data.reply.summary}</p>
+          </div>
         )}
         <ReplyControls
           replyId={data.reply.id}
@@ -73,19 +74,20 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
       </section>
 
       <section aria-labelledby="thread-title" className="grid gap-3">
-        <h2 id="thread-title" className="text-base font-semibold">
+        <h2 id="thread-title" className="text-base font-medium">
           {t("conversation")}
         </h2>
         <ol className="grid grid-cols-1 gap-3">
           {data.thread.map((m) => (
             <li
               key={`${m.from}-${m.id}`}
-              className={m.from === "us" ? "glass-dense grid gap-2 rounded-lg p-4 sm:mr-12" : "grid gap-2 rounded-lg border border-brand-ink/30 bg-brand/10 p-4 sm:ml-12"}
+              // Their words are the work unit (framed); our sent mail sits on the plane behind a rule.
+              className={m.from === "us" ? "grid gap-2 py-2 pl-4 shadow-[inset_2px_0_0_var(--border)] sm:mr-12" : "surface-panel grid gap-2 p-4 sm:ml-12"}
             >
-              <p className="flex flex-wrap justify-between gap-2 text-xs text-text-secondary">
-                <span className="font-medium">
+              <p className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                <span className="font-medium text-text-secondary">
                   {m.from === "us" ? (m.sentBy ? t("fromMember", { name: m.sentBy }) : t("fromUs")) : m.fromEmail}
-                  {m.from === "them" && !m.verified && <span className="text-warning"> · {t("unverified")}</span>}
+                  {m.from === "them" && !m.verified && <span className="text-warning">, {t("unverified")}</span>}
                 </span>
                 <span className="tabular-nums">{format.dateTime(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>
               </p>
@@ -93,7 +95,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
                 <p className="text-xs text-warning">{t("otherSender", { from: m.fromEmail, contact: data.contact.email })}</p>
               )}
               <p className="text-sm font-medium">{m.subject}</p>
-              <div className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
+              <div className="max-w-[68ch] text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
             </li>
           ))}
         </ol>

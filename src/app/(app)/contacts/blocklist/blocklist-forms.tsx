@@ -64,7 +64,7 @@ export function BlocklistForm() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={"jan@firma.pl\nkonkurencja.pl"}
-          className="rounded-md border border-input bg-field px-3 py-2 font-mono text-sm"
+          className="rounded-xs border border-input bg-field px-3 py-2 font-mono text-sm"
         />
       </div>
       <div className="grid gap-1.5">
@@ -74,7 +74,7 @@ export function BlocklistForm() {
           type="file"
           accept=".csv,.txt,text/csv,text/plain"
           onChange={loadFile}
-          className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+          className="w-full text-sm file:mr-3 file:h-9 file:rounded-xs file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
         />
       </div>
       <Button type="submit" className="justify-self-start" disabled={pending || !text.trim()}>
@@ -112,7 +112,8 @@ export function BlocklistTable({ entries }: { entries: Entry[] }) {
             </TableCell>
             <TableCell className="hidden text-sm @lg:table-cell">{t(`kinds.${e.kind}`)}</TableCell>
             <TableCell className="hidden text-sm text-text-secondary @2xl:table-cell">
-              {e.createdBy || t("system")} · <span className="tabular-nums">{e.created}</span>
+              <div>{e.createdBy || t("system")}</div>
+              <div className="text-xs text-muted-foreground tabular-nums">{e.created}</div>
             </TableCell>
             <TableCell className="text-right">
               <Button
