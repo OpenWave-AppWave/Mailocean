@@ -205,8 +205,17 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 ## Asystenci AI (MCP)
 
-`POST /api/mcp` pozwala asystentowi, na przykład Claude, czytać kontakty, leady, kampanie, wyniki i odpowiedzi. Utwórz klucz **dla asystenta AI** w **Integracje → API i MCP**; strona pokazuje adres serwera i polecenie dla Claude Code. Taki klucz otwiera tylko ten serwer, a klucz API go nie otwiera.
+`POST /api/mcp` pozwala asystentowi, na przykład Claude, czytać kontakty, leady, kampanie, wyniki i odpowiedzi. Podaj asystentowi adres `https://<twój adres>/api/mcp`. Claude, Claude Code i ChatGPT otworzą MailOcean, gdzie się logujesz i wyrażasz zgodę. W Claude Code:
 
+```sh
+claude mcp add --transport http mailocean https://mail.example.com/api/mcp
+```
+
+Potem wpisz w Claude Code `/mcp` i wybierz logowanie. Twój adres musi być publiczny i używać https.
+
+- Pytanie pojawia się przy każdym łączeniu. Proponowanie zmian jest wyłączone, dopóki go nie zaznaczysz.
+- **Integracje → Połączeni asystenci** pokazuje wszystkich. Każdy członek zespołu może odłączyć dowolnego, od razu. Reset hasła albo dezaktywacja członka odłącza jego asystentów.
+- Inni asystenci używają klucza: utwórz klucz **dla asystenta AI** w **Integracje → API i MCP**. Taki klucz otwiera tylko ten serwer, a klucz API go nie otwiera.
 - Imiona i nazwiska, e-maile, telefony, adresy, strony, pola własne oraz nazwy członków zespołu i skrzynek trafiają do asystenta jako tokeny, na przykład `[OSOBA_7F3K2Q]`. Członek zespołu odczytuje je w **Odkoduj tokeny**. Usunięcie kontaktu usuwa jego tokeny.
 - Nazwisko osoby, której aplikacja nie zna, wpisane w notatkę, temat albo odpowiedź, może się przedostać.
 - Ze zgodą **Proponowanie zmian** asystent może poprosić o notatkę, zadanie albo zmianę leada. Nic się nie dzieje, dopóki członek zespołu tego nie zatwierdzi w **Do potwierdzenia**; propozycja bez decyzji wygasa po 14 dniach.

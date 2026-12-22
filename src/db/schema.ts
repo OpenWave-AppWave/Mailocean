@@ -20,6 +20,7 @@ import type { DnsCheck } from "@/lib/domain-auth";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
+export * from "./oauth-schema";
 
 /** Changes that did not come from the panel or our own automation name their source (ocean-connect). */
 export const ORIGIN_KINDS = ["api_key", "connection", "mcp"] as const;
@@ -80,6 +81,9 @@ export const ACCOUNT_EVENT_TYPES = [
   "connection_opened",
   "connection_changed",
   "connection_closed",
+  // An AI assistant a member signed in to /api/mcp (`oauth_grant`); the detail is its name.
+  "assistant_connected",
+  "assistant_disconnected",
   // No longer written (the integration was removed); the append-only history still shows it.
   "hubspot_settings_saved",
 ] as const;

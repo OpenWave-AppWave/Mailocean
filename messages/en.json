@@ -148,7 +148,8 @@
     "submitting": "Signing in…",
     "invalid": "Invalid email or password.",
     "tooMany": "Too many attempts. Try again in {seconds} s.",
-    "forgot": "Forgot your password?"
+    "forgot": "Forgot your password?",
+    "forAssistant": "Sign in to connect {client}."
   },
   "team": {
     "title": "Team",
@@ -189,14 +190,14 @@
     "temporaryPassword": {
       "action": "Set temporary password",
       "title": "Temporary password for {name}",
-      "body": "All of their sessions end and their API keys stop working. They must set a new password when they sign in.",
+      "body": "All of their sessions end and their API keys and connected AI assistants stop working. They must set a new password when they sign in.",
       "confirm": "Set password",
       "result": "Give this password to {name}. It is shown only now."
     },
     "deactivate": {
       "action": "Deactivate",
       "title": "Deactivate {name}?",
-      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites and API keys are revoked. Their data stays.",
+      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites and API keys are revoked and their AI assistants disconnected. Their data stays.",
       "confirm": "Deactivate"
     },
     "reactivate": {
@@ -246,7 +247,9 @@
         "connection_code_created": "Connection code created",
         "connection_opened": "App connected",
         "connection_changed": "Connection changed",
-        "connection_closed": "App disconnected"
+        "connection_closed": "App disconnected",
+        "assistant_connected": "AI assistant connected",
+        "assistant_disconnected": "AI assistant disconnected"
       },
       "system": "System"
     }
@@ -266,7 +269,7 @@
     "menu": "Account menu",
     "page": "Account",
     "signOut": "Sign out",
-    "workingKeys": "Working API keys you made: {count}. Changing your password does not stop them. <link>Check the keys</link>"
+    "workingKeys": "You made {keys, plural, one {# working API key} other {# working API keys}} and connected {assistants, plural, one {# AI assistant} other {# AI assistants}}. Changing your password does not stop them. <link>Check them</link>"
   },
   "invite": {
     "title": "Join MailOcean",
@@ -1878,11 +1881,12 @@
       },
       "mcp": {
         "title": "AI assistants (MCP)",
-        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
+        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q]. Give it the address below: it opens this app, where you sign in and allow it. No key is needed.",
         "warning": "Hiding data in free text is not complete. The name of someone else may get through when it is written into a note, a subject, a reply or the name of a campaign or list, and so may a nickname with a part of a name. Tokens cover the data of the contact, of everyone who answered for it and of the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
         "address": "Server address",
-        "command": "Command for Claude Code (put your key in)",
-        "keyPlaceholder": "YOUR_KEY"
+        "command": "Command for Claude Code",
+        "keyPlaceholder": "YOUR_KEY",
+        "commandKey": "The same with a key, without signing in"
       },
       "decode": {
         "title": "Decode tokens",
@@ -1892,6 +1896,17 @@
         "result": "With the data",
         "none": "There are no tokens in this text.",
         "unknown": "{count, plural, one {# token stands} other {# tokens stand}} for no one any more: the data was deleted or the token is mistyped."
+      },
+      "assistants": {
+        "title": "Connected assistants",
+        "empty": "No one has connected an assistant by signing in yet.",
+        "named": "{client}, connected by {name}",
+        "since": "Connected {date}",
+        "disconnect": "Disconnect",
+        "disconnectNamed": "Disconnect {client} of {name}",
+        "disconnectTitle": "Disconnect {client} of {name}?",
+        "disconnectBody": "It stops working at once, and its proposals that wait are closed. To connect it again, sign in from the assistant.",
+        "disconnected": "Assistant disconnected."
       }
     },
     "ocean": {
@@ -2120,7 +2135,7 @@
     "sent": "If this address belongs to a MailOcean account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys made from this account stop working.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys made from this account and AI assistants connected from it stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",
@@ -2420,7 +2435,7 @@
     "title": "To approve",
     "intro": "Changes an AI assistant proposed, and people deleted in a connected app. Each one waits until a member decides.",
     "empty": "Nothing waits for a decision",
-    "emptyBody": "Changes an AI assistant proposes and people deleted in Hydrophone or ADTsunami appear here. You make a key for an assistant in Integrations.",
+    "emptyBody": "Changes an AI assistant proposes and people deleted in Hydrophone or ADTsunami appear here. Integrations shows how to connect an assistant.",
     "kinds": {
       "note": "Note",
       "task": "Task",
@@ -2528,5 +2543,31 @@
     "deal": "{state, select, won {Won in Hydrophone} lost {Lost in Hydrophone} other {In Hydrophone: {stage}}}.",
     "managed": "Hydrophone changes the stage and value. After disconnecting you can change them here again.",
     "dealGone": "The deal was deleted in Hydrophone. Cold mail goes to this person only while the lead is marked as lost."
+  },
+  "oauth": {
+    "pageTitle": "Connect an assistant",
+    "title": "Connect {client} to MailOcean?",
+    "signedInAs": "You are signed in as {name} ({email}).",
+    "from": "Who asks",
+    "returnsTo": "Where it goes back to",
+    "thisComputer": "A program on this computer",
+    "localWarning": "Any program on this computer can call itself {client}.",
+    "access": "What it may do",
+    "read": "Read contacts, leads, campaigns, replies and results",
+    "readHelp": "Names, emails, phones and account numbers reach it as tokens; some may get through inside notes and replies.",
+    "propose": "Propose changes to leads",
+    "proposeHelp": "Notes, tasks and the stage, value and owner of a lead. Nothing changes until someone from the team approves it.",
+    "until": "It works until someone disconnects it in Integrations, your password is reset, or it is not used for 30 days. It never sends mail and never touches campaigns or settings.",
+    "allow": "Connect",
+    "deny": "Cancel",
+    "expired": "This request is no longer valid. Start again from the assistant.",
+    "tryAgain": "That did not work. Try again in a moment.",
+    "errorTitle": "The assistant was not connected",
+    "unknownClient": "MailOcean accepts only Claude, Claude Code and ChatGPT. Other assistants can use a key from Integrations.",
+    "wrongAddress": "The assistant asked for another address. Copy the server address from Integrations and add it again.",
+    "startAgain": "The request was incomplete or is no longer valid. Start again from the assistant.",
+    "home": "Go to MailOcean",
+    "onlyYours": "Connect only if you started this yourself in {client} just now. If someone sent you this link, cancel.",
+    "untilHour": "It works for about an hour. It never sends mail and never touches campaigns or settings."
   }
 }

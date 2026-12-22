@@ -205,8 +205,17 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 ## AI assistants (MCP)
 
-`POST /api/mcp` lets an assistant such as Claude read contacts, leads, campaigns, results and replies. Make a key **for an AI assistant** in **Integrations → API and MCP**; the page shows the server address and the command for Claude Code. Such a key opens only this server, and an API key does not open it.
+`POST /api/mcp` lets an assistant such as Claude read contacts, leads, campaigns, results and replies. Give your assistant the address `https://<your address>/api/mcp`. Claude, Claude Code and ChatGPT open MailOcean, where you sign in and allow the connection. In Claude Code:
 
+```sh
+claude mcp add --transport http mailocean https://mail.example.com/api/mcp
+```
+
+Then run `/mcp` in Claude Code and choose to sign in. Your address must be public and use https.
+
+- You are asked every time an assistant connects. Proposing changes is off until you tick it.
+- **Integrations → Connected assistants** lists them all; any member can disconnect any of them, at once. Resetting a member's password or deactivating them disconnects theirs.
+- Other assistants use a key: make one **for an AI assistant** in **Integrations → API and MCP**. Such a key opens only this server, and an API key does not open it.
 - Names, emails, phones, addresses, websites, own fields and the names of members and mailboxes reach the assistant as tokens like `[OSOBA_7F3K2Q]`. A member turns them back under **Decode tokens**. Deleting a contact deletes its tokens.
 - A name of someone the app does not know, written into a note, a subject or a reply, may get through.
 - With the permission **Propose changes** an assistant can ask for a note, a task or a change of a lead. Nothing happens until a member approves it under **To approve**; a proposal nobody decides ends after 14 days.

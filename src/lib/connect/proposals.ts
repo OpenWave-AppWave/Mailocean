@@ -1,12 +1,11 @@
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { contact, LEAD_STATUSES, oceanProposal, type PROPOSAL_KINDS } from "@/db/schema";
+import { contact, LEAD_STATUSES, oauthGrant, oceanProposal, type PROPOSAL_KINDS } from "@/db/schema";
 import { activeMembers, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, todayIn, validDueDay } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { isManaged } from "@/lib/deals";
-import { personal } from "@/lib/ocean/mcp";
+import { type McpPrincipal, personal } from "@/lib/ocean/mcp";
 import type { Subject } from "@/lib/ocean/pii";
-import type { Principal } from "@/lib/ocean/rest";
 import { about, contactSubjects, teamSubjects, writersOf } from "./people";
 import { peopleByIds } from "./reads";
 
@@ -48,7 +47,7 @@ export async function proposalSubjects(id: string, texts: string[]): Promise<Sub
 }
 
 /** `input` still has the assistant's tokens and is stored like that. The same wish twice is one proposal. */
-export async function propose<K extends ProposalKind>(principal: Principal, kind: K, input: ProposalInput[K]): Promise<{ ok: true; id: string } | { ok: false; code: string }> {
+export async function propose<K extends ProposalKind>(principal: McpPrincipal, kind: K, input: ProposalInput[K]): Promise<{ ok: true; id: string } | { ok: false; code: string }> {
   const wish = input as Partial<ProposalInput["task"] & ProposalInput["lead"]>;
   if (kind === "lead" && wish.stage === undefined && wish.valueMinor === undefined && wish.ownerId === undefined) return { ok: false, code: "nothing_to_change" };
   if (wish.dueOn !== undefined && (!validDueDay(wish.dueOn) || wish.dueOn < todayIn())) return { ok: false, code: "invalid_due_day" };
@@ -56,6 +55,9 @@ export async function propose<K extends ProposalKind>(principal: Principal, kind
   if (chosen !== undefined && !(await activeMembers()).some((m) => m.id === chosen)) return { ok: false, code: "member_not_active" };
   const params: Record<string, unknown> = { ...input };
   return db.transaction(async (tx) => {
+    // Orders proposals with disconnecting the assistant, which closes the waiting ones. Those of a revoked key are left out
+    // when they are read (`decisions.ts`).
+    if (principal.signedIn && !(await tx.select({ id: oauthGrant.id }).from(oauthGrant).where(and(eq(oauthGrant.id, principal.id), isNull(oauthGrant.revokedAt))).for("share")).length) return { ok: false, code: "unauthorized" };
     // Held until the end: erasing the contact waits and then ends this proposal too.
     const [person] = await tx.select({ updatedAt: contact.updatedAt, stage: contact.leadStatus }).from(contact).where(eq(contact.id, input.contactId)).for("share");
     if (!person) return { ok: false, code: "not_found" };

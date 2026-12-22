@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = [/^\/sign-in$/, /^\/forgot-password$/, /^\/reset-password\/[^/]+$/, /^\/invite\/[^/]+$/, /^\/api\/auth\//, /^\/api\/health$/, /^\/u\/[^/]+$/, /^\/api\/unsubscribe\/[^/]+$/];
+const PUBLIC_PATHS = [/^\/sign-in$/, /^\/forgot-password$/, /^\/reset-password\/[^/]+$/, /^\/invite\/[^/]+$/, /^\/oauth\/error$/, /^\/api\/health$/, /^\/u\/[^/]+$/, /^\/api\/unsubscribe\/[^/]+$/];
 
 // Leaflet and Radix set inline styles, so styles cannot be nonce-only. Map tiles come from OpenStreetMap.
 function contentSecurityPolicy(nonce: string) {
@@ -47,7 +47,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Only real static files skip the proxy: a page URL ending in ".png" must still get the CSP. api/v1/ and api/mcp (API keys)
-  // check the key and limit the raw body themselves.
-  matcher: ["/((?!_next/|api/v1/|api/mcp$|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|integrations/).*)"],
+  // Only real static files skip the proxy: a page URL ending in ".png" must still get the CSP. api/v1/, api/mcp and
+  // api/auth/ limit the raw body and check who asks themselves; the proxy would keep up to 10 MB of it first. .well-known/oauth-*: public documents.
+  matcher: ["/((?!_next/|\\.well-known/oauth-|api/auth/|api/v1/|api/mcp$|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|integrations/).*)"],
 };
