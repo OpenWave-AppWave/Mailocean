@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { MAX_FORM_BYTES, MAX_PARAMETERS } from "./limit-requests.cjs";
 
@@ -55,4 +55,26 @@ it("leaves every other body alone", async () => {
     expect(await (await send({ "Content-Type": type }, "a".repeat(200_000))).text()).toBe("200000");
     expect(await (await send({ "Content-Type": type }, inPieces(200))).text()).toBe("204800");
   }
+});
+
+/** What a bare socket gets back until the server closes it. */
+const raw = (head: string) =>
+  new Promise<string>((done, fail) => {
+    let answer = "";
+    const socket = connect((server.address() as AddressInfo).port, "127.0.0.1", () => socket.write(`${head}\r\nHost: x\r\n\r\n`));
+    socket.setTimeout(2000, () => socket.destroy(new Error("still open")));
+    socket.on("data", (chunk) => (answer += chunk)).on("close", () => done(answer)).on("error", fail);
+  });
+const upgrade = "Connection: Upgrade\r\nUpgrade: websocket";
+
+it("holds for upgrades and tunnels too, and lets usual ones through", async () => {
+  for (const event of ["upgrade", "connect"]) server.on(event, (request, socket) => (seen.push(`${event} ${request.url}`), socket.end("HTTP/1.1 101 Switching Protocols\r\n\r\n")));
+  const long = "a&".repeat(MAX_PARAMETERS);
+  expect(await raw(`GET /x?${long} HTTP/1.1\r\n${upgrade}`)).toMatch(/^HTTP\/1\.1 414 /);
+  expect(await raw(`CONNECT x:1?${long} HTTP/1.1`)).toMatch(/^HTTP\/1\.1 414 /);
+  expect(seen).toEqual([]);
+  expect(await raw(`GET /x?a=1&b=2 HTTP/1.1\r\n${upgrade}`)).toMatch(/ 101 /);
+  expect(await raw("CONNECT x:1 HTTP/1.1")).toMatch(/ 101 /);
+  expect(seen).toEqual(["upgrade /x?a=1&b=2", "connect x:1"]);
+  server.removeAllListeners("upgrade").removeAllListeners("connect");
 });
