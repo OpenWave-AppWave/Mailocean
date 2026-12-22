@@ -81,5 +81,5 @@ test("a person deleted in a connected app stays until a member deletes them here
   await page.goto(`/contacts/${kept.id}`);
   await expect(page.getByLabel("First name")).toHaveValue(kept.name);
   await page.goto(`/contacts/${gone.id}`);
-  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
 });
