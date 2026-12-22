@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contact, piiToken, piiTokenRef } from "@/db/schema";
 import { db, type Tx, withoutQueryValues } from "@/lib/db";
@@ -32,8 +32,7 @@ async function issue(values: PiiValue[]): Promise<Map<string, string>> {
       for (const row of found) tokens.set(row.hmac, row.token);
     }
     // Only contacts: a link is for deleting a person's data. In pieces, because a query takes 65,535 parameters.
-    const links = new Map(values.flatMap(({ subject, hmac }) => (subject && people.includes(subject) ? [[`${subject} ${hmac}`, { token: tokens.get(hmac) as string, subject }] as const] : [])));
-    const refs = [...links.values()];
+    const refs = values.flatMap((v) => (v.subject && people.includes(v.subject) ? [{ token: tokens.get(v.hmac) as string, subject: v.subject }] : []));
     refs.sort((a, b) => a.token.localeCompare(b.token) || a.subject.localeCompare(b.subject));
     for (let from = 0; from < refs.length; from += 5000) await tx.insert(piiTokenRef).values(refs.slice(from, from + 5000)).onConflictDoNothing();
     return tokens;
@@ -44,6 +43,13 @@ async function reveal(tokens: string[]): Promise<Map<string, string>> {
   if (!tokens.length) return new Map();
   const rows = await db.select({ token: piiToken.token, value: piiToken.valueEnc }).from(piiToken).where(inArray(piiToken.token, tokens));
   return new Map(rows.map((r) => [r.token, decryptSecret(r.value, aad(r.token))]));
+}
+
+/** Which of these tokens belong to one of these contacts (K24). */
+async function linked(list: string[], contactIds: string[]): Promise<Set<string>> {
+  if (!list.length || !contactIds.length) return new Set();
+  const rows = await db.selectDistinct({ token: piiTokenRef.token }).from(piiTokenRef).where(and(inArray(piiTokenRef.token, list), inArray(piiTokenRef.subject, contactIds)));
+  return new Set(rows.map((r) => r.token));
 }
 
 /** Again once when a contact with the same company was deleted at that very moment: its token is made anew. */
@@ -69,7 +75,7 @@ export async function deleteTokensOf(tx: Tx, people: { id: string; email: string
 }
 
 export const tokens: { store: PiiStore; readonly hmacKey: Buffer } = {
-  store: { issue: (values) => withoutQueryValues(issueSafely(values)), reveal: (list) => withoutQueryValues(reveal(list)) },
+  store: { issue: (values) => withoutQueryValues(issueSafely(values)), reveal: (list) => withoutQueryValues(reveal(list)), linked: (list, contactIds) => withoutQueryValues(linked(list, contactIds)) },
   get hmacKey() {
     return derivedKeys("pii_token")[0];
   },
@@ -80,10 +86,4 @@ export async function decodeTokens(text: string): Promise<{ text: string; unknow
   const found = findTokens(text);
   const values = await tokens.store.reveal(found);
   return { text: found.reduce((all, token) => all.replaceAll(token, () => values.get(token) ?? token), text), unknown: found.length - values.size };
-}
-
-/** Whether every token is linked to this contact (K24): one of somebody else and one that never was look the same. */
-export async function linkedTo(list: string[], contactId: string): Promise<boolean> {
-  const linked = await db.select({ token: piiTokenRef.token }).from(piiTokenRef).where(and(eq(piiTokenRef.subject, contactId), inArray(piiTokenRef.token, list)));
-  return new Set(linked.map((r) => r.token)).size === new Set(list).size;
 }

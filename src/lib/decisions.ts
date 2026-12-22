@@ -1,6 +1,6 @@
 import { and, asc, count, eq, exists, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { apiKey, contact, type LEAD_STATUSES, oceanProposal, piiToken } from "@/db/schema";
-import { foreignTokens, type ProposalInput, PROPOSALS, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
+import { DECODED, type ProposalInput, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
 import { peopleByIds } from "@/lib/connect/reads";
 import { tokens } from "@/lib/connect/tokens";
 import { activeMembers, addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
@@ -19,13 +19,16 @@ const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.e
 
 /** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */
 async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<Wish | null> {
-  if (await foreignTokens(row.params, row.subjectId)) return null;
+  const used = findTokens(JSON.stringify(row.params));
+  const own = used.length ? await tokens.store.linked(used, [row.subjectId]) : new Set();
+  if (used.some((token) => !own.has(token))) return null;
   const plain = await unmask(row.params, tokens.store);
   if (!plain.ok) return null;
-  const subjects = await proposalSubjects(row.subjectId, plain.value as Record<string, unknown>);
+  const { text, title } = plain.value as { text?: string; title?: string };
+  const subjects = await proposalSubjects(row.subjectId, [text ?? title ?? ""]);
   const fits = subjects && (await unmaskFor(row.params, subjects, tokens.store));
   if (!fits?.ok) return null;
-  const input = PROPOSALS[row.kind].safeParse(fits.value);
+  const input = DECODED[row.kind].safeParse(fits.value);
   return input.success && input.data.contactId === row.subjectId ? ({ kind: row.kind, input: input.data } as Wish) : null;
 }
 

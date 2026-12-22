@@ -10,6 +10,10 @@ test("the lead finder explains Apollo setup and prices a Maps search before runn
 
   await page.getByRole("link", { name: "Google Maps (businesses)" }).click();
   const form = page.getByRole("form", { name: "Find businesses in Google Maps" });
+  const setup = page.getByRole("heading", { name: "Connect Apify" });
+  await expect(form.or(setup)).toBeVisible();
+  // A clean test database has no Apify key: then the page says how to add one.
+  if (await setup.isVisible()) return;
   await expect(form.getByText("Maximum cost: USD 0.50 (Apify)")).toBeVisible();
   await form.getByLabel("What to search").fill("biuro rachunkowe\nsoftware house");
   await form.getByLabel("Places per phrase (up to 200)").fill("200");

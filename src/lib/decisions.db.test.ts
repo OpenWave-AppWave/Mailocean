@@ -118,7 +118,7 @@ describe("a proposal", () => {
     expect((await call("propose_note", { contactId: id, text: `Poleca ${foreign}` })).value).toEqual({ error: { code: "foreign_token" } });
     // Hidden inside something that looks like an address, or next to the guess of a name (K22).
     const surname = "krukowska";
-    for (const text of [`ul. ${foreign} 5`, `ul. ${foreign} zenobia 5, ${foreign}@a`, `ul. ${foreign} ${surname} 5, ${foreign}`]) expect((await call("propose_note", { contactId: id, text })).value).toEqual({ error: { code: "foreign_token" } });
+    for (const text of [`ul. ${foreign} 5`, `ul. ${foreign} zenobia 5, ${foreign}`, `ul. ${foreign} ${surname} 5, ${foreign}`]) expect((await call("propose_note", { contactId: id, text })).value).toEqual({ error: { code: "foreign_token" } });
     const { value } = await call("propose_note", { contactId: other, text: `Notatka o ${foreign}` });
     await deleteContacts(member, [other], false);
     expect(await stored(value.proposalId)).toMatchObject({ state: "expired", errorCode: "erased", params: {} });
@@ -133,10 +133,10 @@ describe("a proposal", () => {
     const phone = (await call("get_contact", { id })).value.phone;
     const code = async (text: string) => (await call("propose_note", { contactId: id, text })).value.error?.code;
     expect(await code(`Dzwonić ${phone} do 15.01.2027`)).toBeUndefined();
-    for (const text of [`12${phone}`, `PL12 1234 1234 1234 ${phone} 123`, `${phone}@a`]) expect([text, await code(text)]).toEqual([text, "foreign_token"]);
-    for (const token of [colleague, (await call("get_contact", { id: await person() })).value.email]) expect(await code(`Zapytać: ${token}`)).toBe("foreign_token");
+    for (const text of [`12${phone}`, `PL12 1234 1234 1234 ${phone} 123`, `${phone}@a`]) expect([text, await code(text)]).toEqual([text, "invalid_input"]);
+    for (const token of ["[OSOBA_000000]", colleague, (await call("get_contact", { id: await person() })).value.email]) expect(await code(`Zapytać: ${token}`)).toBe("foreign_token");
     const tokens = await Promise.all(Array.from({ length: 21 }, () => person().then(async (other) => (await call("get_contact", { id: other })).value.email)));
-    expect(await code(tokens.join(" "))).toBe("foreign_token");
+    expect(await code(tokens.join(" "))).toBe("too_many_tokens");
   });
 
   it("shows everything it holds: nothing invisible, one line for a task", async () => {
