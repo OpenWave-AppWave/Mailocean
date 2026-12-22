@@ -5,7 +5,6 @@ import { importFromEnv } from "@/lib/app-secrets";
 import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
 import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
-import { runHubspotSync } from "@/lib/hubspot-sync";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes } from "@/lib/replies";
@@ -93,16 +92,6 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       return s.fetched + s.started + s.collected + s.written + s.failed
         ? `fetched ${s.fetched}, runs started ${s.started}, runs collected ${s.collected}, lines ${s.written}, failed ${s.failed}`
         : null;
-    },
-  },
-  // HubSpot both ways every 5 minutes (does nothing until the integration is set up and switched on).
-  {
-    name: "hubspot-sync",
-    cron: "*/5 * * * *",
-    expireInSeconds: 1800,
-    run: async () => {
-      const s = await withoutQueryValues(runHubspotSync());
-      return s && (s.pulled + s.pushed + s.created + s.notes || s.error) ? `pulled ${s.pulled}, pushed ${s.pushed}, created ${s.created}, notes ${s.notes}${s.error ? `, stopped: ${s.error}` : ""}` : null;
     },
   },
   // Lead-finder Maps runs nobody opened are collected, so results are kept and members are not blocked.

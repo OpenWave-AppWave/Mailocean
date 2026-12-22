@@ -51,7 +51,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Wysyłka zatrzymuje się sama, gdy rośnie odsetek bounce'ów.
   - Adres odbiorcy jest weryfikowany przed wysłaniem pierwszego kroku.
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach.
-- **CRM**: tablica etapów leadów, zadania i notatki oraz dwustronna synchronizacja z HubSpotem.
+- **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
 - **Zespół**
   - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
@@ -66,13 +66,13 @@ flowchart LR
   W --> DB[(PostgreSQL)]
   K[worker: harmonogramy pg-boss] --> DB
   K --> M[Twoje skrzynki: SMTP / IMAP / Microsoft 365]
-  W --> API[OpenAI, Apify, Apollo, HubSpot, MillionVerifier]
+  W --> API[OpenAI, Apify, Apollo, MillionVerifier]
   K --> API
 ```
 
 Kontener **web** obsługuje aplikację i przed startem stosuje migracje bazy. **Worker** uruchamia harmonogramy:
 - co minutę wysyła zaplanowane kroki i przygotowuje osobiste linijki;
-- co kilka minut pobiera odpowiedzi, prowadzi rozgrzewkę, synchronizuje HubSpota i zbiera wyniki z Map;
+- co kilka minut pobiera odpowiedzi, prowadzi rozgrzewkę i zbiera wyniki z Map;
 - kilka razy dziennie sprawdza stan skrzynek;
 - codziennie sprawdza DNS i usuwa zebrane dane źródłowe starsze niż 30 dni.
 
@@ -119,7 +119,7 @@ Otwórz http://localhost:3000. Stan aplikacji jest pod `/api/health`. Lokalnie `
 
 1. **Integracje**, pogrupowane według zastosowania:
    - **AI:** klucz OpenAI, którego potrzebują funkcje AI;
-   - opcjonalnie **Szukanie leadów** (Apollo, Apify), **CRM** (HubSpot) i **Dostarczalność** (MillionVerifier, Spamhaus DQS);
+   - opcjonalnie **Szukanie leadów** (Apollo, Apify) i **Dostarczalność** (MillionVerifier, Spamhaus DQS);
    - **Poczta systemowa:** serwer SMTP do zaproszeń i resetu hasła.
 
    Każdy klucz jest sprawdzany u dostawcy przed zapisem i przechowywany w postaci zaszyfrowanej.
@@ -180,7 +180,7 @@ Przed usługą web postaw reverse proxy z TLS. Wdrożenie referencyjne działa n
 | `BETTER_AUTH_SECRET` | Sekret podpisujący sesje, co najmniej 32 losowe znaki |
 | `BETTER_AUTH_URL` | Publiczny adres aplikacji; wynikają z niego linki zaproszeń i wypisu, przekierowanie Microsoft i bezpieczne ciasteczka |
 | `ENCRYPTION_KEYS` | Klucze do zapisanych sekretów i podpisów linków wypisu: `id:base64(32 bajty)`, rozdzielone przecinkami. Pierwszy klucz szyfruje. Przy rotacji dopisz nowy klucz na początku i zostaw stare |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `HUBSPOT_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Opcjonalne, czytane raz: pierwszy start workera przenosi je do panelu. Potem klucze i model AI zmienia się tylko w Integracjach, a te zmienne są ignorowane |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Opcjonalne, czytane raz: pierwszy start workera przenosi je do panelu. Potem klucze i model AI zmienia się tylko w Integracjach, a te zmienne są ignorowane |
 | `INSECURE_MAIL_TEST_HOSTS` | Tylko testy lokalne: pozwala wskazanemu hostowi (GreenMail) pominąć kontrolę adresu, portu i certyfikatu. Nigdy nie ustawiaj na produkcji |
 
 Dane aplikacji Microsoft i klucz MillionVerifier wpisuje się tylko w panelu.

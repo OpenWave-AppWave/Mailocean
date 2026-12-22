@@ -51,7 +51,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
   - Sending pauses automatically when the bounce rate climbs.
   - The recipient's address is verified before the first step is sent.
   - Every message has an unsubscribe link, and unsubscribes are honoured everywhere.
-- **CRM**: a board of lead stages, tasks and notes, and a two-way HubSpot sync.
+- **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **Team**
   - No public sign-up: members join through invite links.
@@ -66,13 +66,13 @@ flowchart LR
   W --> DB[(PostgreSQL)]
   K[worker: pg-boss schedules] --> DB
   K --> M[Your mailboxes: SMTP / IMAP / Microsoft 365]
-  W --> API[OpenAI, Apify, Apollo, HubSpot, MillionVerifier]
+  W --> API[OpenAI, Apify, Apollo, MillionVerifier]
   K --> API
 ```
 
 The **web** container serves the app and applies database migrations before it starts. The **worker** runs the schedules:
 - every minute it sends due steps and prepares personal lines;
-- every few minutes it fetches replies, runs warm-up, syncs HubSpot and collects Maps results;
+- every few minutes it fetches replies, runs warm-up and collects Maps results;
 - several times a day it checks mailbox health;
 - every day it checks DNS and removes scraped source data older than 30 days.
 
@@ -119,7 +119,7 @@ Open http://localhost:3000. The app reports its status at `/api/health`. Locally
 
 1. **Integrations**, grouped by purpose:
    - **AI:** an OpenAI key, which the AI features need;
-   - optionally **Lead finder** (Apollo, Apify), **CRM** (HubSpot) and **Deliverability** (MillionVerifier, Spamhaus DQS);
+   - optionally **Lead finder** (Apollo, Apify) and **Deliverability** (MillionVerifier, Spamhaus DQS);
    - **System mail:** the SMTP server for invites and password resets.
 
    Every key is checked with its provider before it is saved, and stored encrypted.
@@ -180,7 +180,7 @@ Put a reverse proxy with TLS in front of the web service. The reference deployme
 | `BETTER_AUTH_SECRET` | Session signing secret, at least 32 random characters |
 | `BETTER_AUTH_URL` | Public URL of the app; invite links, unsubscribe links, the Microsoft redirect and secure cookies derive from it |
 | `ENCRYPTION_KEYS` | Keys for stored secrets and unsubscribe-link signatures: `id:base64(32 bytes)`, comma-separated. The first key encrypts. To rotate, put a new key first and keep the old ones |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `HUBSPOT_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Optional, read once: the worker's first start moves them into the panel. After that, keys and the AI model are managed only in Integrations, and these variables are ignored |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `APIFY_TOKEN`, `APOLLO_API_KEY`, `SPAMHAUS_DQS_KEY` | Optional, read once: the worker's first start moves them into the panel. After that, keys and the AI model are managed only in Integrations, and these variables are ignored |
 | `INSECURE_MAIL_TEST_HOSTS` | Local tests only: lets the named host (GreenMail) skip address, port and certificate checks. Never set it in production |
 
 The Microsoft app credentials and the MillionVerifier key are entered only in the panel.

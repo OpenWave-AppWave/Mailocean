@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { hubspotClient, HubspotError, type Pipeline } from "@/lib/hubspot";
-import { suggestStageMap } from "@/lib/hubspot-stages";
-import { hubspotSettings } from "@/lib/hubspot-sync";
 import { requireMember } from "@/lib/session";
 import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
 import { redirectUri } from "@/lib/microsoft";
 import { listModels } from "@/lib/openai";
 import { CopyField } from "@/components/copy-field";
-import { Facts } from "@/components/facts";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
-import { HubspotForm } from "./hubspot-form";
 import { SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
 import { verifierError } from "@/lib/verification";
@@ -27,8 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [settings, keys, model, models, smtp, verifier, t, format] = await Promise.all([
-    hubspotSettings(),
+  const [keys, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
     aiModelStatus(),
     listModels(),
@@ -38,18 +32,6 @@ export default async function IntegrationsPage() {
     getFormatter(),
   ]);
   const openaiSet = keys.some((k) => k.name === "openai" && k.set);
-  let pipelines: Pipeline[] = [];
-  let problem: "errors.hubspot_unauthorized" | "errors.hubspot_failed" | null = null;
-  if (settings.configured) {
-    try {
-      pipelines = await hubspotClient().pipelines();
-    } catch (error) {
-      problem = error instanceof HubspotError && (error.status === 401 || error.status === 403) ? "errors.hubspot_unauthorized" : "errors.hubspot_failed";
-    }
-  }
-  const config = settings.row?.config ?? {};
-  const pipeline = pipelines.find((p) => p.id === config.pipelineId) ?? pipelines[0];
-
   const dated = (name: string | null, at: Date) => t("keys.changed", { name: name ?? t("keys.system"), date: format.dateTime(at, { dateStyle: "medium", timeStyle: "short" }) });
   const card = (name: SecretName) => {
     const k = keys.find((key) => key.name === name);
@@ -70,7 +52,6 @@ export default async function IntegrationsPage() {
       />
     );
   };
-  const hubspotOn = settings.row?.enabled && settings.configured && !problem;
 
   return (
     <div className="grid max-w-work gap-10">
@@ -117,49 +98,6 @@ export default async function IntegrationsPage() {
         </ul>
       </Group>
 
-      <Group
-        id="crm"
-        title="HubSpot"
-        intro={t("intro")}
-        status={
-          <Badge variant={hubspotOn ? "success" : problem ? "danger" : "neutral"}>
-            {!settings.configured ? t("status.missing") : problem ? t(problem) : settings.row?.enabled ? t("status.on") : t("status.off")}
-          </Badge>
-        }
-      >
-        <ul className="grid gap-3">{card("hubspot")}</ul>
-        {!settings.configured && <p className="text-sm">{t("setup")}</p>}
-        {settings.row && (
-          <Facts
-            items={(
-              [
-                ["lastSync", settings.row.lastSyncAt ? format.dateTime(settings.row.lastSyncAt, { dateStyle: "medium", timeStyle: "short" }) : "—"],
-                ["contacts", settings.links.contacts],
-                ["deals", settings.links.deals],
-                ["notes", settings.links.notes],
-              ] as const
-            ).map(([key, value]) => ({ key, label: t(`stats.${key}`), value: <span className="tabular-nums">{value}</span> }))}
-          />
-        )}
-        {settings.row?.lastError && (
-          <p role="alert" className="text-sm text-destructive">
-            {t("lastError", { code: settings.row.lastError })}
-          </p>
-        )}
-        {pipeline && (
-          <div className="surface-panel p-4">
-          <HubspotForm
-            pipelines={pipelines}
-            initial={{
-              enabled: settings.row?.enabled ?? false,
-              pipelineId: pipeline.id,
-              stageMap: config.pipelineId === pipeline.id && config.stageMap ? { ...suggestStageMap(pipeline), ...config.stageMap } : suggestStageMap(pipeline),
-            }}
-          />
-          </div>
-        )}
-      </Group>
-
       <Group id="deliverability" title={t("groups.deliverability.title")} intro={t("groups.deliverability.intro")}>
         <ul className="grid gap-3">
           {card("millionverifier")}
@@ -198,7 +136,7 @@ export default async function IntegrationsPage() {
 }
 
 // One section per purpose (UI polish after feature 025): each service sits next to the settings it unlocks.
-const GROUPS = ["ai", "leads", "crm", "deliverability", "microsoft", "mail"] as const;
+const GROUPS = ["ai", "leads", "deliverability", "microsoft", "mail"] as const;
 type GroupId = (typeof GROUPS)[number];
 function Group({ id, title, intro, status, children }: { id: GroupId; title: string; intro: string; status?: ReactNode; children: ReactNode }) {
   return (

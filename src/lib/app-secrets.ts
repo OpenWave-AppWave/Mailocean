@@ -13,7 +13,6 @@ export const SECRET_ENV: Record<SecretName, string> = {
   openai: "OPENAI_API_KEY",
   apify: "APIFY_TOKEN",
   apollo: "APOLLO_API_KEY",
-  hubspot: "HUBSPOT_TOKEN",
   spamhaus: "SPAMHAUS_DQS_KEY",
   microsoft_client_id: "MICROSOFT_CLIENT_ID",
   microsoft_client_secret: "MICROSOFT_CLIENT_SECRET",
@@ -25,7 +24,6 @@ const LABEL: Record<SecretName, string> = {
   openai: "OpenAI",
   apify: "Apify",
   apollo: "Apollo",
-  hubspot: "HubSpot",
   spamhaus: "Spamhaus DQS",
   microsoft_client_id: "Microsoft app ID",
   microsoft_client_secret: "Microsoft app secret",
@@ -96,7 +94,6 @@ const byStatus = (response: Response | null) => (!response ? "unreachable" : res
 const CHECKS: Record<SecretName, Check> = {
   openai: async (v, f) => byStatus(await answer(f, "https://api.openai.com/v1/models", { Authorization: `Bearer ${v}` })),
   apify: async (v, f) => byStatus(await answer(f, "https://api.apify.com/v2/users/me", { Authorization: `Bearer ${v}` })),
-  hubspot: async (v, f) => byStatus(await answer(f, "https://api.hubapi.com/crm/v3/owners?limit=1", { Authorization: `Bearer ${v}` })),
   apollo: async (v, f) => {
     const response = await answer(f, "https://api.apollo.io/api/v1/auth/health", { "x-api-key": v, "Cache-Control": "no-cache" });
     if (!response || !response.ok) return byStatus(response);

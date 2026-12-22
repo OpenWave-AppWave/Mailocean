@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
 
-// Only the Spamhaus key and the model change here: other DB test files read whether Apify, Apollo or HubSpot are
+// Only the Spamhaus key and the model change here: other DB test files read whether Apify or Apollo are
 // configured, and inject their AI. The shared database is put back as it was afterwards.
 let member: string;
 let savedModel: { value: string } | undefined;

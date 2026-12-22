@@ -17,14 +17,11 @@ describe("verifyKey", () => {
     expect(await verifyKey("apify", "apify_api_secret", apify.f)).toBe("ok");
     expect(apify.seen[0].url).toBe("https://api.apify.com/v2/users/me");
     expect(apify.seen[0].headers.get("Authorization")).toBe("Bearer apify_api_secret");
-    const hubspot = answering(200);
-    expect(await verifyKey("hubspot", "pat-eu1-x", hubspot.f)).toBe("ok");
-    expect(hubspot.seen[0].url).not.toContain("pat-eu1-x");
   });
 
   it("tells a refused key from a provider that cannot be reached", async () => {
     expect(await verifyKey("openai", "sk-wrong", answering(401).f)).toBe("invalid");
-    expect(await verifyKey("hubspot", "pat-no-scope", answering(403).f)).toBe("invalid");
+    expect(await verifyKey("apify", "apify_api_no_scope", answering(403).f)).toBe("invalid");
     expect(await verifyKey("openai", "sk-x", answering(503).f)).toBe("unreachable");
     const offline = (async () => {
       throw new TypeError("fetch failed");

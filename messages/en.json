@@ -1665,45 +1665,12 @@
   },
   "integrations": {
     "title": "Integrations",
-    "intro": "Leads from the CRM go to HubSpot as contacts with one deal each; stage, amount and owner changes come back every 5 minutes. Notes, replies and answers are added to the HubSpot contact. Cold prospects stay in MailOcean.",
-    "setup": "Not connected: create a Service Key in HubSpot (Development → Keys) with the scopes for contacts, deals, owners and notes, and save it above.",
-    "status": {
-      "missing": "Not connected",
-      "on": "Syncing",
-      "off": "Switched off"
-    },
-    "stats": {
-      "lastSync": "Last sync",
-      "contacts": "Linked contacts",
-      "deals": "Linked deals",
-      "notes": "Notes sent"
-    },
-    "lastError": "The last sync stopped with an error ({code}). It will try again in 5 minutes.",
-    "enabled": "Sync with HubSpot",
-    "pipeline": "Deal pipeline",
-    "mapping": "Stages",
-    "mappingHelp": "Each MailOcean stage becomes this HubSpot stage. HubSpot stages that are not listed leave the lead's stage as it is.",
-    "stageFor": "{stage} in HubSpot",
-    "saved": "Saved.",
-    "syncNow": "Sync now",
-    "synced": "Synced: {pulled} from HubSpot, {pushed} to HubSpot, {notes, plural, one {# note} other {# notes}}.",
-    "errors": {
-      "hubspot_not_configured": "No HubSpot key yet: add it in the HubSpot section.",
-      "hubspot_unauthorized": "HubSpot refused the key: check it and its scopes.",
-      "hubspot_failed": "HubSpot did not answer. Try again later.",
-      "invalid_mapping": "Choose a pipeline and a stage for every MailOcean stage.",
-      "rate_limited": "Too many syncs in a minute. Wait a moment.",
-      "not_enabled": "Switch the sync on and save first.",
-      "sync_failed": "The sync stopped with an error; see the note above.",
-      "busy": "A sync is already running. Try again in a moment."
-    },
     "keys": {
       "intro": "Every service key lives here, encrypted: the server settings are not used. Each key is checked with its provider before it is saved, and only its last four characters are shown afterwards.",
       "names": {
         "openai": "OpenAI",
         "apify": "Apify",
         "apollo": "Apollo",
-        "hubspot": "HubSpot",
         "spamhaus": "Spamhaus DQS",
         "microsoft_client_id": "Microsoft app (client) ID",
         "microsoft_client_secret": "Microsoft app secret",
@@ -1713,7 +1680,6 @@
         "openai": "Reply classification, AI drafts and personalised opening lines.",
         "apify": "LinkedIn, Google Maps and website data for personalisation, and the Google Maps lead search.",
         "apollo": "People search in the lead finder (API key with People Search and Bulk People Enrichment).",
-        "hubspot": "Two-way sync of leads and deals (Service Key with the contacts, deals, owners and notes scopes).",
         "spamhaus": "Optional: blocklist checks in domain health.",
         "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes: the Application (client) ID of the app registered in Microsoft Entra (see the steps below).",
         "microsoft_client_secret": "The client secret's value of that app (Certificates & secrets). Secrets expire: replace it here before the date Entra shows.",
@@ -1814,9 +1780,6 @@
         "title": "Lead finder",
         "intro": "Apollo finds people, Apify runs Google Maps searches and reads websites and LinkedIn for personalisation."
       },
-      "crm": {
-        "title": "CRM"
-      },
       "deliverability": {
         "title": "Deliverability",
         "intro": "Address verification before the first message and blocklist checks of your domains."
@@ -1892,7 +1855,7 @@
       "industries": "Industries",
       "industriesHelp": "Apollo industry names, e.g. information technology & services, logistics & supply chain.",
       "technologies": "Technologies used",
-      "technologiesHelp": "Apollo ids, e.g. salesforce, hubspot, shopify.",
+      "technologiesHelp": "Apollo ids, e.g. salesforce, wordpress, shopify.",
       "domains": "Only these company domains",
       "excludeDomains": "Exclude these company domains",
       "domainsHelp": "One per line, e.g. acme.pl.",
