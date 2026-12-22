@@ -42,14 +42,15 @@ const takeOver = (tx: Tx, id: string, app: PeerApp, baseUrl: string) =>
 
 // ---- For members
 
-export type ConnectionRow = { id: string; app: PeerApp; baseUrl: string; since: Date | null; by: string | null; lastSuccessAt: Date | null; lastError: string | null; lastErrorAt: Date | null };
+export type ConnectionRow = { id: string; app: PeerApp; baseUrl: string; since: Date | null; by: string | null; lastSuccessAt: Date | null; lastError: string | null; lastErrorAt: Date | null; acceptPeople: boolean };
 export async function listConnections(): Promise<ConnectionRow[]> {
-  return db
-    .select({ id: appConnection.id, app: appConnection.app, baseUrl: appConnection.baseUrl, since: appConnection.activatedAt, by: user.name, lastSuccessAt: appConnection.lastSuccessAt, lastError: appConnection.lastError, lastErrorAt: appConnection.lastErrorAt })
+  const rows = await db
+    .select({ id: appConnection.id, app: appConnection.app, baseUrl: appConnection.baseUrl, since: appConnection.activatedAt, by: user.name, lastSuccessAt: appConnection.lastSuccessAt, lastError: appConnection.lastError, lastErrorAt: appConnection.lastErrorAt, settings: appConnection.settings })
     .from(appConnection)
     .leftJoin(user, eq(user.id, appConnection.createdById))
     .where(eq(appConnection.state, "active"))
     .orderBy(desc(appConnection.activatedAt));
+  return rows.map(({ settings, ...row }) => ({ ...row, acceptPeople: settings.acceptPeople === true }));
 }
 
 /** A code for one app; an earlier unused one for it stops working. */
@@ -205,10 +206,10 @@ export async function disconnect(memberId: string, id: string): Promise<Result<{
   return { ok: true, told: outcome.kind === "delivered" || outcome.kind === "closed" };
 }
 
-/** Where leads land in Hydrophone unless a member says otherwise, and what its stages stand for here. */
+/** What a member chose on a connection's card; the rest stays as it is. */
 export async function saveSettings(memberId: string, id: string, settings: ConnectionSettings): Promise<Result> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"), eq(appConnection.app, "hydrophone"))).for("update");
+    const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"), eq(appConnection.app, settings.acceptPeople === undefined ? "hydrophone" : "adtsunami"))).for("update");
     if (!row) return { ok: false, error: "not_found" };
     await tx.update(appConnection).set({ settings: { ...row.settings, ...settings } }).where(eq(appConnection.id, id));
     await audit(tx, "connection_changed", memberId, row.app, row.baseUrl);

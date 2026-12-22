@@ -19,6 +19,16 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/sending": ["campaignStats"],
   "@/lib/stats": ["campaignTable", "statsRange"],
 };
+// Only a signed event of ADTsunami, with the member's consent on the card, puts a person into a campaign.
+const ONLY: Record<string, Record<string, string[]>> = {
+  "src/lib/connect/enroll.ts": {
+    "@/db/schema": ["campaignContact", "personalization"],
+    "@/lib/campaigns": ["getSequence"],
+    "@/lib/contacts": ["blockedAddresses"],
+    "@/lib/deals": ["inTalksSql"],
+    "@/lib/template": ["aiLineUsage"],
+  },
+};
 const OWN = /^(\.\.?\/|@\/lib\/ocean\/|@\/lib\/connect\/|zod$|drizzle-orm|node:crypto$)/;
 
 it("the API reaches only the listed functions", () => {
@@ -31,7 +41,7 @@ it("the API reaches only the listed functions", () => {
     for (const [, typeOnly, names, from] of source.matchAll(/^import\s+(type\s+)?([^;]*?)\s+from\s+"([^"]+)";/gm)) {
       if (typeOnly || OWN.test(from)) continue;
       const taken = /^\{([^}]*)\}$/.exec(names)?.[1].split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ")) ?? [names];
-      for (const name of taken) if (!ALLOWED[from]?.includes(name.split(" as ")[0])) unexpected.push(`${file}: ${name} from ${from}`);
+      for (const name of taken) if (!ALLOWED[from]?.includes(name.split(" as ")[0]) && !ONLY[file]?.[from]?.includes(name.split(" as ")[0])) unexpected.push(`${file}: ${name} from ${from}`);
     }
   }
   expect(unexpected).toEqual([]);

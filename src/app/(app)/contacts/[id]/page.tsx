@@ -6,6 +6,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { contactHistory } from "@/lib/sending";
 import Link from "next/link";
 import { activeMembers, leadDetails, todayIn } from "@/lib/crm";
+import { enrolmentBasis } from "@/lib/connect/enroll";
 import { handoverStates } from "@/lib/connect/handover";
 import { shownOrigin } from "@/lib/origin";
 import { requireMember } from "@/lib/session";
@@ -34,12 +35,13 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   const { user } = await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [contact, lists, history, lead, handovers, members, t, tCrm, tOrigin, format] = await Promise.all([
+  const [contact, lists, history, lead, handovers, basis, members, t, tCrm, tOrigin, format] = await Promise.all([
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
     withoutQueryValues(leadDetails(id)),
     handoverStates([id]),
+    enrolmentBasis(id),
     activeMembers(),
     getTranslations("contacts"),
     getTranslations("crm"),
@@ -72,6 +74,11 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                 file: contact.importFile ?? "",
               }),
             },
+            ...basis.map((b, i) => ({
+              key: `basis-${i}`,
+              label: t("facts.basis"),
+              value: t("basis", { campaign: b.campaign, by: b.by ?? "—", app: b.app ?? "—", date: b.at ? format.dateTime(b.at, { dateStyle: "medium", timeStyle: "short" }) : "—" }),
+            })),
             {
               key: "zone",
               label: t("facts.timeZone"),

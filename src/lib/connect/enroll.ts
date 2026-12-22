@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
 import { getSequence } from "@/lib/campaigns";
 import { isValidEmail } from "@/lib/contact-import";
@@ -22,6 +22,15 @@ export async function campaignOptions(connection: Connection): Promise<EventResu
   const campaigns = await db.select({ id: campaign.id, name: campaign.name, state: campaign.status }).from(campaign).orderBy(asc(sql`lower(${campaign.name})`));
   return { kind: "campaigns", accepts: connection.settings.acceptPeople === true, campaigns };
 }
+
+/** Who in the other app said this person may be written to, for each campaign it put them in. */
+export const enrolmentBasis = (contactId: string) =>
+  db
+    .select({ campaign: campaign.name, app: campaignContact.originName, by: campaignContact.basisConfirmedBy, at: campaignContact.basisConfirmedAt })
+    .from(campaignContact)
+    .innerJoin(campaign, eq(campaign.id, campaignContact.campaignId))
+    .where(and(eq(campaignContact.contactId, contactId), isNotNull(campaignContact.basisConfirmedAt)))
+    .orderBy(asc(campaignContact.enrolledAt));
 
 const refused = (status: Failure["status"], code: string, message: string): Failure => ({ ok: false, status, code, message });
 const clean = (value: string | null, max = 200) => cut(value?.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim() ?? "", max) || undefined;
