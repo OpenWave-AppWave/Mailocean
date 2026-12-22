@@ -1,5 +1,5 @@
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
+import { type appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
 import { getSequence } from "@/lib/campaigns";
 import { isValidEmail } from "@/lib/contact-import";
 import { addOrFillContact, blockedAddresses } from "@/lib/contacts";
@@ -10,6 +10,7 @@ import { cut, type Envelope, type EventData, type EventResult } from "@/lib/ocea
 import type { Origin } from "@/lib/origin";
 import { aiLineUsage } from "@/lib/template";
 import type { Failure, Outcome } from "./inbox";
+import { CLOSED, openSettings, UUID } from "./links";
 import { lookups } from "./turns";
 
 // `campaign.enroll`: a member of ADTsunami puts one person from an ad lead into one campaign here.
@@ -34,7 +35,6 @@ export const enrolmentBasis = (contactId: string) =>
 
 const refused = (status: Failure["status"], code: string, message: string): Failure => ({ ok: false, status, code, message });
 const clean = (value: string | null, max = 200) => cut(value?.replace(/[\p{Cf}\p{Co}]/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim() ?? "", max) || undefined;
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** Looks up what must not be waited for in a transaction, and gives back the change itself. */
 export async function enroll(connection: Connection, event: Enroll): Promise<(tx: Tx) => Promise<Outcome<EventResult<"campaign.enroll">>>> {
@@ -50,8 +50,9 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     // Only a lead: a "deal" here would count as one in Hydrophone and lock the contact.
     if (data.ref.type !== "lead" || confirmedAt.getUTCFullYear() < 2000 || confirmedAt.getTime() > Date.now() + 86_400_000) return refused(422, "invalid", "The event does not fit the contract");
     // Held until the end, so that neither the switch nor the campaign changes under the enrolment.
-    const [open] = await tx.select({ settings: appConnection.settings }).from(appConnection).where(and(eq(appConnection.id, connection.id), eq(appConnection.state, "active"))).for("share");
-    if (open?.settings.acceptPeople !== true) return refused(409, "enroll_disabled", "MailOcean does not accept people from this connection");
+    const settings = await openSettings(tx, connection.id);
+    if (!settings) return CLOSED;
+    if (settings.acceptPeople !== true) return refused(409, "enroll_disabled", "MailOcean does not accept people from this connection");
     const [target] = UUID.test(data.campaignId) ? await tx.select({ id: campaign.id, state: campaign.status }).from(campaign).where(eq(campaign.id, data.campaignId)).for("share") : [];
     if (!target) return refused(404, "campaign_missing", "No such campaign");
     // The member saw another state: a campaign started since then would write to people nobody meant to write to now.

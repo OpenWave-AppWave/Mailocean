@@ -23,7 +23,7 @@ export function Handover({ contactId, name, replyId, handover }: { contactId: st
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const { state, url, error, managed, deal } = handover;
+  const { state, url, error, managed, deal, gone } = handover;
   const format = useFormatter();
   const money = (minor: number, currency: string) => format.number(Number(fromMinor(minor, currency) ?? 0), { style: "currency", currency });
 
@@ -53,6 +53,7 @@ export function Handover({ contactId, name, replyId, handover }: { contactId: st
             {deal?.amountMinor != null && deal.currency && ` ${money(deal.amountMinor, deal.currency)}.`} {link}
           </p>
         )}
+        {state === "none" && gone && <p className="text-text-secondary">{t("dealGone")}</p>}
         {state === "failed" && (
           <p className="text-destructive">
             {t("failed", { error: errorText(error ?? "internal") })} {link}

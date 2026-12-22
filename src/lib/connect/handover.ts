@@ -193,7 +193,7 @@ export async function retryHandover(memberId: string, contactId: string): Promis
 
 // ---- What a lead shows
 
-export type HandoverState = { /** Its stage and value are Hydrophone's to change. */ managed: boolean; state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null; /** What Hydrophone last said about it; null before its first word. */ deal: DealStatus | null };
+export type HandoverState = { /** Its stage and value are Hydrophone's to change. */ managed: boolean; state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null; /** What Hydrophone last said about it; null before its first word. */ deal: DealStatus | null; /** Its deal was deleted there. */ gone: boolean };
 /** For each contact how far it got; null when no Hydrophone is connected. */
 export async function handoverStates(contactIds: string[]): Promise<Map<string, HandoverState> | null> {
   const connection = await openConnection("hydrophone");
@@ -206,17 +206,19 @@ export async function handoverStates(contactIds: string[]): Promise<Map<string, 
           .where(and(eq(oceanOutbox.connectionId, connection.id), eq(oceanOutbox.type, "record.send"), inArray(oceanOutbox.subjectId, contactIds)))
           .orderBy(oceanOutbox.subjectId, desc(oceanOutbox.occurredAt)),
         db
-          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url, status: externalRef.status })
+          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url, status: externalRef.status, erasedAt: externalRef.erasedAt })
           .from(externalRef)
-          .where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.localType, "contact"), inArray(externalRef.localId, contactIds), isNull(externalRef.erasedAt)))
-          .orderBy(externalRef.localId, sql`${externalRef.createdAt} desc`),
+          .where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.localType, "contact"), inArray(externalRef.localId, contactIds)))
+          // One that is still there before the deleted ones.
+          .orderBy(externalRef.localId, sql`${externalRef.erasedAt} is not null`, sql`${externalRef.createdAt} desc`),
       ])
     : [[], []];
   return new Map(
     contactIds.map((id) => {
-      const [event, deal] = [events.find((e) => e.contactId === id), deals.find((d) => d.contactId === id)];
+      const [event, last] = [events.find((e) => e.contactId === id), deals.find((d) => d.contactId === id)];
+      const deal = last?.erasedAt ? undefined : last;
       const failed = event?.state === "rejected" || event?.state === "dead";
-      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null, managed: Boolean(deal), deal: (deal?.status ?? null) as DealStatus | null }];
+      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null, managed: Boolean(deal), deal: (deal?.status ?? null) as DealStatus | null, gone: Boolean(last?.erasedAt) }];
     }),
   );
 }

@@ -5,6 +5,7 @@ import { CONNECTION_HEADER, CONTRACT_VERSION, type EventData, type EventReply, i
 import { deliveryFrom, readBody } from "@/lib/ocean/signature";
 import { close, json, parseJson, refuse, signedBy } from "./connections";
 import { campaignOptions, enroll } from "./enroll";
+import { applyErased } from "./erased";
 import { once } from "./inbox";
 import { applyStatus } from "./status";
 
@@ -37,7 +38,9 @@ export async function handleEvent(request: Request): Promise<Response> {
       ? (tx: Tx) => applyStatus(tx, row, event.data as EventData<"record.status">)
       : type === "campaign.enroll" && row.app === "adtsunami"
         ? await enroll(row, parsed.event as Parameters<typeof enroll>[1])
-        : null;
+        : type === "record.erased"
+          ? (tx: Tx) => applyErased(tx, row, event.data as EventData<"record.erased">)
+          : null;
   if (!effect) return refuse(422, "unsupported", isQuery(type) ? "This question is not answered here" : "This event is not accepted here");
   const outcome = await once<object>(row.id, event.id, type, null, effect);
   return outcome.ok ? reply(outcome.repeated ? "duplicate" : "applied", outcome.value) : refuse(outcome.code === "closed" ? 410 : outcome.status, outcome.code, outcome.message);

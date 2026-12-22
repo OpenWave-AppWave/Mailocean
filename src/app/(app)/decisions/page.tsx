@@ -20,7 +20,7 @@ export default async function DecisionsPage() {
   const day = (value: string) => format.dateTime(new Date(`${value}T12:00:00Z`), { dateStyle: "medium" });
   /** What will be there after an approval, next to what is there now. */
   const changes = ({ wish, contact }: Decision): { label: string; before?: string; after: string }[] => {
-    if (!wish) return [];
+    if (!wish || wish.kind === "erasure") return [];
     if (wish.kind === "note") return [{ label: t("note"), after: wish.input.text }];
     if (wish.kind === "task")
       return [
@@ -52,9 +52,11 @@ export default async function DecisionsPage() {
                       {d.contact.name}
                     </Link>
                   </h2>
-                  <p className="text-xs text-muted-foreground">{t("from", { name: d.from, at: format.dateTime(d.at, { dateStyle: "medium", timeStyle: "short" }), until: format.dateTime(d.expiresAt, { dateStyle: "medium" }) })}</p>
+                  <p className="text-xs text-muted-foreground">{t(d.wish?.kind === "erasure" ? "fromApp" : "from", { name: d.from, at: format.dateTime(d.at, { dateStyle: "medium", timeStyle: "short" }), until: format.dateTime(d.expiresAt, { dateStyle: "medium" }) })}</p>
                 </div>
-                {d.wish ? (
+                {d.wish?.kind === "erasure" ? (
+                  <p className="max-w-prose text-sm">{t("erasure", { app: d.from })}</p>
+                ) : d.wish ? (
                   <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
                     {changes(d).map((c) => (
                       <div key={c.label} className="contents">
@@ -67,7 +69,7 @@ export default async function DecisionsPage() {
                   <p className="text-sm text-text-secondary">{t("gone")}</p>
                 )}
                 {d.wish && d.changed && <p className="text-sm text-text-secondary">{t("changed")}</p>}
-                <Decide id={d.id} version={d.version} name={d.contact.name} possible={d.wish !== null} />
+                <Decide id={d.id} version={d.version} name={d.contact.name} possible={d.wish !== null} erasure={d.wish?.kind === "erasure"} />
               </li>
             ))}
           </ul>

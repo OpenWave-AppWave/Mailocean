@@ -13,7 +13,7 @@ import { peopleByIds } from "./reads";
 // What an AI assistant may ask for. This file only stores the wish; `src/lib/decisions.ts` shows it to a member and, once
 // approved, does it. Nothing under `connect/` may import that file.
 
-export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+export type ProposalKind = Exclude<(typeof PROPOSAL_KINDS)[number], "erasure">;
 // Lower case, as the database writes it: the id is compared as text.
 const contactId = z.uuid().toLowerCase();
 const member = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);

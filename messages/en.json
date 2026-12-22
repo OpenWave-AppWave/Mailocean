@@ -2418,14 +2418,15 @@
   },
   "decisions": {
     "title": "To approve",
-    "intro": "Changes an AI assistant proposed. Each waits until someone from the team approves it.",
+    "intro": "Changes an AI assistant proposed, and people deleted in a connected app. Each one waits until a member decides.",
     "empty": "Nothing waits for a decision",
-    "emptyBody": "Changes an AI assistant proposes appear here. You make a key for an assistant in Integrations.",
+    "emptyBody": "Changes an AI assistant proposes and people deleted in Hydrophone or ADTsunami appear here. You make a key for an assistant in Integrations.",
     "kinds": {
       "note": "Note",
       "task": "Task",
       "lead": "Lead change",
-      "gone": "Outdated proposal"
+      "gone": "Outdated proposal",
+      "erasure": "Deleted in another app"
     },
     "from": "MCP “{name}”, {at}. Expires {until}.",
     "note": "Text",
@@ -2453,7 +2454,17 @@
       "proposal_outdated": "This proposal can no longer be applied. Reject it.",
       "proposal_day_passed": "The due day of this task has passed. Reject the proposal and add the task yourself.",
       "managed_elsewhere": "This lead is in Hydrophone now, which decides its stage, value and owner. Reject the proposal."
-    }
+    },
+    "fromApp": "{name}, {at}.",
+    "erasure": "This person was deleted in {app}. If they asked for their data to be deleted, delete them here too. If they stay, nothing more about them goes to {app}.",
+    "erase": "Delete here too",
+    "eraseNamed": "Delete here too: {name}",
+    "eraseTitle": "Delete the contact {name}?",
+    "eraseBody": "The contact goes with its replies, notes and sending history. This cannot be undone.",
+    "keep": "Keep",
+    "keepNamed": "Keep: {name}",
+    "erased": "Contact deleted.",
+    "kept": "The contact stays."
   },
   "handover": {
     "send": "Send to Hydrophone",
@@ -2515,6 +2526,7 @@
     },
     "blocked": "This person is on the blocklist of MailOcean.",
     "deal": "{state, select, won {Won in Hydrophone} lost {Lost in Hydrophone} other {In Hydrophone: {stage}}}.",
-    "managed": "Hydrophone changes the stage and value. After disconnecting you can change them here again."
+    "managed": "Hydrophone changes the stage and value. After disconnecting you can change them here again.",
+    "dealGone": "The deal was deleted in Hydrophone."
   }
 }
