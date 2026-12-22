@@ -11,7 +11,7 @@ import { createMember, deactivateMember, setTemporaryPassword } from "@/lib/team
 
 // The other app is a small server here; only its exact host name may be private and use http.
 vi.hoisted(() => {
-  process.env.OCEAN_TEST_HOSTS = "127.0.0.1";
+  process.env.OCEAN_TEST_HOSTS = "127.0.0.1,mailocean";
   process.env.OCEAN_TEST_BASE_URL = "http://mailocean:3000";
 });
 const { connect, createCode, disconnect, handleEvent, handlePair, listConnections, purgePairing, testConnection } = await import("./connections");
@@ -45,9 +45,9 @@ const event = async (peer: { id: string; secret: string }, type: EventType, data
   return { status: response.status, body: await response.json() };
 };
 /** Answers like Hydrophone, with the secret it was given or gave. */
-const verified = (secret: () => string, app = "hydrophone") => (call: Call) => {
+const verified = (secret: () => string, app = "hydrophone", baseUrl: string | undefined = "http://mailocean:3000") => (call: Call) => {
   const signed = verify({ id: call.headers["webhook-id"], timestamp: call.headers["webhook-timestamp"], signature: call.headers["webhook-signature"], body: Buffer.from(call.body) }, secret());
-  return signed ? { status: 200, body: { status: "applied", result: { app, contractVersion: 1 } } } : { status: 401, body: {} };
+  return signed ? { status: 200, body: { status: "applied", result: { app, contractVersion: 1, baseUrl } } } : { status: 401, body: {} };
 };
 /** Hydrophone pastes our code. */
 const paired = async (change: object = {}) => {
@@ -98,7 +98,7 @@ describe("our code, pasted in the other app", () => {
     const [row] = await db.select().from(appConnection).where(eq(appConnection.id, id));
     expect(JSON.stringify(row)).not.toContain(theirs.slice(6));
     expect(JSON.stringify(row)).not.toContain(body.secret.slice(6));
-    expect((await event({ id, secret: body.secret }, "connection.verify")).body).toEqual({ status: "applied", result: { app: "mailocean", contractVersion: 1 } });
+    expect((await event({ id, secret: body.secret }, "connection.verify")).body).toEqual({ status: "applied", result: { app: "mailocean", contractVersion: 1, baseUrl: address } });
     // The same code again, and a second connection with such an app.
     const again = await pairing({ code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret: newSecret(), contractVersion: 1 });
     expect([again.status, (await again.json()).error.code]).toEqual([403, "code_invalid"]);
@@ -145,6 +145,25 @@ describe("our code, pasted in the other app", () => {
 });
 
 describe("the pairing from the other side", () => {
+  it("is refused when the code was pasted with another address, which passed it on to us (K28)", async () => {
+    for (const [baseUrl, code] of [["https://mail-ocean.example", "wrong_address"], ["http://mailocean:3000/x", "wrong_address"], [undefined, "verify_failed"]] as const) {
+      const made = await createCode(member, sessionId, "hydrophone");
+      if (!made.ok) throw new Error(made.error);
+      const secret = newSecret();
+      answer = async (call) => {
+        const said = verified(() => secret)(call);
+        return { ...said, body: { status: "applied", result: { app: "hydrophone", contractVersion: 1, baseUrl } } };
+      };
+      const attempt = async () => {
+        const refused = await pairing({ code: made.code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret, contractVersion: 1 });
+        return (await refused.json()).error?.code;
+      };
+      expect(await attempt()).toBe(code);
+      expect(await attempt()).toBe("code_invalid");
+    }
+    expect(await db.select().from(appConnection)).toEqual([]);
+  });
+
   it("takes an id in capitals as the same connection", async () => {
     const id = randomUUID();
     const { status, body } = await paired({ connectionId: id.toUpperCase() });
