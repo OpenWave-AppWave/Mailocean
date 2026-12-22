@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { accountEvent, type AccountEventType, mailbox, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
 import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
@@ -27,7 +27,6 @@ const firstError = (result: ConnectionResult) => (result.smtp ? `smtp_${result.s
 const signInFailed = (code: string | null) => code === "wrong_password" || code === "oauth_expired";
 const statusFor = (result: ConnectionResult) => (signInFailed(result.smtp) || signInFailed(result.imap) ? ("auth_failed" as const) : ("connection_failed" as const));
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** Mailbox, domain and key changes go to the team history (account_event) in the same transaction as the change. */
 const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
 

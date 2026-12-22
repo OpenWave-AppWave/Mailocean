@@ -3,7 +3,7 @@ import { campaign, contact, mailbox, mediaAsset, memberMessage, reply, valueDraf
 import { readyLine, valuesFor } from "@/lib/campaigns";
 import { toStorable } from "@/lib/contact-import";
 import { blockedAddresses } from "@/lib/contacts";
-import { db } from "@/lib/db";
+import { db, type Executor } from "@/lib/db";
 import { type ReplyCategory, writeValueOpening } from "@/lib/reply-ai";
 import { textForAi } from "@/lib/reply-parse";
 import type { Result } from "@/lib/team";
@@ -52,8 +52,8 @@ export async function offerValue(replyId: string, opener: ValueOpener = writeVal
  * A changed category takes back a value message nobody has sent or dismissed yet. A draft with a send
  * reserved (under way, or with an unclear outcome) stays, so the contact is never offered it twice.
  */
-export async function withdrawValue(replyId: string) {
-  await db
+export async function withdrawValue(replyId: string, on: Executor = db) {
+  await on
     .delete(valueDraft)
     .where(and(eq(valueDraft.replyId, replyId), eq(valueDraft.status, "pending"), sql`not exists (select 1 from ${memberMessage} where id = "value_draft"."id")`));
 }
