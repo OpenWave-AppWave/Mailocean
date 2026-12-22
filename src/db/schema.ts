@@ -503,8 +503,13 @@ export const campaignContact = pgTable(
     attempts: integer("attempts").notNull().default(0),
     enrolledAt: timestamp("enrolled_at").defaultNow().notNull(),
     lastSentAt: timestamp("last_sent_at"),
+    // Added by a connected app instead of a list: which one, and who there said the person may be written to.
+    ...originColumns(),
+    basisConfirmedBy: text("basis_confirmed_by"),
+    basisConfirmedAt: timestamp("basis_confirmed_at"),
   },
   (table) => [
+    originCheck("campaign_contact_origin_check", table),
     uniqueIndex("campaign_contact_unique_idx").on(table.campaignId, table.contactId),
     index("campaign_contact_due_idx").on(table.status, table.nextSendAt),
     index("campaign_contact_contact_idx").on(table.contactId),
@@ -830,7 +835,8 @@ export const enrichment = pgTable(
 );
 
 export const PERSONALIZATION_STATUSES = ["pending", "ready", "failed"] as const;
-export const PERSONALIZATION_ERRORS = ["no_data", "ai_not_configured", "ai_failed", "rejected"] as const;
+// `not_generated`: nobody asked for a line (the person came from a connected app); the template's other text is used.
+export const PERSONALIZATION_ERRORS = ["no_data", "ai_not_configured", "ai_failed", "rejected", "not_generated"] as const;
 
 /** The AI opening line ({{aiLine}}) of one contact in one campaign. */
 export const personalization = pgTable(
@@ -970,6 +976,8 @@ export const appConnection = pgTable(
 /** Chosen on the card of a connection. `target`: where a lead lands in Hydrophone unless the member says otherwise. */
 export type ConnectionSettings = {
   target?: { pipelineId: string; stageId: string; ownerId: string | null };
+  /** ADTsunami may add people to campaigns; off until a member turns it on. */
+  acceptPeople?: boolean;
   /** Which of our stages an open stage of Hydrophone (its id) stands for; one not listed changes nothing here. */
   stages?: Record<string, Exclude<(typeof LEAD_STATUSES)[number], "won" | "lost">>;
 };
