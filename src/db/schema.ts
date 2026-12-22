@@ -937,6 +937,8 @@ export const PEER_APPS = ["adtsunami", "hydrophone"] as const;
 export const connectionCode = pgTable("connection_code", {
   hash: text("hash").primaryKey(),
   app: text("app", { enum: PEER_APPS }).notNull(),
+  /** Where the member said that app is: a site in between cannot use the code for itself (K32). */
+  baseUrl: text("base_url").notNull(),
   createdById: text("created_by_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),

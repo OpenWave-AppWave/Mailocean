@@ -1,6 +1,6 @@
 {
-  "id": "bf0e4f06-6749-4a32-ab0b-a54bcaf35127",
-  "prevId": "40402160-ea6e-44e7-892c-1ba70477ac17",
+  "id": "3672313e-0bb4-4435-9010-75251b016e61",
+  "prevId": "d42d3b6c-e635-433e-b26e-e44e96d48d93",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -817,36 +817,6 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
-        },
-        "origin_kind": {
-          "name": "origin_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin_id": {
-          "name": "origin_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin_name": {
-          "name": "origin_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "basis_confirmed_by": {
-          "name": "basis_confirmed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "basis_confirmed_at": {
-          "name": "basis_confirmed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -953,10 +923,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "campaign_contact_origin_check": {
-          "name": "campaign_contact_origin_check",
-          "value": "num_nulls(\"campaign_contact\".\"origin_kind\", \"campaign_contact\".\"origin_id\", \"campaign_contact\".\"origin_name\") = 3 or (num_nulls(\"campaign_contact\".\"origin_kind\", \"campaign_contact\".\"origin_id\", \"campaign_contact\".\"origin_name\") = 0 and \"campaign_contact\".\"origin_kind\" in ('api_key', 'connection', 'mcp'))"
-        },
         "campaign_contact_status_check": {
           "name": "campaign_contact_status_check",
           "value": "\"campaign_contact\".\"status\" in ('active', 'finished', 'stopped')"
@@ -1272,6 +1238,12 @@
         },
         "app": {
           "name": "app",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_url": {
+          "name": "base_url",
           "type": "text",
           "primaryKey": false,
           "notNull": true

@@ -53,8 +53,10 @@ export async function listConnections(): Promise<ConnectionRow[]> {
   return rows.map(({ settings, ...row }) => ({ ...row, acceptPeople: settings.acceptPeople === true }));
 }
 
-/** A code for one app; an earlier unused one for it stops working. */
-export async function createCode(memberId: string, sessionId: string, app: PeerApp): Promise<Result<{ code: string; address: string; expiresAt: Date }>> {
+/** A code for the app at `address` and no other; an earlier unused one for that app stops working. */
+export async function createCode(memberId: string, sessionId: string, app: PeerApp, address: string): Promise<Result<{ code: string; address: string; peer: string; expiresAt: Date }>> {
+  const baseUrl = parseBaseUrl(address, client.testHosts);
+  if (!baseUrl || baseUrl === OWN_URL) return { ok: false, error: "invalid_address" };
   const { code, hash } = createPairingCode();
   const expiresAt = new Date(Date.now() + CODE_MS);
   return db.transaction(async (tx) => {
@@ -62,9 +64,9 @@ export async function createCode(memberId: string, sessionId: string, app: PeerA
     if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
     if (await activeWith(app, tx)) return { ok: false, error: "already_connected" };
     await tx.delete(connectionCode).where(eq(connectionCode.app, app));
-    await tx.insert(connectionCode).values({ hash, app, createdById: memberId, expiresAt });
-    await audit(tx, "connection_code_created", memberId, app);
-    return { ok: true, code, address: OWN_URL, expiresAt };
+    await tx.insert(connectionCode).values({ hash, app, baseUrl, createdById: memberId, expiresAt });
+    await audit(tx, "connection_code_created", memberId, app, baseUrl);
+    return { ok: true, code, address: OWN_URL, peer: baseUrl, expiresAt };
   });
 }
 
@@ -99,13 +101,12 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
   }
   const reply = pairReply.safeParse(answer.body);
   if (!reply.success) return failed("pairing_failed");
-  // From this answer on the other app counts us as connected: tell it when we end up not being.
+  // From this answer on the other app counts us as connected: tell it, before anything else can fail, when we end up not being.
   const undo = async (error: string): Promise<Result> => {
-    try {
-      return await failed(error);
-    } finally {
-      await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed", {});
-    }
+    await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed", {}).catch(() => {});
+    // Opened here after all, and only the word of it was lost.
+    await close(id, null);
+    return failed(error);
   };
   if (reply.data.app !== app) return undo("wrong_app");
   if (reply.data.contractVersion !== CONTRACT_VERSION) return undo("version_mismatch");
@@ -244,12 +245,14 @@ export async function handlePair(request: Request): Promise<Response> {
     .update(connectionCode)
     .set({ usedAt: new Date() })
     .where(and(eq(connectionCode.hash, hash), isNull(connectionCode.usedAt), gt(connectionCode.expiresAt, new Date())))
-    .returning({ app: connectionCode.app, memberId: connectionCode.createdById });
+    .returning({ app: connectionCode.app, baseUrl: connectionCode.baseUrl, memberId: connectionCode.createdById });
   if (!code) return refuse(403, "code_invalid", "This code is wrong, used or expired");
   if (code.app !== app) return refuse(409, "wrong_app", "This code was made for another app");
   if (contractVersion !== CONTRACT_VERSION) return refuse(409, "version_mismatch", "The apps speak different versions");
   const baseUrl = parseBaseUrl(input.data.baseUrl, client.testHosts);
   if (!baseUrl || baseUrl === OWN_URL) return refuse(400, "invalid_address", "The address is not one of an app");
+  // Before we call anyone back: another site got hold of the code (K32).
+  if (baseUrl !== code.baseUrl) return refuse(403, "wrong_address", "This code was made for another address");
   const check = await ask({ id: connectionId, baseUrl, secret }, "connection.verify", {});
   if (check.kind !== "delivered" || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
   // The member pasted our code somewhere else: a site in between would learn both secrets (K28).

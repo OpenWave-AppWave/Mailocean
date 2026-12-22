@@ -1916,16 +1916,16 @@
       "disconnected": "Disconnected: {name}.",
       "disconnectedAlone": "Disconnected here. {name} does not answer now and will notice at its next attempt.",
       "makeTitle": "Make a code here",
-      "makeBody": "Then open Integrations in {name} and paste the address and the code there.",
+      "makeBody": "Enter the address above, then open Integrations in {name} and paste the address and the code there.",
       "make": "Make a code",
       "makeAgain": "Make a new code",
       "makeNamed": "Make a code for {name}",
-      "made": "Paste this in {name}. The code works once, until {time}.",
+      "made": "Paste this in {name} at {address}. The code works only there, once, until {time}.",
       "ourAddress": "Address of MailOcean",
       "ourCode": "Connection code",
       "pasteTitle": "Or paste a code from the other app",
-      "pasteBody": "You make the code in {name}, under Integrations.",
-      "address": "Address of the app",
+      "pasteBody": "You make the code in {name}, under Integrations. Enter the address of MailOcean there.",
+      "address": "Address of {name}",
       "code": "Code",
       "connect": "Connect",
       "connectNamed": "Connect with {name}",
@@ -1952,7 +1952,7 @@
         "busy": "This app is being connected right now. Wait a minute and try again.",
         "session_ended": "Your session has ended. Sign in and try again.",
         "internal": "Something went wrong in the other app. Try again in a moment.",
-        "wrong_address": "That app has a different address from the one entered here. Copy the address together with the code again."
+        "wrong_address": "This code was made for another address. Check the addresses in both apps and make a new code."
       },
       "makeAgainNamed": "Make a new code for {name}",
       "place": "Default place and stages",
@@ -1964,7 +1964,8 @@
       "stagesBody": "When a deal enters the stage on the left, the lead gets the stage on the right here. Won and lost carry over by themselves.",
       "stageKept": "only show its name",
       "accept": "Accept people into campaigns",
-      "acceptBody": "A member in ADTsunami can then add the person of a lead to a campaign they choose, after confirming that the person may be written to. In an active campaign mail starts at once. Blocked people and invalid addresses are always refused."
+      "acceptBody": "A member in ADTsunami can then add the person of a lead to a campaign they choose, after confirming that the person may be written to. In an active campaign mail starts at once. Blocked people and invalid addresses are always refused.",
+      "addressHint": "Needed either way: a code works only with this address."
     }
   },
   "prospects": {

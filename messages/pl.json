@@ -1916,16 +1916,16 @@
       "disconnected": "Rozłączono: {name}.",
       "disconnectedAlone": "Rozłączono tutaj. {name} teraz nie odpowiada i zauważy to przy następnej próbie.",
       "makeTitle": "Utwórz kod tutaj",
-      "makeBody": "Potem w {name} otwórz Integracje i wklej tam adres i kod.",
+      "makeBody": "Podaj adres wyżej, a potem w {name} otwórz Integracje i wklej tam adres i kod.",
       "make": "Utwórz kod",
       "makeAgain": "Utwórz nowy kod",
       "makeNamed": "Utwórz kod dla {name}",
-      "made": "Wklej to w {name}. Kod działa raz, do {time}.",
+      "made": "Wklej to w {name} pod adresem {address}. Kod działa tylko tam, raz, do {time}.",
       "ourAddress": "Adres MailOcean",
       "ourCode": "Kod połączenia",
       "pasteTitle": "Albo wklej kod z drugiej aplikacji",
-      "pasteBody": "Kod utworzysz w {name}, w Integracjach.",
-      "address": "Adres aplikacji",
+      "pasteBody": "Kod utworzysz w {name}, w Integracjach. Podaj tam adres MailOcean.",
+      "address": "Adres {name}",
       "code": "Kod",
       "connect": "Połącz",
       "connectNamed": "Połącz z {name}",
@@ -1952,7 +1952,7 @@
         "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie.",
         "session_ended": "Twoja sesja się skończyła. Zaloguj się i spróbuj ponownie.",
         "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę.",
-        "wrong_address": "Tamta aplikacja ma inny adres niż ten, który tu wpisano. Skopiuj adres razem z kodem jeszcze raz."
+        "wrong_address": "Ten kod utworzono dla innego adresu. Sprawdź adresy w obu aplikacjach i utwórz nowy kod."
       },
       "makeAgainNamed": "Utwórz nowy kod dla {name}",
       "place": "Domyślne miejsce i etapy",
@@ -1964,7 +1964,8 @@
       "stagesBody": "Gdy szansa wejdzie w etap po lewej, lead dostaje tu etap po prawej. Wygrana i przegrana przechodzą same.",
       "stageKept": "tylko pokaż nazwę",
       "accept": "Przyjmuj osoby do kampanii",
-      "acceptBody": "Członek zespołu ADTsunami doda wtedy osobę z leada do wybranej kampanii, po potwierdzeniu, że wolno do niej pisać. Do aktywnej kampanii maile zaczną wychodzić od razu. Zablokowani i nieprawidłowe adresy zawsze odpadają."
+      "acceptBody": "Członek zespołu ADTsunami doda wtedy osobę z leada do wybranej kampanii, po potwierdzeniu, że wolno do niej pisać. Do aktywnej kampanii maile zaczną wychodzić od razu. Zablokowani i nieprawidłowe adresy zawsze odpadają.",
+      "addressHint": "Potrzebny w obu przypadkach: kod działa tylko z tym adresem."
     }
   },
   "prospects": {
