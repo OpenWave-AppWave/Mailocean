@@ -9,6 +9,7 @@ import { campaignStats } from "@/lib/sending";
 import { campaignTable, statsRange } from "@/lib/stats";
 import { authenticateKey } from "./keys";
 import { campaignExists, campaignsAfter, contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
+import { writeRoutes } from "./writes";
 
 // `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps sending, campaign
 // changes, erasure, unblocking, paid work, settings, members and secrets out of this folder.
@@ -295,7 +296,7 @@ export const api = createApi({
   version: "1",
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
-  routes: routes.map((route) => ({ ...route, run: (context) => inTurn(() => withoutQueryValues(route.run(context))) })),
+  routes: [...routes, ...writeRoutes].map((route) => ({ ...route, run: (context) => inTurn(() => withoutQueryValues(route.run(context))) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => (allow(`api:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`api:${id}`) }),
   onError: (route, error) => console.error(`api: ${route} failed (${error instanceof Error ? error.name : "unknown"})`),

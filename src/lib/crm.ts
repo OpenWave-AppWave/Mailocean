@@ -110,15 +110,18 @@ export async function addNote(contactId: string, author: Actor, body: string, on
   return { ok: true };
 }
 
-export async function addTask(contactId: string, creator: Actor, input: { title: string; dueOn: string; assigneeId: string }, on: Executor = db): Promise<Result> {
+export async function addTask(contactId: string, creator: Actor, input: { title: string; dueOn: string; assigneeId: string }, on: Executor = db): Promise<Result<{ id: string }>> {
   const title = toStorable(input.title).trim();
   if (!title || title.length > MAX_TASK_TITLE) return { ok: false, error: "invalid_task" };
   if (!validDueDay(input.dueOn)) return { ok: false, error: "invalid_task" };
   if (!(await isActiveMember(input.assigneeId, on))) return { ok: false, error: "not_found" };
   const [person] = await on.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
   if (!person) return { ok: false, error: "not_found" };
-  await on.insert(leadTask).values({ contactId, createdById: memberOf(creator), ...originOf(creator), assigneeId: input.assigneeId, title, dueOn: input.dueOn });
-  return { ok: true };
+  const [row] = await on
+    .insert(leadTask)
+    .values({ contactId, createdById: memberOf(creator), ...originOf(creator), assigneeId: input.assigneeId, title, dueOn: input.dueOn })
+    .returning({ id: leadTask.id });
+  return { ok: true, id: row.id };
 }
 
 export async function setTaskDone(taskId: string, done: boolean, on: Executor = db): Promise<Result> {

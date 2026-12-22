@@ -7,7 +7,7 @@ import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Result } from "@/lib/team";
 
 /** Scopes a member can give a key. `replies:read` is MailOcean's own: the text people wrote back. */
-export const KEY_SCOPES = ["read", "pii:read", "replies:read"] as const;
+export const KEY_SCOPES = ["read", "pii:read", "replies:read", "write"] as const;
 export const KEY_DAYS = [30, 90, 365] as const;
 const USED_EVERY_MS = 60_000;
 

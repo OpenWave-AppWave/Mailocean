@@ -1807,7 +1807,7 @@
     },
     "api": {
       "title": "API",
-      "intro": "Pozwala innym narzędziom czytać kontakty, leady, kampanie i odpowiedzi bez logowania. <link>Opis API (OpenAPI)</link>",
+      "intro": "Pozwala innym narzędziom czytać kontakty, leady, kampanie i odpowiedzi oraz pracować na leadach bez logowania. <link>Opis API (OpenAPI)</link>",
       "empty": "Nie ma jeszcze kluczy API.",
       "list": "Klucze API",
       "expired": "Wygasł",
@@ -1820,14 +1820,16 @@
       "scopes": {
         "read": "Odczyt kontaktów, leadów, kampanii i wyników",
         "pii:read": "Dane osobowe",
-        "replies:read": "Treść odpowiedzi"
+        "replies:read": "Treść odpowiedzi",
+        "write": "Zmiany kontaktów i leadów"
       },
       "scopeHelp": {
         "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili, streszczenia odpowiedzi od AI, nazwy list oraz nazwiska członków zespołu. Bez tej zgody są pomijane; nazwy kampanii i produktów widać zawsze.",
-        "replies:read": "Pełny tekst tego, co ludzie odpisali. Wymaga też danych osobowych."
+        "replies:read": "Pełny tekst tego, co ludzie odpisali. Wymaga też danych osobowych.",
+        "write": "Dodawanie i uzupełnianie kontaktów, etap, wartość i opiekun leada, notatki, zadania oraz blokowanie adresów. Nigdy wysyłka, listy, kampanie ani usuwanie."
       },
       "name": "Nazwa",
-      "nameHelp": "Gdzie klucz będzie używany, na przykład „Raport tygodniowy”.",
+      "nameHelp": "Gdzie klucz będzie używany, na przykład „Raport tygodniowy”. Historia kontaktu pokazuje ją przy zmianach.",
       "access": "Co klucz może robić",
       "expiry": "Ważny przez",
       "days": "{days} dni",

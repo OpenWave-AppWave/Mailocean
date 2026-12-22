@@ -878,6 +878,24 @@ export const apiKey = pgTable("api_key", {
   revokedAt: timestamp("revoked_at"),
 });
 
+/**
+ * What already arrived, so that it applies once: a request with an Idempotency-Key (`sourceId` the API key) and, later,
+ * an event of a connected app. Ids and requests are HMACs, the stored answer holds no personal data; kept 90 days.
+ */
+export const oceanInbox = pgTable(
+  "ocean_inbox",
+  {
+    sourceId: uuid("source_id").notNull(),
+    eventId: text("event_id").notNull(),
+    type: text("type").notNull(),
+    requestHash: text("request_hash").notNull(),
+    status: integer("status").notNull(),
+    result: jsonb("result"),
+    receivedAt: timestamp("received_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.eventId] }), index("ocean_inbox_received_idx").on(table.receivedAt)],
+);
+
 // ---- Lead finder (feature 014)
 
 export type MapsPlace = {

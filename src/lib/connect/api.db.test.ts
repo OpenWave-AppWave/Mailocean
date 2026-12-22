@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { eq, like } from "drizzle-orm";
+import { count, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { apiKey, contact, reply, session, user } from "@/db/schema";
+import { apiKey, contact, contactListMember, leadEvent, oceanInbox, reply, session, suppression, user } from "@/db/schema";
 import { createCampaign } from "@/lib/campaigns";
 import { api } from "@/lib/connect/api";
 import { createKey, listKeys, revokeKey, workingKeys } from "@/lib/connect/keys";
@@ -14,10 +14,16 @@ import { createMember, deactivateMember, requestPasswordReset, resetPassword, se
 const tag = randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
 let member = "";
-const keys = { read: "", pii: "", text: "" };
+const keys = { read: "", pii: "", text: "", write: "" };
 
-const call = async (key: string | null, path: string) => {
-  const response = await api.handle(new Request(`http://localhost/api/v1${path}`, { headers: key ? { authorization: `Bearer ${key}` } : {} }));
+const call = async (key: string | null, path: string, init: { method?: string; body?: unknown; id?: string } = {}) => {
+  const response = await api.handle(
+    new Request(`http://localhost/api/v1${path}`, {
+      method: init.method ?? "GET",
+      headers: { ...(key && { authorization: `Bearer ${key}` }), ...(init.id && { "idempotency-key": init.id }) },
+      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+    }),
+  );
   return { status: response.status, headers: response.headers, body: await response.json() };
 };
 const signIn = async (userId: string) => {
@@ -47,6 +53,7 @@ beforeAll(async () => {
   keys.read = await make(["read"]);
   keys.pii = await make(["read", "pii:read"]);
   keys.text = await make(["read", "pii:read", "replies:read"]);
+  keys.write = await make(["read", "write"]);
 });
 
 afterAll(async () => {
@@ -69,7 +76,7 @@ describe("keys", () => {
     const expired = await make(["read"]);
     await db.update(apiKey).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(apiKey.last4, expired.slice(-4)));
     expect((await call(expired, "/members")).status).toBe(401);
-    expect(await workingKeys(member)).toBe(3);
+    expect(await workingKeys(member)).toBe(4);
 
     const stored = await db.select().from(apiKey).where(like(apiKey.name, `%${tag}`));
     expect(JSON.stringify(stored)).not.toContain(keys.read);
@@ -171,7 +178,8 @@ describe("reading", () => {
     const document = (await call(null, "/openapi.json")).body;
     expect(Object.keys(document.paths)).toEqual(expect.arrayContaining(["/contacts", "/leads/{id}", "/replies/{id}"]));
     const methods = Object.values(document.paths as Record<string, object>).flatMap((p) => Object.keys(p));
-    expect(new Set(methods)).toEqual(new Set(["get"]));
+    // Reading, adding and changing: nothing can be deleted or replaced.
+    expect(new Set(methods)).toEqual(new Set(["get", "post", "patch"]));
   });
 
   it("prepares a few answers at a time and still answers every one", async () => {
@@ -186,5 +194,83 @@ describe("reading", () => {
     expect(last).toBe(429);
     expect(Number((await call(busy, "/settings")).headers.get("retry-after"))).toBeGreaterThan(0);
     expect((await call(keys.read, "/settings")).status).toBe(404);
+  });
+});
+
+describe("writing", () => {
+  const post = (path: string, body: unknown, id: string = randomUUID(), key = keys.write) => call(key, path, { method: "POST", body, id });
+  // A real domain that takes mail, so the DNS check passes without a fake.
+  const fresh = () => `api.${randomBytes(5).toString("hex")}@gmail.com`;
+
+  it("needs the write scope and an Idempotency-Key", async () => {
+    expect(await post("/contacts", { email: fresh() }, randomUUID(), keys.text)).toMatchObject({ status: 403, body: { error: { code: "missing_scope" } } });
+    expect(await call(keys.write, "/contacts", { method: "POST", body: { email: fresh() } })).toMatchObject({ status: 400, body: { error: { code: "idempotency_key_required" } } });
+  });
+
+  it("adds a contact once under parallel repeats, names the key, and puts it on no list", async () => {
+    const email = fresh();
+    const id = randomUUID();
+    const answers = await Promise.all(Array.from({ length: 10 }, () => post("/contacts", { email, firstName: " Ala " }, id)));
+    expect(new Set(answers.map((a) => JSON.stringify(a.body))).size).toBe(1);
+    expect(answers[0]).toMatchObject({ status: 201, body: { created: true } });
+    const [row] = await db.select().from(contact).where(eq(contact.email, email));
+    expect(row).toMatchObject({ firstName: "Ala", createdById: null, originKind: "api_key", originName: `Key ${tag}` });
+    expect(await db.select().from(contactListMember).where(eq(contactListMember.contactId, row.id))).toEqual([]);
+    expect(await post("/contacts", { email: fresh() }, id)).toMatchObject({ status: 422, body: { error: { code: "idempotency_key_reused" } } });
+    const stored = await db.select().from(oceanInbox);
+    expect(JSON.stringify(stored)).not.toContain(email);
+    expect(JSON.stringify(stored)).not.toContain(id);
+    expect(await post("/contacts", { email: fresh(), listIds: [randomUUID()] })).toMatchObject({ status: 400 });
+  });
+
+  it("fills only empty fields of a saved contact and refuses a blocked address", async () => {
+    const email = fresh();
+    const made = await createContact(member, { email, firstName: "Ola", custom: { city: "Kraków" } }, valid);
+    if (!made.ok) throw new Error(made.error);
+    expect(await post("/contacts", { email: email.toUpperCase(), firstName: "Inna", company: "Acme", customFields: { city: "Łódź", size: "10" } })).toMatchObject({ status: 200, body: { id: made.id, created: false } });
+    const [row] = await db.select().from(contact).where(eq(contact.id, made.id));
+    expect(row).toMatchObject({ firstName: "Ola", company: "Acme", customFields: { city: "Kraków", size: "10" }, createdById: member, originKind: null });
+    // Nothing new: the version stays, so a daily repeat does not look like a change.
+    await post("/contacts", { email, company: "Other" });
+    const [same] = await db.select({ at: contact.updatedAt }).from(contact).where(eq(contact.id, made.id));
+    expect(same.at).toEqual(row.updatedAt);
+
+    const blocked = fresh();
+    expect(await post("/blocklist", { email: blocked })).toMatchObject({ status: 201, body: { blocked: true } });
+    expect((await db.select().from(suppression).where(eq(suppression.value, blocked)))[0]).toMatchObject({ kind: "email", createdById: null, originName: `Key ${tag}` });
+    expect(await post("/contacts", { email: blocked })).toMatchObject({ status: 422, body: { error: { code: "blocked" } } });
+  });
+
+  it("changes a lead only from the version that was read, all of it or nothing", async () => {
+    const id = await person();
+    const patch = (body: unknown) => call(keys.write, `/leads/${id}`, { method: "PATCH", body });
+    const { version } = (await call(keys.write, `/contacts/${id}`)).body;
+    expect(await patch({ version, valueMinor: 10_000, currency: "PLN" })).toMatchObject({ status: 422, body: { error: { code: "not_a_lead" } } });
+    // The owner is refused, so the stage before it is undone too.
+    expect(await patch({ version, stage: "meeting", ownerId: "nobody" })).toMatchObject({ status: 422, body: { error: { code: "member_not_active" } } });
+    expect((await call(keys.write, `/contacts/${id}`)).body).toMatchObject({ stage: null, version });
+
+    const changed = await patch({ version, stage: "meeting", valueMinor: 120_000, currency: "PLN", ownerId: member });
+    expect(changed.status).toBe(200);
+    expect((await call(keys.write, `/leads/${id}`)).body).toMatchObject({ stage: "meeting", valueMinor: 120_000, owner: { id: member }, version: changed.body.version, timeline: [{ kind: "stage", origin: { kind: "api_key" } }] });
+    expect(await patch({ version, stage: "won" })).toMatchObject({ status: 409, body: { error: { code: "version_conflict" } } });
+    for (const bad of [{ valueMinor: 150 , currency: "PLN" }, { valueMinor: 100 }, { valueMinor: null, currency: "PLN" }]) expect((await patch({ version: changed.body.version, ...bad })).body.error.code).toBe("value_invalid");
+    const [{ total }] = await db.select({ total: count() }).from(leadEvent).where(eq(leadEvent.contactId, id));
+    expect(total).toBe(1);
+  });
+
+  it("adds notes and tasks once and completes a task", async () => {
+    const id = await person();
+    const key = randomUUID();
+    for (let i = 0; i < 2; i++) expect(await post(`/contacts/${id}/notes`, { text: "Prosi o ofertę" }, key)).toMatchObject({ status: 201 });
+    expect(await post(`/contacts/${randomUUID()}/notes`, { text: "x" })).toMatchObject({ status: 404 });
+    expect(await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: todayIn(), assigneeId: "nobody" })).toMatchObject({ status: 422, body: { error: { code: "member_not_active" } } });
+    expect(await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: "1999-01-01", assigneeId: member })).toMatchObject({ status: 422, body: { error: { code: "invalid_task" } } });
+    const task = await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: todayIn(), assigneeId: member });
+    expect(await call(keys.write, `/tasks/${task.body.id}`, { method: "PATCH", body: { done: true } })).toMatchObject({ status: 200, body: { done: true } });
+    await setLeadStage(id, "new", member);
+    const lead = (await call(keys.pii, `/leads/${id}`)).body;
+    expect(lead.timeline.filter((e: { kind: string }) => e.kind === "note")).toMatchObject([{ text: "Prosi o ofertę", memberName: null, origin: { name: `Key ${tag}` } }]);
+    expect(lead.tasks).toMatchObject([{ title: "Zadzwonić", doneAt: expect.any(String) }]);
   });
 });

@@ -1807,7 +1807,7 @@
     },
     "api": {
       "title": "API",
-      "intro": "Lets your other tools read contacts, leads, campaigns and replies without anyone signing in. <link>API description (OpenAPI)</link>",
+      "intro": "Lets your other tools read contacts, leads, campaigns and replies, and work on leads, without anyone signing in. <link>API description (OpenAPI)</link>",
       "empty": "No API keys yet.",
       "list": "API keys",
       "expired": "Expired",
@@ -1820,14 +1820,16 @@
       "scopes": {
         "read": "Read contacts, leads, campaigns and results",
         "pii:read": "Personal data",
-        "replies:read": "Text of replies"
+        "replies:read": "Text of replies",
+        "write": "Change contacts and leads"
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
-        "replies:read": "The full text of what people wrote back. Needs personal data too."
+        "replies:read": "The full text of what people wrote back. Needs personal data too.",
+        "write": "Add and complete contacts, a lead's stage, value and owner, notes, tasks, and block addresses. Never sending, lists, campaigns or deleting."
       },
       "name": "Name",
-      "nameHelp": "Where the key will be used, for example “Weekly report”.",
+      "nameHelp": "Where the key will be used, for example “Weekly report”. A contact's history shows it next to changes.",
       "access": "What the key may do",
       "expiry": "Valid for",
       "days": "{days} days",

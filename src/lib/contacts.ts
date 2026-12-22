@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, 
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
 import { db, type Executor } from "@/lib/db";
-import { type ImportRow, isValidEmail, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
+import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { checkDomains } from "@/lib/email-check";
 import { startOfDay } from "@/lib/time";
@@ -444,6 +444,37 @@ export async function createContact(
     if (!isUniqueViolation(error)) throw error;
     return { ok: false, error: "already_exists", existingId: (await existingId(input.email, on)) ?? "" };
   }
+}
+
+const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"] as const;
+
+/**
+ * Adds a contact, or completes a saved one with the same address: only empty fields are filled, nothing a member wrote is
+ * replaced. `mailable`: whether the domain takes mail, looked up before the caller's transaction.
+ */
+export async function addOrFillContact(actor: Actor, input: ContactFields, mailable: boolean, on: Executor = db): Promise<Result<{ id: string; created: boolean }>> {
+  return on.transaction(async (tx) => {
+    const find = () => tx.select().from(contact).where(eq(contact.email, normaliseEmail(input.email))).for("update");
+    let [saved] = await find();
+    if (!saved) {
+      const created = await createContact(actor, input, async (domains) => new Map([...domains].map((d) => [d, mailable])), tx);
+      if (created.ok) return { ok: true, id: created.id, created: true };
+      // Someone added the same address a moment ago.
+      if (created.error !== "already_exists") return { ok: false, error: created.error };
+      [saved] = await find();
+      if (!saved) return { ok: false, error: "changed" };
+    }
+    const fields = Object.fromEntries(FILLED.filter((f) => input[f] && !saved[f]).map((f) => [f, input[f]]));
+    const custom = Object.entries(input.custom ?? {}).filter(([key]) => !Object.hasOwn(saved.customFields, key));
+    if (Object.keys(saved.customFields).length + custom.length > MAX_CUSTOM_FIELDS) return { ok: false, error: "too_many_fields" };
+    if (Object.keys(fields).length || custom.length) {
+      await tx
+        .update(contact)
+        .set({ ...fields, customFields: { ...saved.customFields, ...Object.fromEntries(custom) }, updatedAt: new Date() })
+        .where(eq(contact.id, saved.id));
+    }
+    return { ok: true, id: saved.id, created: false };
+  });
 }
 
 export async function updateContact(
