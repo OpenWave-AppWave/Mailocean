@@ -214,7 +214,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 ## Łączenie aplikacji Ocean
 
-MailOcean działa sam, a w **Integracje → Aplikacje Ocean** możesz go połączyć z ADTsunami i Hydrophone. W jednej aplikacji tworzysz kod, w drugiej wklejasz go razem z adresem; kod działa raz, przez 15 minut. Obie aplikacje muszą mieć publiczny adres HTTPS i wywołują się nawzajem pod `/api/v1/connections/*`; każde żądanie jest podpisane sekretem tego połączenia. Rozłączyć może każda strona, w dowolnej chwili.
+MailOcean działa sam, a w **Integracje → Aplikacje Ocean** możesz go połączyć z ADTsunami i Hydrophone. W jednej aplikacji tworzysz kod dla adresu drugiej i wklejasz go tam razem z adresem tej pierwszej; kod działa raz, przez 15 minut i tylko dla tego adresu. Obie aplikacje muszą mieć publiczny adres HTTPS i wywołują się nawzajem pod `/api/v1/connections/*`; każde żądanie jest podpisane sekretem tego połączenia. Rozłączyć może każda strona, w dowolnej chwili.
 
 ## Bezpieczeństwo
 

@@ -121,7 +121,7 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
   const errorText = useErrorText("integrations.ocean");
   const router = useRouter();
   const toast = useToast();
-  const [made, setMade] = useState<{ code: string; address: string; expiresAt: Date } | null>(null);
+  const [made, setMade] = useState<{ code: string; address: string; peer: string; expiresAt: Date } | null>(null);
   const [codeError, setCodeError] = useState<string>();
   const [making, startMaking] = useTransition();
   const [address, setAddress] = useState("");
@@ -137,7 +137,10 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
   }, [made, router]);
 
   return (
-    <div className="grid gap-5 md:grid-cols-2 md:gap-8">
+    <div className="grid gap-5 md:grid-cols-2 md:gap-x-8">
+      <div className="md:col-span-2 md:max-w-md">
+          <Field id={`${app}-address`} label={t("address", { name })} help={t("addressHint")} type="url" required maxLength={300} placeholder={`https://${app}.example.com`} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
+      </div>
       <section aria-labelledby={`${app}-make`} className="grid content-start gap-3">
         <h4 id={`${app}-make`} className="text-sm font-medium">
           {t("makeTitle")}
@@ -152,9 +155,9 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
             onClick={() =>
               startMaking(async () => {
                 setCodeError(undefined);
-                const result = await createConnectionCodeAction(app);
-                if (result.ok) setMade(result);
-                else setCodeError(errorText(result.error));
+                const result = await createConnectionCodeAction(app, address);
+                setMade(result.ok ? result : null);
+                if (!result.ok) setCodeError(errorText(result.error));
               })
             }
           >
@@ -163,7 +166,7 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
         </div>
         {made && (
           <div role="status" className="grid gap-2">
-            <p className="text-sm">{t("made", { name, time: format.dateTime(made.expiresAt, { timeStyle: "short" }) })}</p>
+            <p className="text-sm">{t("made", { name, address: made.peer, time: format.dateTime(made.expiresAt, { timeStyle: "short" }) })}</p>
             <CopyField value={made.address} label={t("ourAddress")} />
             <CopyField value={made.code} label={t("ourCode")} />
           </div>
@@ -188,7 +191,6 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
           {t("pasteTitle")}
         </h4>
         <p className="text-sm text-text-secondary">{t("pasteBody", { name })}</p>
-        <Field id={`${app}-address`} label={t("address")} type="url" required maxLength={300} placeholder={`https://${app}.example.com`} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
         <Field id={`${app}-code`} label={t("code")} required maxLength={200} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
         <div>
           <Button type="submit" pending={pending} aria-label={t("connectNamed", { name })}>
