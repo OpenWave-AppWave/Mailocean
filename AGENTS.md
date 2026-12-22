@@ -97,6 +97,7 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12 (pinned 
 
 ## Security
 
+- `src/server/limit-requests.cjs` is preloaded by the web container and limits query parameters (100) and urlencoded forms (16 KB) on every route. It is shared by the Ocean apps: change it in all of them. Trim the end of a string with `trimEnd` (`src/lib/trim-end.ts`), never with `/x+$/`.
 - Secrets only in gitignored `.env` (app) and `.env.deploy` (Coolify API); names in `.env.example`. Never commit, print or log them. In Coolify, secrets are runtime-only variables (not build args).
 - Drizzle error messages embed every query parameter, and Next.js logs errors that escape an action or page: wrap data calls that bind personal data in `withoutQueryValues` (`src/lib/db.ts`), and never log raw database errors.
 - Large features pass the security gate (differential review, Semgrep, security review, `pnpm audit`) before merge; high and critical findings block.

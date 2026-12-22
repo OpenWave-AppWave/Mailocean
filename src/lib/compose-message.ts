@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { displaySize } from "@/lib/media-file";
 import { toSubjectLine } from "@/lib/template";
+import { trimEnd } from "@/lib/trim-end";
 
 export const DEFAULT_UNSUBSCRIBE_TEXT = {
   pl: "Jeśli nie chcesz otrzymywać ode mnie kolejnych wiadomości, kliknij:",
@@ -39,7 +40,7 @@ function textToHtml(text: string) {
     .split(/(https?:\/\/[^\s<>"']+)/)
     .map((part, i) => {
       if (i % 2 === 0) return escapeHtml(part);
-      const link = part.replace(/[.,;:!?)\]]+$/, "");
+      const link = trimEnd(part, ".,;:!?)]");
       return `<a href="${escapeHtml(link)}">${escapeHtml(link)}</a>${escapeHtml(part.slice(link.length))}`;
     })
     .join("")

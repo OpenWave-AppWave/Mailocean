@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/passwords";
 import { allow, clientIp, secondsLeft, used } from "@/lib/rate-limit";
 import { normalizeEmail } from "@/lib/team";
+import { trimEnd } from "@/lib/trim-end";
 
 const SIGN_IN_FAIL_WINDOW_MS = 15 * 60_000;
 // Failed sign-ins per address: from one visitor address (IPv6 /64), and from everywhere. The IP limit (3 per 10 s)
@@ -35,7 +36,7 @@ const isSignIn = (ctx: { path?: string }) => ctx.path === "/sign-in/email";
 const signInGuard = {
   id: "sign-in-guard",
   onRequest: async (request: Request) => {
-    const path = new URL(request.url).pathname.replace(/\/+$/, "").replace(/^\/api\/auth(?=\/)/, "");
+    const path = trimEnd(new URL(request.url).pathname, "/").replace(/^\/api\/auth(?=\/)/, "");
     if (path.startsWith("/callback/") || path.startsWith("/reset-password/")) return { response: new Response("Not Found", { status: 404 }) };
   },
   hooks: {

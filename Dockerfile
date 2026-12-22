@@ -20,7 +20,8 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build /app/dist/worker.mjs /app/dist/cli.mjs /app/dist/migrate.mjs ./
 COPY --from=build /app/drizzle ./drizzle
+COPY --from=build /app/src/server/limit-requests.cjs ./
 USER node
 EXPOSE 3000
 # Migrations run before the server starts; there is a single web container.
-CMD ["sh", "-c", "node migrate.mjs && exec node server.js"]
+CMD ["sh", "-c", "node migrate.mjs && exec node --require ./limit-requests.cjs server.js"]
