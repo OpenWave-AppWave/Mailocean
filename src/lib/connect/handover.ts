@@ -75,12 +75,20 @@ export const recordSend: Sender<"record.send"> = {
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
     // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
     const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("no key update");
-    // Deleted there since: the answer to a repeated event is still the first one.
-    const alive = still && !(await erasedThere(tx, row.connectionId, row.subjectId));
+    let erasedAt = still ? null : new Date();
     for (const type of ["person", "deal"] as const) {
       const { id, url } = result[type];
-      const link = { localType: "contact", localId: row.subjectId, url: alive && leadsThere(url, baseUrl) ? url : null, erasedAt: alive ? null : new Date() };
-      await tx.insert(externalRef).values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: link, setWhere: isNull(externalRef.erasedAt) });
+      const link = { localType: "contact", localId: row.subjectId, url: !erasedAt && leadsThere(url, baseUrl) ? url : null, erasedAt };
+      const [kept] = await tx
+        .insert(externalRef)
+        .values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link })
+        .onConflictDoUpdate({
+          target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId],
+          set: { localId: link.localId, url: sql`case when ${externalRef.erasedAt} is null then excluded.url end`, erasedAt: sql`coalesce(${externalRef.erasedAt}, excluded.erased_at)` },
+        })
+        .returning({ erasedAt: externalRef.erasedAt });
+      // The person was deleted there since, and the deal with them: the answer to a repeated event is still the first one.
+      erasedAt = kept.erasedAt;
     }
     // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
     await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending")));

@@ -69,23 +69,23 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
   if (!(await openSettings(tx, connection.id))) return CLOSED;
   // Recordings never come here.
   if (scope === "recording") return done;
-  const type = connection.app === "adtsunami" ? "lead" : scope;
-  if (ref.type !== type) return { ok: false, status: 422, code: "invalid", message: "The scope does not fit the record" };
+  const type = connection.app === "hydrophone" ? scope : "lead";
+  if (ref.type !== type || (type === "lead" && scope === "deal")) return { ok: false, status: 422, code: "invalid", message: "The scope does not fit the record" };
   const of = eq(externalRef.connectionId, connection.id);
   const [link] = await tx.select({ localType: externalRef.localType, localId: externalRef.localId }).from(externalRef).where(and(of, eq(externalRef.remoteType, type), eq(externalRef.remoteId, ref.id)));
   const known = peer?.type === "contact" && UUID.test(peer.id) && (await wasSent(tx, connection, peer.id)) ? peer.id : null;
   // The record the other app names comes first: the link moves when two contacts became one person there.
-  const contactId = known ?? link?.localId;
-  if (!contactId) return done;
+  const contactId = known ?? (link?.localId || null);
   // The contact first, like every other change of a lead and its erasure.
-  const [person] = await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, contactId)).for("no key update");
+  const [person] = !contactId ? [] : await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, contactId)).for("no key update");
   const gone = { erasedAt: new Date(), url: null, status: null, statusAt: null };
+  // Also for one nobody here knows: what brings it may still be on its way (K37).
   const [fresh] = await tx
     .insert(externalRef)
-    .values({ connectionId: connection.id, remoteType: type, remoteId: ref.id, localType: "contact", localId: contactId, ...gone })
+    .values({ connectionId: connection.id, remoteType: type, remoteId: ref.id, localType: "contact", localId: contactId ?? "", ...gone })
     .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: gone, setWhere: isNull(externalRef.erasedAt) })
     .returning({ id: externalRef.remoteId });
-  if (scope === "deal" || !person) return done;
+  if (scope === "deal" || !contactId || !person) return done;
   // A person's deals went with them.
   const cleared = connection.app === "hydrophone" ? await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt))).returning({ id: externalRef.remoteId }) : [];
   // Told before: a member has decided, or will.

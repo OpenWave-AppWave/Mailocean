@@ -197,6 +197,7 @@ describe("a person deleted in Hydrophone", () => {
     await deleteContacts(member, [id], false);
     expect(await tell("person", { type: "person", id: `person-${id}` })).toBe("applied");
     expect((await db.select().from(oceanProposal)).length).toBe(0);
+    expect((await handoverStates([stranger]))?.get(stranger)).toMatchObject({ managed: false, gone: false });
     expect(await tell("person", { type: "deal", id: `deal-${id}` })).toBe("invalid");
   });
 });
@@ -213,9 +214,22 @@ it("a deal deleted in Hydrophone gives the stage back and asks nothing", async (
   expect(await notices(id)).toHaveLength(1);
 });
 
+it("an erasure that comes first is remembered until the answer about that person arrives (K37)", async () => {
+  const id = await lead();
+  expect(await tell("person", { type: "person", id: "p-first" })).toBe("applied");
+  const [row] = await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: id, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 1 }).returning();
+  const place = (name: string) => ({ id: name, url: "https://hydrophone.example.com/1" });
+  await db.transaction(async (tx) => recordSend.delivered?.(tx, row, "https://hydrophone.example.com", { person: place("p-first"), deal: place("d-first"), created: { person: true, deal: true } }));
+  expect(await db.select().from(externalRef)).toMatchObject([1, 2].map(() => ({ localId: id, url: null, erasedAt: expect.any(Date) })));
+  expect(await setLeadStage(id, "meeting", member)).toEqual({ ok: true });
+  expect(await recordSend.content(row)).toEqual({ ok: false, code: "erased_here" });
+});
+
 it("a lead deleted in ADTsunami asks about the contact it became", async () => {
   const [id, adtsunami] = [await lead(), await connected("adtsunami")];
   await link(adtsunami, "lead", id);
   expect(await tell("person", { type: "lead", id: `lead-${id}` }, { type: "contact", id }, { via: adtsunami, origin: "adtsunami" })).toBe("applied");
   expect((await waiting(id)).map((d) => d.from)).toEqual(["ADTsunami"]);
+  // It has no deals to speak of (K35).
+  for (const type of ["deal", "lead"] as const) expect(await tell("deal", { type, id: `lead-${id}` }, null, { via: adtsunami, origin: "adtsunami" })).toBe("invalid");
 });
