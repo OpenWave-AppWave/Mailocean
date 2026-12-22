@@ -1665,45 +1665,12 @@
   },
   "integrations": {
     "title": "Integracje",
-    "intro": "Leady z CRM trafiają do HubSpota jako kontakty z jedną szansą sprzedaży (deal) każdy; zmiany etapu, kwoty i opiekuna wracają co 5 minut. Notatki, odpowiedzi i nasze odpowiedzi trafiają do kontaktu w HubSpocie. Zimne kontakty zostają w MailOcean.",
-    "setup": "Brak połączenia: utwórz w HubSpocie klucz serwisowy (Development → Keys) z uprawnieniami do kontaktów, dealów, właścicieli i notatek i zapisz go wyżej.",
-    "status": {
-      "missing": "Nie połączono",
-      "on": "Synchronizacja włączona",
-      "off": "Wyłączona"
-    },
-    "stats": {
-      "lastSync": "Ostatnia synchronizacja",
-      "contacts": "Powiązane kontakty",
-      "deals": "Powiązane deale",
-      "notes": "Wysłane notatki"
-    },
-    "lastError": "Ostatnia synchronizacja zatrzymała się na błędzie ({code}). Kolejna próba za 5 minut.",
-    "enabled": "Synchronizuj z HubSpotem",
-    "pipeline": "Lejek dealów",
-    "mapping": "Etapy",
-    "mappingHelp": "Każdy etap MailOcean staje się tym etapem w HubSpocie. Etapy HubSpota spoza tej listy nie zmieniają etapu leada.",
-    "stageFor": "{stage} w HubSpocie",
-    "saved": "Zapisano.",
-    "syncNow": "Synchronizuj teraz",
-    "synced": "Zsynchronizowano: {pulled} z HubSpota, {pushed} do HubSpota, {notes, plural, one {# notatka} few {# notatki} many {# notatek} other {# notatki}}.",
-    "errors": {
-      "hubspot_not_configured": "Nie ma jeszcze klucza HubSpot: dodaj go w sekcji HubSpot.",
-      "hubspot_unauthorized": "HubSpot odrzucił klucz: sprawdź go i jego uprawnienia.",
-      "hubspot_failed": "HubSpot nie odpowiedział. Spróbuj później.",
-      "invalid_mapping": "Wybierz lejek i etap dla każdego etapu MailOcean.",
-      "rate_limited": "Za dużo synchronizacji w minucie. Odczekaj chwilę.",
-      "not_enabled": "Najpierw włącz synchronizację i zapisz.",
-      "sync_failed": "Synchronizacja zatrzymała się na błędzie; zobacz komunikat wyżej.",
-      "busy": "Synchronizacja już trwa. Spróbuj za chwilę."
-    },
     "keys": {
       "intro": "Wszystkie klucze usług są tutaj, zaszyfrowane: ustawienia serwera nie są używane. Przed zapisem każdy klucz jest sprawdzany u dostawcy, a potem widać tylko jego cztery ostatnie znaki.",
       "names": {
         "openai": "OpenAI",
         "apify": "Apify",
         "apollo": "Apollo",
-        "hubspot": "HubSpot",
         "spamhaus": "Spamhaus DQS",
         "microsoft_client_id": "ID aplikacji Microsoft (client ID)",
         "microsoft_client_secret": "Sekret aplikacji Microsoft",
@@ -1713,7 +1680,6 @@
         "openai": "Klasyfikacja odpowiedzi, szkice AI i spersonalizowane zdania otwierające.",
         "apify": "Dane z LinkedIna, Map Google i stron WWW do personalizacji oraz wyszukiwanie firm w Mapach Google.",
         "apollo": "Wyszukiwanie osób w wyszukiwarce leadów (klucz z endpointami People Search i Bulk People Enrichment).",
-        "hubspot": "Dwustronna synchronizacja leadów i dealów (klucz serwisowy z uprawnieniami do kontaktów, dealów, właścicieli i notatek).",
         "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen.",
         "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com: „Application (client) ID” aplikacji zarejestrowanej w Microsoft Entra (kroki poniżej).",
         "microsoft_client_secret": "Wartość sekretu klienta tej aplikacji (Certificates & secrets). Sekrety wygasają: podmień go tutaj przed datą widoczną w Entra.",
@@ -1814,9 +1780,6 @@
         "title": "Szukanie leadów",
         "intro": "Apollo wyszukuje osoby, Apify uruchamia wyszukiwania w Google Maps i czyta strony oraz LinkedIn do personalizacji."
       },
-      "crm": {
-        "title": "CRM"
-      },
       "deliverability": {
         "title": "Dostarczalność",
         "intro": "Weryfikacja adresów przed pierwszą wiadomością i sprawdzanie domen na czarnych listach."
@@ -1892,7 +1855,7 @@
       "industries": "Branże",
       "industriesHelp": "Nazwy branż z Apollo, np. information technology & services, logistics & supply chain.",
       "technologies": "Używane technologie",
-      "technologiesHelp": "Identyfikatory Apollo, np. salesforce, hubspot, shopify.",
+      "technologiesHelp": "Identyfikatory Apollo, np. salesforce, wordpress, shopify.",
       "domains": "Tylko te domeny firm",
       "excludeDomains": "Wyklucz te domeny firm",
       "domainsHelp": "Jedna w linii, np. acme.pl.",

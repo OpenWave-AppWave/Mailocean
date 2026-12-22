@@ -51,7 +51,7 @@ describe("proxy Content-Security-Policy", () => {
 
   it("skips only the listed static files, not page URLs that look like files", () => {
     const matches = getPathMatch(config.matcher[0]);
-    for (const path of ["/_next/static/chunks/a.js", "/favicon.ico", "/icon.svg", "/apple-icon.png", "/robots.txt", "/integrations/hubspot.svg"]) expect(matches(path)).toBe(false);
+    for (const path of ["/_next/static/chunks/a.js", "/favicon.ico", "/icon.svg", "/apple-icon.png", "/robots.txt", "/integrations/logo.svg"]) expect(matches(path)).toBe(false);
     for (const path of ["/", "/contacts", "/contacts/report.png", "/api/media/1", "/u/a.txt"]) expect(matches(path)).not.toBe(false);
   });
 });

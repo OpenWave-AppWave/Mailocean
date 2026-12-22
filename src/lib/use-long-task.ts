@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 
 /**
- * Runs a task that waits on the network (a `runLong` call: AI, SMTP/IMAP, Apollo, Apify, HubSpot) and tracks whether it is
+ * Runs a task that waits on the network (a `runLong` call: AI, SMTP/IMAP, Apollo, Apify) and tracks whether it is
  * running. Not a React transition on purpose: React 19 entangles async transitions, so a link clicked while one is
  * pending would wait for it (the member could not leave the page during a long generation). The same shape as
  * `useTransition`, so call sites read alike.
