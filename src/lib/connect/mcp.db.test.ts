@@ -127,6 +127,36 @@ describe("tools", () => {
     expect(answer.text).toContain(`Pani ${value.name} wróci jutro. ${answer.fromName}, ${answer.fromEmail}`);
   });
 
+  it("hide people in every form a review found leaking", async () => {
+    const helper = await createMember(`olga.${tag}@db-test.example`, "Olga Orzeł", `pass-${randomBytes(12).toString("hex")}`);
+    expect(helper.ok).toBe(true);
+    const { id } = await lead({
+      firstName: "",
+      lastName: "",
+      email: `adam.nowicki@firma-${tag}.example`,
+      company: "Bogna Opiekunka Sp. z o.o.",
+      website: "https://www.facebook.com/jkow92",
+      custom: { city: "Gdańsk, Lipowa 7", source: "linkedin.com/in/jk-92", profil: "https://www.linkedin.com/in/jk-92-xyz/", zona: "Zenobia" },
+    });
+    await addNote(id, member, `Oferta dla Oldze i Orła, Bo\u00adgna dzwoni. facebook.com/jkow92, linkedin.com/in/jk-92-xyz, www.inna-${tag}.example. Pan Adam Nowicki pytał o Zenobię.`);
+    await setLeadDetails(id, { value: 435 }, member);
+    const other = await createCampaign(member, `Oferta Kasimiry Nadawczej ${tag}`, null);
+    expect(other.ok).toBe(true);
+    const { raw, value } = await call("get_contact", { id });
+    for (const secret of ["Oldz", "Orła", "gna dzwoni", "jkow92", "jk-92", `inna-${tag}`, "Nowicki", "Zenobi", "Bogna", "Lipowa"]) expect([secret, raw.includes(secret)]).toEqual([secret, false]);
+    expect(value.timeline.find((e: { kind: string }) => e.kind === "value").valueMinor).toBe(43_500);
+    expect((await call("list_campaigns", { limit: 5 })).raw).not.toMatch(/Kasimir|Nadawcz/);
+  });
+
+  it("leave out the texts of a contact that a crowd answered for", async () => {
+    const { id, replyId } = await lead();
+    await db.insert(reply).values(Array.from({ length: 45 }, (_, i) => ({ contactId: id, messageId: `<${randomUUID()}@x>`, fromEmail: `n${i}@obcy.example`, fromName: `Obcy ${i}`, subject: "x", kind: "reply" as const, receivedAt: new Date() })));
+    const { value } = await call("get_contact", { id });
+    expect(value.textsLeftOut).toBe(true);
+    expect(value.timeline.find((e: { kind: string }) => e.kind === "note").text).toBeNull();
+    expect((await call("get_reply", { id: replyId })).value).toMatchObject({ id: replyId, subject: null, text: null });
+  });
+
   it("find a person by a whole value or its token, never by a part", async () => {
     const { id } = await lead({ firstName: "Łucja", lastName: `Wrońska-${tag.replace(/\d/g, "x")}` });
     const { value } = await call("get_contact", { id });
@@ -188,5 +218,23 @@ describe("tokens", () => {
     expect(await decodeTokens(shown.email)).toEqual({ text: shown.email, unknown: 1 });
     expect((await call("find_contacts", { email: shown.email })).value).toEqual({ error: { code: "unknown_token" } });
     await expect(tokens.store.issue([value("x@klient.example", id)])).rejects.toThrow("erased");
+  });
+
+  it("go away with the contact also when a text about someone else made them", async () => {
+    const { id } = await lead();
+    const { id: other } = await lead({ firstName: "Inna", lastName: "Osoba", phone: "", company: "", custom: {}, website: "", title: "" });
+    const email = `mowa.${tag}@klient.example`;
+    const mentioned = await createContact(member, { email, firstName: "", lastName: "", company: "", phone: "" }, async (d) => new Map([...d].map((x) => [x, true])));
+    if (!mentioned.ok) throw new Error(mentioned.error);
+    await addNote(other, member, `Polecił nas ${email}`);
+    const { value: shown } = await call("get_contact", { id: other });
+    const token = /Polecił nas (\[EMAIL_\w{6}\])/.exec(JSON.stringify(shown))?.[1] ?? "";
+    expect((await decodeTokens(token)).text).toBe(email);
+    await deleteContacts(member, [mentioned.id], false);
+    expect((await decodeTokens(token)).unknown).toBe(1);
+    // Deleting people while an answer about others with the same company is being made.
+    const more = await Promise.all(Array.from({ length: 4 }, () => lead()));
+    const [answers] = await Promise.all([Promise.all(more.map((m) => call("get_contact", { id: m.id }))), deleteContacts(member, [id], false)]);
+    expect(answers.map((a) => a.failed)).toEqual([false, false, false, false]);
   });
 });

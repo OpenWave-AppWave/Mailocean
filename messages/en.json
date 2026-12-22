@@ -1862,7 +1862,7 @@
       "mcp": {
         "title": "AI assistants (MCP)",
         "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It changes and sends nothing. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
-        "warning": "Some data may get through: the name of someone else written into a note, a subject or a reply, or a nickname with a part of a name. Tokens cover the data of the contact, whoever sent the reply and the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
+        "warning": "Hiding data in free text is not complete. The name of someone else may get through when it is written into a note, a subject, a reply or the name of a campaign or list, and so may a nickname with a part of a name. Tokens cover the data of the contact, of everyone who answered for it and of the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
         "address": "Server address",
         "command": "Command for Claude Code (put your key in)",
         "keyPlaceholder": "YOUR_KEY"

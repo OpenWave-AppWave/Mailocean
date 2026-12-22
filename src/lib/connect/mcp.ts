@@ -2,14 +2,15 @@ import { z } from "zod";
 import { CAMPAIGN_STATUSES, LEAD_STATUSES, REPLY_CATEGORIES } from "@/db/schema";
 import { activeMembers, leadDetails } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
+import { toMinor } from "@/lib/ocean/contract";
 import { createMcp, defineTool, personal, type Tool } from "@/lib/ocean/mcp";
 import { pii, safe, type Subject } from "@/lib/ocean/pii";
 import type { Principal } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { page, personView, readRoutes, replyView } from "./api";
 import { authenticateKey } from "./keys";
-import { contactSubjects, memberName, nameOf, personFacts, senderSubjects, teamSubjects, written } from "./people";
-import { contactsAfter, listsOf, peopleByIds, personById, type PersonRow, repliesAfter, replyById } from "./reads";
+import { contactSubjects, memberName, nameOf, personFacts, teamSubjects, writersOf, written } from "./people";
+import { contactsAfter, listsOf, peopleByIds, type PersonRow, repliesAfter, replyById } from "./reads";
 import { tokens } from "./tokens";
 import { answers } from "./turns";
 
@@ -17,6 +18,7 @@ import { answers } from "./turns";
 // leaves as a token; what is not marked here is still searched for contact data by the library.
 
 const PER_MINUTE = 120;
+const MAX_TEXT = 40_000;
 
 // ---- Marking results
 
@@ -24,42 +26,46 @@ const ID = /^[A-Za-z0-9_-]{16,64}$/;
 const TIME = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
 
 /** Passes on ids, codes and dates; every other string is a text somebody typed, so the team's names are hidden in it. */
-function facts(value: unknown, others: Subject[], key = ""): unknown {
-  if (typeof value === "string") return ((key === "id" || key.endsWith("Id")) && ID.test(value)) || TIME.test(value) || key === "nextCursor" ? safe(value) : written(value, [], others);
-  if (Array.isArray(value)) return value.map((item) => facts(item, others, key));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, facts(v, others, k)]));
+function facts(value: unknown, team: Subject[], key = ""): unknown {
+  if (typeof value === "string") return ((key === "id" || key.endsWith("Id")) && ID.test(value)) || TIME.test(value) || key === "nextCursor" ? safe(value) : written(value, [], team);
+  if (Array.isArray(value)) return value.map((item) => facts(item, team, key));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, facts(v, team, k)]));
   return value;
 }
 
-function contactFacts(p: PersonRow, others: Subject[]) {
+function contactFacts(p: PersonRow, team: Subject[]) {
   const { id, createdAt, updatedAt, emailStatus, verification, blocked, stage, leadAt, valueMinor, currency, owner, version } = personView(p);
   return {
-    ...(facts({ id, version, createdAt, updatedAt, emailStatus, verification, blocked, stage, leadAt, valueMinor, currency }, others) as object),
-    ...personFacts(p, others),
-    owner: owner && { id: safe(owner.id), name: memberName(owner.name, owner.id) },
+    ...(facts({ id, version, createdAt, updatedAt, emailStatus, verification, blocked, stage, leadAt, valueMinor, currency }, team) as object),
+    ...personFacts(p, team),
+    owner: owner && { id: safe(owner.id), name: memberName(owner.name) },
   };
 }
 
 type ReplyRow = Awaited<ReturnType<typeof repliesAfter>>[number];
-/** Who a reply's texts are about: the contact and whoever wrote it, who may be someone else in the company. */
-const replySubjects = (r: Pick<ReplyRow, "contactId" | "fromName" | "fromEmail">, person: PersonRow | undefined): Subject[] => [...(person ? contactSubjects(person) : []), { id: r.contactId, name: r.fromName, email: r.fromEmail }];
-function replyFacts(r: Omit<ReplyRow, "position">, person: PersonRow | undefined, others: Subject[]) {
-  const { fromEmail, fromName, subject, summary, ...rest } = replyView(r);
-  const subjects = replySubjects(r, person);
-  const { id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt } = rest;
+/** Who a reply's texts are about: the contact, whoever wrote it and everyone else who answered for the contact. */
+async function around(contactIds: string[]) {
+  const [people, writers, team] = await Promise.all([peopleByIds(contactIds), writersOf(contactIds), teamSubjects()]);
+  const subjectsOf = (id: string) => {
+    const [person, wrote] = [people.get(id), writers.get(id)];
+    return person && wrote ? [...contactSubjects(person), ...wrote] : null;
+  };
+  return { people, team, subjectsOf };
+}
+function replyFacts(r: Omit<ReplyRow, "position">, { people, team, subjectsOf }: Awaited<ReturnType<typeof around>>) {
+  const { fromEmail, fromName, subject, summary, id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt } = replyView(r);
+  const [person, subjects] = [people.get(r.contactId), subjectsOf(r.contactId)];
   return {
-    ...(facts({ id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt }, others) as object),
+    ...(facts({ id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt }, team) as object),
     contactName: person ? pii("OSOBA", nameOf(person), person.id) : null,
     fromName: pii("OSOBA", fromName, r.contactId),
     fromEmail: pii("EMAIL", fromEmail, r.contactId),
-    subject: written(subject, subjects, others, 500),
-    summary: written(summary, subjects, others, 500),
+    subject: subjects && written(subject, subjects, team, 500),
+    summary: subjects && written(summary, subjects, team, 500),
   };
 }
 
 const NOT_FOUND = { ok: false, code: "not_found" } as const;
-const others = async (contactIds: string[] = []) => (await Promise.all([teamSubjects(), senderSubjects(contactIds)])).flat();
-
 /** A tool that answers like a route of the API, with its filters as the input. Only for routes without people. */
 function fromRoute(path: "/campaigns" | "/campaigns/{id}/stats" | "/stats", tool: { name: string; title: string; description: string }): Tool {
   const route = readRoutes.find((r) => r.path === path);
@@ -74,7 +80,7 @@ function fromRoute(path: "/campaigns" | "/campaigns/{id}/stats" | "/stats", tool
       const entries = Object.entries(input).filter(([, value]) => value !== undefined);
       const pick = (ofPath: boolean) => Object.fromEntries(entries.filter(([key]) => key in params === ofPath));
       const result = await route.run({ principal, params: pick(true), query: pick(false), body: undefined, idempotencyKey: null });
-      return result.ok ? { ok: true, value: facts(route.response.parse(result.value), await others()) } : { ok: false, code: result.code };
+      return result.ok ? { ok: true, value: facts(route.response.parse(result.value), await teamSubjects()) } : { ok: false, code: result.code };
     },
   });
 }
@@ -97,7 +103,7 @@ export const readTools: Tool[] = [
     kind: "read",
     input: z.object({ name: whole, email: whole, phone: whole, inPipeline: z.boolean().optional(), stage: z.enum(LEAD_STATUSES).optional(), ownerId: z.string().regex(ID).optional(), updatedSince: time.optional(), cursor, limit }),
     run: async ({ input: { name, email, phone, inPipeline, stage, ownerId, updatedSince, ...query } }) => {
-      const team = await others();
+      const team = await teamSubjects();
       const result = await page(query, (from, n) => contactsAfter({ find: { name, email, phone }, leads: inPipeline, stage, ownerId, updatedSince: updatedSince ? new Date(updatedSince) : undefined }, from, n), (p) => contactFacts(p, team));
       return result.ok ? { ok: true, value: { items: result.value.items, nextCursor: result.value.nextCursor && safe(result.value.nextCursor) } } : { ok: false, code: result.code };
     },
@@ -105,27 +111,35 @@ export const readTools: Tool[] = [
   defineTool({
     name: "get_contact",
     title: "One contact",
-    description: `A contact (id) with its lists, tasks and what happened with it, newest first: mails, replies, notes, stages, value and owner. Whole replies: get_reply with the entry's id. ${MONEY}`,
+    description: `A contact (id) with its lists, tasks and what happened with it, newest first: mails, replies, notes, stages, value and owner. Whole replies: get_reply with the entry's id. textsLeftOut: some older texts are missing here. ${MONEY}`,
     kind: "read",
     input: z.object({ id: uuid }),
     run: async ({ input }) => {
-      const [person, details, lists, people] = await Promise.all([personById(input.id), leadDetails(input.id), listsOf(input.id), others([input.id])]);
+      const [{ people, team, subjectsOf }, details, lists] = await Promise.all([around([input.id]), leadDetails(input.id), listsOf(input.id)]);
+      const person = people.get(input.id);
       if (!person || !details) return NOT_FOUND;
-      const subjects = contactSubjects(person);
+      const subjects = subjectsOf(input.id);
+      // Searching long texts for people keeps the process busy: past this many characters the older ones are left out.
+      let left = MAX_TEXT;
+      const said = (value: string | null | undefined) => {
+        left -= value?.length ?? 0;
+        return subjects && left >= 0 ? written(value, subjects, team) : null;
+      };
       return {
         ok: true,
         value: {
-          ...contactFacts(person, people),
-          lists: lists.map((l) => ({ id: safe(l.id), name: written(l.name, subjects, people) })),
-          tasks: details.tasks.map((t) => ({ id: safe(t.id), title: written(t.title, subjects, people), dueOn: safe(t.dueOn), done: t.doneAt !== null, assignee: memberName(t.assignee) })),
+          ...contactFacts(person, team),
+          lists: lists.map((l) => ({ id: safe(l.id), name: said(l.name) })),
+          tasks: details.tasks.map((t) => ({ id: safe(t.id), title: said(t.title), dueOn: safe(t.dueOn), done: t.doneAt !== null, assignee: memberName(t.assignee) })),
           timeline: details.timeline.map((e) => {
-            const entry = { kind: e.kind, id: safe(e.id), at: safe(e.at.toISOString()), by: memberName(e.actor), source: e.origin && { kind: e.origin.kind, name: written(e.origin.name, subjects, people) } };
+            const entry = { kind: e.kind, id: safe(e.id), at: safe(e.at.toISOString()), by: memberName(e.actor), source: e.origin && { kind: e.origin.kind, name: said(e.origin.name) } };
             if (e.kind === "stage") return { ...entry, from: e.detail || null, to: e.title || null };
-            if (e.kind === "value") return { ...entry, valueMinor: e.title ? Number(e.title) * 100 : null };
+            if (e.kind === "value") return { ...entry, valueMinor: e.title ? toMinor(e.title, "PLN") : null };
             if (e.kind === "owner") return { ...entry, owner: memberName(e.title) };
-            if (e.kind === "task") return { ...entry, text: written(e.title, subjects, people), dueOn: e.detail && safe(e.detail) };
-            return { ...entry, text: written(e.title, subjects, people), detail: written(e.detail, subjects, people) };
+            if (e.kind === "task") return { ...entry, text: said(e.title), dueOn: e.detail && safe(e.detail) };
+            return { ...entry, text: said(e.title), detail: said(e.detail) };
           }),
+          textsLeftOut: !subjects || left < 0,
         },
       };
     },
@@ -140,9 +154,8 @@ export const readTools: Tool[] = [
       const result = await page({ cursor: from, limit: size }, (after, n) => repliesAfter(filter, after, n), (r) => r);
       if (!result.ok) return { ok: false, code: result.code };
       const { items, nextCursor } = result.value;
-      const ids = [...new Set(items.map((r) => r.contactId))];
-      const [people, team] = await Promise.all([peopleByIds(ids), others(ids)]);
-      return { ok: true, value: { items: items.map((r) => replyFacts(r, people.get(r.contactId), team)), nextCursor: nextCursor && safe(nextCursor) } };
+      const known = await around([...new Set(items.map((r) => r.contactId))]);
+      return { ok: true, value: { items: items.map((r) => replyFacts(r, known)), nextCursor: nextCursor && safe(nextCursor) } };
     },
   }),
   defineTool({
@@ -155,9 +168,9 @@ export const readTools: Tool[] = [
       const found = await replyById(input.id);
       if (!found) return NOT_FOUND;
       const { body, ...r } = found;
-      const [people, team] = await Promise.all([peopleByIds([r.contactId]), others([r.contactId])]);
-      const person = people.get(r.contactId);
-      return { ok: true, value: { ...replyFacts(r, person, team), text: written(body, replySubjects(r, person), team, 8000) } };
+      const known = await around([r.contactId]);
+      const subjects = known.subjectsOf(r.contactId);
+      return { ok: true, value: { ...replyFacts(r, known), text: subjects && written(body, subjects, known.team, 8000) } };
     },
   }),
   fromRoute("/campaigns", { name: "list_campaigns", title: "Campaigns", description: `Campaigns, newest first, with their state (${CAMPAIGN_STATUSES.join(", ")}). ${MORE}` }),
@@ -169,7 +182,7 @@ export const readTools: Tool[] = [
     description: "Active members of the team, for owners and assignees.",
     kind: "read",
     input: z.object({}),
-    run: async () => ({ ok: true, value: { items: (await activeMembers()).map((m) => ({ id: safe(m.id), name: memberName(m.name, m.id) })) } }),
+    run: async () => ({ ok: true, value: { items: (await activeMembers()).map((m) => ({ id: safe(m.id), name: memberName(m.name) })) } }),
   }),
 ];
 

@@ -920,7 +920,7 @@ export const piiToken = pgTable(
   (table) => [uniqueIndex("pii_token_value_idx").on(table.kind, table.valueHmac), index("pii_token_hmac_idx").on(table.valueHmac)],
 );
 
-/** Whose data a token stands for (a contact's id, or `member:<id>`): erasing the contact deletes its tokens. */
+/** Whose data a token stands for (a contact's id): erasing the contact deletes its tokens. */
 export const piiTokenRef = pgTable(
   "pii_token_ref",
   {

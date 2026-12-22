@@ -1862,7 +1862,7 @@
       "mcp": {
         "title": "Asystenci AI (MCP)",
         "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie zmienia ani nie wysyła. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q].",
-        "warning": "Część danych może się przedostać: nazwisko innej osoby wpisane w notatkę, temat albo odpowiedź, a także nick z kawałkiem nazwiska. Tokeny obejmują dane samego kontaktu, nadawcy odpowiedzi i zespołu oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta.",
+        "warning": "Ukrywanie w wolnym tekście nie jest pełne. Może się przedostać nazwisko innej osoby wpisane w notatkę, temat, odpowiedź albo nazwę kampanii lub listy, a także nick z kawałkiem nazwiska. Tokeny obejmują dane samego kontaktu, osób, które za niego odpisały, i zespołu oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta.",
         "address": "Adres serwera",
         "command": "Polecenie dla Claude Code (wstaw swój klucz)",
         "keyPlaceholder": "TWOJ_KLUCZ"
