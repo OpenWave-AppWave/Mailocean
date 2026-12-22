@@ -1,7 +1,7 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { contact, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
+import { appConnection, contact, externalRef, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addToList, createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -185,6 +185,25 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     const before = ours(sent, all).length;
     await runSendTick(sender, new Date(t0.getTime() + 4 * DAY));
     expect(ours(sent, all)).toHaveLength(before);
+  });
+
+  it("writes to nobody whose deal in Hydrophone is open, also when their enrolment was still running", async () => {
+    const { id, emails } = await setup(2);
+    await launchCampaign(id, "pl");
+    const [person] = await db.select({ id: contact.id }).from(contact).where(eq(contact.email, emails[0]));
+    const connectionId = randomUUID();
+    await db.insert(appConnection).values({ id: connectionId, app: "hydrophone", baseUrl: "https://crm.example.com", state: "active", secretIn: "x", secretOut: "x", activatedAt: new Date() });
+    try {
+      // The link appeared between the enrolment and the send.
+      await db.insert(externalRef).values({ connectionId, remoteType: "deal", remoteId: "d1", localType: "contact", localId: person.id });
+      const { sent, sender } = fakeSender();
+      await runSendTick(sender, new Date(Date.now() + MIN));
+      expect(ours(sent, emails).map((m) => m.to.address)).toEqual([emails[1]]);
+      expect((await campaignStats(id)).stopped).toEqual({ crm: 1 });
+    } finally {
+      await db.delete(externalRef).where(eq(externalRef.connectionId, connectionId));
+      await db.delete(appConnection).where(eq(appConnection.id, connectionId));
+    }
   });
 
   it("sends each step once even when two ticks run at the same time", async () => {

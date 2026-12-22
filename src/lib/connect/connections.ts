@@ -4,7 +4,7 @@ import { accountEvent, type AccountEventType, appConnection, connectionCode, typ
 import { db, type Tx } from "@/lib/db";
 import { createPairingCode, hashPairingCode } from "@/lib/ocean/api-key";
 import { parseBaseUrl, type Peer, postEvent, postJson } from "@/lib/ocean/client";
-import { buildEvent, CONTRACT_VERSION, errorBody, errorReply, type EventData, type EventType, PAIR_PATH, pairReply, pairRequest, REJECTIONS } from "@/lib/ocean/contract";
+import { buildEvent, CONTRACT_VERSION, errorBody, errorReply, type EventData, type EventType, PAIR_PATH, pairReply, pairRequest, REJECTIONS, sameOrigin } from "@/lib/ocean/contract";
 import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -252,7 +252,7 @@ export async function handlePair(request: Request): Promise<Response> {
   const check = await ask({ id: connectionId, baseUrl, secret }, "connection.verify", {});
   if (check.kind !== "delivered" || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
   // The member pasted our code somewhere else: a site in between would learn both secrets (K28).
-  if (parseBaseUrl(check.result.baseUrl, client.testHosts) !== OWN_URL) return refuse(403, "wrong_address", "The code was pasted with another address");
+  if (!sameOrigin(check.result.baseUrl, OWN_URL)) return refuse(403, "wrong_address", "The code was pasted with another address");
   const ours = newSecret();
   try {
     const refused = await db.transaction(async (tx) => {

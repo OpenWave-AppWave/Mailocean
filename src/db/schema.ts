@@ -971,7 +971,7 @@ export const appConnection = pgTable(
 export type ConnectionSettings = {
   target?: { pipelineId: string; stageId: string; ownerId: string | null };
   /** Which of our stages an open stage of Hydrophone (its id) stands for; one not listed changes nothing here. */
-  stages?: Record<string, (typeof LEAD_STATUSES)[number]>;
+  stages?: Record<string, Exclude<(typeof LEAD_STATUSES)[number], "won" | "lost">>;
 };
 
 /**

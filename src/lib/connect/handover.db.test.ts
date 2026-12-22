@@ -3,7 +3,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { appConnection, contact, externalRef, oceanOutbox, reply } from "@/db/schema";
+import { appConnection, campaignContact, contact, externalRef, oceanOutbox, oceanProposal, reply } from "@/db/schema";
+import { createCampaign } from "@/lib/campaigns";
 import { addSuppressions, createContact, deleteContacts } from "@/lib/contacts";
 import { setLeadDetails, setLeadStage } from "@/lib/crm";
 import { db } from "@/lib/db";
@@ -116,7 +117,7 @@ describe("the window", () => {
     });
     expect(events.map((e) => e.type)).toEqual(["options.get"]);
     expect(await db.select().from(oceanOutbox)).toEqual([]);
-    expect(await state(id)).toEqual({ state: "none", url: null, error: null });
+    expect(await state(id)).toMatchObject({ state: "none", url: null, error: null, managed: false });
   });
 
   it("says when Hydrophone is not connected, or does not answer", async () => {
@@ -141,10 +142,25 @@ describe("a confirmed lead", () => {
     await Promise.all([deliverEvents([event]), deliverEvents(), deliverEvents()]);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ id: event, type: "record.send", actor: { name: "Hanna Handlowa" }, data: { ref: { type: "contact", id }, target, email: { id: replyId, from: "Łucja <lucja@inna.example>" }, attribution: null, answers: [] } });
-    expect(await state(id)).toEqual({ state: "sent", url: `${address}/deals/1`, error: null });
+    expect(await state(id)).toMatchObject({ state: "sent", url: `${address}/deals/1`, error: null });
     const settled = await row(event);
     expect(settled).toMatchObject({ state: "delivered", attempts: 1, result: { deal: `deal-${id}-1` } });
     expect(JSON.stringify([settled.params, settled.result])).not.toMatch(/Wrońska|klient|telefon|http/);
+  });
+
+  it("is Hydrophone's from then on: cold mail stops and a waiting proposal to change it is over", async () => {
+    const id = await lead();
+    const campaign = await createCampaign(member, `Handover ${tag}`, null);
+    if (!campaign.ok) throw new Error(campaign.error);
+    await db.insert(campaignContact).values({ campaignId: campaign.id, contactId: id });
+    const propose = (kind: "lead" | "note") => ({ source: "mcp" as const, sourceId: randomUUID(), sourceName: "Claude", kind, subjectType: "contact", subjectId: id, params: {}, expiresAt: new Date(Date.now() + 60_000) });
+    await db.insert(oceanProposal).values([propose("lead"), propose("note")]);
+    await queue(id);
+    await deliverEvents();
+    expect(await db.select().from(campaignContact).where(eq(campaignContact.contactId, id))).toMatchObject([{ status: "stopped", stopReason: "crm" }]);
+    const proposals = await db.select().from(oceanProposal).where(eq(oceanProposal.subjectId, id));
+    expect(Object.fromEntries(proposals.map((p) => [p.kind, [p.state, p.errorCode]]))).toEqual({ lead: ["rejected", "managed_elsewhere"], note: ["pending", null] });
+    expect(await setLeadStage(id, "won", member)).toEqual({ ok: false, error: "managed_elsewhere" });
   });
 
   it("may go again with another reply and stays one deal", async () => {
@@ -230,7 +246,7 @@ describe("a confirmed lead", () => {
     };
     await queue(id);
     await deliverEvents();
-    expect(await state(id)).toEqual({ state: "sent", url: null, error: null });
+    expect(await state(id)).toMatchObject({ state: "sent", url: null, error: null });
   });
 });
 
@@ -271,7 +287,7 @@ describe("a failed delivery", () => {
     answer = (e) => ({ status: 200, body: { ...(made(e).body as object), status: "duplicate" } });
     await deliverEvents();
     expect(events.map((e) => e.id)).toEqual([event, event]);
-    expect(await state(id)).toEqual({ state: "sent", url: `${address}/deals/1`, error: null });
+    expect(await state(id)).toMatchObject({ state: "sent", url: `${address}/deals/1`, error: null });
     expect(await db.select().from(externalRef).where(eq(externalRef.localId, id))).toHaveLength(2);
   });
 
@@ -288,7 +304,7 @@ describe("a failed delivery", () => {
     const event = await queue(id);
     answer = () => ({ status: 409, body: errorBody("erased_here", "x") });
     await deliverEvents();
-    expect(await state(id)).toEqual({ state: "failed", url: null, error: "erased_here" });
+    expect(await state(id)).toMatchObject({ state: "failed", url: null, error: "erased_here" });
     const again = await retryHandover(member, id);
     expect(again).toMatchObject({ ok: true });
     if (again.ok) expect(again.ids).not.toEqual([event]);

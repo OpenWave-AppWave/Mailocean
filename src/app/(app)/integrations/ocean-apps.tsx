@@ -22,6 +22,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { ConnectionSettings } from "@/db/schema";
 import type { ConnectionRow } from "@/lib/connect/connections";
 import type { HandoverWindow, Target } from "@/lib/connect/handover";
 import type { PeerApp } from "@/lib/connect/peer";
@@ -32,8 +33,8 @@ import { saveHydrophoneAction } from "../crm/actions";
 import { TargetFields } from "../crm/handover";
 import { createConnectionCodeAction } from "./actions";
 
-const OPEN = ["new", "in_progress", "meeting", "proposal"] as const;
-type OpenStage = (typeof OPEN)[number];
+type OpenStage = NonNullable<ConnectionSettings["stages"]>[string];
+const OPEN: OpenStage[] = ["new", "in_progress", "meeting", "proposal"];
 const NAMES: Record<PeerApp, string> = { adtsunami: "ADTsunami", hydrophone: "Hydrophone" };
 
 /** One Ocean app: connected (test, disconnect), or the two ways to connect it. */
@@ -170,8 +171,8 @@ function HydrophoneSettings({ connectionId }: { connectionId: string }) {
                       id={`stage-${st.id}`}
                       value={stages[st.id] ?? ""}
                       onChange={(e) => {
-                        const { [st.id]: _, ...rest } = stages;
-                        setStages(e.target.value ? { ...rest, [st.id]: e.target.value as OpenStage } : rest);
+                        const others = Object.entries(stages).filter(([id]) => id !== st.id);
+                        setStages(Object.fromEntries(e.target.value ? [...others, [st.id, e.target.value as OpenStage]] : others));
                       }}
                     >
                       <option value="">{t("stageKept")}</option>
