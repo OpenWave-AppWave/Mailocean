@@ -4,10 +4,11 @@ import { expect, it } from "vitest";
 // No way from the API, MCP or a connected app to sending mail, campaign changes, erasure, unblocking, paid work, settings,
 // members or secrets. Everything these folders take from the app is listed here by name.
 const ALLOWED: Record<string, string[]> = {
-  "@/db/schema": ["piiToken", "piiTokenRef", "mailbox", "accountEvent", "apiKey", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oceanInbox", "oceanProposal", "product", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
+  "@/db/schema": ["piiToken", "piiTokenRef", "mailbox", "accountEvent", "apiKey", "appConnection", "connectionCode", "PEER_APPS", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oceanInbox", "oceanProposal", "product", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
   "@/lib/db": ["db", "withoutQueryValues"],
-  "@/lib/team": ["actorIsActive"],
-  "@/lib/rate-limit": ["allow", "secondsLeft"],
+  "@/lib/net-guard": ["resolvePublicHost"],
+  "@/lib/team": ["actorIsActive", "isUniqueViolation"],
+  "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],
   "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
   "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "todayIn", "validDueDay"],

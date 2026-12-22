@@ -11,6 +11,7 @@ import { pollAllMailboxes } from "@/lib/replies";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
+import { purgePairing } from "@/lib/connect/connections";
 import { purgeInbox } from "@/lib/connect/inbox";
 import { purgeProposals } from "@/lib/decisions";
 import { beat, beating, withTimeout } from "@/worker/job";
@@ -114,6 +115,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async () => {
       await withoutQueryValues(purgeInbox());
       await withoutQueryValues(purgeProposals());
+      await withoutQueryValues(purgePairing());
       return `deleted ${await withoutQueryValues(purgeEnrichment())} source records, ${await withoutQueryValues(purgeMapsSearches())} map searches`;
     },
   },

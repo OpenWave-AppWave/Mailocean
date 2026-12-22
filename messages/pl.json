@@ -242,7 +242,11 @@
         "mailbox_removed": "Usunięto skrzynkę",
         "domain_added": "Dodano domenę wysyłkową (nowy klucz DKIM)",
         "dmarc_report_changed": "Zmieniono adres raportów DMARC",
-        "hubspot_settings_saved": "Zapisano ustawienia HubSpota"
+        "hubspot_settings_saved": "Zapisano ustawienia HubSpota",
+        "connection_code_created": "Utworzono kod połączenia",
+        "connection_opened": "Połączono aplikację",
+        "connection_changed": "Zmieniono połączenie",
+        "connection_closed": "Rozłączono aplikację"
       },
       "system": "System"
     }
@@ -1810,6 +1814,9 @@
       },
       "api": {
         "title": "API"
+      },
+      "ocean": {
+        "title": "Aplikacje Ocean"
       }
     },
     "api": {
@@ -1880,6 +1887,68 @@
         "none": "W tym tekście nie ma tokenów.",
         "unknown": "{count, plural, one {# token nie oznacza} few {# tokeny nie oznaczają} other {# tokenów nie oznacza}} już nikogo: dane usunięto albo token ma literówkę."
       }
+    },
+    "ocean": {
+      "title": "Aplikacje Ocean",
+      "intro": "Połącz MailOcean z ADTsunami i Hydrophone. W jednej aplikacji tworzysz kod, w drugiej go wklejasz.",
+      "on": "Połączono",
+      "off": "Niepołączono",
+      "purpose": {
+        "adtsunami": "Osoby z leadów reklamowych trafiają do wybranej kampanii, gdy ktoś z zespołu kliknie to w ADTsunami.",
+        "hydrophone": "Leady wysyłasz do CRM jednym kliknięciem, a etap i kwota wracają same."
+      },
+      "since": "Połączył(a): {name}, {date}",
+      "lastSuccess": "ostatnia odpowiedź {date}",
+      "lastError": "Błąd {date}: {error}",
+      "test": "Testuj",
+      "testNamed": "Testuj połączenie: {name}",
+      "testOk": "{name} odpowiada.",
+      "disconnect": "Rozłącz",
+      "disconnectNamed": "Rozłącz: {name}",
+      "disconnectTitle": "Rozłączyć {name}?",
+      "disconnectBody": "Nic więcej nie wyjdzie do {name} ani stamtąd nie przyjdzie. To, co już wysłano, zostaje w obu aplikacjach.",
+      "disconnected": "Rozłączono: {name}.",
+      "disconnectedAlone": "Rozłączono tutaj. {name} teraz nie odpowiada i zauważy to przy następnej próbie.",
+      "makeTitle": "Utwórz kod tutaj",
+      "makeBody": "Potem w {name} otwórz Integracje i wklej tam adres i kod.",
+      "make": "Utwórz kod",
+      "makeAgain": "Utwórz nowy kod",
+      "makeNamed": "Utwórz kod dla {name}",
+      "made": "Wklej to w {name}. Kod działa raz, do {time}.",
+      "ourAddress": "Adres MailOcean",
+      "ourCode": "Kod połączenia",
+      "pasteTitle": "Albo wklej kod z drugiej aplikacji",
+      "pasteBody": "Kod utworzysz w {name}, w Integracjach.",
+      "address": "Adres aplikacji",
+      "code": "Kod",
+      "connect": "Połącz",
+      "connectNamed": "Połącz z {name}",
+      "connected": "Połączono z {name}.",
+      "errors": {
+        "invalid_address": "To nie jest adres aplikacji. Wpisz sam początek, na przykład https://crm.firma.pl.",
+        "address_not_allowed": "Ten adres nie jest publiczny.",
+        "host_not_found": "Nie ma takiego adresu.",
+        "connection_failed": "Ta aplikacja nie odpowiada.",
+        "tls_error": "Certyfikat tej strony jest nieprawidłowy.",
+        "timeout": "Ta aplikacja nie odpowiedziała na czas.",
+        "too_large": "Pod tym adresem odpowiada coś innego niż aplikacja Ocean.",
+        "redirected": "Ten adres przekierowuje dalej. Wpisz adres docelowy.",
+        "wrong_app": "Pod tym adresem albo z tym kodem jest inna aplikacja.",
+        "version_mismatch": "Aplikacje mają różne wersje połączenia. Zaktualizuj obie.",
+        "already_connected": "Taka aplikacja jest już połączona. Najpierw ją rozłącz, tutaj albo tam.",
+        "verify_failed": "Ta aplikacja nie mogła się połączyć z adresem tego MailOcean.",
+        "pairing_failed": "Nie udało się połączyć. Jeśli druga aplikacja pokazuje połączenie, rozłącz je tam i spróbuj z nowym kodem.",
+        "closed_there": "Druga aplikacja rozłączyła to połączenie.",
+        "bad_reply": "Druga aplikacja odpowiedziała niezrozumiale.",
+        "unauthorized": "Druga aplikacja nie rozpoznała podpisu. Rozłącz i połącz ponownie.",
+        "not_found": "Tego połączenia już nie ma.",
+        "code_invalid": "Ten kod jest błędny, użyty albo wygasł. Utwórz nowy.",
+        "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie.",
+        "session_ended": "Twoja sesja się skończyła. Zaloguj się i spróbuj ponownie.",
+        "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę.",
+        "wrong_address": "Tamta aplikacja ma inny adres niż ten, który tu wpisano. Skopiuj adres razem z kodem jeszcze raz."
+      },
+      "makeAgainNamed": "Utwórz nowy kod dla {name}"
     }
   },
   "prospects": {

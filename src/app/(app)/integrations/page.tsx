@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { PEER_APPS } from "@/db/schema";
 import { requireMember } from "@/lib/session";
 import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
+import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { redirectUri } from "@/lib/microsoft";
@@ -12,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { ApiSection } from "./api-section";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
+import { OceanApp } from "./ocean-apps";
 import { McpSection } from "./mcp-section";
 import { SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
@@ -26,9 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [keys, apiKeys, model, models, smtp, verifier, t, format] = await Promise.all([
+  const [keys, apiKeys, connections, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
     withoutQueryValues(listKeys()),
+    withoutQueryValues(listConnections()),
     aiModelStatus(),
     listModels(),
     smtpStatus(),
@@ -137,6 +141,14 @@ export default async function IntegrationsPage() {
         </div>
       </Group>
 
+      <Group id="ocean" title={t("ocean.title")} intro={t("ocean.intro")}>
+        <ul className="grid gap-3">
+          {PEER_APPS.map((app) => (
+            <OceanApp key={app} app={app} connection={connections.find((c) => c.app === app) ?? null} />
+          ))}
+        </ul>
+      </Group>
+
       <Group
         id="api"
         title={t("api.title")}
@@ -160,7 +172,7 @@ export default async function IntegrationsPage() {
 }
 
 // One section per purpose (UI polish after feature 025): each service sits next to the settings it unlocks.
-const GROUPS = ["ai", "leads", "deliverability", "microsoft", "mail", "api"] as const;
+const GROUPS = ["ai", "leads", "deliverability", "microsoft", "mail", "ocean", "api"] as const;
 type GroupId = (typeof GROUPS)[number];
 function Group({ id, title, intro, status, children }: { id: GroupId; title: string; intro: ReactNode; status?: ReactNode; children: ReactNode }) {
   return (

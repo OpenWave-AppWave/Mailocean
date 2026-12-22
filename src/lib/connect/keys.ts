@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, apiKey, session, user } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Result } from "@/lib/team";
@@ -24,6 +24,16 @@ export type KeyInput = z.input<typeof keyInput>;
 
 const working = (now: Date) => and(isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now)));
 
+/**
+ * Locks the member's row, then looks at the session again: a password reset under way either ended this session already or
+ * waits for the lock and takes back whatever is made here.
+ */
+export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string): Promise<boolean> {
+  if (!(await actorIsActive(tx, memberId))) return false;
+  const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())));
+  return Boolean(open);
+}
+
 /** Makes a key. The key itself is in this answer only. */
 export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {
   const parsed = keyInput.safeParse(input);
@@ -31,11 +41,7 @@ export async function createKey(memberId: string, sessionId: string, input: unkn
   const { name, scopes, days } = parsed.data;
   const made = createApiKey("mailocean");
   return db.transaction(async (tx) => {
-    // Locks the member's row, then looks at the session again: a password reset under way either ended this session
-    // already or waits for the lock and revokes the new key with the others.
-    if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
-    const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())));
-    if (!open) return { ok: false, error: "unauthorized" };
+    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
     await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
     // What the key could do stays readable after it is revoked.
     const detail = `${name} ••••${made.last4} (${scopes.join(", ")}; ${days ? `${days} d` : "∞"})`;

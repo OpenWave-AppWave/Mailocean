@@ -2,7 +2,7 @@ import { aiDraftAction, previewAction, aiRewriteStepAction, regenerateLineAction
 import { describeMediaAction } from "@/app/(app)/campaigns/media/actions";
 import { importChunkAction, saveContactAction } from "@/app/(app)/contacts/actions";
 import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
-import { saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction } from "@/app/(app)/integrations/actions";
+import { connectAppAction, disconnectAppAction, saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, testConnectionAction } from "@/app/(app)/integrations/actions";
 import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMailboxAction, testMailboxAction, updateMailboxAction } from "@/app/(app)/mailboxes/actions";
 import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
 
@@ -35,5 +35,8 @@ export const LONG_ACTIONS = {
   searchApollo: searchApolloAction,
   addApollo: addApolloAction,
   addMaps: addMapsAction,
+  connectApp: connectAppAction,
+  testConnection: testConnectionAction,
+  disconnectApp: disconnectAppAction,
 };
 export type LongActions = typeof LONG_ACTIONS;

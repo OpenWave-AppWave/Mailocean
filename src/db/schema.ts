@@ -75,6 +75,11 @@ export const ACCOUNT_EVENT_TYPES = [
   "mailbox_removed",
   "domain_added",
   "dmarc_report_changed",
+  // Connections with the other Ocean apps; the detail is the app.
+  "connection_code_created",
+  "connection_opened",
+  "connection_changed",
+  "connection_closed",
   // No longer written (the integration was removed); the append-only history still shows it.
   "hubspot_settings_saved",
 ] as const;
@@ -919,6 +924,51 @@ export const piiToken = pgTable(
   },
   (table) => [uniqueIndex("pii_token_value_idx").on(table.kind, table.valueHmac), index("pii_token_hmac_idx").on(table.valueHmac)],
 );
+
+/** The other Ocean apps; `APPS` in `src/lib/ocean/contract.ts` without this one. */
+export const PEER_APPS = ["adtsunami", "hydrophone"] as const;
+/** A one-time code (its SHA-256) a member gives to the other app within 15 minutes; used up by the first attempt. */
+export const connectionCode = pgTable("connection_code", {
+  hash: text("hash").primaryKey(),
+  app: text("app", { enum: PEER_APPS }).notNull(),
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+});
+
+/**
+ * A connection with another Ocean app; the id is the same on both sides. `secret_out` signs what we send, `secret_in`
+ * checks what comes (AAD `app_connection:<id>:<field>`); both are gone once it is closed.
+ */
+export const appConnection = pgTable(
+  "app_connection",
+  {
+    id: uuid("id").primaryKey(),
+    app: text("app", { enum: PEER_APPS }).notNull(),
+    baseUrl: text("base_url").notNull(),
+    state: text("state", { enum: ["pending", "active", "closed"] }).notNull(),
+    secretOut: text("secret_out"),
+    secretIn: text("secret_in"),
+    settings: jsonb("settings").$type<ConnectionSettings>().notNull().default({}),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    activatedAt: timestamp("activated_at"),
+    closedAt: timestamp("closed_at"),
+    lastSuccessAt: timestamp("last_success_at"),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at"),
+  },
+  (table) => [
+    uniqueIndex("app_connection_active_idx").on(table.app).where(sql`${table.state} = 'active'`),
+    check("app_connection_state_check", sql`${table.state} in ('pending', 'active', 'closed')`),
+    check("app_connection_secrets_check", sql`case ${table.state} when 'active' then ${table.secretOut} is not null and ${table.secretIn} is not null when 'closed' then ${table.secretOut} is null and ${table.secretIn} is null else true end`),
+  ],
+);
+/** Chosen on the card of a connection. */
+export type ConnectionSettings = Record<string, never>;
 
 export const PROPOSAL_KINDS = ["note", "task", "lead"] as const;
 /**

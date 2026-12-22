@@ -3,7 +3,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, invite, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, connectionCode, invite, passwordReset, session, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
@@ -205,6 +205,8 @@ async function revokeKeysOf(tx: Tx, memberId: string, actorId: string) {
     .set({ revokedAt: new Date() })
     .where(and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt)))
     .returning({ name: apiKey.name, last4: apiKey.last4 });
+  // Codes for other apps they have not used yet. A connection that is open stays: it is the team's.
+  await tx.delete(connectionCode).where(eq(connectionCode.createdById, memberId));
   if (keys.length) await tx.insert(accountEvent).values(keys.map((k) => ({ type: "api_key_revoked" as const, actorId, detail: `${k.name} ••••${k.last4}` })));
 }
 

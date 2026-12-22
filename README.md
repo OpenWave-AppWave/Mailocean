@@ -212,6 +212,10 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - With the permission **Propose changes** an assistant can ask for a note, a task or a change of a lead. Nothing happens until a member approves it under **To approve**; a proposal nobody decides ends after 14 days.
 - Never give an API key to an assistant: with it, the assistant can see real data.
 
+## Connecting Ocean apps
+
+MailOcean works on its own and can be connected with ADTsunami and Hydrophone under **Integrations → Ocean apps**. Make a code in one app and paste it, with the address, in the other; the code works once, for 15 minutes. Both apps need a public HTTPS address and call each other at `/api/v1/connections/*`; every request is signed with a secret of that connection. Either side can disconnect at any time.
+
 ## Security
 
 - **Stored secrets** (mailbox passwords, OAuth tokens, DKIM keys, API keys) are encrypted with AES-256-GCM under `ENCRYPTION_KEYS`, and read queries never return them.
