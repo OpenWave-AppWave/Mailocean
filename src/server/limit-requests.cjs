@@ -32,8 +32,16 @@ const refuse = (response, status, text) => {
   return true;
 };
 
+// These come with a bare socket instead of a response.
+const refuseSocket = (socket) => {
+  socket.on("error", () => {});
+  socket.end("HTTP/1.1 414 URI Too Long\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", () => socket.destroy());
+  return true;
+};
+
 const emit = Server.prototype.emit;
 Server.prototype.emit = function (event, request, response) {
+  if ((event === "upgrade" || event === "connect") && tooManyParameters(request.url)) return refuseSocket(response);
   if (event === "request" || event === "checkContinue") {
     if (tooManyParameters(request.url)) return refuse(response, 414, "Too many parameters");
     if (request.headers["content-type"]?.toLowerCase().includes("x-www-form-urlencoded")) {
