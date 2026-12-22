@@ -172,8 +172,8 @@ it("takes a row without a header, or none at all, for what it is", async () => {
   const mails = { 1: {}, 2: {}, 3: {} };
   // Somebody marks a message as read meanwhile: another row for it.
   expect(await read(server(mails, { rows: (uid, row) => [row, { uid, flags: new Set(["\\Seen"]) }] }).connect)).toMatchObject({ read: [1, 2, 3], skipped: [], error: null });
-  // NIL, or left out although it is there.
-  for (const rows of [(uid: number, row: object) => [uid === 2 ? { uid, headers: false } : row], (uid: number, row: object) => (uid === 2 ? [] : [row])]) expect(await read(server(mails, { rows }).connect)).toMatchObject({ read: [1, 3], skipped: [2], cursor: 3, error: null });
+  // NIL, empty (the header, or the whole message), or left out although it is there.
+  for (const rows of [(uid: number, row: object) => [uid === 2 ? { uid, headers: false } : row], (uid: number, row: object) => [uid === 2 ? { uid, headers: Buffer.alloc(0) } : row], (uid: number, row: object) => (uid === 2 ? [] : [row]), (uid: number, row: object) => [uid === 2 && "source" in row ? { uid, source: Buffer.alloc(0) } : row]]) expect(await read(server(mails, { rows }).connect)).toMatchObject({ read: [1, 3], skipped: [2], cursor: 3, error: null });
 });
 
 it("finds the sender behind thousands of recipients", async () => {
@@ -196,6 +196,16 @@ it("reads a head with fields of any length and number", async () => {
   const head = await readHead(Buffer.from(`To: ${many}\r\nFrom: =?utf-8?Q?Pawe=C5=82?= <Pawel@Example.com>\r\nSubject: Re:\r\n =?utf-8?Q?za=C5=BC?=\r\nIn-Reply-To: <a@b.pl>\r\nReferences: <c@d.pl>\r\n <a@b.pl>\r\nMessage-Id: <m@x.pl>\r\n\r\nFrom: z@z.pl`));
   expect(head).toMatchObject({ from: "pawel@example.com", subject: "Re: zaż", messageId: "<m@x.pl>", mentions: ["<a@b.pl>", "<c@d.pl>", "<a@b.pl>"] });
   expect(await readHead(Buffer.from("Subject: Report domain: x.pl\r\n\r\n"))).toMatchObject({ from: "", subject: "Report domain: x.pl" });
+  for (const [written, from] of [
+    ["MAILER-DAEMON", "mailer-daemon"],
+    ["Mail Delivery System <MAILER-DAEMON>", "mailer-daemon"],
+    ["postmaster (Mail System)", "postmaster"],
+    ["undisclosed: Ala <A@b.pl>, c@d.pl;", "a@b.pl"],
+    ["Kowalski, Jan <jan@b.pl>", "jan@b.pl"],
+    ["postmaster <ktos@b.pl>", "ktos@b.pl"],
+    ["Ala", ""],
+    ["g:;", ""],
+  ]) expect((await readHead(Buffer.from(`From: ${written}\r\n\r\n`))).from, written).toBe(from);
   const start = performance.now();
   await readHead(Buffer.from(`From: ${"a,".repeat(120_000)}\r\n`));
   expect(performance.now() - start).toBeLessThan(100);

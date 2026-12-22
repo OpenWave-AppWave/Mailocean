@@ -1,5 +1,5 @@
 import type { FetchMessageObject, ImapFlow } from "imapflow";
-import { parseMail } from "@/lib/mail-parse";
+import { parseMail, senderOf } from "@/lib/mail-parse";
 
 // Reading a folder that anybody can write to. Everything a sender chose arrives as one block of limited length: the parsed
 // lists servers make of a header (ENVELOPE) can be longer than the client takes, which ends the connection, and with it
@@ -42,7 +42,7 @@ export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receive
   const lines = (...names: string[]) => names.flatMap((name) => found.get(name) ?? []);
   const parsed = await parseMail(Buffer.from([lines("from"), lines("subject")].filter((field) => field.length).map((field) => field.join("\r\n").slice(0, LINE_BYTES)).join("\r\n") + "\r\n\r\n", "latin1"));
   return {
-    from: (parsed.from?.value[0]?.address ?? "").toLowerCase(),
+    from: senderOf(parsed).address.toLowerCase(),
     subject: parsed.subject ?? "",
     messageId: lines("message-id").join(" ").match(IDS)?.[0] ?? "",
     mentions: lines("in-reply-to", "references").join(" ").match(IDS) ?? [],
@@ -115,7 +115,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
   };
   const query = (maxLength: number) => ({ uid: true, internalDate: true, bodyParts: [{ key: "HEADER", start: 0, maxLength }] });
   /** The header, if this row has one: a change of flags sends rows of its own, and an empty answer is no empty header. */
-  const headerIn = (m: FetchMessageObject | false, limit: number) => (m && Buffer.isBuffer(m.headers) ? m.headers.subarray(0, limit) : null);
+  const headerIn = (m: FetchMessageObject | false, limit: number) => (m && Buffer.isBuffer(m.headers) && m.headers.length ? m.headers.subarray(0, limit) : null);
   const head: Reader<Head> = async (uid) => {
     const m = await live().fetchOne(String(uid), query(LONG_HEAD_BYTES), { uid: true });
     const raw = headerIn(m, LONG_HEAD_BYTES);
@@ -197,7 +197,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     source: (uid: number, limit: number) =>
       readable(uid, async (id) => {
         const one = await live().fetchOne(String(id), { uid: true, source: { start: 0, maxLength: limit } }, { uid: true });
-        return one && Buffer.isBuffer(one.source) ? one.source.subarray(0, limit) : gone(id);
+        return one && Buffer.isBuffer(one.source) && one.source.length ? one.source.subarray(0, limit) : gone(id);
       }),
     close() {
       closed = true;

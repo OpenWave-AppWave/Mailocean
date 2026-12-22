@@ -250,7 +250,7 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
       bytes += size;
       if (limit > 0) {
         const source = await session.source(uid, limit);
-        if (source?.length) {
+        if (source) {
           bytes += source.length;
           await handlers.message({ uid, uidValidity, source, receivedAt, truncated: source.length >= limit });
         }

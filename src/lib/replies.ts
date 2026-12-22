@@ -8,7 +8,7 @@ import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
-import { parseMail } from "@/lib/mail-parse";
+import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
 import { isReportMailbox, isReportSubject, parseAggregate, storeReport, unpackReport } from "@/lib/dmarc";
 import { guardAfterBounce } from "@/lib/send-guard";
@@ -173,9 +173,9 @@ export const purgeSkipped = () => db.delete(mailboxSkipped).where(lte(mailboxSki
 
 /** Parses one message, matches it to a campaign send or contact, stores it and applies its effects. */
 async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null) {
-  const from = parsed.from?.value[0];
-  const fromEmail = toStorable(from?.address ?? "").toLowerCase().slice(0, 320);
-  const fromName = toDisplayName(toStorable(from?.name ?? "")) || null;
+  const from = senderOf(parsed);
+  const fromEmail = toStorable(from.address).toLowerCase().slice(0, 320);
+  const fromName = toDisplayName(toStorable(from.name)) || null;
   const subject = toStorable(parsed.subject ?? "").slice(0, 500);
   const raw = source.toString("utf8");
   // The server's arrival time; a sender's Date header could pin a message to the top.

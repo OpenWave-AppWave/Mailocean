@@ -10,6 +10,7 @@ import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, 
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { readHead } from "@/lib/imap-session";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
@@ -192,7 +193,7 @@ describe("pollMailbox", () => {
     expect(stillActive).toHaveLength(1);
   });
 
-  it("marks the contact invalid on a permanent bounce report", async () => {
+  it.each(["MAILER-DAEMON@mx.example", "MAILER-DAEMON", "Mail System <postmaster>"])("marks the contact invalid on a permanent bounce report from %s", async (from) => {
     const email = `gone@bounce-${tag()}.example`;
     const { campaignId, boxId, sent } = await sentCampaign([email]);
     const report = await raw({
@@ -201,7 +202,8 @@ describe("pollMailbox", () => {
       subject: "Undelivered Mail Returned to Sender",
       text: `Action: failed\nStatus: 5.1.1\n\nMessage-ID: ${sent[0].messageId}`,
     });
-    const { fetcher } = fakeInbox([{ from: "mailer-daemon@mx.example", source: report }]);
+    const source = Buffer.from(report.toString().replace(/^From: .*$/m, `From: ${from}`));
+    const { fetcher } = fakeInbox([{ from: (await readHead(source)).from, source }]);
     expect(await pollMailbox(boxId, fetcher)).toBe(1);
     const [person] = await db.select().from(contact).where(eq(contact.email, email));
     expect(person.emailStatus).toBe("invalid");
