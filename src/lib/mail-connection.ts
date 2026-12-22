@@ -3,7 +3,7 @@ import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
 import XOAuth2 from "nodemailer/lib/xoauth2";
-import { imapSession, LONG_HEAD_BYTES } from "@/lib/imap-session";
+import { allow, bounded, imapSession, LONG_HEAD_BYTES } from "@/lib/imap-session";
 import type { MailServer } from "@/lib/mail-discovery";
 import { assertMailPort, GuardError, isInsecureTestHost, resolvePublicHost, usesImplicitTls } from "@/lib/net-guard";
 
@@ -124,7 +124,7 @@ async function imapClient(server: MailServer, credentials: Credentials, verifyOn
     maxLiteralSize: 8 * 1024 * 1024,
   });
   client.on("error", () => {});
-  return client;
+  return bounded(client);
 }
 
 async function connectedClient(server: MailServer, credentials: Credentials) {
@@ -187,6 +187,7 @@ export async function appendToSent(server: MailServer, credentials: Credentials,
       return await withDeadline(
         (async () => {
           await client.connect();
+          allow(client);
           const folders = await client.list();
           const sent = folders.find((f) => f.specialUse === "\\Sent") ?? folders.find((f) => SENT_NAMES.includes(f.path));
           if (!sent) return false;

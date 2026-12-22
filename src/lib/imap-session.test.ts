@@ -1,6 +1,7 @@
-import type { ImapFlow } from "imapflow";
+import { createServer, type Socket } from "node:net";
+import { ImapFlow } from "imapflow";
 import { expect, it } from "vitest";
-import { readHead } from "./imap-session";
+import { bounded, imapSession, readHead } from "./imap-session";
 import { fetchInbox, type InboxHandlers, inspectWarmup } from "./mail-connection";
 
 type Mail = { from?: string; text?: string; id?: string; to?: string };
@@ -225,4 +226,64 @@ it("reads a head with fields of any length and number", async () => {
   expect(performance.now() - start).toBeLessThan(100);
   // Cut in the middle, without an end, or not a header at all.
   for (const raw of ["", "Subject: a", "\u0000\u0001", `From: a@b.pl\r\nSubject: ${"x".repeat(70_000)}`]) await expect(readHead(Buffer.from(raw))).resolves.toBeTruthy();
+});
+
+/** A real client and a server that never ends its answer to `flood`. */
+async function flooded(flood: string, row: string, run: (session: ReturnType<typeof imapSession>) => Promise<unknown>) {
+  let sent = 0;
+  const pour = (socket: Socket) => {
+    if (socket.destroyed) return;
+    const block = row.repeat(Math.ceil(65_536 / row.length));
+    sent += block.length;
+    if (socket.write(block)) setImmediate(pour, socket);
+    else socket.once("drain", () => pour(socket));
+  };
+  const listener = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.write("* OK [CAPABILITY IMAP4rev1 UIDPLUS] ready\r\n");
+    socket.on("data", (data) => {
+      for (const line of data.toString().split("\r\n").filter(Boolean)) {
+        const [tag, ...command] = line.split(" ");
+        if (command.join(" ").startsWith(flood)) return pour(socket);
+        if (command[0] === "SELECT") socket.write("* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 4] ok\r\n");
+        if (command[0] === "CAPABILITY") socket.write("* CAPABILITY IMAP4rev1 UIDPLUS\r\n");
+        if (command[0] === "LIST") socket.write('* LIST () "/" INBOX\r\n');
+        socket.write(`${tag} OK done\r\n`);
+      }
+    });
+  });
+  await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+  const { port } = listener.address() as { port: number };
+  const session = imapSession(async () => {
+    const client = bounded(new ImapFlow({ host: "127.0.0.1", port, secure: false, doSTARTTLS: false, auth: { user: "u", pass: "p" }, logger: false, disableAutoIdle: true }));
+    client.on("error", () => {});
+    await client.connect();
+    return client;
+  }, async () => {});
+  try {
+    await expect((async () => {
+      await session.connect();
+      await session.open("INBOX");
+      await run(session);
+    })()).rejects.toThrow();
+  } finally {
+    session.close();
+    listener.close();
+  }
+  return sent;
+}
+
+it.each([
+  ["a list of folders", "LIST", '* LIST () "/" "f"\r\n', (s) => s.client().list()],
+  ["a search", "UID SEARCH", `* SEARCH${" 5".repeat(4_000)}\r\n`, (s) => s.find(1)],
+  ["one message", "UID FETCH", `* 1 FETCH (UID 1 BODY[] {1000}\r\n${"x".repeat(1000)})\r\n`, (s) => s.source(1, 1000)],
+] as [string, string, string, (s: ReturnType<typeof imapSession>) => Promise<unknown>][])("an answer without an end ends the connection: %s", async (_name, flood, row, run) => {
+  // For one message the connection is made again a few times.
+  expect(await flooded(flood, row, run)).toBeLessThan(400 * 1024 * 1024);
+}, 15_000);
+
+it("a search that names more messages than were asked about is refused", async () => {
+  const { connect } = server(folder(3));
+  const lying = async () => Object.assign(await connect(), { search: async () => Array.from({ length: 5_001 }, (_, i) => i + 1) });
+  expect(await read(lying)).toMatchObject({ read: [], cursor: 0, error: "more than was asked for" });
 });
