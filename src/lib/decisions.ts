@@ -23,7 +23,8 @@ async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<
   const own = used.length ? await tokens.store.linked(used, [row.subjectId]) : new Set();
   if (used.some((token) => !own.has(token))) return null;
   const plain = await unmask(row.params, tokens.store);
-  if (!plain.ok) return null;
+  // Before the search for people below: a contact's own long fields would make it slow.
+  if (!plain.ok || !DECODED[row.kind].safeParse(plain.value).success) return null;
   const { text, title } = plain.value as { text?: string; title?: string };
   const subjects = await proposalSubjects(row.subjectId, [text ?? title ?? ""]);
   const fits = subjects && (await unmaskFor(row.params, subjects, tokens.store));

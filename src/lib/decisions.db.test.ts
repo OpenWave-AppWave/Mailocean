@@ -79,6 +79,10 @@ describe("a proposal", () => {
     const id = await person();
     const [first, second] = [await call("propose_note", { contactId: id, text: "Raz" }), await call("propose_note", { contactId: id, text: "Raz" })];
     expect(second.value.proposalId).toBe(first.value.proposalId);
+    // The id in capitals is the same contact, and its proposal is not lost.
+    const capitals = await call("propose_note", { contactId: id.toUpperCase(), text: "Raz" });
+    expect(capitals.value.proposalId).toBe(first.value.proposalId);
+    expect((await call("get_contact", { id: id.toUpperCase() })).value.id).toBe(id);
     expect(await rejectProposal(member, first.value.proposalId)).toEqual({ ok: true });
     expect(await approveProposal(member, first.value.proposalId, await version(id))).toEqual({ ok: false, error: "already_decided" });
     expect(await seen(first.value.proposalId)).toBeUndefined();
