@@ -89,7 +89,7 @@ function fromRoute(path: "/campaigns" | "/campaigns/{id}/stats" | "/stats", tool
 
 // ---- Tools
 
-const uuid = z.uuid();
+const uuid = z.uuid().toLowerCase();
 const cursor = z.string().max(500).optional();
 const limit = z.number().int().min(1).max(25).default(25);
 const whole = personal(z.string().max(500)).optional();

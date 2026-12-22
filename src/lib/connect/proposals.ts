@@ -13,7 +13,8 @@ import { peopleByIds } from "./reads";
 // approved, does it. Nothing under `connect/` may import that file.
 
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
-const contactId = z.uuid();
+// Lower case, as the database writes it: the id is compared as text.
+const contactId = z.uuid().toLowerCase();
 const member = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 // A member approves what they see, and the next assistant reads it: no invisible or direction-changing characters.
 // U+200D holds emoji together.
