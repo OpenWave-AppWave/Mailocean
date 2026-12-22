@@ -96,12 +96,12 @@ const secretInput = z.object({
 
 /** Verifies a key with its provider, then saves it encrypted in place of the server setting. */
 export async function saveSecretAction(input: { name: string; value: string }) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   // Each save calls the provider: shares the outbound-check budget.
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = secretInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_key" } as const;
-  const result = await withoutQueryValues(setSecret(parsed.data.name, parsed.data.value, user.id));
+  const result = await withoutQueryValues(setSecret(parsed.data.name, parsed.data.value, { id: user.id, sessionId: session.id }));
   revalidatePath("/", "layout");
   return result;
 }
@@ -148,11 +148,11 @@ export type SmtpInput = z.input<typeof smtpInput>;
 
 /** Logs in to the SMTP server for system mail (password reset links) before saving it. */
 export async function saveSmtpAction(input: SmtpInput) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = smtpInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "smtp_invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") } as const;
-  const result = await withoutQueryValues(saveSmtp(parsed.data, user.id));
+  const result = await withoutQueryValues(saveSmtp(parsed.data, { id: user.id, sessionId: session.id }));
   revalidatePath("/", "layout");
   return result;
 }

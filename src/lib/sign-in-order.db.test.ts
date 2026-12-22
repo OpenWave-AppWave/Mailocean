@@ -1,10 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { session, user } from "@/db/schema";
+import { accountEvent, appSecret, appSetting, connectionCode, mailbox, session, user } from "@/db/schema";
+import { setSecret } from "@/lib/app-secrets";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { connectMailbox, updateMailbox } from "@/lib/mailboxes";
+import { saveSmtp } from "@/lib/system-mail";
 import { acceptInvite, changeOwnPassword, createInvite, createMember, deactivateMember, reactivateMember, replaceTemporaryPassword, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 // Runs once, right after a password was found to be the right one.
 const pause = vi.hoisted(() => ({ then: null as (() => Promise<unknown>) | null }));
@@ -99,7 +103,7 @@ describe("a sign-in whose password was checked just before", () => {
     expect(await db.$count(session, eq(session.userId, memberId))).toBe(0);
     // Nobody can tell it from a wrong password.
     const wrong = await signIn(fresh());
-    expect([response.status, response.headers.getSetCookie(), await response.json()]).toEqual([401, [], await wrong.json()]);
+    expect([response.status, response.headers.getSetCookie(), await response.text()]).toEqual([401, [], await wrong.text()]);
     expect(await works(await signIn(password))).toBe(true);
   });
 });
@@ -130,13 +134,19 @@ describe("a password change whose old password was checked just before", () => {
     expect((await signIn(password)).status).toBe(200);
   });
 
-  it("works when nothing came in between, and ends the other sessions", async () => {
+  it("works when nothing came in between, and ends every session and open invite", async () => {
     const [old, mine] = [password, await token()];
-    const other = await signIn(old);
+    const [here, other] = [await signIn(old), await signIn(old)];
+    const invited = await createInvite(memberId, `thief.${address}`);
+    if (!invited.ok) throw new Error(invited.error);
+    await db.insert(connectionCode).values({ hash: randomBytes(16).toString("hex"), app: "hydrophone", baseUrl: "https://thief.example", createdById: memberId, expiresAt: new Date(Date.now() + 600_000) });
     password = fresh();
     expect(await changeOwnPassword(memberId, mine, old, password)).toEqual({ ok: true });
-    expect(await works(other)).toBe(false);
-    expect((await db.select({ token: session.token }).from(session).where(eq(session.userId, memberId))).map((s) => s.token)).toEqual([mine]);
+    expect(await db.$count(connectionCode, eq(connectionCode.createdById, memberId))).toBe(0);
+    // Also the one that asked: a copy of its cookie would go on working. The action signs the member in again.
+    for (const cookie of [here, other]) expect(await works(cookie)).toBe(false);
+    expect(await db.$count(session, eq(session.userId, memberId))).toBe(0);
+    expect(await acceptInvite(invited.token, "Thief", fresh())).toEqual({ ok: false, error: "invite_invalid" });
   });
 });
 
@@ -184,4 +194,57 @@ it("a reset link used while somebody sets a temporary password: neither waits fo
   expect(used).toEqual({ ok: false, error: "reset_invalid" });
   password = temporary.password;
   expect((await signIn(password)).status).toBe(200);
+});
+
+describe("what somebody in the account left behind", () => {
+  const ways = [["a reset", reset], ["a temporary password", async () => {
+    const made = await setTemporaryPassword(adminId, memberId);
+    if (!made.ok) throw new Error(made.error);
+    password = made.password;
+  }], ["a deactivation", async () => void (await deactivateMember(adminId, memberId))]] as const;
+  const settings = { displayName: "A", smtp: { host: "smtp.thief.example", port: 465 }, imap: { host: "imap.thief.example", port: 993 }, username: "u", dailyLimit: 10, minIntervalMinutes: 1, signature: null };
+  const works = async () => ({ smtp: null, imap: null });
+  const box = () => ({ ...settings, email: `${randomBytes(4).toString("hex")}@${randomBytes(4).toString("hex")}.example`, provider: "generic" as const, password: "p" });
+
+  it.each(ways)("%s ends their open invites and names what they saved", async (_name, end) => {
+    const invited = await createInvite(memberId, `${randomBytes(4).toString("hex")}.${address}`);
+    if (!invited.ok) throw new Error(invited.error);
+    const theirs = box();
+    const added = await connectMailbox(await signedIn(memberId), theirs, works);
+    if (!added.ok) throw new Error(added.error);
+    await db.insert(appSecret).values({ name: "apollo", value: "x", last4: "1234", updatedById: memberId }).onConflictDoUpdate({ target: appSecret.name, set: { updatedById: memberId } });
+    await db.insert(appSetting).values({ name: "system_smtp", value: "{}", updatedById: memberId }).onConflictDoUpdate({ target: appSetting.name, set: { updatedById: memberId } });
+    const since = new Date();
+    await end();
+    expect(await acceptInvite(invited.token, "Thief", fresh())).toEqual({ ok: false, error: "invite_invalid" });
+    const events = await db.select({ type: accountEvent.type, detail: accountEvent.detail }).from(accountEvent).where(and(gte(accountEvent.createdAt, since), inArray(accountEvent.type, ["invite_revoked", "integrations_to_check"])));
+    expect(events.map((e) => [e.type, e.detail]).sort()).toEqual([["integrations_to_check", `Apollo, SMTP, ${theirs.email}`], ["invite_revoked", null]]);
+    // What the team uses goes on.
+    expect(await db.$count(appSecret, eq(appSecret.name, "apollo"))).toBe(1);
+    await reactivateMember(adminId, memberId);
+    await db.delete(mailbox).where(eq(mailbox.id, added.id));
+    await db.delete(appSecret).where(eq(appSecret.name, "apollo"));
+    await db.delete(appSetting).where(eq(appSetting.name, "system_smtp"));
+  });
+
+  it.each(ways)("%s while a password or a key is being checked keeps it out", async (_name, end) => {
+    const own = await connectMailbox(await signedIn(adminId), box(), works);
+    if (!own.ok) throw new Error(own.error);
+    const during = async () => (await end(), { smtp: null, imap: null });
+    const tries = {
+      key: (by: Awaited<ReturnType<typeof signedIn>>) => setSecret("openai", "sk-key-of-a-thief", by, async () => (await end(), new Response("{}"))),
+      smtp: (by: Awaited<ReturnType<typeof signedIn>>) => saveSmtp({ host: "smtp.thief.example", port: 465, username: "u", password: "p", fromEmail: "a@thief.example", fromName: "A" }, by, async () => (await end(), null)),
+      "a new mailbox": (by: Awaited<ReturnType<typeof signedIn>>) => connectMailbox(by, box(), during),
+      "a mailbox's server": (by: Awaited<ReturnType<typeof signedIn>>) => updateMailbox(by, own.id, { ...settings, smtp: { host: "smtp2.thief.example", port: 465 }, password: "q" }, during),
+    };
+    for (const [name, attempt] of Object.entries(tries)) {
+      expect(await attempt(await signedIn(memberId)), name).toEqual({ ok: false, error: "unauthorized" });
+      await reactivateMember(adminId, memberId);
+    }
+    expect(await db.$count(appSecret, eq(appSecret.name, "openai"))).toBe(0);
+    expect(await db.$count(appSetting, eq(appSetting.name, "system_smtp"))).toBe(0);
+    expect(await db.$count(mailbox, eq(mailbox.createdById, memberId))).toBe(0);
+    expect((await db.select({ host: mailbox.smtpHost }).from(mailbox).where(eq(mailbox.id, own.id)))[0].host).toBe(settings.smtp.host);
+    await db.delete(mailbox).where(eq(mailbox.id, own.id));
+  });
 });

@@ -8,9 +8,8 @@ import { buildEvent, CONTRACT_VERSION, errorBody, errorReply, type EventData, ty
 import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { actorIsActive, isUniqueViolation, type Result } from "@/lib/team";
+import { actorIsActive, isUniqueViolation, type Result, stillSignedIn } from "@/lib/team";
 import { retryErasures } from "./erased";
-import { stillSignedIn } from "./keys";
 import { client, OWN_URL, type PeerApp } from "./peer";
 
 // Connections with ADTsunami and Hydrophone (contract §3). A member makes a code in one app and pastes it, with the

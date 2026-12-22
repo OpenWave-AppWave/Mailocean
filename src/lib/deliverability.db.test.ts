@@ -10,6 +10,7 @@ import { autoPaused, guardAfterBounce, rampedLimit } from "@/lib/send-guard";
 import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { type Verifier, verifierError, verifyBeforeSend, verifyPending } from "@/lib/verification";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -28,7 +29,7 @@ afterAll(async () => {
 
 async function newMailbox() {
   const result = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `guard.${tag()}@${tag()}.example`,
       provider: "generic",

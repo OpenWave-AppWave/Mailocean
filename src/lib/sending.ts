@@ -20,6 +20,7 @@ import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEX
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
+import { eachAlone } from "@/lib/each-alone";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { loadImage } from "@/lib/media";
@@ -221,7 +222,7 @@ export async function runSendTick(sender: Sender = smtpSender, now?: Date, signa
   const clock = () => (now ? new Date(Math.max(now.getTime(), Date.now())) : new Date());
   const summary = { sent: 0, bounced: 0, failed: 0, stopped: 0 };
   const active = await db.select().from(campaign).where(eq(campaign.status, "active"));
-  for (const c of active) await enrolAudience(c.id);
+  await eachAlone("send: campaign audience", active, (c) => enrolAudience(c.id), signal);
 
   // Remaining first messages per campaign today, in each campaign's time zone; spent as contacts start.
   const budget = new Map<string, number>();

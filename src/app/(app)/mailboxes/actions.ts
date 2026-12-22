@@ -71,7 +71,7 @@ export async function discoverMailboxAction(address: string) {
 }
 
 export async function createMailboxAction(input: SettingsInput & { email: string; password: string }) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const address = email.safeParse(String(input.email).trim().toLowerCase());
   const settings = settingsInput.safeParse(input);
   const password = z.string().min(1).max(512).safeParse(input.password);
@@ -80,7 +80,7 @@ export async function createMailboxAction(input: SettingsInput & { email: string
   if (!password.success) return { ok: false, error: "password_required" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
   // Provider and the Microsoft refusal are decided on the server, not taken from the form.
-  const result = await withoutQueryValues(addMailbox(user.id, { ...toSettings(settings.data), email: address.data, password: password.data }));
+  const result = await withoutQueryValues(addMailbox({ id: user.id, sessionId: session.id }, { ...toSettings(settings.data), email: address.data, password: password.data }));
   if (!result.ok) return result;
   revalidatePath("/", "layout");
   return { ok: true, id: result.id } as const;
@@ -105,7 +105,7 @@ const importOptions = z.object({
 
 /** One row of a bulk import: the same checks and connection test as the form, plus a queued warm-up. Slow: called through `runLong`. */
 export async function importMailboxAction(row: z.input<typeof importRow>, options: z.input<typeof importOptions>) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = importRow.safeParse({ ...row, email: String(row?.email ?? "").trim().toLowerCase() });
   const chosen = importOptions.safeParse(options);
   if (!parsed.success || !chosen.success) return { ok: false, error: "invalid_settings" } as const;
@@ -123,7 +123,7 @@ export async function importMailboxAction(row: z.input<typeof importRow>, option
     return { ok: false, error: discovery.kind === "microsoft" ? "microsoft_signin" : "password_required" } as const;
   }
   const result = await withoutQueryValues(
-    addMailbox(user.id, {
+    addMailbox({ id: user.id, sessionId: session.id }, {
       email: r.email,
       password: r.password,
       username: r.username ?? r.email,
@@ -152,7 +152,7 @@ export async function testMailboxAction(mailboxId: string) {
 }
 
 export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsedId = id.safeParse(mailboxId);
   const settings = settingsInput.safeParse(input);
   const password = z.string().max(512).safeParse(input?.password ?? "");
@@ -162,7 +162,7 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   if (!current) return { ok: false, error: "not_found" } as const;
   if (settings.data.dailyLimit > DAILY_CAP[current.provider]) return { ok: false, error: "limit_too_high" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(updateMailbox(user.id, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
+  const result = await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
   revalidatePath("/", "layout");
   return result;
 }

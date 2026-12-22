@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { mailboxMessages, type MessageFilter } from "@/lib/mailbox-messages";
 import { connectMailbox } from "@/lib/mailboxes";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const MIN = 60_000;
@@ -17,7 +18,7 @@ let actor: string;
 
 async function newMailbox() {
   const result = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `messages.${tag()}@${tag()}.example`,
       provider: "generic",

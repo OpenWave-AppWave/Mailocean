@@ -2,7 +2,7 @@ import { z } from "zod";
 import { addMicrosoftMailbox, reconnectMicrosoftMailbox, type Tester } from "@/lib/mailboxes";
 import { exchangeCode, MicrosoftError, microsoftApp } from "@/lib/microsoft";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import type { Result } from "@/lib/team";
+import type { Result, SignedIn } from "@/lib/team";
 
 /** What a "Connect with Microsoft" started with, kept in an encrypted cookie named after its state until the callback. */
 const pendingSchema = z.object({
@@ -42,12 +42,12 @@ export function openPending(sealed: string | undefined, state: string, now = Dat
  * mailbox's address, then the mailbox is added (or its sign-in renewed) after SMTP and IMAP work with the token.
  */
 export async function completeSignIn(
-  memberId: string,
+  by: SignedIn,
   pending: PendingSignIn,
   code: string,
   deps: { exchange?: typeof exchangeCode; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
 ): Promise<Result<{ mailboxId: string }>> {
-  if (pending.memberId !== memberId) return { ok: false, error: "microsoft_signin_expired" };
+  if (pending.memberId !== by.id) return { ok: false, error: "microsoft_signin_expired" };
   const app = await microsoftApp();
   if (!app) return { ok: false, error: "microsoft_not_configured" };
   let tokens: Awaited<ReturnType<typeof exchangeCode>>;
@@ -61,11 +61,11 @@ export async function completeSignIn(
   const signedIn = { email: pending.email, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken };
   if (pending.mode === "reconnect") {
     if (!pending.mailboxId) return { ok: false, error: "not_found" };
-    const result = await reconnectMicrosoftMailbox(memberId, pending.mailboxId, signedIn, deps.tester);
+    const result = await reconnectMicrosoftMailbox(by, pending.mailboxId, signedIn, deps.tester);
     return result.ok ? { ok: true, mailboxId: pending.mailboxId } : result;
   }
   const result = await addMicrosoftMailbox(
-    memberId,
+    by,
     { ...signedIn, displayName: pending.displayName, dailyLimit: pending.dailyLimit, minIntervalMinutes: pending.minIntervalMinutes, signature: null },
     deps,
   );

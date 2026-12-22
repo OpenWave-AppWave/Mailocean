@@ -7,6 +7,7 @@ import type { Credentials } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
 import { clearSmtp, saveSmtp, smtpConfigured, smtpStatus } from "@/lib/system-mail";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 // The local stack's e2e runs may have saved a server: put the shared row back afterwards.
 let member: string;
@@ -36,22 +37,22 @@ describe("system SMTP server", () => {
       return credentials.username === "wrong" ? ("wrong_password" as const) : null;
     };
 
-    expect(await saveSmtp({ ...settings, username: "wrong", password: "secret-1" }, member, tester)).toEqual({ ok: false, error: "connection", detail: "wrong_password" });
+    expect(await saveSmtp({ ...settings, username: "wrong", password: "secret-1" }, await signedIn(member), tester)).toEqual({ ok: false, error: "connection", detail: "wrong_password" });
     expect(await smtpConfigured()).toBe(false);
-    expect(await saveSmtp({ ...settings, password: "" }, member, tester)).toEqual({ ok: false, error: "smtp_password_required" });
+    expect(await saveSmtp({ ...settings, password: "" }, await signedIn(member), tester)).toEqual({ ok: false, error: "smtp_password_required" });
 
-    expect(await saveSmtp({ ...settings, password: "secret-1" }, member, tester)).toEqual({ ok: true });
+    expect(await saveSmtp({ ...settings, password: "secret-1" }, await signedIn(member), tester)).toEqual({ ok: true });
     const [row] = await db.select({ value: appSetting.value }).from(appSetting).where(eq(appSetting.name, "system_smtp"));
     expect(row.value).not.toContain("secret-1");
     expect(await smtpStatus()).toMatchObject({ ...settings, updatedBy: "Mailer" });
     expect(JSON.stringify(await smtpStatus())).not.toContain("password");
 
     // Same server and login: the stored password is reused.
-    expect(await saveSmtp({ ...settings, fromName: "Zespół", password: "" }, member, tester)).toEqual({ ok: true });
+    expect(await saveSmtp({ ...settings, fromName: "Zespół", password: "" }, await signedIn(member), tester)).toEqual({ ok: true });
     expect(seen.at(-1)?.credentials).toEqual({ username: "token-user", password: "secret-1" });
     // Another server: the stored password is never sent there.
     const before = seen.length;
-    expect(await saveSmtp({ ...settings, host: "smtp.other.test", password: "" }, member, tester)).toEqual({ ok: false, error: "smtp_password_required" });
+    expect(await saveSmtp({ ...settings, host: "smtp.other.test", password: "" }, await signedIn(member), tester)).toEqual({ ok: false, error: "smtp_password_required" });
     expect(seen).toHaveLength(before);
 
     expect(await clearSmtp(member)).toEqual({ ok: true });

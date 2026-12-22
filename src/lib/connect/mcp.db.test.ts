@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { connectMailbox, deleteMailbox } from "@/lib/mailboxes";
 import { mask, piiHmac } from "@/lib/ocean/pii";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 const tag = randomBytes(4).toString("hex");
 const digits = String(100_000 + (parseInt(tag, 16) % 900_000));
@@ -49,7 +50,7 @@ beforeAll(async () => {
   [key, restKey] = [assistant.key, rest.key];
   const server = (host: string, port: number) => ({ host: `${host}.example.test`, port });
   const connected = await connectMailbox(
-    member,
+    await signedIn(member),
     { email: `kasia@nasza-${tag}.example`, provider: "generic", password: "p", displayName: "Kasimira Nadawcza", smtp: server("smtp", 465), imap: server("imap", 993), username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null },
     async () => ({ smtp: null, imap: null }),
   );

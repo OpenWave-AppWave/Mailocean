@@ -6,7 +6,7 @@ import { requireMember } from "@/lib/session";
 
 // Microsoft sends the member back here after "Connect with Microsoft" (redirect URI of the Entra app).
 export async function GET(request: Request) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const params = new URL(request.url).searchParams;
   const state = params.get("state") ?? "";
   // Only a state we could have made names a cookie: anything else would be written into Set-Cookie as is.
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   if (!pending) return finish(null, { ok: false, error: "microsoft_signin_expired" });
   const code = params.get("code");
   if (!code) return finish(pending, { ok: false, error: params.get("error") === "access_denied" ? "microsoft_denied" : "oauth_failed" });
-  return finish(pending, await withoutQueryValues(completeSignIn(user.id, pending, code)));
+  return finish(pending, await withoutQueryValues(completeSignIn({ id: user.id, sessionId: session.id }, pending, code)));
 }
 
 function finish(pending: PendingSignIn | null, result: { ok: true; mailboxId: string } | { ok: false; error: string }) {

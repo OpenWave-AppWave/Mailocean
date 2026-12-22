@@ -10,6 +10,7 @@ import { forgetAccessToken, mailboxAccessToken, MicrosoftError, oauthAad } from 
 import { completeSignIn, type PendingSignIn } from "@/lib/microsoft-signin";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 let member: string;
 const tag = () => randomBytes(4).toString("hex");
@@ -21,8 +22,8 @@ beforeAll(async () => {
   if (!created.ok) throw new Error(created.error);
   member = created.userId;
   // Shape-checked only: no call to Microsoft.
-  expect(await setSecret("microsoft_client_id", "00000000-0000-0000-0000-0000000000aa", member)).toEqual({ ok: true });
-  expect(await setSecret("microsoft_client_secret", "db-test-client-secret-value", member)).toEqual({ ok: true });
+  expect(await setSecret("microsoft_client_id", "00000000-0000-0000-0000-0000000000aa", await signedIn(member))).toEqual({ ok: true });
+  expect(await setSecret("microsoft_client_secret", "db-test-client-secret-value", await signedIn(member))).toEqual({ ok: true });
 });
 
 afterAll(async () => {
@@ -53,7 +54,7 @@ describe("Connect with Microsoft", () => {
       seen.push(credentials);
       return { smtp: null, imap: null };
     };
-    const result = await completeSignIn(member, pending(email), "code", { exchange: signedInAs(email), tester, checkDns: noDns });
+    const result = await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs(email), tester, checkDns: noDns });
     if (!result.ok) throw new Error(result.error);
     expect(seen).toEqual([{ username: email, accessToken: "access-1" }]);
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, result.mailboxId));
@@ -64,25 +65,25 @@ describe("Connect with Microsoft", () => {
 
   it("refuses another account, another member's sign-in and a failed test", async () => {
     const email = `jan.${tag()}@firma-${tag()}.example`;
-    expect(await completeSignIn(member, pending(email), "code", { exchange: signedInAs("someone.else@firma.example"), tester: works, checkDns: noDns })).toEqual({ ok: false, error: "microsoft_account_mismatch" });
-    expect(await completeSignIn("another-member", pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns })).toEqual({ ok: false, error: "microsoft_signin_expired" });
+    expect(await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs("someone.else@firma.example"), tester: works, checkDns: noDns })).toEqual({ ok: false, error: "microsoft_account_mismatch" });
+    expect(await completeSignIn({ id: "another-member", sessionId: "x" }, pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns })).toEqual({ ok: false, error: "microsoft_signin_expired" });
     const smtpOff = async () => ({ smtp: "wrong_password" as const, imap: null });
-    expect(await completeSignIn(member, pending(email), "code", { exchange: signedInAs(email), tester: smtpOff, checkDns: noDns })).toEqual({ ok: false, error: "smtp_wrong_password" });
+    expect(await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs(email), tester: smtpOff, checkDns: noDns })).toEqual({ ok: false, error: "smtp_wrong_password" });
     const expired = async () => {
       throw new MicrosoftError("oauth_expired");
     };
-    expect(await completeSignIn(member, pending(email), "code", { exchange: expired, tester: works, checkDns: noDns })).toEqual({ ok: false, error: "oauth_expired" });
+    expect(await completeSignIn(await signedIn(member), pending(email), "code", { exchange: expired, tester: works, checkDns: noDns })).toEqual({ ok: false, error: "oauth_expired" });
     expect(await db.select().from(mailbox).where(eq(mailbox.email, email))).toEqual([]);
   });
 
   it("renews the sign-in of a stored mailbox only with its own account", async () => {
     const email = `kasia.${tag()}@firma-${tag()}.example`;
-    const added = await completeSignIn(member, pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns });
+    const added = await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns });
     if (!added.ok) throw new Error(added.error);
     await db.update(mailbox).set({ status: "auth_failed", statusDetail: "smtp_oauth_expired" }).where(eq(mailbox.id, added.mailboxId));
     const reconnect = pending(email, { mode: "reconnect", mailboxId: added.mailboxId });
-    expect(await completeSignIn(member, reconnect, "code", { exchange: signedInAs("other@firma.example"), tester: works })).toEqual({ ok: false, error: "microsoft_account_mismatch" });
-    expect(await completeSignIn(member, reconnect, "code", { exchange: signedInAs(email, "refresh-2"), tester: works })).toEqual({ ok: true, mailboxId: added.mailboxId });
+    expect(await completeSignIn(await signedIn(member), reconnect, "code", { exchange: signedInAs("other@firma.example"), tester: works })).toEqual({ ok: false, error: "microsoft_account_mismatch" });
+    expect(await completeSignIn(await signedIn(member), reconnect, "code", { exchange: signedInAs(email, "refresh-2"), tester: works })).toEqual({ ok: true, mailboxId: added.mailboxId });
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, added.mailboxId));
     expect(row).toMatchObject({ status: "ok", statusDetail: null });
     expect(decryptSecret(row.oauthRefreshToken ?? "", oauthAad(row.id))).toBe("refresh-2");
@@ -92,7 +93,7 @@ describe("Connect with Microsoft", () => {
 describe("access tokens for stored Microsoft mailboxes", () => {
   it("refresh once, store a rotated refresh token, and report an expired sign-in", async () => {
     const email = `tok.${tag()}@firma-${tag()}.example`;
-    const added = await completeSignIn(member, pending(email), "code", { exchange: signedInAs(email, "refresh-old"), tester: works, checkDns: noDns });
+    const added = await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs(email, "refresh-old"), tester: works, checkDns: noDns });
     if (!added.ok) throw new Error(added.error);
     const [box] = await db.select().from(mailbox).where(eq(mailbox.id, added.mailboxId));
     let calls = 0;
@@ -116,7 +117,7 @@ describe("access tokens for stored Microsoft mailboxes", () => {
 
   it("marks a mailbox whose sign-in cannot be renewed as needing a new sign-in", async () => {
     const email = `chk.${tag()}@firma-${tag()}.example`;
-    const added = await completeSignIn(member, pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns });
+    const added = await completeSignIn(await signedIn(member), pending(email), "code", { exchange: signedInAs(email), tester: works, checkDns: noDns });
     if (!added.ok) throw new Error(added.error);
     // Without the Microsoft app nothing can be renewed (and no request leaves the test). clearSecret also
     // empties the 30-second key cache, which a direct delete would not.
@@ -126,8 +127,8 @@ describe("access tokens for stored Microsoft mailboxes", () => {
       forgetAccessToken(added.mailboxId);
       expect(await checkMailbox(added.mailboxId, works)).toEqual({ ok: true, status: "auth_failed", detail: "smtp_oauth_expired" });
     } finally {
-      await setSecret("microsoft_client_id", "00000000-0000-0000-0000-0000000000aa", member);
-      await setSecret("microsoft_client_secret", "db-test-client-secret-value", member);
+      await setSecret("microsoft_client_id", "00000000-0000-0000-0000-0000000000aa", await signedIn(member));
+      await setSecret("microsoft_client_secret", "db-test-client-secret-value", await signedIn(member));
     }
   });
 });

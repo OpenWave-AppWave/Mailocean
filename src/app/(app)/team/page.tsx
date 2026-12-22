@@ -176,6 +176,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     <div className="min-w-32 wrap-anywhere">
                       {event.target ?? event.email ?? event.detail}
                       {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
+                      {event.type === "integrations_to_check" && <div>{event.detail}</div>}
                     </div>
                   </TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(event.createdAt)}</TableCell>

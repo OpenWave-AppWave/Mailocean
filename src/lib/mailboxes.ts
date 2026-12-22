@@ -9,7 +9,7 @@ import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
 import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
 import { DAILY_CAP, type Discovery, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { actorIsActive, isUniqueViolation, normalizeEmail, type Result } from "@/lib/team";
+import { isUniqueViolation, normalizeEmail, type Result, type SignedIn, stillSignedIn } from "@/lib/team";
 
 export type MailboxSettings = {
   displayName: string;
@@ -51,7 +51,7 @@ async function domainFor(actorId: string, email: string) {
 
 /** Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. */
 export async function connectMailbox(
-  actorId: string,
+  by: SignedIn,
   input: ({ email: string; provider: Exclude<Provider, "microsoft">; password: string } | { email: string; provider: "microsoft"; refreshToken: string; accessToken: string }) & MailboxSettings,
   tester: Tester = testConnection,
 ): Promise<Result<{ id: string; domainId: string }>> {
@@ -63,11 +63,11 @@ export async function connectMailbox(
   const error = firstError(tested);
   if (error) return { ok: false, error };
 
-  const domainId = await domainFor(actorId, email);
+  const domainId = await domainFor(by.id, email);
   const id = randomUUID();
   try {
     const stored = await db.transaction(async (tx) => {
-      if (!(await actorIsActive(tx, actorId))) return false;
+      if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
       await tx.insert(mailbox).values({
         id,
         email,
@@ -86,9 +86,9 @@ export async function connectMailbox(
         signature: input.signature,
         status: "ok",
         checkedAt: new Date(),
-        createdById: actorId,
+        createdById: by.id,
       });
-      await audit(tx, "mailbox_added", actorId, email);
+      await audit(tx, "mailbox_added", by.id, email);
       return true;
     });
     if (!stored) return { ok: false, error: "unauthorized" };
@@ -126,7 +126,7 @@ function discoverOnce(email: string) {
 }
 
 export async function addMailbox(
-  actorId: string,
+  by: SignedIn,
   input: NewMailbox,
   deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
 ): Promise<Result<{ id: string; domainId: string }>> {
@@ -139,7 +139,7 @@ export async function addMailbox(
   // Discovered names come from DNS the domain owner controls: the same shape check as typed ones.
   if (!smtp || !imap || !HOSTNAME.test(smtp.host) || !HOSTNAME.test(imap.host)) return { ok: false, error: "servers_unknown" };
   if (discovery.provider === "microsoft") return { ok: false, error: "microsoft_signin" };
-  const result = await connectMailbox(actorId, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
+  const result = await connectMailbox(by, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
   if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
   return result;
 }
@@ -165,19 +165,19 @@ async function checkDomainSoon(domainId: string, checkDns: (domainId: string) =>
 
 /** Adds a Microsoft 365 / Outlook.com mailbox after "Connect with Microsoft": fixed servers, OAuth sign-in tested. */
 export async function addMicrosoftMailbox(
-  actorId: string,
+  by: SignedIn,
   input: Omit<MailboxSettings, "smtp" | "imap" | "username"> & { email: string; refreshToken: string; accessToken: string },
   deps: { tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
 ): Promise<Result<{ id: string; domainId: string }>> {
   if (input.dailyLimit > DAILY_CAP.microsoft) return { ok: false, error: "limit_too_high" };
-  const result = await connectMailbox(actorId, { ...input, ...MICROSOFT_SERVERS, username: normalizeEmail(input.email), provider: "microsoft" }, deps.tester);
+  const result = await connectMailbox(by, { ...input, ...MICROSOFT_SERVERS, username: normalizeEmail(input.email), provider: "microsoft" }, deps.tester);
   if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
   return result;
 }
 
 /** Updates settings; connection fields or a new password are re-tested before they are saved. */
 export async function updateMailbox(
-  actorId: string,
+  by: SignedIn,
   id: string,
   input: MailboxSettings & { password: string | null },
   tester: Tester = testConnection,
@@ -203,7 +203,8 @@ export async function updateMailbox(
     if (error) return { ok: false, error };
   }
   const otherInbox = current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username;
-  await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
     await tx
       .update(mailbox)
       .set({
@@ -226,14 +227,15 @@ export async function updateMailbox(
       })
       .where(eq(mailbox.id, id));
     if (otherInbox) await tx.delete(mailboxSkipped).where(eq(mailboxSkipped.mailboxId, id));
-    if (connectionChanged) await audit(tx, "mailbox_credentials_changed", actorId, current.email);
+    if (connectionChanged) await audit(tx, "mailbox_credentials_changed", by.id, current.email);
+    return true;
   });
-  return { ok: true };
+  return saved ? { ok: true } : { ok: false, error: "unauthorized" };
 }
 
 /** A new Microsoft sign-in for a stored mailbox (after "oauth_expired"): tested, then it replaces the old token. */
 export async function reconnectMicrosoftMailbox(
-  actorId: string,
+  by: SignedIn,
   id: string,
   signedIn: { email: string; refreshToken: string; accessToken: string },
   tester: Tester = testConnection,
@@ -244,13 +246,16 @@ export async function reconnectMicrosoftMailbox(
   if (normalizeEmail(signedIn.email) !== current.email) return { ok: false, error: "microsoft_account_mismatch" };
   const error = firstError(await tester({ host: current.smtpHost, port: current.smtpPort }, { host: current.imapHost, port: current.imapPort }, { username: current.username, accessToken: signedIn.accessToken }));
   if (error) return { ok: false, error };
-  await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
     await tx
       .update(mailbox)
       .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), status: "ok", statusDetail: null, checkedAt: new Date(), updatedAt: new Date() })
       .where(eq(mailbox.id, id));
-    await audit(tx, "mailbox_credentials_changed", actorId, current.email);
+    await audit(tx, "mailbox_credentials_changed", by.id, current.email);
+    return true;
   });
+  if (!saved) return { ok: false, error: "unauthorized" };
   forgetAccessToken(id);
   return { ok: true };
 }

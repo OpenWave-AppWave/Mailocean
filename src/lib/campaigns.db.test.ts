@@ -31,6 +31,7 @@ import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { samplePng } from "@/test/media-samples";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, !d.startsWith("nomx")]));
@@ -49,7 +50,7 @@ afterAll(async () => {
 
 async function newMailbox(signature: string | null = null) {
   const result = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `sender.${tag()}@${tag()}.example`,
       provider: "generic",

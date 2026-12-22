@@ -57,6 +57,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "invite_created",
   "invite_accepted",
   "invite_revoked",
+  // The detail names what a member saved who lost access: keys, system mail, connected apps, mailboxes.
+  "integrations_to_check",
   "temporary_password_set",
   "member_deactivated",
   "member_reactivated",

@@ -5,7 +5,7 @@ import { createSmtpTransport, mapConnectionError, testSmtp, type ConnectionError
 import { MAIL_LOGO_CID, MAIL_LOGO_PNG } from "@/lib/mail-logo";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { type SystemMailContent, systemMailHtml } from "@/lib/system-mail-html";
-import type { Result } from "@/lib/team";
+import { type Result, type SignedIn, stillSignedIn } from "@/lib/team";
 
 /**
  * The SMTP server MailOcean sends its own mail through (feature 021: password reset links), set in Integrations.
@@ -40,7 +40,7 @@ export const smtpConfigured = async () => Boolean(await load());
  * Logs in to the server before saving. An empty password keeps the stored one, but only for the same host and login:
  * a stored password is only ever sent to the server it was saved for.
  */
-export async function saveSmtp(input: SmtpSettings & { password: string }, memberId: string, tester = testSmtp): Promise<Result | { ok: false; error: "connection"; detail: ConnectionError }> {
+export async function saveSmtp(input: SmtpSettings & { password: string }, by: SignedIn, tester = testSmtp): Promise<Result | { ok: false; error: "connection"; detail: ConnectionError }> {
   const previous = await load();
   let password = input.password;
   if (!password) {
@@ -51,12 +51,14 @@ export async function saveSmtp(input: SmtpSettings & { password: string }, membe
   if (failure) return { ok: false, error: "connection", detail: failure };
   const { host, port, username, fromEmail, fromName } = input;
   const value = JSON.stringify({ host, port, username, fromEmail, fromName, password: encryptSecret(password, AAD) } satisfies Stored);
-  await db.transaction(async (tx) => {
-    const row = { value, updatedById: memberId, updatedAt: new Date() };
+  const saved = await db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
+    const row = { value, updatedById: by.id, updatedAt: new Date() };
     await tx.insert(appSetting).values({ name: NAME, ...row }).onConflictDoUpdate({ target: appSetting.name, set: row });
-    await tx.insert(accountEvent).values({ type: "smtp_saved", actorId: memberId, detail: `${host}:${port} · ${fromEmail}` });
+    await tx.insert(accountEvent).values({ type: "smtp_saved", actorId: by.id, detail: `${host}:${port} · ${fromEmail}` });
+    return true;
   });
-  return { ok: true };
+  return saved ? { ok: true } : { ok: false, error: "unauthorized" };
 }
 
 export async function clearSmtp(memberId: string): Promise<Result> {

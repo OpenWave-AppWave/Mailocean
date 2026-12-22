@@ -12,6 +12,7 @@ import { estimate, listLines, personalizeTick, requestLines, saveSettings, setLi
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import type { fetchPage } from "@/lib/web-fetch";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -71,7 +72,7 @@ const writer: Writer = async (input) => ({ ok: true, value: `Line from ${Object.
 
 async function newMailbox() {
   const result = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `perso.${tag()}@${tag()}.example`,
       provider: "generic",
