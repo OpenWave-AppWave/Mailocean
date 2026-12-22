@@ -1943,7 +1943,9 @@
         "unauthorized": "The other app did not recognise the signature. Disconnect and connect again.",
         "not_found": "This connection is gone.",
         "code_invalid": "This code is wrong, used or expired. Make a new one.",
-        "busy": "This app is being connected right now. Wait a minute and try again."
+        "busy": "This app is being connected right now. Wait a minute and try again.",
+        "session_ended": "Your session has ended. Sign in and try again.",
+        "internal": "Something went wrong in the other app. Try again in a moment."
       }
     }
   },

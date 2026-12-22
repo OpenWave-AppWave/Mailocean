@@ -199,13 +199,13 @@ describe("a code of the other app, pasted here", () => {
   });
 
   it("tells the other app when it cannot open it: the session ended, or another app answered", async () => {
-    for (const [body, error] of [[{}, "unauthorized"], [{ app: "adtsunami" }, "wrong_app"], [{ contractVersion: 2 }, "version_mismatch"]] as const) {
+    for (const [body, error] of [[{}, "session_ended"], [{ app: "adtsunami" }, "wrong_app"], [{ contractVersion: 2 }, "version_mismatch"]] as const) {
       const mine = await signIn(member);
       calls = [];
       const ours = theirSide(body);
       const next = answer;
       answer = async (call) => {
-        if (error === "unauthorized" && call.path.endsWith("/pair")) await db.delete(session).where(eq(session.id, mine));
+        if (error === "session_ended" && call.path.endsWith("/pair")) await db.delete(session).where(eq(session.id, mine));
         return next(call);
       };
       expect(await connect(member, mine, "hydrophone", address, "x")).toEqual({ ok: false, error });
@@ -292,6 +292,9 @@ describe("requests over a connection", () => {
     answer = () => ({ status: 500 });
     expect(await testConnection(id)).toEqual({ ok: false, error: "http_500" });
     expect(await listConnections()).toMatchObject([{ lastError: "http_500" }]);
+    // The other app's own words are not kept.
+    answer = () => ({ status: 400, body: { error: { code: "call_600100200_now", message: "x" } } });
+    expect(await testConnection(id)).toEqual({ ok: false, error: "bad_reply" });
     answer = verified(() => theirs);
     expect(await testConnection(id)).toEqual({ ok: true });
     expect(await listConnections()).toMatchObject([{ lastError: null }]);

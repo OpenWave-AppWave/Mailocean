@@ -1943,7 +1943,9 @@
         "unauthorized": "Druga aplikacja nie rozpoznała podpisu. Rozłącz i połącz ponownie.",
         "not_found": "Tego połączenia już nie ma.",
         "code_invalid": "Ten kod jest błędny, użyty albo wygasł. Utwórz nowy.",
-        "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie."
+        "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie.",
+        "session_ended": "Twoja sesja się skończyła. Zaloguj się i spróbuj ponownie.",
+        "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę."
       }
     }
   },

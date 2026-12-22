@@ -4,7 +4,7 @@ import { accountEvent, type AccountEventType, appConnection, connectionCode, PEE
 import { db, type Tx } from "@/lib/db";
 import { createPairingCode, hashPairingCode } from "@/lib/ocean/api-key";
 import { parseBaseUrl, type Peer, postEvent, postJson } from "@/lib/ocean/client";
-import { buildEvent, CONNECTION_HEADER, CONTRACT_VERSION, errorBody, errorReply, type EventReply, isQuery, PAIR_PATH, pairReply, pairRequest, parseEvent } from "@/lib/ocean/contract";
+import { buildEvent, CONNECTION_HEADER, CONTRACT_VERSION, errorBody, errorReply, type EventReply, isQuery, PAIR_PATH, pairReply, pairRequest, parseEvent, REJECTIONS } from "@/lib/ocean/contract";
 import { classify } from "@/lib/ocean/delivery";
 import { deliveryFrom, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -51,7 +51,7 @@ export async function createCode(memberId: string, sessionId: string, app: PeerA
   const expiresAt = new Date(Date.now() + CODE_MS);
   return db.transaction(async (tx) => {
     await lockApp(tx, app);
-    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
+    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
     if (await activeWith(app, tx)) return { ok: false, error: "already_connected" };
     await tx.delete(connectionCode).where(eq(connectionCode.app, app));
     await tx.insert(connectionCode).values({ hash, app, createdById: memberId, expiresAt });
@@ -71,7 +71,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
   // Saved before the call: the other app calls back with this id, signed with this secret, while we wait.
   const waiting = await db.transaction(async (tx): Promise<Result> => {
     await lockApp(tx, app);
-    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
+    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
     if (await activeWith(app, tx)) return { ok: false, error: "already_connected" };
     if (await pairingWith(tx, app)) return { ok: false, error: "busy" };
     // The time from here, not the database's: it is compared with ours.
@@ -93,9 +93,11 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
   if (!reply.success) return failed("pairing_failed");
   // From this answer on the other app counts us as connected: tell it when we end up not being.
   const undo = async (error: string): Promise<Result> => {
-    const result = await failed(error);
-    await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed");
-    return result;
+    try {
+      return await failed(error);
+    } finally {
+      await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed");
+    }
   };
   if (reply.data.app !== app) return undo("wrong_app");
   if (reply.data.contractVersion !== CONTRACT_VERSION) return undo("version_mismatch");
@@ -103,7 +105,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
     const opened = await db.transaction(async (tx): Promise<Result> => {
       await lockApp(tx, app);
       // The session may have been ended by a password reset while the other app was answering.
-      if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "unauthorized" };
+      if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
       const now = new Date();
       const [row] = await tx
         .update(appConnection)
@@ -118,8 +120,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
     });
     return opened.ok ? opened : undo(opened.error);
   } catch (error) {
-    if (isUniqueViolation(error)) return undo("already_connected");
-    throw error;
+    return undo(isUniqueViolation(error) ? "already_connected" : "pairing_failed");
   }
 }
 
@@ -131,6 +132,10 @@ async function ask(peer: Peer, type: "connection.verify" | "connection.closed") 
   return classify(type, await postEvent(client, peer, id, event.body));
 }
 
+// The other app's own words are neither kept nor shown.
+const KNOWN: readonly string[] = [...REJECTIONS, "address_not_allowed", "host_not_found", "connection_failed", "tls_error", "timeout", "too_large", "redirected", "invalid_address", "bad_reply", "unauthorized", "rate_limited", "internal"];
+const knownCode = (code: string) => (KNOWN.includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
+
 /** Whether the other app answers now; the card keeps the result. */
 export async function testConnection(id: string): Promise<Result> {
   const [row] = await db.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active")));
@@ -141,7 +146,7 @@ export async function testConnection(id: string): Promise<Result> {
     return { ok: false, error: "closed_there" };
   }
   const right = outcome.kind === "delivered" && "app" in outcome.result && outcome.result.app === row.app;
-  const code = right ? null : outcome.kind === "delivered" ? "wrong_app" : outcome.code;
+  const code = right ? null : outcome.kind === "delivered" ? "wrong_app" : knownCode(outcome.code);
   await db.update(appConnection).set(code ? { lastError: code, lastErrorAt: new Date() } : { lastSuccessAt: new Date(), lastError: null, lastErrorAt: null }).where(eq(appConnection.id, id));
   return code ? { ok: false, error: code } : { ok: true };
 }
