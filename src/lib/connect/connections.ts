@@ -61,7 +61,7 @@ export async function createCode(memberId: string, sessionId: string, app: PeerA
 }
 
 /** What the other app may say when it refuses to pair; its other words are not shown. */
-const PAIR_REFUSALS = ["code_invalid", "wrong_app", "version_mismatch", "invalid_address", "verify_failed", "already_connected", "busy"] as const;
+const PAIR_REFUSALS = ["code_invalid", "wrong_app", "version_mismatch", "invalid_address", "verify_failed", "already_connected", "busy", "wrong_address"] as const;
 
 /** Connects with the app at `address` that made `code`. */
 export async function connect(memberId: string, sessionId: string, app: PeerApp, address: string, code: string): Promise<Result> {
@@ -210,7 +210,9 @@ export async function handlePair(request: Request): Promise<Response> {
   const baseUrl = parseBaseUrl(input.data.baseUrl, client.testHosts);
   if (!baseUrl || baseUrl === OWN_URL) return refuse(400, "invalid_address", "The address is not one of an app");
   const check = await ask({ id: connectionId, baseUrl, secret }, "connection.verify");
-  if (check.kind !== "delivered" || !("app" in check.result) || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
+  if (check.kind !== "delivered" || !("baseUrl" in check.result) || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
+  // The member pasted our code somewhere else: a site in between would learn both secrets (K28).
+  if (parseBaseUrl(check.result.baseUrl, client.testHosts) !== OWN_URL) return refuse(403, "wrong_address", "The code was pasted with another address");
   const ours = newSecret();
   try {
     const refused = await db.transaction(async (tx) => {
@@ -261,7 +263,7 @@ export async function handleEvent(request: Request): Promise<Response> {
   if (!parsed.ok) return parsed.error === "unknown_type" && row.state === "active" ? reply("ignored") : refuse(400, "invalid", "The event does not fit the contract");
   const { type, event } = parsed;
   if (event.id !== delivery.id || event.origin !== row.app) return refuse(400, "invalid", "The event does not fit its signature");
-  if (type === "connection.verify") return reply("applied", { app: "mailocean", contractVersion: CONTRACT_VERSION });
+  if (type === "connection.verify") return reply("applied", { app: "mailocean", contractVersion: CONTRACT_VERSION, baseUrl: row.baseUrl });
   // Until the pairing is done the other app may only check that we are who it was told.
   if (row.state !== "active") return refuse(401, "unauthorized", "This connection is not open yet");
   if (type === "connection.closed") {

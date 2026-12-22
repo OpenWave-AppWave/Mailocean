@@ -1945,7 +1945,8 @@
         "code_invalid": "Ten kod jest błędny, użyty albo wygasł. Utwórz nowy.",
         "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie.",
         "session_ended": "Twoja sesja się skończyła. Zaloguj się i spróbuj ponownie.",
-        "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę."
+        "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę.",
+        "wrong_address": "Tamta aplikacja ma inny adres niż ten, który tu wpisano. Skopiuj adres razem z kodem jeszcze raz."
       },
       "makeAgainNamed": "Utwórz nowy kod dla {name}"
     }
