@@ -4,12 +4,29 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { aiModel, clearSecret, KEY_SHAPE, MODEL_ID, SECRET_NAMES, setAiModel, setSecret } from "@/lib/app-secrets";
 import { checkModel, listModels } from "@/lib/openai";
+import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { allow } from "@/lib/rate-limit";
 import { clearSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
 import { requireMember } from "@/lib/session";
 import { getTranslations } from "next-intl/server";
+
+/** Makes an API key; the answer is the only place the key itself appears. */
+export async function createApiKeyAction(input: KeyInput) {
+  const { user, session } = await requireMember();
+  if (!allow(`api-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const result = await withoutQueryValues(createKey(user.id, session.id, input));
+  revalidatePath("/integrations");
+  return result;
+}
+
+export async function revokeApiKeyAction(id: string) {
+  const { user } = await requireMember();
+  const result = await withoutQueryValues(revokeKey(user.id, id));
+  revalidatePath("/integrations");
+  return result;
+}
 
 const secretInput = z.object({
   name: z.enum(SECRET_NAMES),

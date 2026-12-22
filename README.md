@@ -53,6 +53,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
   - Every message has an unsubscribe link, and unsubscribes are honoured everywhere.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
+- **API**: other tools read contacts, leads, campaigns, results and replies with a key. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.
 - **Team**
   - No public sign-up: members join through invite links.
   - Password reset by email.
@@ -184,6 +185,20 @@ Put a reverse proxy with TLS in front of the web service. The reference deployme
 | `INSECURE_MAIL_TEST_HOSTS` | Local tests only: lets the named host (GreenMail) skip address, port and certificate checks. Never set it in production |
 
 The Microsoft app credentials and the MillionVerifier key are entered only in the panel.
+
+## API keys
+
+Create a key in **Integrations → API**; it is shown once. Every request carries it:
+
+```sh
+curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/v1/leads?stage=meeting"
+```
+
+- `GET /api/v1/openapi.json` describes every route (no key needed).
+- Amounts are whole numbers in the currency's smallest unit (`valueMinor`), dates are ISO in UTC, lists continue with `nextCursor`.
+- To follow changes, ask `GET /contacts` or `GET /leads` with `updatedSince` set to a minute before your previous round began, and skip an `id` and `updatedAt` you already have.
+- A key can make 120 requests a minute. Deactivating a member, resetting their password by email or giving them a temporary one revokes their keys.
+- The API cannot send mail, start or change campaigns, delete data or start paid lookups.
 
 ## Security
 

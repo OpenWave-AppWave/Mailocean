@@ -53,6 +53,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
+- **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
 - **Zespół**
   - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
   - Reset hasła mailem.
@@ -184,6 +185,20 @@ Przed usługą web postaw reverse proxy z TLS. Wdrożenie referencyjne działa n
 | `INSECURE_MAIL_TEST_HOSTS` | Tylko testy lokalne: pozwala wskazanemu hostowi (GreenMail) pominąć kontrolę adresu, portu i certyfikatu. Nigdy nie ustawiaj na produkcji |
 
 Dane aplikacji Microsoft i klucz MillionVerifier wpisuje się tylko w panelu.
+
+## Klucze API
+
+Klucz tworzysz w **Integracje → API**; widać go tylko raz. Każde zapytanie go zawiera:
+
+```sh
+curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/v1/leads?stage=meeting"
+```
+
+- `GET /api/v1/openapi.json` opisuje wszystkie ścieżki (bez klucza).
+- Kwoty to liczby całkowite w najmniejszej jednostce waluty (`valueMinor`), daty są w ISO i w UTC, a listy kontynuuje `nextCursor`.
+- Żeby śledzić zmiany, pytaj `GET /contacts` albo `GET /leads` z `updatedSince` ustawionym na minutę przed początkiem poprzedniej rundy i pomijaj `id` z `updatedAt`, które już masz.
+- Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego odwołują jego klucze.
+- API nie wysyła maili, nie uruchamia ani nie zmienia kampanii, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
 
 ## Bezpieczeństwo
 

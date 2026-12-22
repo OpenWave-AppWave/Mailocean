@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { requireMember } from "@/lib/session";
 import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
+import { listKeys } from "@/lib/connect/keys";
+import { withoutQueryValues } from "@/lib/db";
 import { redirectUri } from "@/lib/microsoft";
 import { listModels } from "@/lib/openai";
 import { CopyField } from "@/components/copy-field";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { ApiSection } from "./api-section";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { SmtpForm } from "./smtp-form";
@@ -22,8 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [keys, model, models, smtp, verifier, t, format] = await Promise.all([
+  const [keys, apiKeys, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
+    withoutQueryValues(listKeys()),
     aiModelStatus(),
     listModels(),
     smtpStatus(),
@@ -131,14 +135,30 @@ export default async function IntegrationsPage() {
           <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
         </div>
       </Group>
+
+      <Group
+        id="api"
+        title={t("api.title")}
+        intro={t.rich("api.intro", {
+          link: (chunks) => (
+            <a href="/api/v1/openapi.json" className="text-foreground underline decoration-text-decor underline-offset-4 hover:decoration-current">
+              {chunks}
+            </a>
+          ),
+        })}
+      >
+        <div className="surface-panel p-4">
+          <ApiSection keys={apiKeys} />
+        </div>
+      </Group>
     </div>
   );
 }
 
 // One section per purpose (UI polish after feature 025): each service sits next to the settings it unlocks.
-const GROUPS = ["ai", "leads", "deliverability", "microsoft", "mail"] as const;
+const GROUPS = ["ai", "leads", "deliverability", "microsoft", "mail", "api"] as const;
 type GroupId = (typeof GROUPS)[number];
-function Group({ id, title, intro, status, children }: { id: GroupId; title: string; intro: string; status?: ReactNode; children: ReactNode }) {
+function Group({ id, title, intro, status, children }: { id: GroupId; title: string; intro: ReactNode; status?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="grid scroll-mt-20 gap-3">
       <div className="grid gap-1">

@@ -1,0 +1,94 @@
+import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { accountEvent, apiKey, session, user } from "@/db/schema";
+import { db } from "@/lib/db";
+import { bearerKey, createApiKey, hashApiKey } from "@/lib/ocean/api-key";
+import type { Principal } from "@/lib/ocean/rest";
+import { actorIsActive, type Result } from "@/lib/team";
+
+/** Scopes a member can give a key. `replies:read` is MailOcean's own: the text people wrote back. */
+export const KEY_SCOPES = ["read", "pii:read", "replies:read"] as const;
+export const KEY_DAYS = [30, 90, 365] as const;
+const USED_EVERY_MS = 60_000;
+
+const keyInput = z.object({
+  name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u),
+  scopes: z.array(z.enum(KEY_SCOPES)).refine(
+    // Every key reads; the rest is added on top. A reply's text is personal data, so it needs both.
+    (list) => list.includes("read") && new Set(list).size === list.length && (!list.includes("replies:read") || list.includes("pii:read")),
+  ),
+  /** Null: never expires. */
+  days: z.union(KEY_DAYS.map((d) => z.literal(d))).nullable(),
+});
+export type KeyInput = z.input<typeof keyInput>;
+
+const working = (now: Date) => and(isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now)));
+
+/** Makes a key. The key itself is in this answer only. */
+export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {
+  const parsed = keyInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.some((i) => i.path[0] === "name") ? "key_name_invalid" : "invalid_key_options" };
+  const { name, scopes, days } = parsed.data;
+  const made = createApiKey("mailocean");
+  return db.transaction(async (tx) => {
+    // Locks the member's row, then looks at the session again: a password reset under way either ended this session
+    // already or waits for the lock and revokes the new key with the others.
+    if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
+    const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId)));
+    if (!open) return { ok: false, error: "unauthorized" };
+    await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
+    // What the key could do stays readable after it is revoked.
+    const detail = `${name} ••••${made.last4} (${scopes.join(", ")}; ${days ? `${days} d` : "∞"})`;
+    await tx.insert(accountEvent).values({ type: "api_key_created", actorId: memberId, detail });
+    return { ok: true, key: made.key };
+  });
+}
+
+/** Any member can revoke any key; it stops working at once. */
+export async function revokeKey(memberId: string, id: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "not_found" };
+  return db.transaction(async (tx) => {
+    if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
+    const [row] = await tx
+      .update(apiKey)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
+      .returning({ name: apiKey.name, last4: apiKey.last4, owner: sql<string | null>`(select u.name from ${user} u where u.id = "api_key"."created_by_id")` });
+    if (!row) return { ok: false, error: "not_found" };
+    await tx.insert(accountEvent).values({ type: "api_key_revoked", actorId: memberId, detail: `${row.name} ••••${row.last4}${row.owner ? ` (${row.owner})` : ""}` });
+    return { ok: true };
+  });
+}
+
+/** Keys that were not revoked, newest first (expired ones too, so a stopped integration explains itself). */
+export async function listKeys(now = new Date()) {
+  const rows = await db
+    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, last4: apiKey.last4, createdAt: apiKey.createdAt, expiresAt: apiKey.expiresAt, lastUsedAt: apiKey.lastUsedAt, createdBy: user.name })
+    .from(apiKey)
+    .leftJoin(user, eq(user.id, apiKey.createdById))
+    .where(isNull(apiKey.revokedAt))
+    .orderBy(desc(apiKey.createdAt));
+  return rows.map((r) => ({ ...r, expired: r.expiresAt !== null && r.expiresAt <= now }));
+}
+export type KeyRow = Awaited<ReturnType<typeof listKeys>>[number];
+
+/** How many keys a member made that still work. */
+export async function workingKeys(memberId: string, now = new Date()) {
+  const [row] = await db.select({ total: count() }).from(apiKey).where(and(eq(apiKey.createdById, memberId), working(now)));
+  return row.total;
+}
+
+/** The key a request carries, if it works right now: not revoked, not expired, its creator still an active member. */
+export async function authenticateKey(request: Request, now = new Date()): Promise<Principal | null> {
+  const key = bearerKey(request.headers, "mailocean");
+  if (!key) return null;
+  const [row] = await db
+    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, lastUsedAt: apiKey.lastUsedAt })
+    .from(apiKey)
+    .innerJoin(user, and(eq(user.id, apiKey.createdById), isNull(user.deactivatedAt)))
+    .where(and(eq(apiKey.hash, hashApiKey(key)), working(now)));
+  if (!row) return null;
+  // Once a minute is enough to tell a used key from a forgotten one.
+  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > USED_EVERY_MS) await db.update(apiKey).set({ lastUsedAt: now }).where(eq(apiKey.id, row.id));
+  return { id: row.id, name: row.name, scopes: row.scopes };
+}
