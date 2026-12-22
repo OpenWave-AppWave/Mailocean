@@ -96,11 +96,11 @@ export async function handoverWindowAction(leads: z.input<typeof chosen>) {
 const remoteId = z.string().min(1).max(200);
 const target = z.object({ pipelineId: remoteId, stageId: remoteId, ownerId: remoteId.nullable() });
 const confirmed = z.array(z.object({ contactId: id, replyId: id.nullable() })).min(1).max(MAX_LEADS);
-export async function sendLeadsAction(leads: z.input<typeof confirmed>, to: z.input<typeof target>) {
+export async function sendLeadsAction(connectionId: string, leads: z.input<typeof confirmed>, to: z.input<typeof target>) {
   const { user } = await requireMember();
   const [parsed, place] = [confirmed.safeParse(leads), target.safeParse(to)];
-  if (!parsed.success || !place.success) return { ok: false, error: "invalid" } as const;
-  const result = await withoutQueryValues(sendLeads(user.id, parsed.data, place.data));
+  if (!parsed.success || !place.success || !id.safeParse(connectionId).success) return { ok: false, error: "invalid" } as const;
+  const result = await withoutQueryValues(sendLeads(user.id, connectionId, parsed.data, place.data));
   return started(result);
 }
 

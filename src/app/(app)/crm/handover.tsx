@@ -198,7 +198,7 @@ function Window({ leads, title, onSent }: { leads: { contactId: string; replyId?
             <ul className="grid gap-4">
               {data.leads.map((l) => (
                 <li key={l.contactId}>
-                  <Preview content={l.content} withReply={withReply} />
+                  <Preview content={l.content} blocked={l.blocked} withReply={withReply} />
                 </li>
               ))}
             </ul>
@@ -215,6 +215,7 @@ function Window({ leads, title, onSent }: { leads: { contactId: string; replyId?
               start(async () => {
                 setError(undefined);
                 const result = await sendLeadsAction(
+                  data.connectionId,
                   data.leads.map(({ contactId, replyId }) => ({ contactId, replyId: withReply ? replyId : null })),
                   target,
                 );
@@ -232,7 +233,7 @@ function Window({ leads, title, onSent }: { leads: { contactId: string; replyId?
   );
 }
 
-function Preview({ content, withReply }: { content: HandoverWindow["leads"][number]["content"]; withReply: boolean }) {
+function Preview({ content, blocked, withReply }: Pick<HandoverWindow["leads"][number], "content" | "blocked"> & { withReply: boolean }) {
   const t = useTranslations("handover");
   const format = useFormatter();
   const { person, deal, email } = content;
@@ -247,6 +248,7 @@ function Preview({ content, withReply }: { content: HandoverWindow["leads"][numb
   ] as const;
   return (
     <div className="grid gap-3 border border-border p-3">
+      {blocked && <p className="text-warning">{t("blocked")}</p>}
       <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1">
         {rows.map(([key, value]) =>
           value === null ? null : (

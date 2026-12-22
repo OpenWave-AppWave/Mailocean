@@ -142,7 +142,7 @@ export async function ask<T extends EventType>(peer: Peer, type: T, data: EventD
 
 // The other app's own words are neither kept nor shown.
 const KNOWN: readonly string[] = [...REJECTIONS, "wrong_app", "address_not_allowed", "host_not_found", "connection_failed", "tls_error", "timeout", "too_large", "redirected", "invalid_address", "bad_reply", "unauthorized", "rate_limited", "internal"];
-const knownCode = (code: string) => (KNOWN.includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
+export const knownCode = (code: string) => (KNOWN.includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
 
 /** Notes on the card how the last exchange went, in words we know. Closes the connection when the other app did. */
 export async function noteOutcome(id: string, outcome: Outcome<EventType>): Promise<string | null> {
@@ -180,7 +180,8 @@ export async function testConnection(id: string): Promise<Result> {
 /** Ends a connection and forgets its secrets. Gives back whom to say goodbye to, when it was active. */
 async function close(id: string, actorId: string | null): Promise<{ closed: boolean; peer: Peer | null }> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"))).for("update");
+    // Not `update`: that would hold up a link being stored for a delivered lead, which waits for us in turn.
+    const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"))).for("no key update");
     if (!row) return { closed: false, peer: null };
     await tx.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null, closedAt: new Date() }).where(eq(appConnection.id, id));
     // What still waited has nowhere to go; a new pairing does not send it either.

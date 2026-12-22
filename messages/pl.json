@@ -2479,7 +2479,7 @@
     "owner": "Opiekun w Hydrophone",
     "noOwner": "bez opiekuna",
     "errors": {
-      "not_connected": "Hydrophone nie jest połączony.",
+      "not_connected": "Hydrophone nie jest połączony albo połączono inny. Otwórz okno ponownie.",
       "already_sending": "Ten lead jest już w drodze.",
       "lead_gone": "Ten kontakt nie jest już leadem albo nie ma już tej odpowiedzi.",
       "erased_here": "Dane tej osoby usunięto w Hydrophone. Nic tam nie utworzono.",
@@ -2497,7 +2497,10 @@
       "internal": "Coś poszło nie tak. Spróbujemy ponownie sami.",
       "not_found": "Nie ma czego ponowić.",
       "too_large": "Tego leada nie da się wysłać: danych jest za dużo.",
-      "rate_limited": "Za dużo prób naraz. Poczekaj minutę."
-    }
+      "rate_limited": "Za dużo prób naraz. Poczekaj minutę.",
+      "changed": "Dane leada zmieniły się między próbami. Kliknij „Spróbuj ponownie”, a wyjdą aktualne.",
+      "blocked_since": "Ta osoba trafiła na listę blokad, zanim lead wyszedł."
+    },
+    "blocked": "Ta osoba jest na liście blokad MailOcean."
   }
 }

@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, reply, user } from "@/db/schema";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, reply, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { cut, type EventData, type EventResult, sameOrigin, toMinor } from "@/lib/ocean/contract";
-import type { Result } from "@/lib/team";
+import { isFreeMailDomain } from "@/lib/reply-parse";
+import { isUniqueViolation, type Result } from "@/lib/team";
 import { ask, noteOutcome, openConnection, peerOf } from "./connections";
 import type { Sender } from "./outbox";
 import { client } from "./peer";
@@ -13,9 +14,9 @@ export type Target = NonNullable<ConnectionSettings["target"]>;
 export type Handed = { contactId: string; /** The reply the member saw in the window; null: none. */ replyId: string | null };
 type Content = Omit<EventData<"record.send">, "target">;
 
-/** One line, shortened at a space (K15). */
+/** One line without invisible characters, shortened at a space (K15). */
 function line(value: string | null, max: number): string | null {
-  const text = value?.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+  const text = value?.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
   if (!text) return null;
   if (text.length <= max) return text;
   const short = cut(text, max);
@@ -33,13 +34,14 @@ async function contentOf({ contactId, replyId }: Handed): Promise<Content | null
   if (!person || (replyId && !mail)) return null;
   const name = line([person.firstName, person.lastName].filter(Boolean).join(" "), 200);
   const company = line(person.company, 200);
+  const domain = person.email.slice(person.email.lastIndexOf("@") + 1);
   const amountMinor = person.leadValue === null ? null : toMinor(String(person.leadValue), "PLN");
   return {
     ref: { type: "contact", id: person.id },
     url: new URL(`/contacts/${person.id}`, process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href,
     person: { name, email: person.email, phone: line(person.phone, 200), company, title: line(person.title, 200) },
-    // Never from the mail's subject: a stranger wrote that.
-    deal: { title: company ?? name ?? person.email.slice(0, 200), amountMinor, currency: amountMinor === null ? null : "PLN" },
+    // Never from the mail's subject, which a stranger wrote, and never the address, which would outlive an erasure (K25).
+    deal: { title: company ?? name ?? (isFreeMailDomain(domain) ? "Lead z MailOcean" : `Lead: ${domain}`), amountMinor, currency: amountMinor === null ? null : "PLN" },
     attribution: null,
     answers: [],
     email: mail
@@ -60,29 +62,44 @@ export const recordSend: Sender<"record.send"> = {
   async content(row) {
     const { target, replyId } = row.params as { target: Target; replyId: string | null };
     const content = await contentOf({ contactId: row.subjectId, replyId });
-    return content ? { ok: true, data: { ...content, target } } : { ok: false, code: "lead_gone" };
+    if (!content) return { ok: false, code: "lead_gone" };
+    // Asked for no more contact after the member confirmed, while the event waited.
+    if (await blocked([row.subjectId], row.occurredAt).then((ids) => ids.size)) return { ok: false, code: "blocked_since" };
+    return { ok: true, data: { ...content, target } };
   },
+  keep: ({ person, deal, created }) => ({ person: person.id, deal: deal.id, created }),
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
+    // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
+    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("key share");
     for (const type of ["person", "deal"] as const) {
       const { id, url } = result[type];
-      const link = { localType: "contact", localId: row.subjectId, url: leadsThere(url, baseUrl) ? url : null };
+      const link = { localType: "contact", localId: row.subjectId, url: still && leadsThere(url, baseUrl) ? url : null, erasedAt: still ? null : new Date() };
       await tx.insert(externalRef).values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: link, setWhere: isNull(externalRef.erasedAt) });
     }
-    // Erased here while it was on its way: only the ids stay, so that nothing brings the person back.
-    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("key share");
-    if (!still) await tx.update(externalRef).set({ erasedAt: new Date(), url: null }).where(and(eq(externalRef.connectionId, row.connectionId), eq(externalRef.localId, row.subjectId)));
   },
 };
+/** Which of these contacts are on the blocklist, by address or domain; `since`: only through a block made after that. */
+async function blocked(contactIds: string[], since?: Date): Promise<Set<string>> {
+  if (!contactIds.length) return new Set();
+  const rows = await db
+    .selectDistinct({ id: contact.id })
+    .from(contact)
+    .innerJoin(suppression, or(and(eq(suppression.kind, "email"), eq(suppression.value, contact.email)), and(eq(suppression.kind, "domain"), eq(suppression.value, sql`split_part(${contact.email}, '@', 2)`))))
+    .where(and(inArray(contact.id, contactIds), since && gt(suppression.createdAt, since)));
+  return new Set(rows.map((r) => r.id));
+}
 /** Members click these links: only to the app itself. In a test of two local apps the browser knows it as localhost. */
 const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) || (Boolean(client.testHosts?.length) && URL.canParse(url) && new URL(url).hostname === "localhost");
 
 // ---- The window
 
 export type HandoverWindow = {
+  /** The confirmation is for this Hydrophone and no other. */
+  connectionId: string;
   pipelines: { id: string; name: string; stages: { id: string; name: string }[] }[];
   members: { id: string; name: string }[];
   target: Target | null;
-  leads: { contactId: string; replyId: string | null; content: Content }[];
+  leads: { contactId: string; replyId: string | null; content: Content; /** On the blocklist: MailOcean no longer writes to them. */ blocked: boolean }[];
   /** Chosen, but no lead any more. */
   gone: number;
 };
@@ -104,7 +121,8 @@ export async function handoverWindow(memberId: string, leads: { contactId: strin
     .orderBy(reply.contactId, desc(reply.receivedAt));
   const chosen = leads.map(({ contactId, replyId }) => ({ contactId, replyId: replyId ?? newest.find((r) => r.contactId === contactId)?.id ?? null }));
   const contents = await Promise.all(chosen.map(async (lead) => ({ ...lead, content: await contentOf(lead) })));
-  const shown = contents.flatMap(({ content, ...lead }) => (content ? [{ ...lead, content }] : []));
+  const refused = await blocked(leads.map((l) => l.contactId));
+  const shown = contents.flatMap(({ content, ...lead }) => (content ? [{ ...lead, content, blocked: refused.has(lead.contactId) }] : []));
   // The saved place, while it is still there; else the first stage. The owner: the same person there, if there is one.
   const saved = connection.settings.target;
   const there = pipelines.find((p) => p.id === saved?.pipelineId && p.stages.some((st) => st.id === saved.stageId));
@@ -112,13 +130,13 @@ export async function handoverWindow(memberId: string, leads: { contactId: strin
   const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, memberId));
   const owner = members.find((m) => m.id === saved?.ownerId) ?? members.find((m) => m.email.toLowerCase() === me?.email.toLowerCase());
   const place = there && saved ? { pipelineId: saved.pipelineId, stageId: saved.stageId } : first && { pipelineId: first.id, stageId: first.stages[0].id };
-  return { ok: true, pipelines, members: members.map(({ id, name }) => ({ id, name })), target: place ? { ...place, ownerId: owner?.id ?? null } : null, leads: shown, gone: leads.length - shown.length };
+  return { ok: true, connectionId: connection.id, pipelines, members: members.map(({ id, name }) => ({ id, name })), target: place ? { ...place, ownerId: owner?.id ?? null } : null, leads: shown, gone: leads.length - shown.length };
 }
 
-/** Queues the confirmed leads. One that is on its way already is left alone. */
-export async function sendLeads(memberId: string, leads: Handed[], target: Target): Promise<Result<{ ids: string[] }>> {
+/** Queues the confirmed leads for the Hydrophone the member saw. One that is on its way already is left alone. */
+export async function sendLeads(memberId: string, connectionId: string, leads: Handed[], target: Target): Promise<Result<{ ids: string[] }>> {
   const connection = await openConnection("hydrophone");
-  if (!connection) return { ok: false, error: "not_connected" };
+  if (connection?.id !== connectionId) return { ok: false, error: "not_connected" };
   return db.transaction(async (tx) => {
     // Held until the end: a connection that is being closed takes these along or stops them.
     const [open] = await tx.select({ state: appConnection.state }).from(appConnection).where(eq(appConnection.id, connection.id)).for("share");
@@ -128,6 +146,8 @@ export async function sendLeads(memberId: string, leads: Handed[], target: Targe
     const replyIds = leads.flatMap((l) => (l.replyId ? [l.replyId] : []));
     const replies = replyIds.length ? await tx.select({ id: reply.id, contactId: reply.contactId }).from(reply).where(inArray(reply.id, replyIds)) : [];
     const fit = leads.filter((l) => alive.has(l.contactId) && (!l.replyId || replies.some((r) => r.id === l.replyId && r.contactId === l.contactId)));
+    // In one order, so that two members sending the same leads cannot wait for each other.
+    fit.sort((a, b) => a.contactId.localeCompare(b.contactId));
     if (!fit.length) return { ok: false, error: "lead_gone" };
     const now = new Date();
     const rows = await tx
@@ -147,13 +167,19 @@ export async function retryHandover(memberId: string, contactId: string): Promis
   if (!last || last.state === "delivered") return { ok: false, error: "not_found" };
   if (last.state === "pending") return { ok: false, error: "already_sending" };
   const { target, replyId } = last.params as { target: Target; replyId: string | null };
-  if (last.state === "rejected") return sendLeads(memberId, [{ contactId, replyId }], target);
-  const [again] = await db
-    .update(oceanOutbox)
-    .set({ state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
-    .where(and(eq(oceanOutbox.id, last.id), eq(oceanOutbox.state, "dead")))
-    .returning({ id: oceanOutbox.id });
-  return again ? { ok: true, ids: [again.id] } : { ok: false, error: "already_sending" };
+  if (last.state === "rejected") return sendLeads(memberId, connection.id, [{ contactId, replyId }], target);
+  try {
+    const [again] = await db
+      .update(oceanOutbox)
+      .set({ state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
+      .where(and(eq(oceanOutbox.id, last.id), eq(oceanOutbox.state, "dead")))
+      .returning({ id: oceanOutbox.id });
+    return again ? { ok: true, ids: [again.id] } : { ok: false, error: "already_sending" };
+  } catch (error) {
+    // Another member has just sent the lead anew.
+    if (isUniqueViolation(error)) return { ok: false, error: "already_sending" };
+    throw error;
+  }
 }
 
 // ---- What a lead shows

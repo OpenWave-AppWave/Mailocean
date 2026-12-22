@@ -5,7 +5,9 @@ import { db, type Tx } from "@/lib/db";
 import { postEvent } from "@/lib/ocean/client";
 import { buildEvent, type EventData, type EventResult, type EventType } from "@/lib/ocean/contract";
 import { classify, LEASE_MS, nextAttemptAt, type Outcome } from "@/lib/ocean/delivery";
-import { noteOutcome, peerOf } from "./connections";
+import { fingerprint } from "@/lib/ocean/signature";
+import { derivedKeys } from "@/lib/secrets";
+import { knownCode, noteOutcome, peerOf } from "./connections";
 import { client } from "./peer";
 
 // Events on their way to another app: written with their cause, sent at once and, if that fails, again by the worker every
@@ -16,6 +18,8 @@ export type OutboxRow = typeof oceanOutbox.$inferSelect;
 export type Sender<T extends EventType> = {
   /** `code`: there is nothing to send any more, for example because the person was erased. */
   content: (row: OutboxRow) => Promise<{ ok: true; data: EventData<T> } | { ok: false; code: string }>;
+  /** The part of the answer worth keeping: never links or anything about a person. */
+  keep?: (result: EventResult<T>) => unknown;
   delivered?: (tx: Tx, row: OutboxRow, baseUrl: string, result: EventResult<T>) => Promise<unknown>;
 };
 export type Senders = { [T in EventType]?: Sender<T> };
@@ -41,6 +45,9 @@ async function claim(ids?: string[]): Promise<OutboxRow[]> {
     .returning();
 }
 
+/** The event while nobody else took it: after the lease another process may have sent and settled it. */
+const ours = (row: OutboxRow) => and(eq(oceanOutbox.id, row.id), eq(oceanOutbox.state, "pending"), row.leaseToken ? eq(oceanOutbox.leaseToken, row.leaseToken) : sql`false`);
+
 async function send<T extends EventType>(row: OutboxRow, type: T, sender: Sender<T>): Promise<void> {
   const [connection] = await db.select().from(appConnection).where(eq(appConnection.id, row.connectionId));
   const finish = async (outcome: Outcome<T> | { kind: "rejected"; code: string }) => {
@@ -48,18 +55,17 @@ async function send<T extends EventType>(row: OutboxRow, type: T, sender: Sender
     const next = outcome.kind === "retry" ? nextAttemptAt(row.attempts, now, outcome.retryAfterS) : null;
     const change =
       outcome.kind === "delivered"
-        ? { state: "delivered" as const, result: outcome.result, errorCode: null, finishedAt: now }
+        ? { state: "delivered" as const, result: sender.keep?.(outcome.result) ?? null, errorCode: null, finishedAt: now }
         : outcome.kind === "rejected"
           ? { state: "rejected" as const, errorCode: outcome.code, finishedAt: now }
           : next && outcome.kind === "retry"
-            ? { nextAttemptAt: next, errorCode: outcome.code }
-            : { state: "dead" as const, errorCode: outcome.kind === "retry" ? outcome.code : "closed", finishedAt: now };
+            ? { nextAttemptAt: next, errorCode: knownCode(outcome.code) }
+            : { state: "dead" as const, errorCode: outcome.kind === "retry" ? knownCode(outcome.code) : "closed", finishedAt: now };
     await db.transaction(async (tx) => {
-      // Only while the event is still ours: after the lease another process may have sent and settled it.
       const [mine] = await tx
         .update(oceanOutbox)
         .set({ ...change, leaseUntil: null, leaseToken: null })
-        .where(and(eq(oceanOutbox.id, row.id), eq(oceanOutbox.state, "pending"), row.leaseToken ? eq(oceanOutbox.leaseToken, row.leaseToken) : sql`false`))
+        .where(ours(row))
         .returning({ id: oceanOutbox.id });
       if (mine && outcome.kind === "delivered") await sender.delivered?.(tx, row, connection.baseUrl, outcome.result);
     });
@@ -76,6 +82,13 @@ async function send<T extends EventType>(row: OutboxRow, type: T, sender: Sender
   async function attempt() {
     const content = await sender.content(row);
     if (!content.ok) return finish({ kind: "rejected", code: content.code });
+    // Under one id always the same content: an earlier attempt may have arrived, and the other app knows it by its content.
+    const prints = derivedKeys("ocean_outbox").map((key) => fingerprint(key, content.data));
+    const before = row.params.print;
+    if (before === undefined) {
+      const [mine] = await db.update(oceanOutbox).set({ params: { ...row.params, print: prints[0] } }).where(ours(row)).returning({ id: oceanOutbox.id });
+      if (!mine) return;
+    } else if (!prints.some((print) => print === before)) return finish({ kind: "rejected", code: "changed" });
     const [actor] = row.actorId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, row.actorId)) : [];
     const event = buildEvent({ id: row.id, type, origin: "mailocean", actor: actor ? { name: actor.name.slice(0, 200), email: actor.email } : null, occurredAt: row.occurredAt, data: content.data });
     if (!event.ok) return finish({ kind: "rejected", code: event.error });
