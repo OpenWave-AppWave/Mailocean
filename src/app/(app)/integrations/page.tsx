@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { ApiSection } from "./api-section";
 import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
+import { McpSection } from "./mcp-section";
 import { SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
 import { verifierError } from "@/lib/verification";
@@ -149,6 +150,9 @@ export default async function IntegrationsPage() {
       >
         <div className="surface-panel p-4">
           <ApiSection keys={apiKeys} />
+        </div>
+        <div className="surface-panel grid gap-5 p-4">
+          <McpSection address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />
         </div>
       </Group>
     </div>

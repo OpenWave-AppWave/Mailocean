@@ -45,7 +45,7 @@ const position = z.object({
   id: z.uuid(),
 });
 /** Reads one page after the cursor; one row more than asked says whether another page follows. */
-async function page<Row extends { id: string; position: string }, View>(query: { cursor?: string; limit: number }, read: (after: Position | null, limit: number) => PromiseLike<Row[]>, view: (row: Row) => View) {
+export async function page<Row extends { id: string; position: string }, View>(query: { cursor?: string; limit: number }, read: (after: Position | null, limit: number) => PromiseLike<Row[]>, view: (row: Row) => View) {
   const from = query.cursor ? decodeCursor(query.cursor, position) : null;
   if (query.cursor && !from) return { ok: false, status: 400, code: "invalid_cursor", message: "This cursor is not valid" } as const;
   const rows = await read(from, query.limit + 1);
@@ -80,7 +80,7 @@ const personFields = {
   currency: z.string().nullable(),
   owner: member,
 };
-const personView = (p: PersonRow) => ({
+export const personView = (p: PersonRow) => ({
   ...p,
   version: iso(p.updatedAt),
   createdAt: iso(p.createdAt),
@@ -107,7 +107,7 @@ const replyFields = {
   /** Written by AI from the reply. */
   summary: personal,
 };
-const replyView = <Row extends { campaignId: string | null; campaignName: string | null; receivedAt: Date }>(r: Row) => ({
+export const replyView = <Row extends { campaignId: string | null; campaignName: string | null; receivedAt: Date }>(r: Row) => ({
   ...r,
   receivedAt: iso(r.receivedAt),
   campaign: r.campaignId ? { id: r.campaignId, name: r.campaignName } : null,
@@ -117,7 +117,7 @@ const replyView = <Row extends { campaignId: string | null; campaignName: string
 
 const TIMELINE = ["sent", "answer", "reply", "auto_reply", "bounce", "note", "task", "task_done", "stage", "value", "owner"] as const;
 
-const routes = [
+export const readRoutes = [
   defineRoute({
     method: "GET",
     path: "/contacts",
@@ -284,7 +284,7 @@ export const api = createApi({
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
   // Writes take their turn themselves, after waiting for DNS.
-  routes: [...routes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
+  routes: [...readRoutes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => {
     if (!allow(`api:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`api:${id}`) };

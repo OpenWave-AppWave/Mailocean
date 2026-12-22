@@ -886,18 +886,51 @@ export const appSetting = pgTable(
 // ---- API (ocean-connect)
 
 /** A key for `/api/v1`: only its SHA-256 is stored. A key whose creator is gone or deactivated does not work. */
-export const apiKey = pgTable("api_key", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  scopes: text("scopes").array().notNull(),
-  hash: text("hash").notNull().unique(),
-  last4: text("last4").notNull(),
-  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  expiresAt: timestamp("expires_at"),
-  lastUsedAt: timestamp("last_used_at"),
-  revokedAt: timestamp("revoked_at"),
-});
+export const apiKey = pgTable(
+  "api_key",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    scopes: text("scopes").array().notNull(),
+    hash: text("hash").notNull().unique(),
+    last4: text("last4").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    expiresAt: timestamp("expires_at"),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  // For the API or for an AI assistant, never both (`isKeyFor`): with an API key an assistant would see real data.
+  (table) => [check("api_key_kind_check", sql`(${table.scopes} @> '{mcp}' and ${table.scopes} <@ '{mcp,write}') or (${table.scopes} @> '{read}' and ${table.scopes} <@ '{read,pii:read,replies:read,write}')`)],
+);
+
+/**
+ * A person's value as AI assistants see it: a random token like [OSOBA_7F3K2Q]. The same value (by its fingerprint)
+ * keeps its token; the value itself is encrypted (AAD `pii_token:<token>:value`).
+ */
+export const piiToken = pgTable(
+  "pii_token",
+  {
+    token: text("token").primaryKey(),
+    kind: text("kind").notNull(),
+    valueHmac: text("value_hmac").notNull(),
+    valueEnc: text("value_enc").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("pii_token_value_idx").on(table.kind, table.valueHmac), index("pii_token_hmac_idx").on(table.valueHmac)],
+);
+
+/** Whose data a token stands for (a contact's id): erasing the contact deletes its tokens. */
+export const piiTokenRef = pgTable(
+  "pii_token_ref",
+  {
+    token: text("token")
+      .notNull()
+      .references(() => piiToken.token, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.token, table.subject] }), index("pii_token_ref_subject_idx").on(table.subject)],
+);
 
 /**
  * What already arrived, so that it applies once: a request with an Idempotency-Key (`sourceId` the API key) and, later,

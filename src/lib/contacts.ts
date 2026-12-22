@@ -4,6 +4,7 @@ import { campaignContact, contact, contactImport, contactList, contactListMember
 import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
+import { deleteTokensOf } from "@/lib/connect/tokens";
 import { checkDomains } from "@/lib/email-check";
 import { cityOf, targetsOf } from "@/lib/enrichment";
 import { startOfDay } from "@/lib/time";
@@ -527,7 +528,9 @@ export async function updateContact(
 export async function deleteContacts(actorId: string, ids: string[], block: boolean, on: Executor = db) {
   if (ids.length === 0) return 0;
   return on.transaction(async (tx) => {
-    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ email: contact.email });
+    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });
+    // What AI assistants know the person by stands for no one from now on.
+    if (deleted.length) await deleteTokensOf(tx, deleted);
     if (block && deleted.length) {
       await tx
         .insert(suppression)

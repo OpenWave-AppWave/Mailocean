@@ -54,6 +54,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **API**: other tools read contacts, leads, campaigns, results and replies with a key, and can add contacts and work on leads. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.
+- **AI assistants (MCP)**: Claude and others can read the same things, with tokens in place of personal data.
 - **Team**
   - No public sign-up: members join through invite links.
   - Password reset by email.
@@ -188,7 +189,7 @@ The Microsoft app credentials and the MillionVerifier key are entered only in th
 
 ## API keys
 
-Create a key in **Integrations → API**; it is shown once. Every request carries it:
+Create a key in **Integrations → API and MCP**; it is shown once. Every request carries it:
 
 ```sh
 curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/v1/leads?stage=meeting"
@@ -201,6 +202,14 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - `POST /contacts` adds a contact or fills the empty fields of the one with that address. It joins no list and no campaign: a member decides who gets mail.
 - A key can make 120 requests a minute. Deactivating a member, resetting their password by email or giving them a temporary one revokes their keys.
 - The API cannot send mail, fill lists, start or change campaigns, lift blocks, delete data or start paid lookups.
+
+## AI assistants (MCP)
+
+`POST /api/mcp` lets an assistant such as Claude read contacts, leads, campaigns, results and replies. Make a key **for an AI assistant** in **Integrations → API and MCP**; the page shows the server address and the command for Claude Code. Such a key opens only this server, and an API key does not open it.
+
+- Names, emails, phones, addresses, websites, own fields and the names of members and mailboxes reach the assistant as tokens like `[OSOBA_7F3K2Q]`. A member turns them back under **Decode tokens**. Deleting a contact deletes its tokens.
+- A name of someone the app does not know, written into a note, a subject or a reply, may get through.
+- Never give an API key to an assistant: with it, the assistant can see real data.
 
 ## Security
 

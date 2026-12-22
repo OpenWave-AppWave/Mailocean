@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 // No way from the API, MCP or a connected app to sending mail, campaign changes, erasure, unblocking, paid work, settings,
 // members or secrets. Everything these folders take from the app is listed here by name.
 const ALLOWED: Record<string, string[]> = {
-  "@/db/schema": ["accountEvent", "apiKey", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oceanInbox", "product", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
+  "@/db/schema": ["piiToken", "piiTokenRef", "mailbox", "accountEvent", "apiKey", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oceanInbox", "product", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
   "@/lib/db": ["db", "withoutQueryValues"],
   "@/lib/team": ["actorIsActive"],
   "@/lib/rate-limit": ["allow", "secondsLeft"],
@@ -12,14 +12,15 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
   "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "todayIn"],
   "@/lib/email-check": ["checkDomains"],
-  "@/lib/secrets": ["derivedKeys"],
+  "@/lib/reply-parse": ["isFreeMailDomain"],
+  "@/lib/secrets": ["decryptSecret", "derivedKeys", "encryptSecret"],
   "@/lib/sending": ["campaignStats"],
   "@/lib/stats": ["campaignTable", "statsRange"],
 };
 const OWN = /^(\.\.?\/|@\/lib\/ocean\/|@\/lib\/connect\/|zod$|drizzle-orm|node:crypto$)/;
 
 it("the API reaches only the listed functions", () => {
-  const files = globSync(["src/lib/connect/**/*.ts", "src/app/api/v1/**/*.ts"]).filter((f) => !f.endsWith(".test.ts"));
+  const files = globSync(["src/lib/connect/**/*.ts", "src/app/api/v1/**/*.ts", "src/app/api/mcp/**/*.ts"]).filter((f) => !f.endsWith(".test.ts"));
   expect(files.length).toBeGreaterThan(3);
   const unexpected: string[] = [];
   for (const file of files) {

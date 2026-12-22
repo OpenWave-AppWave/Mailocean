@@ -54,6 +54,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
 - **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza, mogą też dodawać kontakty i pracować na leadach. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
+- **Asystenci AI (MCP)**: Claude i inni czytają to samo, a dane osobowe zastępują tokeny.
 - **Zespół**
   - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
   - Reset hasła mailem.
@@ -188,7 +189,7 @@ Dane aplikacji Microsoft i klucz MillionVerifier wpisuje się tylko w panelu.
 
 ## Klucze API
 
-Klucz tworzysz w **Integracje → API**; widać go tylko raz. Każde zapytanie go zawiera:
+Klucz tworzysz w **Integracje → API i MCP**; widać go tylko raz. Każde zapytanie go zawiera:
 
 ```sh
 curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/v1/leads?stage=meeting"
@@ -201,6 +202,14 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - `POST /contacts` dodaje kontakt albo uzupełnia puste pola tego z podanym adresem. Kontakt nie trafia na żadną listę ani do kampanii: o wysyłce decyduje członek zespołu.
 - Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego odwołują jego klucze.
 - API nie wysyła maili, nie zapisuje na listy, nie uruchamia ani nie zmienia kampanii, nie zdejmuje blokad, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
+
+## Asystenci AI (MCP)
+
+`POST /api/mcp` pozwala asystentowi, na przykład Claude, czytać kontakty, leady, kampanie, wyniki i odpowiedzi. Utwórz klucz **dla asystenta AI** w **Integracje → API i MCP**; strona pokazuje adres serwera i polecenie dla Claude Code. Taki klucz otwiera tylko ten serwer, a klucz API go nie otwiera.
+
+- Imiona i nazwiska, e-maile, telefony, adresy, strony, pola własne oraz nazwy członków zespołu i skrzynek trafiają do asystenta jako tokeny, na przykład `[OSOBA_7F3K2Q]`. Członek zespołu odczytuje je w **Odkoduj tokeny**. Usunięcie kontaktu usuwa jego tokeny.
+- Nazwisko osoby, której aplikacja nie zna, wpisane w notatkę, temat albo odpowiedź, może się przedostać.
+- Nigdy nie dawaj asystentowi klucza API: z nim może zobaczyć prawdziwe dane.
 
 ## Bezpieczeństwo
 
