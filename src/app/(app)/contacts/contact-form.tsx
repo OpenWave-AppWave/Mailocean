@@ -2,7 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { runLong } from "@/lib/run-long";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useErrorText } from "@/lib/error-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -35,9 +35,10 @@ const ZONE_KEY = "timezone";
 export function ContactForm({ contactId, initial, lists, timeZones }: { contactId: string | null; initial: Values; lists: { id: string; name: string }[]; timeZones?: string[] }) {
   const t = useTranslations();
   const errorText = useErrorText("contacts");
+  const format = useFormatter();
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [message, setMessage] = useState<{ error?: string; success?: string; existingId?: string }>({});
+  const [message, setMessage] = useState<{ error?: string; success?: string; existingId?: string; blockedBy?: string }>({});
   const [pending, setPending] = useState(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -46,6 +47,11 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
     setMessage({});
     const result = await runLong("saveContact", contactId, values);
     setPending(false);
+    if (!result.ok && "block" in result) {
+      const { kind, value, by, reason, at } = result.block;
+      const date = format.dateTime(new Date(at), { dateStyle: "medium" });
+      return setMessage({ error: t(`contacts.blockedBy.${reason}`, { kind, value, name: by ?? "", date }), blockedBy: value });
+    }
     if (!result.ok) {
       return setMessage({ error: errorText(result.error), existingId: "existingId" in result ? String(result.existingId) : undefined });
     }
@@ -142,6 +148,11 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
         {message.existingId && (
           <Link href={`/contacts/${message.existingId}`} className="text-sm underline underline-offset-2">
             {t("contacts.openExisting")}
+          </Link>
+        )}
+        {message.blockedBy && (
+          <Link href={`/contacts/blocklist?q=${encodeURIComponent(message.blockedBy)}`} className="text-sm underline underline-offset-2">
+            {t("contacts.openBlocklist")}
           </Link>
         )}
       </div>

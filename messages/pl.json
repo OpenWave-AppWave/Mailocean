@@ -691,6 +691,12 @@
     "deleteBody": "Dane kontaktu i jego przypisania do list zostaną trwale usunięte.",
     "alsoBlock": "Dodaj też adres do listy blokad, aby kolejny import go pominął",
     "openExisting": "Otwórz istniejący kontakt",
+    "openBlocklist": "Otwórz listę blokad",
+    "blockedBy": {
+      "member": "{kind, select, domain {Cała domena {value} jest} other {Adres {value} jest}} na liście blokad, więc kontakt nie został dodany. Blokadę dodał(a) {name} ({date}).",
+      "reply": "Adres {value} jest na liście blokad, więc kontakt nie został dodany. Ta osoba poprosiła w odpowiedzi o wypisanie ({date}).",
+      "unsubscribed": "Adres {value} jest na liście blokad, więc kontakt nie został dodany. Ta osoba wypisała się z wiadomości ({date})."
+    },
     "customFields": "Pola własne",
     "customFieldsHelp": "Dodatkowe dane, np. miasto lub branża. Posłużą jako zmienne w treści kampanii.",
     "customKey": "Nazwa pola {n}",

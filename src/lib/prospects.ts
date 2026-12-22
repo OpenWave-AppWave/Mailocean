@@ -52,6 +52,7 @@ async function save(actorId: string, listId: string, email: string, fields: Omit
     }
     return void summary.existing++;
   }
+  if (created.error === "blocked") return void summary.blocked++;
   summary.failed++;
 }
 

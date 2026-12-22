@@ -21,6 +21,7 @@ import {
   renameList,
   searchContacts,
   startImport,
+  updateContact,
 } from "@/lib/contacts";
 import { createMember } from "@/lib/team";
 
@@ -162,6 +163,28 @@ describe("contacts", () => {
     const [entry] = await db.select().from(suppression).where(eq(suppression.value, d));
     await removeSuppression(entry.id);
     expect((await searchContacts({ listId: list.id, status: "valid" }, actor)).total).toBe(1);
+  });
+
+  it("refuses a blocked address and says who or what blocked it", async () => {
+    const d = `${tag()}.example`;
+    const add = (email: string) => createContact(actor, { email }, fakeCheck);
+    await addSuppressions(actor, [{ kind: "domain", value: d }]);
+    expect(await add(`Jan@${d}`)).toMatchObject({ ok: false, error: "blocked", block: { kind: "domain", value: d, reason: "member", by: expect.any(String) } });
+    await db.insert(suppression).values({ kind: "email", value: `jan@${d}` });
+    expect(await add(`jan@${d}`)).toMatchObject({ error: "blocked", block: { kind: "email", value: `jan@${d}`, reason: "unsubscribed", by: null } });
+    expect(await add(`jan@sub.${d}`)).toMatchObject({ ok: true });
+  });
+
+  it("forgets the verification of an address that was changed, and only then", async () => {
+    const d = `${tag()}.example`;
+    const created = await createContact(actor, { email: `stary@${d}` }, fakeCheck);
+    if (!created.ok) throw new Error(created.error);
+    await db.update(contact).set({ verification: "ok", verifiedAt: new Date() }).where(eq(contact.id, created.id));
+    const verification = async () => (await db.select({ v: contact.verification, at: contact.verifiedAt }).from(contact).where(eq(contact.id, created.id)))[0];
+    await updateContact(created.id, { email: `STARY@${d}`, firstName: "Jan", listIds: [] }, fakeCheck);
+    expect(await verification()).toEqual({ v: "ok", at: expect.any(Date) });
+    await updateContact(created.id, { email: `nowy@${d}`, listIds: [] }, fakeCheck);
+    expect(await verification()).toEqual({ v: null, at: null });
   });
 
   it("erases contacts and optionally blocks their addresses", async () => {

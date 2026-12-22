@@ -73,7 +73,10 @@ export async function finishImportAction(importId: string) {
   return result;
 }
 
-export async function saveContactAction(contactId: string | null, input: ContactInput) {
+type Saved = Awaited<ReturnType<typeof createContact>> | Awaited<ReturnType<typeof updateContact>>;
+
+// Declared, because inference folds the refusals with details (`blocked`, `already_exists`) into a plain error.
+export async function saveContactAction(contactId: string | null, input: ContactInput): Promise<Saved> {
   const { user } = await requireMember();
   const parsed = contactInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_contact" } as const;

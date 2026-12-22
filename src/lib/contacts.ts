@@ -386,6 +386,22 @@ const columns = (input: ContactFields) => ({
   customFields: input.custom ?? {},
 });
 
+export type Block = { kind: "email" | "domain"; value: string; at: Date; by: string | null; reason: "member" | "reply" | "unsubscribed" };
+
+/** The blocklist entry that covers an address, with who or what added it; the address's own entry before its domain's. */
+async function blockOf(email: string, on: Executor): Promise<Block | undefined> {
+  const [row] = await on
+    .select({ kind: suppression.kind, value: suppression.value, at: suppression.createdAt, by: user.name, replyId: suppression.replyId })
+    .from(suppression)
+    .leftJoin(user, eq(user.id, suppression.createdById))
+    .where(or(and(eq(suppression.kind, "email"), eq(suppression.value, email)), and(eq(suppression.kind, "domain"), eq(suppression.value, domainOf(email)))))
+    .orderBy(desc(suppression.kind))
+    .limit(1);
+  if (!row) return undefined;
+  const { replyId, ...block } = row;
+  return { ...block, reason: block.by ? "member" : replyId ? "reply" : "unsubscribed" };
+}
+
 async function statusFor(email: string, check: DomainCheck) {
   const valid = (await check([domainOf(email)])).get(domainOf(email));
   return valid === false ? ("invalid" as const) : ("valid" as const);
@@ -396,15 +412,18 @@ async function existingId(email: string, on: Executor = db) {
   return row?.id;
 }
 
+/** Adds one contact; refused for an address that is already saved or on the blocklist. */
 export async function createContact(
   actorId: string,
   input: ContactFields & { listIds?: string[] },
   check: DomainCheck = checkDomains,
   on: Executor = db,
-): Promise<Result<{ id: string }> | { ok: false; error: "already_exists"; existingId: string }> {
+): Promise<Result<{ id: string }> | { ok: false; error: "already_exists"; existingId: string } | { ok: false; error: "blocked"; block: Block }> {
   const duplicate = await existingId(input.email, on);
   if (duplicate) return { ok: false, error: "already_exists", existingId: duplicate };
   const values = columns(input);
+  const block = await blockOf(values.email, on);
+  if (block) return { ok: false, error: "blocked", block };
   // Looked up first: a transaction must not wait for DNS.
   const emailStatus = await statusFor(values.email, check);
   try {
@@ -436,7 +455,14 @@ export async function updateContact(
     const found = await db.transaction(async (tx) => {
       const [row] = await tx
         .update(contact)
-        .set({ ...values, emailStatus, updatedAt: new Date() })
+        .set({
+          ...values,
+          emailStatus,
+          // The verification service checked the old address, not a new one.
+          verification: sql`case when ${contact.email} = ${values.email} then ${contact.verification} end`,
+          verifiedAt: sql`case when ${contact.email} = ${values.email} then ${contact.verifiedAt} end`,
+          updatedAt: new Date(),
+        })
         .where(eq(contact.id, id))
         .returning({ id: contact.id });
       if (!row) return false;
