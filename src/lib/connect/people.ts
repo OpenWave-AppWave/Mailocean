@@ -18,14 +18,23 @@ const NUMBER_FIELD = /^(?:source_date|company_size|employees|size|rating|reviews
 /** A place, an industry or a number. A street with a number or a profile in such a field is personal all the same. */
 const isPlain = (key: string, value: string) => (PLACE_FIELD.test(key) && !/[\d/@]/.test(value)) || (NUMBER_FIELD.test(key) && /^[\d\s.,+<>–-]{1,30}$/.test(value));
 
-const SHARED_SITE = /^(?:[a-z]{2,3}\.)?(?:linkedin|facebook|fb|instagram|x|twitter|tiktok|youtube|google|pinterest|behance|github)\.[a-z.]{2,6}$/i;
-/** How a web address may stand in a text: without the scheme, the site alone, and the name of a profile. */
+const SHARED_SITE = /(?:^|\.)((?:linkedin|facebook|fb|instagram|x|twitter|tiktok|youtube|google|pinterest|behance|github|t)\.[a-z.]{2,6})$/i;
+/**
+ * How a web address may stand in a text: as saved but without the scheme, the site alone, and on a site many people share
+ * every step of the path on the site's own name ("facebook.com/jkow92" of "m.facebook.com/jkow92/about") and the profile.
+ */
 function addresses(value: string): string[] {
-  const bare = value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[?#]/)[0].replace(/\/+$/, "");
-  const [host, ...path] = bare.split("/");
-  if (!/^[^\s@]+\.\p{L}{2,}$/u.test(host)) return [value.trim()];
-  return SHARED_SITE.test(host) ? [bare, ...path.slice(-1).filter((handle) => handle.length >= 5)] : [bare, host];
+  const saved = value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+  const bare = saved.split(/[?#]/)[0].replace(/\/+$/, "");
+  const [host, ...path] = bare.split("/").filter(Boolean);
+  if (!host || !/^[^\s@]+\.\p{L}{2,}$/u.test(host)) return [value.trim()];
+  const site = SHARED_SITE.exec(host)?.[1];
+  if (!site) return [saved, bare, host];
+  const steps = path.slice(0, 5).map((_, i) => [site, ...path.slice(0, i + 1)].join("/")).filter((step) => !GENERIC.test(step));
+  const id = /[?&]id=(\d{5,})/.exec(saved)?.[1];
+  return [saved, ...(id ? [id] : []), ...steps, ...path.filter((part) => part.length >= 5 && !GENERIC.test(part))];
 }
+const GENERIC = /(?:^|\/)(?:in|pub|company|people|pages|groups|user|channel|c|about|posts|photos|videos|details|experience|profile\.php)$/i;
 const ownDomain = (email: string) => {
   const domain = email.split("@")[1] ?? "";
   return isFreeMailDomain(domain) ? [] : [domain];
@@ -96,17 +105,18 @@ export const written = (value: string | null | undefined, subjects: Subject[], t
 
 export const memberName = (name: string | null) => pii("OSOBA", name, null);
 
-/** A contact's own fields. */
-export function personFacts(p: Person & { title: string | null }, team: Subject[]) {
-  const subjects = contactSubjects(p);
+/** What a contact is known by. `subjects`: everyone its texts may be about, itself first; null when they are too many. */
+export function personFacts(p: Person & { title: string | null }, subjects: Subject[] | null, team: Subject[]) {
   return {
     name: pii("OSOBA", nameOf(p), p.id),
     email: pii("EMAIL", p.email, p.id),
     phone: pii("TELEFON", p.phone, p.id),
-    company: company(p.company, [...subjects, ...near(p.company ?? "", team)]),
-    jobTitle: written(p.title, subjects, team, 500),
+    company: subjects ? company(p.company, [...subjects, ...near(p.company ?? "", team)]) : pii("FIRMA", p.company, p.id),
+    jobTitle: subjects && written(p.title, subjects, team, 500),
     website: pii("ID", p.website, p.id),
-    // A list, not an object: a member may put a person's name into the key as well.
-    fields: Object.entries(p.customFields).map(([key, value]) => ({ key: written(key.replaceAll("_", " "), subjects, team), value: isPlain(key, value) ? written(value, subjects, team) : pii("ID", value, p.id) })),
   };
 }
+
+/** A contact's own fields: a list, not an object, because a member may put a person's name into the key as well. */
+export const fieldFacts = (p: Person, subjects: Subject[], team: Subject[]) =>
+  Object.entries(p.customFields).map(([key, value]) => ({ key: written(key.replaceAll("_", " "), subjects, team), value: isPlain(key, value) ? written(value, subjects, team) : pii("ID", value, p.id) }));

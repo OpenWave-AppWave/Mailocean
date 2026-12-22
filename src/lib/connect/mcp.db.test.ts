@@ -148,9 +148,36 @@ describe("tools", () => {
     expect((await call("list_campaigns", { limit: 5 })).raw).not.toMatch(/Kasimir|Nadawcz/);
   });
 
+  it.each([
+    ["https://www.facebook.com/profile.php?id=100012345678901", ["https://www.facebook.com/profile.php?id=100012345678901", "id 100012345678901"]],
+    ["https://firma.example/p?u=jkow92", ["https://firma.example/p?u=jkow92"]],
+    ["https://m.facebook.com/jkow92", ["facebook.com/jkow92"]],
+    ["https://www.facebook.com/jkow92/about", ["facebook.com/jkow92", "@jkow92"]],
+    ["https://www.linkedin.com/in/jk-92-xyz/details/experience", ["linkedin.com/in/jk-92-xyz"]],
+    ["https://pl.linkedin.com/in/jk92", ["www.linkedin.com/in/jk92"]],
+  ])("hide the page %s however a note writes it", async (page, notes) => {
+    for (const extra of [{ website: page }, { website: "", custom: { profil: page } }]) {
+      const { id } = await lead(extra);
+      await addNote(id, member, notes.join(" oraz "));
+      const { raw } = await call("get_contact", { id });
+      for (const secret of ["100012345678901", "jkow92", "jk-92", "jk92"]) expect([secret, raw.includes(secret)]).toEqual([secret, false]);
+    }
+  });
+
+  it("answer a full page of contacts with many fields without holding up the process", async () => {
+    const custom = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`pole_${i}`, `https://strona${i}-${tag}.example/a/b`]));
+    const since = new Date().toISOString();
+    for (let i = 0; i < 50; i++) await lead({ custom });
+    const started = performance.now();
+    const { value } = await call("find_contacts", { updatedSince: since, limit: 50 });
+    expect(value.items).toHaveLength(50);
+    expect(value.items[0]).not.toHaveProperty("fields");
+    expect(performance.now() - started).toBeLessThan(8_000);
+  }, 60_000);
+
   it("leave out the texts of a contact that a crowd answered for", async () => {
     const { id, replyId } = await lead();
-    await db.insert(reply).values(Array.from({ length: 45 }, (_, i) => ({ contactId: id, messageId: `<${randomUUID()}@x>`, fromEmail: `n${i}@obcy.example`, fromName: `Obcy ${i}`, subject: "x", kind: "reply" as const, receivedAt: new Date() })));
+    await db.insert(reply).values(Array.from({ length: 45 }, (_, i) => ({ contactId: id, messageId: `<${randomUUID()}@x>`, fromEmail: `n${i}@obcy.example`, fromName: `Obcy ${i}`, subject: "x", kind: "reply" as const, category: "other" as const, receivedAt: new Date() })));
     const { value } = await call("get_contact", { id });
     expect(value.textsLeftOut).toBe(true);
     expect(value.timeline.find((e: { kind: string }) => e.kind === "note").text).toBeNull();

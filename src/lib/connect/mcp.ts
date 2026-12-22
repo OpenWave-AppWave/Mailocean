@@ -9,7 +9,7 @@ import type { Principal } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { page, personView, readRoutes, replyView } from "./api";
 import { authenticateKey } from "./keys";
-import { contactSubjects, memberName, nameOf, personFacts, teamSubjects, writersOf, written } from "./people";
+import { contactSubjects, fieldFacts, memberName, nameOf, personFacts, teamSubjects, writersOf, written } from "./people";
 import { contactsAfter, listsOf, peopleByIds, type PersonRow, repliesAfter, replyById } from "./reads";
 import { tokens } from "./tokens";
 import { answers } from "./turns";
@@ -33,11 +33,11 @@ function facts(value: unknown, team: Subject[], key = ""): unknown {
   return value;
 }
 
-function contactFacts(p: PersonRow, team: Subject[]) {
+function contactFacts(p: PersonRow, subjects: Subject[] | null, team: Subject[]) {
   const { id, createdAt, updatedAt, emailStatus, verification, blocked, stage, leadAt, valueMinor, currency, owner, version } = personView(p);
   return {
     ...(facts({ id, version, createdAt, updatedAt, emailStatus, verification, blocked, stage, leadAt, valueMinor, currency }, team) as object),
-    ...personFacts(p, team),
+    ...personFacts(p, subjects, team),
     owner: owner && { id: safe(owner.id), name: memberName(owner.name) },
   };
 }
@@ -56,7 +56,8 @@ function replyFacts(r: Omit<ReplyRow, "position">, { people, team, subjectsOf }:
   const { fromEmail, fromName, subject, summary, id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt } = replyView(r);
   const [person, subjects] = [people.get(r.contactId), subjectsOf(r.contactId)];
   return {
-    ...(facts({ id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt }, team) as object),
+    ...(facts({ id, contactId, category, categorySetBy, handled, verified, receivedAt }, team) as object),
+    campaign: campaign && { id: safe(campaign.id), name: subjects && written(campaign.name, subjects, team) },
     contactName: person ? pii("OSOBA", nameOf(person), person.id) : null,
     fromName: pii("OSOBA", fromName, r.contactId),
     fromEmail: pii("EMAIL", fromEmail, r.contactId),
@@ -103,15 +104,18 @@ export const readTools: Tool[] = [
     kind: "read",
     input: z.object({ name: whole, email: whole, phone: whole, inPipeline: z.boolean().optional(), stage: z.enum(LEAD_STATUSES).optional(), ownerId: z.string().regex(ID).optional(), updatedSince: time.optional(), cursor, limit }),
     run: async ({ input: { name, email, phone, inPipeline, stage, ownerId, updatedSince, ...query } }) => {
-      const team = await teamSubjects();
-      const result = await page(query, (from, n) => contactsAfter({ find: { name, email, phone }, leads: inPipeline, stage, ownerId, updatedSince: updatedSince ? new Date(updatedSince) : undefined }, from, n), (p) => contactFacts(p, team));
-      return result.ok ? { ok: true, value: { items: result.value.items, nextCursor: result.value.nextCursor && safe(result.value.nextCursor) } } : { ok: false, code: result.code };
+      const find = { name, email, phone };
+      const result = await page(query, (from, n) => contactsAfter({ find, leads: inPipeline, stage, ownerId, updatedSince: updatedSince ? new Date(updatedSince) : undefined }, from, n), (p) => p);
+      if (!result.ok) return { ok: false, code: result.code };
+      const { items, nextCursor } = result.value;
+      const { team, subjectsOf } = await around(items.map((p) => p.id));
+      return { ok: true, value: { items: items.map((p) => contactFacts(p, subjectsOf(p.id), team)), nextCursor: nextCursor && safe(nextCursor) } };
     },
   }),
   defineTool({
     name: "get_contact",
     title: "One contact",
-    description: `A contact (id) with its lists, tasks and what happened with it, newest first: mails, replies, notes, stages, value and owner. Whole replies: get_reply with the entry's id. textsLeftOut: some older texts are missing here. ${MONEY}`,
+    description: `A contact (id) with its own fields, lists, tasks and what happened with it, newest first: mails, replies, notes, stages, value and owner. Whole replies: get_reply with the entry's id. textsLeftOut: some older texts are missing here. ${MONEY}`,
     kind: "read",
     input: z.object({ id: uuid }),
     run: async ({ input }) => {
@@ -128,7 +132,8 @@ export const readTools: Tool[] = [
       return {
         ok: true,
         value: {
-          ...contactFacts(person, team),
+          ...contactFacts(person, subjects, team),
+          fields: subjects ? fieldFacts(person, subjects, team) : [],
           lists: lists.map((l) => ({ id: safe(l.id), name: said(l.name) })),
           tasks: details.tasks.map((t) => ({ id: safe(t.id), title: said(t.title), dueOn: safe(t.dueOn), done: t.doneAt !== null, assignee: memberName(t.assignee) })),
           timeline: details.timeline.map((e) => {
