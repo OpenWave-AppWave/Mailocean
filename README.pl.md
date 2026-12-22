@@ -220,6 +220,8 @@ Gdy Hydrophone jest połączony, lead ma przycisk **Wyślij do Hydrophone**, a z
 
 Gdy połączony jest ADTsunami, przełącznik na jego karcie pozwala tamtemu zespołowi dodać osobę z leada do kampanii tutaj, po potwierdzeniu, że wolno do niej pisać. Dopóki go nie włączysz, jest wyłączony; zablokowani, nieprawidłowe adresy i osoby, z którymi rozmawia już sprzedaż, odpadają.
 
+Gdy usuniesz tu kontakt, połączone aplikacje, które go znają, dowiadują się o tym po samych identyfikatorach. Osoba usunięta w Hydrophone albo ADTsunami zostaje tutaj, dopóki ktoś z zespołu nie zdecyduje w **Do potwierdzenia**: usunąć też tutaj czy zostawić.
+
 ## Bezpieczeństwo
 
 - **Zapisane sekrety** (hasła skrzynek, tokeny OAuth, klucze DKIM, klucze API) są szyfrowane AES-256-GCM kluczami z `ENCRYPTION_KEYS`, a zapytania odczytu nigdy ich nie zwracają.

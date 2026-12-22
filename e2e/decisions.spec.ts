@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { createMember, expect, signIn, test } from "./fixtures";
@@ -45,4 +46,40 @@ test("what an assistant proposes waits for a member", async ({ page, request }) 
   await page.goto(`/contacts/${contactId}`);
   await expect(page.getByText(`${member.name}, MCP “Assistant ${r}”`).first()).toBeVisible();
   await expect(page.getByText(`Note ${r} from the assistant`)).toHaveCount(0);
+});
+
+test("a person deleted in a connected app stays until a member deletes them here too", async ({ page }) => {
+  await signIn(page, createMember("eraser"));
+  const person = async () => {
+    const r = randomBytes(4).toString("hex");
+    await page.goto("/contacts/new");
+    await page.getByLabel("Email").fill(`e.${r}@firma-${r}.example`);
+    await page.getByLabel("First name").fill(`Era${r}`);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("heading", { name: `e.${r}@firma-${r}.example` })).toBeVisible();
+    const id = new URL(page.url()).pathname.split("/").pop();
+    // What Hydrophone's notice leaves; receiving it is covered by the data-layer tests.
+    execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-tAc", `insert into ocean_proposal (source, source_id, source_name, kind, subject_type, subject_id, params, expires_at) values ('connection', gen_random_uuid(), 'Hydrophone', 'erasure', 'contact', '${id}', '{}', now() + interval '1 year')`]);
+    return { id, name: `Era${r}` };
+  };
+  const [gone, kept] = [await person(), await person()];
+  await page.goto("/decisions");
+  const item = (name: string) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: `Deleted in another app: ${name}` }) });
+  await item(kept.name).getByRole("button", { name: `Keep: ${kept.name}` }).click();
+  await expect(item(kept.name)).toHaveCount(0);
+
+  await item(gone.name).getByRole("button", { name: `Delete here too: ${gone.name}` }).click();
+  const dialog = page.getByRole("alertdialog", { name: `Delete the contact ${gone.name}?` });
+  await expect(dialog).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(item(gone.name)).toBeVisible();
+  await item(gone.name).getByRole("button", { name: `Delete here too: ${gone.name}` }).click();
+  await dialog.getByRole("button", { name: "Delete here too" }).click();
+  await expect(item(gone.name)).toHaveCount(0);
+  await page.goto(`/contacts/${kept.id}`);
+  await expect(page.getByLabel("First name")).toHaveValue(kept.name);
+  await page.goto(`/contacts/${gone.id}`);
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
 });

@@ -1042,9 +1042,9 @@ export const externalRef = pgTable(
   (table) => [primaryKey({ columns: [table.connectionId, table.remoteType, table.remoteId] }), index("external_ref_local_idx").on(table.localType, table.localId)],
 );
 
-export const PROPOSAL_KINDS = ["note", "task", "lead"] as const;
+export const PROPOSAL_KINDS = ["note", "task", "lead", "erasure"] as const;
 /**
- * A change an AI assistant asked for: nothing happens until a member approves it (Do potwierdzenia). `params` keeps the
+ * A change an AI assistant asked for, or an erasure in a connected app (`erasure`): nothing happens until a member approves it (Do potwierdzenia). `params` keeps the
  * text with its tokens, never the values; the page and the approval put them back. `subject_version` is the contact's
  * `updated_at` the proposal was made against.
  */

@@ -6,6 +6,8 @@ import { cut, type EventData, type EventResult, sameOrigin, toMinor } from "@/li
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { isUniqueViolation, type Result } from "@/lib/team";
 import { ask, noteOutcome, openConnection, peerOf } from "./connections";
+import { askToErase } from "./erased";
+import { erasedThere } from "./links";
 import type { Sender } from "./outbox";
 import { client } from "./peer";
 import type { DealStatus } from "./status";
@@ -62,6 +64,7 @@ async function contentOf({ contactId, replyId }: Handed): Promise<Content | null
 
 export const recordSend: Sender<"record.send"> = {
   async content(row) {
+    if (await erasedThere(db, row.connectionId, row.subjectId)) return { ok: false, code: "erased_here" };
     const { target, replyId } = row.params as { target: Target; replyId: string | null };
     const content = await contentOf({ contactId: row.subjectId, replyId });
     if (!content) return { ok: false, code: "lead_gone" };
@@ -72,11 +75,25 @@ export const recordSend: Sender<"record.send"> = {
   keep: ({ person, deal, created }) => ({ person: person.id, deal: deal.id, created }),
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
     // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
-    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("key share");
+    const [still] = await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, row.subjectId)).for("no key update");
+    let erasedAt = still ? null : new Date();
+    // A trace of this contact's own erasure there, or of one that came before this answer (K37). The same person added
+    // here anew is another contact: their link is live again.
+    const trace = sql`case when ${externalRef.localId} in (excluded.local_id, '') then ${externalRef.erasedAt} end`;
     for (const type of ["person", "deal"] as const) {
       const { id, url } = result[type];
-      const link = { localType: "contact", localId: row.subjectId, url: still && leadsThere(url, baseUrl) ? url : null, erasedAt: still ? null : new Date() };
-      await tx.insert(externalRef).values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: link, setWhere: isNull(externalRef.erasedAt) });
+      const link = { localType: "contact", localId: row.subjectId, url: !erasedAt && leadsThere(url, baseUrl) ? url : null, erasedAt };
+      const [kept] = await tx
+        .insert(externalRef)
+        .values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link })
+        .onConflictDoUpdate({
+          target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId],
+          set: { localId: link.localId, url: sql`case when ${trace} is null then excluded.url end`, erasedAt: sql`coalesce(${trace}, excluded.erased_at)` },
+        })
+        .returning({ erasedAt: externalRef.erasedAt });
+      // The person was deleted there since, and the deal with them: the answer to a repeated event is still the first one.
+      erasedAt = kept.erasedAt;
+      if (type === "person" && erasedAt && still) await askToErase(tx, { id: row.connectionId, app: "hydrophone" }, row.subjectId, still.updatedAt);
     }
     // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
     await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending")));
@@ -149,7 +166,8 @@ export async function sendLeads(memberId: string, connectionId: string, leads: H
     const [open] = await tx.select({ state: appConnection.state }).from(appConnection).where(eq(appConnection.id, connection.id)).for("share");
     if (open?.state !== "active") return { ok: false, error: "not_connected" };
     const contactIds = leads.map((l) => l.contactId);
-    const alive = new Set((await tx.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), isNotNull(contact.leadStatus)))).map((c) => c.id));
+    // An erasure waits for this, and then tells Hydrophone about these too.
+    const alive = new Set((await tx.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), isNotNull(contact.leadStatus))).orderBy(contact.id).for("key share")).map((c) => c.id));
     const replyIds = leads.flatMap((l) => (l.replyId ? [l.replyId] : []));
     const replies = replyIds.length ? await tx.select({ id: reply.id, contactId: reply.contactId }).from(reply).where(inArray(reply.id, replyIds)) : [];
     const fit = leads.filter((l) => alive.has(l.contactId) && (!l.replyId || replies.some((r) => r.id === l.replyId && r.contactId === l.contactId)));
@@ -193,7 +211,7 @@ export async function retryHandover(memberId: string, contactId: string): Promis
 
 // ---- What a lead shows
 
-export type HandoverState = { /** Its stage and value are Hydrophone's to change. */ managed: boolean; state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null; /** What Hydrophone last said about it; null before its first word. */ deal: DealStatus | null };
+export type HandoverState = { /** Its stage and value are Hydrophone's to change. */ managed: boolean; state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null; /** What Hydrophone last said about it; null before its first word. */ deal: DealStatus | null; /** Its deal was deleted there. */ gone: boolean };
 /** For each contact how far it got; null when no Hydrophone is connected. */
 export async function handoverStates(contactIds: string[]): Promise<Map<string, HandoverState> | null> {
   const connection = await openConnection("hydrophone");
@@ -206,17 +224,19 @@ export async function handoverStates(contactIds: string[]): Promise<Map<string, 
           .where(and(eq(oceanOutbox.connectionId, connection.id), eq(oceanOutbox.type, "record.send"), inArray(oceanOutbox.subjectId, contactIds)))
           .orderBy(oceanOutbox.subjectId, desc(oceanOutbox.occurredAt)),
         db
-          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url, status: externalRef.status })
+          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url, status: externalRef.status, erasedAt: externalRef.erasedAt })
           .from(externalRef)
-          .where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.localType, "contact"), inArray(externalRef.localId, contactIds), isNull(externalRef.erasedAt)))
-          .orderBy(externalRef.localId, sql`${externalRef.createdAt} desc`),
+          .where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.localType, "contact"), inArray(externalRef.localId, contactIds)))
+          // One that is still there before the deleted ones.
+          .orderBy(externalRef.localId, sql`${externalRef.erasedAt} is not null`, sql`${externalRef.createdAt} desc`),
       ])
     : [[], []];
   return new Map(
     contactIds.map((id) => {
-      const [event, deal] = [events.find((e) => e.contactId === id), deals.find((d) => d.contactId === id)];
+      const [event, last] = [events.find((e) => e.contactId === id), deals.find((d) => d.contactId === id)];
+      const deal = last?.erasedAt ? undefined : last;
       const failed = event?.state === "rejected" || event?.state === "dead";
-      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null, managed: Boolean(deal), deal: (deal?.status ?? null) as DealStatus | null }];
+      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null, managed: Boolean(deal), deal: (deal?.status ?? null) as DealStatus | null, gone: Boolean(last?.erasedAt) }];
     }),
   );
 }

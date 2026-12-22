@@ -29,7 +29,7 @@ const connected = async (app: "hydrophone" | "adtsunami" = "adtsunami") => {
   await db.insert(appConnection).values({ id, app, baseUrl: `https://${app}.example.com`, state: "active", secretOut: seal("secret_out"), secretIn: seal("secret_in"), createdById: member, activatedAt: new Date() });
   return id;
 };
-const send = async (type: "campaign.enroll" | "options.get", data: object, { eventId = randomUUID(), via = connectionId, origin = "adtsunami" as "adtsunami" | "hydrophone" } = {}) => {
+const send = async (type: "campaign.enroll" | "options.get" | "record.erased", data: object, { eventId = randomUUID(), via = connectionId, origin = "adtsunami" as "adtsunami" | "hydrophone" } = {}) => {
   const event = buildEvent({ id: eventId, type, origin, actor: { name: "Ada Reklama", email: "ada@agencja.example" }, occurredAt: new Date(), data: data as never });
   if (!event.ok) throw new Error(event.error);
   const response = await handleEvent(new Request("http://localhost/api/v1/connections/events", { method: "POST", headers: { ...signedHeaders(secret, eventId, event.body), [CONNECTION_HEADER]: via }, body: event.body }));
@@ -173,6 +173,10 @@ describe("is refused", () => {
       await new Promise((done) => setTimeout(done, 300));
     });
     expect(await answer).toBe("erased_here");
+    // The erasure of a lead overtook the lead itself (K37).
+    const early = { type: "lead" as const, id: randomUUID() };
+    await send("record.erased", { scope: "person", ref: early, peer: null });
+    expect(await code({ ref: early })).toBe("erased_here");
     expect(await byEmail(email)).toBeUndefined();
   });
 

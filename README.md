@@ -220,6 +220,8 @@ With Hydrophone connected, a lead has the button **Send to Hydrophone**; the CRM
 
 With ADTsunami connected, a switch on its card lets its team add the person of an ad lead to a campaign here, after confirming that the person may be written to. It is off until you turn it on; blocked people, invalid addresses and people sales already talks to are refused.
 
+When a contact is deleted here, connected apps that know it are told by ids alone. A person deleted in Hydrophone or ADTsunami stays here until a member decides under **To approve**: delete here too, or keep.
+
 ## Security
 
 - **Stored secrets** (mailbox passwords, OAuth tokens, DKIM keys, API keys) are encrypted with AES-256-GCM under `ENCRYPTION_KEYS`, and read queries never return them.

@@ -4,21 +4,23 @@ import { DECODED, type ProposalInput, type ProposalKind, proposalSubjects } from
 import { peopleByIds } from "@/lib/connect/reads";
 import { tokens } from "@/lib/connect/tokens";
 import { activeMembers, addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
+import { deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { findTokens, unmask, unmaskFor } from "@/lib/ocean/pii";
 import type { Origin } from "@/lib/origin";
 import type { Result } from "@/lib/team";
 
-// Do potwierdzenia: what AI assistants proposed, for a signed-in member to approve or reject. Only the panel uses this.
+// Do potwierdzenia: what AI assistants proposed, and people erased in a connected app, for a signed-in member to approve or reject. Only the panel uses this.
 
 type Row = typeof oceanProposal.$inferSelect;
-type Wish = { [K in ProposalKind]: { kind: K; input: ProposalInput[K] } }[ProposalKind];
+type Wish = { [K in ProposalKind]: { kind: K; input: ProposalInput[K] } }[ProposalKind] | { kind: "erasure" };
 /** A proposal made with a key that was revoked since then waits for nobody: the key may have been stolen. */
 const keyWorks = () => or(ne(oceanProposal.source, "mcp"), exists(db.select({ id: apiKey.id }).from(apiKey).where(and(sql`${apiKey.id}::text = ${oceanProposal.sourceId}`, isNull(apiKey.revokedAt)))));
 const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()), keyWorks());
 
 /** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */
 async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<Wish | null> {
+  if (row.kind === "erasure") return { kind: "erasure" };
   const used = findTokens(JSON.stringify(row.params));
   const own = used.length ? await tokens.store.linked(used, [row.subjectId]) : new Set();
   if (used.some((token) => !own.has(token))) return null;
@@ -47,10 +49,10 @@ export type Decision = {
 };
 
 const PAGE = 25;
-/** The oldest proposals that wait, and how many there are. */
+/** The oldest proposals that wait, and how many there are. Erasures last: they wait a year, what an assistant proposed two weeks. */
 export async function listDecisions(): Promise<{ items: Decision[]; total: number; members: Map<string, string> }> {
   const [rows, [{ total }], members] = await Promise.all([
-    db.select().from(oceanProposal).where(waiting()).orderBy(asc(oceanProposal.createdAt), asc(oceanProposal.id)).limit(PAGE),
+    db.select().from(oceanProposal).where(waiting()).orderBy(eq(oceanProposal.kind, "erasure"), asc(oceanProposal.createdAt), asc(oceanProposal.id)).limit(PAGE),
     db.select({ total: count() }).from(oceanProposal).where(waiting()),
     activeMembers(),
   ]);
@@ -98,7 +100,8 @@ export async function approveProposal(memberId: string, id: string, version: str
     if (alive.length !== used.length) return { ok: false, error: "proposal_outdated" };
     const by: Origin = { kind: row.source, id: row.sourceId, name: row.sourceName, approvedBy: memberId };
     let done: Result = { ok: true };
-    if (wish.kind === "note") done = await addNote(row.subjectId, by, wish.input.text, tx);
+    if (wish.kind === "erasure") await deleteContacts(memberId, [row.subjectId], false, tx);
+    else if (wish.kind === "note") done = await addNote(row.subjectId, by, wish.input.text, tx);
     else if (wish.kind === "task") done = wish.input.dueOn < todayIn() ? { ok: false, error: "invalid_task" } : await addTask(row.subjectId, by, wish.input, tx);
     else {
       const { stage, valueMinor, ownerId } = wish.input;
@@ -127,5 +130,5 @@ export async function purgeProposals() {
   // Skipping rows an erasure holds: it ends them itself.
   const late = db.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date()))).for("update", { skipLocked: true });
   await db.update(oceanProposal).set({ state: "expired" }).where(inArray(oceanProposal.id, late));
-  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date(Date.now() - 90 * 86_400_000))));
+  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(sql`coalesce(${oceanProposal.decidedAt}, ${oceanProposal.expiresAt})`, sql.param(new Date(Date.now() - 90 * 86_400_000), oceanProposal.expiresAt))));
 }

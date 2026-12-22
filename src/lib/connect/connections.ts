@@ -9,6 +9,7 @@ import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, type Result } from "@/lib/team";
+import { retryErasures } from "./erased";
 import { stillSignedIn } from "./keys";
 import { client, OWN_URL, type PeerApp } from "./peer";
 
@@ -33,12 +34,20 @@ const activeWith = async (app: PeerApp, on: Tx) => (await on.select({ id: appCon
 /** Who we sign as towards this connection. */
 export const peerOf = (row: Pick<Row, "id" | "baseUrl" | "secretOut">): Peer => ({ id: row.id, baseUrl: row.baseUrl, secret: decryptSecret(row.secretOut ?? "", aad(row.id, "secret_out")) });
 
-/** The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8). */
-const takeOver = (tx: Tx, id: string, app: PeerApp, baseUrl: string) =>
-  tx
+/**
+ * The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8),
+ * and it hears of the people erased here meanwhile. The place for leads and the meaning of stages stay too, so that the
+ * state it now sends once (K14) lands right; people are accepted only after a member turns that on again.
+ */
+const takeOver = async (tx: Tx, id: string, app: PeerApp, baseUrl: string) => {
+  await tx
     .update(externalRef)
     .set({ connectionId: id })
     .where(inArray(externalRef.connectionId, tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")))));
+  const [last] = await tx.select({ settings: appConnection.settings }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed"))).orderBy(desc(appConnection.closedAt)).limit(1);
+  if (last) await tx.update(appConnection).set({ settings: { target: last.settings.target, stages: last.settings.stages } }).where(eq(appConnection.id, id));
+  await retryErasures(tx, { id, app, baseUrl });
+};
 
 // ---- For members
 

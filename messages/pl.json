@@ -2418,14 +2418,15 @@
   },
   "decisions": {
     "title": "Do potwierdzenia",
-    "intro": "Zmiany, które zaproponował asystent AI. Każda czeka, aż ktoś z zespołu ją zatwierdzi.",
+    "intro": "Zmiany, które zaproponował asystent AI, i osoby usunięte w połączonej aplikacji. Każda sprawa czeka, aż ktoś z zespołu zdecyduje.",
     "empty": "Nic nie czeka na decyzję",
-    "emptyBody": "Tu pojawią się zmiany, które zaproponuje asystent AI. Klucz dla asystenta tworzysz w Integracjach.",
+    "emptyBody": "Tu pojawią się zmiany, które zaproponuje asystent AI, i osoby usunięte w Hydrophone albo ADTsunami. Klucz dla asystenta tworzysz w Integracjach.",
     "kinds": {
       "note": "Notatka",
       "task": "Zadanie",
       "lead": "Zmiana leada",
-      "gone": "Nieaktualna propozycja"
+      "gone": "Nieaktualna propozycja",
+      "erasure": "Usunięto w innej aplikacji"
     },
     "from": "MCP „{name}”, {at}. Wygasa {until}.",
     "note": "Treść",
@@ -2453,7 +2454,17 @@
       "proposal_outdated": "Tej propozycji nie da się już zastosować. Odrzuć ją.",
       "proposal_day_passed": "Termin tego zadania już minął. Odrzuć propozycję i dodaj zadanie ręcznie.",
       "managed_elsewhere": "Ten lead jest już w Hydrophone, który decyduje o jego etapie, wartości i opiekunie. Odrzuć propozycję."
-    }
+    },
+    "fromApp": "{name}, {at}.",
+    "erasure": "Tę osobę usunięto w {app}. Jeśli chciała usunięcia swoich danych, usuń ją też tutaj. Jeśli zostanie, nic więcej o niej nie trafi do {app}.",
+    "erase": "Usuń też tutaj",
+    "eraseNamed": "Usuń też tutaj: {name}",
+    "eraseTitle": "Usunąć kontakt {name}?",
+    "eraseBody": "Zniknie kontakt z odpowiedziami, notatkami i historią wysyłki. Tego nie da się cofnąć.",
+    "keep": "Zostaw",
+    "keepNamed": "Zostaw: {name}",
+    "erased": "Kontakt usunięty.",
+    "kept": "Kontakt zostaje."
   },
   "handover": {
     "send": "Wyślij do Hydrophone",
@@ -2515,6 +2526,7 @@
     },
     "blocked": "Ta osoba jest na liście blokad MailOcean.",
     "deal": "{state, select, won {Wygrana w Hydrophone} lost {Przegrana w Hydrophone} other {W Hydrophone: {stage}}}.",
-    "managed": "Etap i wartość zmienia Hydrophone. Po rozłączeniu znów zmienisz je tutaj."
+    "managed": "Etap i wartość zmienia Hydrophone. Po rozłączeniu znów zmienisz je tutaj.",
+    "dealGone": "Szansa usunięta w Hydrophone. Cold maile do tej osoby idą dopiero, gdy lead jest oznaczony jako przegrany."
   }
 }
