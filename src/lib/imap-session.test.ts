@@ -71,7 +71,7 @@ function server(mails: Record<number, Mail>, { deadly = [], sourceOnly = false, 
 }
 
 async function read(connect: () => Promise<ImapFlow>, lastUid = 0, on: Partial<InboxHandlers> = {}) {
-  const seen = { read: [] as number[], skipped: [] as number[], cursor: lastUid, error: null as string | null };
+  const seen = { read: [] as number[], skipped: [] as number[], cursor: lastUid as number | null, error: null as string | null };
   await fetchInbox({ host: "x", port: 993 }, { username: "u", password: "p" }, { uidValidity: "7", lastUid, since: new Date(0) }, (h) => (h.from === "obcy@example.com" ? 0 : 1000), {
     message: async (m) => void seen.read.push(m.uid),
     skipped: async (_v, uid) => void seen.skipped.push(uid),
@@ -102,7 +102,7 @@ it("limits the work of one run, and the next one goes on", async () => {
   const first = await read(connect);
   expect(first).toMatchObject({ read: [1], skipped: [2, 3, 4, 5, 6], cursor: 6 });
   expect(count().connections).toBeLessThan(40);
-  expect(await read(connect, first.cursor)).toMatchObject({ skipped: [7, 8], cursor: 20, error: null });
+  expect(await read(connect, first.cursor ?? 0)).toMatchObject({ skipped: [7, 8], cursor: 20, error: null });
 });
 
 it("a connection lost at any moment leaves nothing out: the next run reads the rest", async () => {
@@ -113,7 +113,7 @@ it("a connection lost at any moment leaves nothing out: the next run reads the r
     // Down for good from that request on.
     const cut = await read(server(mails, { goes: (n) => n <= last }).connect);
     expect(cut.skipped, `after ${last}`).toEqual([]);
-    const rest = await read(server(mails).connect, cut.cursor);
+    const rest = await read(server(mails).connect, cut.cursor ?? 0);
     expect([...new Set([...cut.read, ...rest.read])], `after ${last}`).toEqual([1, 3, 4]);
     // Down for one request only: nothing is left out either.
     const blink = await read(server(mails, { goes: (n) => n !== last }).connect);
@@ -135,6 +135,23 @@ it("keeps its place over mail nobody wants when the run is cut", async () => {
   const cut = await read(server(folder(500, { from: "obcy@example.com" }), { goes: (n) => n < 300 }).connect);
   expect(cut.error).not.toBeNull();
   expect(cut.cursor).toBe(250);
+});
+
+it("misses nothing when a message is deleted between counting and searching, or the server says less than it could", async () => {
+  // Counted 12,000, and the newest is gone at the first search.
+  const { connect } = server(folder(12_000));
+  const shrinking = async () => {
+    const client = await connect();
+    const search = client.search.bind(client);
+    return Object.assign(client, { search: async (...args: Parameters<typeof search>) => ((await search(...args)) as number[]).filter((uid) => uid !== 12_000) });
+  };
+  expect((await read(shrinking)).read.slice(0, 3)).toEqual([1, 2, 3]);
+  // No UIDNEXT, and an answer without what there is: the place is kept.
+  const empty = async () => Object.assign(await connect(), { mailbox: { uidValidity: BigInt(7), exists: 4 }, search: async () => [] });
+  expect(await read(empty, 2)).toMatchObject({ read: [], cursor: 2, error: null });
+  let first: number | null = 9;
+  await fetchInbox({ host: "x", port: 993 }, { username: "u", password: "p" }, { uidValidity: null, lastUid: null, since: new Date(0) }, () => 1, { message: async () => {}, skipped: async () => {}, progress: async (_v, uid) => void (first = uid) }, empty);
+  expect(first).toBeNull();
 });
 
 it("a refused search is no empty folder", async () => {
@@ -178,6 +195,7 @@ it("reads a head with fields of any length and number", async () => {
   const many = Array.from({ length: 3000 }, (_, i) => `u${i}@example.com`).join(",\r\n ");
   const head = await readHead(Buffer.from(`To: ${many}\r\nFrom: =?utf-8?Q?Pawe=C5=82?= <Pawel@Example.com>\r\nSubject: Re:\r\n =?utf-8?Q?za=C5=BC?=\r\nIn-Reply-To: <a@b.pl>\r\nReferences: <c@d.pl>\r\n <a@b.pl>\r\nMessage-Id: <m@x.pl>\r\n\r\nFrom: z@z.pl`));
   expect(head).toMatchObject({ from: "pawel@example.com", subject: "Re: zaż", messageId: "<m@x.pl>", mentions: ["<a@b.pl>", "<c@d.pl>", "<a@b.pl>"] });
+  expect(await readHead(Buffer.from("Subject: Report domain: x.pl\r\n\r\n"))).toMatchObject({ from: "", subject: "Report domain: x.pl" });
   const start = performance.now();
   await readHead(Buffer.from(`From: ${"a,".repeat(120_000)}\r\n`));
   expect(performance.now() - start).toBeLessThan(100);

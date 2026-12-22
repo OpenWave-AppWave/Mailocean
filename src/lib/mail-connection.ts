@@ -3,7 +3,7 @@ import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
 import XOAuth2 from "nodemailer/lib/xoauth2";
-import { imapSession } from "@/lib/imap-session";
+import { imapSession, LONG_HEAD_BYTES } from "@/lib/imap-session";
 import type { MailServer } from "@/lib/mail-discovery";
 import { assertMailPort, GuardError, isInsecureTestHost, resolvePublicHost, usesImplicitTls } from "@/lib/net-guard";
 
@@ -209,8 +209,8 @@ export type InboxHandlers = {
   message: (m: { uid: number; uidValidity: string; source: Buffer; receivedAt: Date | null; truncated: boolean }) => Promise<void>;
   /** Records a message that could not be read; the cursor then goes past it. */
   skipped: (uidValidity: string, uid: number, reason: string) => Promise<void>;
-  /** Persists the cursor; called after each handled message and once at the end. */
-  progress: (uidValidity: string, lastUid: number) => Promise<void>;
+  /** Persists the cursor (null: nothing seen yet, so the next run looks from `since` again); called after each handled message and once at the end. */
+  progress: (uidValidity: string, lastUid: number | null) => Promise<void>;
 };
 
 const POLL_DEADLINE_MS = 120_000;
@@ -227,9 +227,10 @@ const MAX_POLL_BYTES = 25 * 1024 * 1024;
  */
 export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers, connect = () => connectedClient(server, credentials)) {
   let uidValidity = "";
-  let done = 0;
+  let [done, bytes] = [0, 0];
   const session = imapSession(connect, async (uid, reason) => {
     done = uid;
+    if (reason === "header_too_long") bytes += LONG_HEAD_BYTES;
     await handlers.skipped(uidValidity, uid, reason);
     await handlers.progress(uidValidity, uid);
   });
@@ -237,14 +238,12 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
     await session.connect();
     const box = await session.open("INBOX");
     uidValidity = String(box.uidValidity);
-    // Later arrivals have UIDs from `uidNext` on and wait for the next run.
-    const last = Number(box.uidNext) - 1;
-    if (!Number.isSafeInteger(last)) throw new Error("no UIDNEXT");
-    const known = cursor.uidValidity === uidValidity && cursor.lastUid !== null;
-    const from = known ? (cursor.lastUid as number) + 1 : 1;
-    const uids = (await session.find(from, known ? undefined : cursor.since)).filter((uid) => uid <= last).slice(0, MAX_SCANNED);
-    done = uids.length ? uids[0] - 1 : done;
-    let [bytes, picked, scanned] = [0, 0, 0];
+    const known = cursor.uidValidity === uidValidity ? cursor.lastUid : null;
+    const uids = (await (known === null ? session.find(1, cursor.since) : session.find(known + 1))).slice(0, MAX_SCANNED);
+    // Only what was seen moves the cursor: an empty answer may also be a damaged one.
+    if (!uids.length) return handlers.progress(uidValidity, known);
+    done = uids[0] - 1;
+    let [picked, scanned] = [0, 0];
     for await (const { uid, receivedAt, from: sender, subject, mentions, bytes: size } of session.heads(uids)) {
       const limit = filter({ from: sender, subject, messageIds: mentions });
       if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) return handlers.progress(uidValidity, done);
@@ -260,7 +259,7 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
       // Also over mail nobody wants: a run that ends at the deadline must not start again from the same place.
       if (limit > 0 || ++scanned % SAVE_EVERY === 0) await handlers.progress(uidValidity, uid);
     }
-    await handlers.progress(uidValidity, uids.length === MAX_SCANNED ? uids[uids.length - 1] : Math.max(last, from - 1));
+    await handlers.progress(uidValidity, uids[uids.length - 1]);
   };
   try {
     await withDeadline(read(), POLL_DEADLINE_MS, () => session.close());

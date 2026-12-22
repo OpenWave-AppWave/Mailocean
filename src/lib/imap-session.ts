@@ -7,14 +7,14 @@ import { parseMail } from "@/lib/mail-parse";
 
 /** Of a message's header. A real one has a few kilobytes; one that is longer is asked for again, up to the second limit. */
 const HEAD_BYTES = 32 * 1024;
-const LONG_HEAD_BYTES = 256 * 1024;
+export const LONG_HEAD_BYTES = 256 * 1024;
 /** Of the lines with the sender and the subject: decoding a list of thousands of names takes long. */
 const LINE_BYTES = 4 * 1024;
 const CHUNK = 50;
 /** A server answers a search with one line: asked about this many messages at a time, it stays within what the client takes. */
 const WINDOW = 5_000;
 /** The server asks to come back later: about itself, never about one message. */
-const LATER = new Set(["UNAVAILABLE", "INUSE", "LIMIT", "OVERQUOTA", "THROTTLED"]);
+const LATER = new Set(["UNAVAILABLE", "INUSE", "OVERQUOTA", "THROTTLED"]);
 /** Messages with trouble looked at in one run: each costs new connections. The next run goes on after them. */
 const MAX_TROUBLES = 5;
 
@@ -40,7 +40,7 @@ export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receive
     if (current) found.set(name, current);
   }
   const lines = (...names: string[]) => names.flatMap((name) => found.get(name) ?? []);
-  const parsed = await parseMail(Buffer.from([lines("from"), lines("subject")].map((field) => field.join("\r\n").slice(0, LINE_BYTES)).join("\r\n") + "\r\n\r\n", "latin1"));
+  const parsed = await parseMail(Buffer.from([lines("from"), lines("subject")].filter((field) => field.length).map((field) => field.join("\r\n").slice(0, LINE_BYTES)).join("\r\n") + "\r\n\r\n", "latin1"));
   return {
     from: (parsed.from?.value[0]?.address ?? "").toLowerCase(),
     subject: parsed.subject ?? "",
@@ -97,8 +97,9 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
       // A range past the last message also names that one.
       const part = (await search({ seq: `${start}:${end}`, uid: `${from}:*`, ...(since && { since }) })).filter((uid) => uid >= from);
       for (const uid of part) found.add(uid);
-      // UIDs grow with the place: below a window that is not full there are only older ones.
-      if (!since && part.length < end - start + 1) break;
+      // UIDs grow with the place: below a window without any there are only older ones. One that is not full says nothing,
+      // as messages may have been deleted since they were counted.
+      if (!since && part.length === 0) break;
     }
     return [...found].sort((a, b) => a - b);
   }
