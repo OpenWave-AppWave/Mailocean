@@ -180,6 +180,8 @@ export const mailbox = pgTable(
     // IMAP UIDs go up to 2^32 - 1.
     imapLastUid: bigint("imap_last_uid", { mode: "number" }),
     repliesCheckedAt: timestamp("replies_checked_at"),
+    // Polls in a row that ended with an error; 0 as soon as one gets further.
+    repliesFailures: integer("replies_failures").notNull().default(0),
     // Warm-up (feature 009): the ramp restarts at warmupStartedAt; warmupNextAt spaces and reserves sends.
     warmupEnabled: boolean("warmup_enabled").notNull().default(false),
     warmupStartedAt: timestamp("warmup_started_at"),
@@ -212,6 +214,21 @@ export const mailbox = pgTable(
     check("mailbox_limits_check", sql`${table.dailyLimit} between 1 and 2000 and ${table.minIntervalMinutes} between 1 and 120`),
     index("mailbox_domain_idx").on(table.domainId),
   ],
+);
+
+/** Messages in a mailbox that could not be read while others could: passed over, and shown at the mailbox. Kept 30 days. */
+export const mailboxSkipped = pgTable(
+  "mailbox_skipped",
+  {
+    mailboxId: uuid("mailbox_id")
+      .notNull()
+      .references(() => mailbox.id, { onDelete: "cascade" }),
+    uidValidity: text("uid_validity").notNull(),
+    uid: bigint("uid", { mode: "number" }).notNull(),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.mailboxId, table.uidValidity, table.uid] })],
 );
 
 export const contactList = pgTable(

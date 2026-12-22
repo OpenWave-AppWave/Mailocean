@@ -24,6 +24,7 @@ type Row = {
   displayName: string;
   createdBy: string;
   status: "ok" | "auth_failed" | "connection_failed";
+  unread: boolean;
   paused: boolean;
   usage: string;
   domain: string;
@@ -143,7 +144,7 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
               </TableCell>
               <TableCell className="hidden @md:table-cell">
                 <div className="grid justify-items-start gap-1">
-                  <MailboxStatusBadge status={m.status} paused={m.paused} />
+                  <MailboxStatusBadge status={m.status} paused={m.paused} unread={m.unread} />
                   <span className="text-xs whitespace-nowrap text-text-secondary tabular-nums">
                     {t("columns.checked")}: {m.checked}
                   </span>

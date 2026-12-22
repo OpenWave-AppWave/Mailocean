@@ -105,6 +105,8 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12 (pinned 
 - Large features pass the security gate (differential review, Semgrep, security review, `pnpm audit`) before merge; high and critical findings block.
 - Pages get a nonce CSP from `src/proxy.ts` (`script-src 'nonce-…' 'strict-dynamic'`, no eval: zod runs `jitless`); `/api/*` answers get `default-src 'none'; sandbox` from `next.config.ts`. A new external image, font or connection host must be added to the policy. Route handlers cannot override a header that `next.config.ts` sets.
 - Inbound mail is not trusted for its From: unsubscribes block only the contact's own address, report bounces count as hard only within 48 h of the send, and replies past five a day per contact (counted separately for verified and unverified) are filed without AI.
+- A folder that strangers can write to is read only through `imapSession` (`src/lib/imap-session.ts`): the header and the source arrive as blocks of limited length, never as ENVELOPE or BODYSTRUCTURE, whose size a sender chooses. A message is passed over only when it fails twice while another one of the folder reads; it goes to `mailbox_skipped`, and the mailbox page says so. Any other failure leaves the cursor where it is and counts in `mailbox.replies_failures`.
+- Text from outside is normalised only with `normalized` (`src/lib/ocean/normalized.ts`), never with `String.normalize`. A zod string whose later rules read the whole value ends at its limit: `.max(n, { abort: true })`.
 - New dependencies: `pnpm audit` first, direct runtime deps MIT/MIT-0/Apache/BSD/0BSD/ISC only, versions older than 24 h (enforced by `minimumReleaseAge`). Build scripts must be allowed explicitly in `pnpm-workspace.yaml`.
 
 ## Workflow

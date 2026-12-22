@@ -12,7 +12,7 @@ import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
-import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
+import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
 import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
@@ -564,5 +564,26 @@ describe("memes and value messages (feature 020)", () => {
   it("refuses unsafe or incomplete uploads", async () => {
     expect(await addMedia(actor, { name: "x.svg", alt: "x", bytes: Buffer.from("<svg/>") })).toEqual({ ok: false, error: "unsupported_file" });
     expect(await addMedia(actor, { name: "x.jpg", alt: "  ", bytes: sampleJpeg() })).toEqual({ ok: false, error: "alt_required" });
+  });
+});
+
+describe("a mailbox that cannot be read", () => {
+  it("keeps count of failed polls until one gets further, and of messages left out", async () => {
+    const { boxId: box } = await sentCampaign([`liczba.${tag()}@example.com`]);
+    const state = async () => (await db.select({ failures: mailbox.repliesFailures, uid: mailbox.imapLastUid }).from(mailbox).where(eq(mailbox.id, box)))[0];
+    const down: Fetcher = async () => Promise.reject(Object.assign(new Error("x"), { code: "NoConnection" }));
+    for (const n of [1, 2]) {
+      await expect(pollMailbox(box, down)).rejects.toThrow();
+      expect((await state()).failures).toBe(n);
+    }
+    // The database, not the mailbox.
+    await expect(pollMailbox(box, async () => Promise.reject(Object.assign(new Error("x"), { code: "57P01" })))).rejects.toThrow();
+    expect((await state()).failures).toBe(2);
+    await pollMailbox(box, async (_box, _cursor, _filter, handlers) => {
+      for (const uid of [5, 5]) await handlers.skipped("1", uid, "NoConnection");
+      await handlers.progress("1", 5);
+    });
+    expect(await state()).toEqual({ failures: 0, uid: 5 });
+    expect(await skippedMessages(box)).toBe(1);
   });
 });

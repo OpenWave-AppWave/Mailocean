@@ -3,7 +3,7 @@ import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
-import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
+import { campaign, campaignContact, campaignVariant, contact, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
@@ -141,12 +141,18 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} skipped (${errorCode(error) || "error"})`);
           }
         },
+        skipped: async (uidValidity, uid, reason) => {
+          console.error(`reply-poll: message ${uid} of mailbox ${boxId} could not be read (${reason})`);
+          await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
+        },
         progress: async (uidValidity, lastUid) => {
-          await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date() }).where(eq(mailbox.id, boxId));
+          await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(eq(mailbox.id, boxId));
         },
       },
     );
   } catch (error) {
+    if (databaseUnavailable(error)) throw error;
+    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
       await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(eq(mailbox.id, boxId));
@@ -155,6 +161,12 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
   }
   return stored;
 }
+
+const SKIPPED_DAYS = 30;
+const skippedSince = () => new Date(Date.now() - SKIPPED_DAYS * 86_400_000);
+/** How many messages of a mailbox could not be read in the last 30 days. */
+export const skippedMessages = (boxId: string) => db.$count(mailboxSkipped, and(eq(mailboxSkipped.mailboxId, boxId), gt(mailboxSkipped.createdAt, skippedSince())));
+export const purgeSkipped = () => db.delete(mailboxSkipped).where(lte(mailboxSkipped.createdAt, skippedSince()));
 
 /** Parses one message, matches it to a campaign send or contact, stores it and applies its effects. */
 async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null) {

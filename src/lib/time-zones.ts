@@ -1,3 +1,4 @@
+import { normalized } from "@/lib/ocean/normalized";
 import { localClock, startOfDay } from "@/lib/time";
 
 // Recipient time zones (feature 025): a contact's zone decides when its campaign window is open.
@@ -71,7 +72,7 @@ const REGION_NAMES: Record<string, string> = {
   "new south wales": "NSW", "australian capital territory": "ACT", victoria: "VIC", queensland: "QLD", "south australia": "SA", "western australia": "WA", tasmania: "TAS", "northern territory": "NT",
 };
 
-const fold = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[.]/g, "").trim().toLowerCase();
+const fold = (value: string) => normalized(value, "NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[.]/g, "").trim().toLowerCase();
 const ALIASES: Record<string, string> = { usa: "US", "united states of america": "US", america: "US", uk: "GB", england: "GB", scotland: "GB", wales: "GB", "great britain": "GB", "czech republic": "CZ", holland: "NL", "south korea": "KR", korea: "KR", russia: "RU", uae: "AE" };
 
 // Country names as Apollo, Maps, CSV files and people write them: English, Polish, German, French, Spanish names and codes.
