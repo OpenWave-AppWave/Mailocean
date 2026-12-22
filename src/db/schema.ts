@@ -756,6 +756,27 @@ export const leadEvent = pgTable(
   ],
 );
 
+/** Every change of a lead's value or owner: one row per save, with only the changed pair filled. */
+export const leadChange = pgTable(
+  "lead_change",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    ...originColumns(),
+    field: text("field", { enum: ["value", "owner"] }).notNull(),
+    // Whole PLN.
+    fromValue: integer("from_value"),
+    toValue: integer("to_value"),
+    fromOwnerId: text("from_owner_id").references(() => user.id, { onDelete: "set null" }),
+    toOwnerId: text("to_owner_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [originCheck("lead_change_origin_check", table), check("lead_change_field_check", sql`${table.field} in ('value', 'owner')`), index("lead_change_contact_idx").on(table.contactId, table.createdAt)],
+);
+
 // ---- Personalization (feature 011)
 
 export const PERSONALIZATION_SOURCES = ["website", "linkedin_person", "linkedin_company", "google_maps"] as const;
@@ -877,6 +898,24 @@ export const apiKey = pgTable("api_key", {
   lastUsedAt: timestamp("last_used_at"),
   revokedAt: timestamp("revoked_at"),
 });
+
+/**
+ * What already arrived, so that it applies once: a request with an Idempotency-Key (`sourceId` the API key) and, later,
+ * an event of a connected app. Ids and requests are HMACs, the stored answer holds no personal data; kept 90 days.
+ */
+export const oceanInbox = pgTable(
+  "ocean_inbox",
+  {
+    sourceId: uuid("source_id").notNull(),
+    eventId: text("event_id").notNull(),
+    type: text("type").notNull(),
+    requestHash: text("request_hash").notNull(),
+    status: integer("status").notNull(),
+    result: jsonb("result"),
+    receivedAt: timestamp("received_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.eventId] }), index("ocean_inbox_received_idx").on(table.receivedAt)],
+);
 
 // ---- Lead finder (feature 014)
 

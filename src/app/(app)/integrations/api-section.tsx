@@ -27,7 +27,7 @@ import { useErrorText } from "@/lib/error-text";
 import { useLongTask } from "@/lib/use-long-task";
 import { createApiKeyAction, revokeApiKeyAction } from "./actions";
 
-const EXTRA = ["pii:read", "replies:read"] as const;
+const EXTRA = ["pii:read", "replies:read", "write"] as const;
 const DAYS = ["30", "90", "365", "never"] as const;
 
 /** API keys: the working ones with what they may do, and a form for a new one. The key itself is shown once. */
@@ -43,7 +43,10 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
   const [error, setError] = useState<string>();
   const [pending, start] = useLongTask();
   // A reply's text is personal data: one permission brings the other, and losing that one takes it away.
-  const toggle = (scope: (typeof EXTRA)[number], on: boolean) => setExtra(EXTRA.filter((s) => (s === scope ? on : scope === "replies:read" && on ? true : scope === "pii:read" && !on ? false : extra.includes(s))));
+  const toggle = (scope: (typeof EXTRA)[number], on: boolean) => {
+    const pair = scope === (on ? "replies:read" : "pii:read") ? ["pii:read", "replies:read"] : [scope];
+    setExtra(EXTRA.filter((s) => (pair.includes(s) ? on : extra.includes(s))));
+  };
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
 
   return (

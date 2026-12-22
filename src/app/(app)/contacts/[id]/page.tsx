@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/contacts/[id]">):
 }
 
 // The mark per event kind on the timeline rail; a stage change takes its stage's colour instead.
-const TIMELINE_MARKS = { sent: "system", answer: "contact", reply: "contact", auto_reply: "system", bounce: "danger", note: "note", task: "neutral", task_done: "neutral", stage: "system" } as const;
+const TIMELINE_MARKS = { sent: "system", answer: "contact", reply: "contact", auto_reply: "system", bounce: "danger", note: "note", task: "neutral", task_done: "neutral", stage: "system", value: "system", owner: "system" } as const;
 
 export default async function ContactPage({ params }: PageProps<"/contacts/[id]">) {
   const { user } = await requireMember();
@@ -130,7 +130,11 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                 ? tCrm("activity.stage", { to: entry.title ? tCrm(`stages.${entry.title}`) : tCrm("none") })
                 : entry.kind === "task"
                   ? tCrm("activity.task", { title: entry.title, date: format.dateTime(new Date(`${entry.detail}T12:00:00Z`), { day: "numeric", month: "short" }) })
-                  : entry.title || tCrm("activity.noSubject");
+                  : entry.kind === "value"
+                    ? tCrm("activity.value", { value: entry.title ? format.number(Number(entry.title), { style: "currency", currency: "PLN", maximumFractionDigits: 0 }) : "—" })
+                    : entry.kind === "owner"
+                      ? tCrm("activity.owner", { name: entry.title || "—" })
+                      : entry.title || tCrm("activity.noSubject");
             const stage = entry.kind === "stage" && entry.title ? STAGE_VARIANT[entry.title as keyof typeof STAGE_VARIANT] : undefined;
             const marker = stage ?? TIMELINE_MARKS[entry.kind];
             const kind = (

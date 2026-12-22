@@ -53,7 +53,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
-- **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
+- **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza, mogą też dodawać kontakty i pracować na leadach. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
 - **Zespół**
   - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
   - Reset hasła mailem.
@@ -197,8 +197,10 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - `GET /api/v1/openapi.json` opisuje wszystkie ścieżki (bez klucza).
 - Kwoty to liczby całkowite w najmniejszej jednostce waluty (`valueMinor`), daty są w ISO i w UTC, a listy kontynuuje `nextCursor`.
 - Żeby śledzić zmiany, pytaj `GET /contacts` albo `GET /leads` z `updatedSince` ustawionym na minutę przed początkiem poprzedniej rundy i pomijaj `id` z `updatedAt`, które już masz.
+- `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz. `PATCH /leads/{id}` wymaga odczytanej wcześniej `version`; `409` oznacza, że lead zmienił się w międzyczasie.
+- `POST /contacts` dodaje kontakt albo uzupełnia puste pola tego z podanym adresem. Kontakt nie trafia na żadną listę ani do kampanii: o wysyłce decyduje członek zespołu.
 - Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego odwołują jego klucze.
-- API nie wysyła maili, nie uruchamia ani nie zmienia kampanii, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
+- API nie wysyła maili, nie zapisuje na listy, nie uruchamia ani nie zmienia kampanii, nie zdejmuje blokad, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
 
 ## Bezpieczeństwo
 

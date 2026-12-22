@@ -9,6 +9,8 @@ import { campaignStats } from "@/lib/sending";
 import { campaignTable, statsRange } from "@/lib/stats";
 import { authenticateKey } from "./keys";
 import { campaignExists, campaignsAfter, contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
+import { answers, lookups } from "./turns";
+import { writeRoutes } from "./writes";
 
 // `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps sending, campaign
 // changes, erasure, unblocking, paid work, settings, members and secrets out of this folder.
@@ -113,7 +115,7 @@ const replyView = <Row extends { campaignId: string | null; campaignName: string
 
 // ---- Routes
 
-const TIMELINE = ["sent", "answer", "reply", "auto_reply", "bounce", "note", "task", "task_done", "stage"] as const;
+const TIMELINE = ["sent", "answer", "reply", "auto_reply", "bounce", "note", "task", "task_done", "stage", "value", "owner"] as const;
 
 const routes = [
   defineRoute({
@@ -163,6 +165,8 @@ const routes = [
           at,
           fromStage: z.enum(LEAD_STATUSES).nullable(),
           toStage: z.enum(LEAD_STATUSES).nullable(),
+          /** A new value in the currency's smallest unit; null when it was cleared. */
+          valueMinor: z.number().int().nullable(),
           text: personal,
           detail: personal,
           memberName: personal,
@@ -188,7 +192,8 @@ const routes = [
               at: iso(e.at),
               fromStage: stage ? (e.detail as Stage | null) : null,
               toStage: stage ? ((e.title || null) as Stage | null) : null,
-              text: stage ? null : e.title,
+              valueMinor: e.kind === "value" && e.title ? toMinor(e.title, "PLN") : null,
+              text: stage || e.kind === "value" ? null : e.title,
               detail: stage ? null : e.detail,
               memberName: e.actor,
               origin: e.origin ?? null,
@@ -273,30 +278,17 @@ const routes = [
   }),
 ];
 
-// The API shares the web process's database connections with the panel: a few answers are prepared at a time, the rest wait.
-const AT_ONCE = 3;
-let running = 0;
-const waiting: (() => void)[] = [];
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (running >= AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  else running++;
-  try {
-    return await work();
-  } finally {
-    // The place goes to the next one directly, so nobody can slip in between.
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-  }
-}
-
 export const api = createApi({
   title: "MailOcean",
   version: "1",
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
-  routes: routes.map((route) => ({ ...route, run: (context) => inTurn(() => withoutQueryValues(route.run(context))) })),
+  // Writes take their turn themselves, after waiting for DNS.
+  routes: [...routes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
-  limit: ({ id }) => (allow(`api:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`api:${id}`) }),
+  limit: ({ id }) => {
+    if (!allow(`api:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`api:${id}`) };
+    return answers.full(id) || lookups.full(id) ? { ok: false, retryAfterS: 5 } : { ok: true };
+  },
   onError: (route, error) => console.error(`api: ${route} failed (${error instanceof Error ? error.name : "unknown"})`),
 });

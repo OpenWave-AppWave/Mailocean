@@ -55,13 +55,17 @@ function websiteOf(person: Pick<ContactRow, "website" | "email">) {
   return domain && !isFreeMailDomain(domain) ? `https://${domain}/` : null;
 }
 
-/** What each source is asked for: LinkedIn URLs come from any custom field, the city from a city/miasto field. */
+/** The city a contact has under any of its usual names. */
+export const cityOf = (fields: Record<string, string>) => Object.entries(fields).find(([k, v]) => CITY_KEYS.has(normalizeKey(k)) && v.trim())?.[1].trim();
+
+/** What each source is asked for: LinkedIn URLs come from any custom field (one called "linkedin" first), the city from a city/miasto field. */
 export function targetsOf(person: Pick<ContactRow, "website" | "email" | "company" | "customFields">): Targets {
-  const values = Object.values(person.customFields);
+  const { linkedin, ...rest } = person.customFields;
+  const values = [linkedin ?? "", ...Object.values(rest)];
   const personMatch = values.map((v) => PERSON_URL.exec(v)).find(Boolean);
   const companyMatch = values.map((v) => COMPANY_URL.exec(v)).find(Boolean);
   const company = person.company?.trim() || null;
-  const city = Object.entries(person.customFields).find(([k, v]) => CITY_KEYS.has(normalizeKey(k)) && v.trim())?.[1].trim();
+  const city = cityOf(person.customFields);
   return {
     website: websiteOf(person),
     linkedinPerson: personMatch ? slug(personMatch[1]) : null,
