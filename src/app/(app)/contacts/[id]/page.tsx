@@ -152,6 +152,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               <span className="block text-xs text-muted-foreground">
                 {tCrm(`activity.kinds.${entry.kind}`)}
                 {entry.actor && `, ${entry.actor}`}
+                {entry.unconfirmed && `, ${tCrm("activity.unconfirmed")}`}
                 {entry.origin && `, ${tOrigin(entry.origin.kind, { name: entry.origin.name })}`}
               </span>
             );

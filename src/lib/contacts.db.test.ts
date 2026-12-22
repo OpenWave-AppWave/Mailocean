@@ -5,8 +5,10 @@ import { contact, contactImport, suppression } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { ImportRow } from "@/lib/contact-import";
 import {
+  addOrFillContact,
   addSuppressions,
   addToList,
+  blockedAddresses,
   createContact,
   createList,
   deleteContacts,
@@ -199,6 +201,33 @@ describe("contacts", () => {
     expect(await db.select().from(contact).where(inArray(contact.id, [a.id, b.id]))).toEqual([]);
     const blocked = await db.select({ value: suppression.value }).from(suppression).where(inArray(suppression.value, emails));
     expect(blocked).toEqual([{ value: emails[1] }]);
+  });
+
+  it("keeps somebody who was erased on request away, until a member adds them on purpose", async () => {
+    const email = `na-prosbe@${tag()}.example`;
+    const made = await createContact(actor, { email }, fakeCheck);
+    if (!made.ok) throw new Error("setup");
+    await deleteContacts(actor, [made.id], false, undefined, true);
+    const started = await startImport(actor, { fileName: "a.csv", newListName: `Powrót ${tag()}` });
+    if (!started.ok) throw new Error(started.error);
+    expect(await importChunk(started.importId, [{ line: 1, email: email.toUpperCase() }] as ImportRow[], actor, fakeCheck)).toMatchObject({ created: 0, updated: 0, skipped: [{ line: 1, reason: "blocked" }] });
+    // Another app, an API key, the lead finder.
+    expect(await addOrFillContact({ kind: "api_key", id: randomUUID(), name: "k" }, { email }, true)).toEqual({ ok: false, error: "erased_before" });
+    expect(await blockedAddresses([email, `inny@${tag()}.example`])).toEqual(new Set([email]));
+    const other = await createContact(actor, { email: `inna@${tag()}.example` }, fakeCheck);
+    if (!other.ok) throw new Error("setup");
+    expect(await updateContact(other.id, { email, listIds: [] }, fakeCheck)).toEqual({ ok: false, error: "erased_before" });
+    // A key added in front of the one the hash was made with.
+    const keys = process.env.ENCRYPTION_KEYS as string;
+    process.env.ENCRYPTION_KEYS = `rot9:${randomBytes(32).toString("base64")},${keys}`;
+    try {
+      expect(await createContact(actor, { email }, fakeCheck)).toEqual({ ok: false, error: "erased_before" });
+    } finally {
+      process.env.ENCRYPTION_KEYS = keys;
+    }
+    expect(await createContact(actor, { email }, fakeCheck, undefined, true)).toMatchObject({ ok: true });
+    // They did not unsubscribe: written to again, and not remembered any more.
+    expect(await blockedAddresses([email])).toEqual(new Set());
   });
 
   it("exports custom fields as columns with list names and status", async () => {

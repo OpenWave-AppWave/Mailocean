@@ -161,11 +161,10 @@ export async function sendMemberReply(
       message,
     });
   } catch {
-    outcome = { ok: false, kind: "transient", code: "exception" };
+    outcome = { ok: false, kind: "uncertain", code: "exception" };
   }
   if (!outcome.ok) {
-    // Refusals (login, sender, recipient, content) delivered nothing; a timeout or dropped connection may have.
-    const uncertain = outcome.kind === "transient";
+    const uncertain = outcome.kind === "uncertain";
     await db
       .update(memberMessage)
       .set({ status: "failed", error: uncertain ? `uncertain_${outcome.code}` : outcome.code })

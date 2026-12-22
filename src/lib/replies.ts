@@ -39,8 +39,8 @@ const errorCode = (error: unknown): string => {
   if (typeof e?.code === "string") return e.code;
   return e?.cause ? errorCode(e.cause) : "";
 };
-// SQLSTATE 08 (connection), 53 (resources), 57 (shutdown) and socket errors: the database, not the message.
-const databaseUnavailable = (error: unknown) => /^(08|53|57)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error));
+// 08P01 is a query the driver could not send, so it is the message. SQLSTATE 08 (connection), 53 (resources), 57 (shutdown) and socket errors: the database, not the message.
+const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error));
 
 // Real replies may carry attachments: the text is near the top, so a cut message still parses.
 const CONTACT_LIMIT = 2 * 1024 * 1024;
@@ -162,7 +162,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     );
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
-    if (/^(08|53|57)/.test(errorCode(error))) throw error;
+    if (/^(08(?!P01)|53|57)/.test(errorCode(error))) throw error;
     await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
@@ -225,7 +225,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     return insert.length > 0;
   }
 
-  const ids = [parsed.inReplyTo ?? "", ...[parsed.references ?? []].flat()].flatMap((v) => messageIds(v));
+  // Together: a sender can name tens of thousands. The one answered comes first.
+  const ids = messageIds([parsed.inReplyTo ?? "", ...[parsed.references ?? []].flat().slice(0, 1000)].join(" "));
   const sent = await sentFor(ids, box.id);
   const answered = sent ? null : await memberThreadFor(ids, box.id);
   // Not in a thread we started: accept it from a contact this mailbox wrote to (newest enrolment).

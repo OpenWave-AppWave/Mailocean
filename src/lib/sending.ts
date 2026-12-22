@@ -12,6 +12,7 @@ import {
   sendingDomain,
   sentMessage,
   suppression,
+  UNCONFIRMED,
   unsubscribeLink,
   user,
 } from "@/db/schema";
@@ -20,6 +21,7 @@ import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEX
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
+import { erasedAmong, keepAway } from "@/lib/erased-address";
 import { eachAlone } from "@/lib/each-alone";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
@@ -59,8 +61,9 @@ export type OutgoingMail = {
  * contact: this message to this recipient failed (RCPT TO 4xx, content or size refused at DATA): retried a few times.
  * auth: the mailbox login failed. sender: the server refuses the mailbox as sender (MAIL FROM 5xx).
  * transient: connection problems and temporary refusals of the sender: the mailbox waits and tries later.
+ * uncertain: the whole message was handed over and no answer came. It may have been delivered: never send it again.
  */
-export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact" | "auth" | "sender" | "transient"; code: string };
+export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact" | "auth" | "sender" | "transient" | "uncertain"; code: string };
 export type Sender = (mail: OutgoingMail) => Promise<SendOutcome>;
 
 /** Composes the raw message once, sends it through the guarded transport and files a copy in Sent. */
@@ -77,8 +80,9 @@ export const smtpSender: Sender = async (mail) => {
   })
     .compile()
     .build();
+  let handedOver = false;
   try {
-    const transport = await createSmtpTransport(mail.smtp, mail.credentials, mail.dkim);
+    const transport = await createSmtpTransport(mail.smtp, mail.credentials, mail.dkim, () => (handedOver = true));
     try {
       await withDeadline(transport.sendMail({ envelope: { from: mail.from.address, to: [mail.to.address] }, raw }), SEND_DEADLINE_MS, () => transport.close());
     } finally {
@@ -92,7 +96,7 @@ export const smtpSender: Sender = async (mail) => {
     // A permanent refusal of the message itself; 4xx at DATA is usually throttling of the sender.
     if ((e.code === "EMESSAGE" || e.command === "DATA") && (e.responseCode ?? 0) >= 500) return { ok: false, kind: "contact", code };
     if (e.command === "MAIL FROM" && (e.responseCode ?? 0) >= 500) return { ok: false, kind: "sender", code };
-    return { ok: false, kind: "transient", code };
+    return { ok: false, kind: handedOver && !e.responseCode ? "uncertain" : "transient", code };
   }
   if (mail.copyToSent && !(await appendToSent(mail.imap, mail.credentials, raw))) console.warn("send: could not store a copy in Sent");
   return { ok: true };
@@ -342,7 +346,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
   async function prepare() {
   const [person] = await db.select({ person: contact, blocked: blockedSql, inTalks: inTalksSql }).from(contact).where(eq(contact.id, enrolment.contactId));
   if (!person) return stop("invalid");
-  if (person.blocked) return stop("blocked");
+  if (person.blocked || (await erasedAmong([person.person.email])).size) return stop("blocked");
   if (person.inTalks) return stop("crm");
   if (person.person.emailStatus !== "valid") return stop("invalid");
   // Before the first message the address is checked with the verification service (when one is set up).
@@ -386,21 +390,29 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
     to: { name: toDisplayName(name), address: person.person.email },
     message,
   };
-  // Last step before SMTP: once the row holds the real Message-ID, a crash counts the step as possibly sent.
-  await finishRow({
-    stepId: rendered.step.id,
-    variantId: rendered.variant.id,
-    messageId: message.messageId,
-    inReplyTo: message.inReplyTo,
-    subject: message.subject,
-    body: message.text,
-  });
+  // Last step before SMTP: once the row holds the real Message-ID, a crash counts the step as possibly sent. The checks
+  // above waited for other servers: whoever unsubscribed, was blocked, erased or stopped since gets nothing.
+  const [still] = await db
+    .update(sentMessage)
+    .set({ stepId: rendered.step.id, variantId: rendered.variant.id, messageId: message.messageId, inReplyTo: message.inReplyTo, subject: message.subject, body: message.text })
+    .where(
+      and(
+        eq(sentMessage.id, messageRowId),
+        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql})`,
+      ),
+    )
+    .returning({ id: sentMessage.id });
+  if (!still) {
+    await undo();
+    return null;
+  }
   return { person, rendered, message, outgoing };
   }
 
   async function settle(outcome: SendOutcome, done: Date, nextFree: Date) {
-  if (outcome.ok) {
-    await finishRow({ status: "sent", sentAt: done });
+  // At most once: a message that may have arrived counts as sent, and the sequence goes on from it.
+  if (outcome.ok || outcome.kind === "uncertain") {
+    await finishRow({ status: "sent", sentAt: done, error: outcome.ok ? null : UNCONFIRMED });
     await db
       .update(campaignContact)
       .set({
@@ -529,7 +541,7 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
         const stale = and(eq(sentMessage.campaignContactId, cc.id), eq(sentMessage.stepIndex, cc.nextStep), eq(sentMessage.status, "sending"));
         const deleted = await tx.delete(sentMessage).where(and(stale, sql`${sentMessage.messageId} like '<pending-%'`)).returning({ id: sentMessage.id });
         if (deleted.length === 0) {
-          await tx.update(sentMessage).set({ status: "sent", error: "unconfirmed" }).where(stale);
+          await tx.update(sentMessage).set({ status: "sent", error: UNCONFIRMED }).where(stale);
           await tx.update(campaignContact).set({ nextStep: cc.nextStep + 1, nextSendAt: at }).where(eq(campaignContact.id, cc.id));
         }
         return "retry" as const;
@@ -585,7 +597,7 @@ export async function sendTest(
     to: { name: "", address: input.to },
     message,
   });
-  return outcome.ok ? { ok: true } : { ok: false, error: `send_${outcome.kind}` };
+  return outcome.ok ? { ok: true } : { ok: false, error: `send_${outcome.kind === "uncertain" ? "transient" : outcome.kind}` };
 }
 
 // ---- Unsubscribe
@@ -598,27 +610,33 @@ const mask = (email: string) => {
 async function linkTarget(token: string) {
   const id = verifyUnsubscribeToken(token);
   if (!id) return null;
-  const [row] = await db.select({ contactId: unsubscribeLink.contactId, email: unsubscribeLink.email }).from(unsubscribeLink).where(eq(unsubscribeLink.id, id));
-  return row ?? null;
+  const [row] = await db.select({ contactId: unsubscribeLink.contactId, email: unsubscribeLink.email, emailHash: unsubscribeLink.emailHash }).from(unsubscribeLink).where(eq(unsubscribeLink.id, id));
+  return row ?? { contactId: null, email: null, emailHash: null };
 }
 
-/** Masked address for the confirmation page; null for forged links or erased contacts. */
+/** Masked address for the confirmation page (null when the person was erased); null for links we did not make. */
 export async function describeUnsubscribe(token: string) {
   const row = await linkTarget(token);
-  return row ? { email: mask(row.email) } : null;
+  return row && { email: row.email && mask(row.email) };
 }
 
-/** Blocks the address that received the mail and stops every running sequence of the contact. Repeating it is harmless. */
+/**
+ * Blocks the address that received the mail and stops every running sequence of the contact. Repeating it is harmless, and
+ * the answer is the same for every link we made, also when the person was erased since.
+ */
 export async function unsubscribe(token: string): Promise<Result> {
   const row = await linkTarget(token);
   if (!row) return { ok: false, error: "invalid_link" };
+  if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }]);
+  const { contactId, email } = row;
+  if (!contactId || !email) return { ok: true };
   await db.transaction(async (tx) => {
     // The contact's own opt-out must outlive a reply category change.
-    await tx.insert(suppression).values({ kind: "email", value: row.email }).onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
+    await tx.insert(suppression).values({ kind: "email", value: email }).onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
-      .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
+      .where(and(eq(campaignContact.contactId, contactId), eq(campaignContact.status, "active")));
   });
   return { ok: true };
 }

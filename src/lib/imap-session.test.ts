@@ -21,6 +21,7 @@ type Odd = {
 function server(mails: Record<number, Mail>, { deadly = [], sourceOnly = false, goes = () => true, refuse = () => undefined, rows = (_uid, row) => [row] }: Odd = {}) {
   let requests = 0;
   let connections = 0;
+  let received = 0;
   const all = Object.keys(mails).map(Number);
   const connect = async () => {
     let alive = true;
@@ -51,7 +52,10 @@ function server(mails: Record<number, Mail>, { deadly = [], sourceOnly = false, 
       async *fetch(range: string, q: Query) {
         for (const uid of range.split(",").map(Number)) {
           ask({ uid });
-          if (mails[uid]) yield* rows(uid, row(uid, q.bodyParts?.[0].maxLength ?? 0));
+          for (const one of mails[uid] ? rows(uid, row(uid, q.bodyParts?.[0].maxLength ?? 0)) : []) {
+            received += (one as { headers?: Buffer }).headers?.length ?? 0;
+            yield one;
+          }
         }
       },
       fetchOne: async (range: string, q: Query, options?: { uid: boolean }) => {
@@ -61,13 +65,14 @@ function server(mails: Record<number, Mail>, { deadly = [], sourceOnly = false, 
         const answer = q.source ? { uid, source: mail(mails[uid]).subarray(0, q.source.maxLength) } : q.bodyParts ? row(uid, q.bodyParts[0].maxLength) : { uid };
         return rows(uid, answer)[0] ?? false;
       },
+      stats: () => ({ sent: 0, received }),
       list: async () => (ask(), [{ name: "INBOX", path: "INBOX" }, { name: "MailOcean Warmup", path: "w" }]),
       messageFlagsAdd: async () => ask(),
       messageMove: async () => ask(),
       close: () => void (alive = false),
     } as unknown as ImapFlow;
   };
-  return { connect, count: () => ({ requests, connections }) };
+  return { connect, count: () => ({ requests, connections, received }) };
 }
 
 async function read(connect: () => Promise<ImapFlow>, lastUid = 0, on: Partial<InboxHandlers> = {}) {
@@ -174,6 +179,15 @@ it("takes a row without a header, or none at all, for what it is", async () => {
   expect(await read(server(mails, { rows: (uid, row) => [row, { uid, flags: new Set(["\\Seen"]) }] }).connect)).toMatchObject({ read: [1, 2, 3], skipped: [], error: null });
   // NIL, empty (the header, or the whole message), or left out although it is there.
   for (const rows of [(uid: number, row: object) => [uid === 2 ? { uid, headers: false } : row], (uid: number, row: object) => [uid === 2 ? { uid, headers: Buffer.alloc(0) } : row], (uid: number, row: object) => (uid === 2 ? [] : [row]), (uid: number, row: object) => [uid === 2 && "source" in row ? { uid, source: Buffer.alloc(0) } : row]]) expect(await read(server(mails, { rows }).connect)).toMatchObject({ read: [1, 3], skipped: [2], cursor: 3, error: null });
+});
+
+it("takes no more from a server than it asked for", async () => {
+  const mails = folder(50);
+  // For each message a million bytes, and a row for another one.
+  const big = Buffer.concat([mail({}), Buffer.alloc(1_000_000)]);
+  const flood = server(mails, { rows: (uid, row) => ("source" in row ? [row] : [{ uid, headers: big }, { uid: uid + 1000, headers: big }]) });
+  expect(await read(flood.connect)).toMatchObject({ read: Object.keys(mails).map(Number), skipped: [], error: null });
+  expect(flood.count().received).toBeLessThan(5_000_000);
 });
 
 it("finds the sender behind thousands of recipients", async () => {

@@ -27,6 +27,7 @@ const address = z.string().max(254).transform((s) => toStorable(s).trim().toLowe
 const NOT_FOUND: Failure = { ok: false, status: 404, code: "not_found", message: "No such record" };
 const REFUSED: Record<string, string> = {
   blocked: "This address is on the blocklist",
+  erased_before: "This person was erased here: only a member can add them again",
   in_campaign: "This contact is in a running sequence, whose mails use these fields: only a member can change them now",
   time_zone_set_by_members: "The time zone of a saved contact decides when mail goes out: only a member can set it",
   too_many_fields: `A contact can have at most ${MAX_CUSTOM_FIELDS} custom fields`,

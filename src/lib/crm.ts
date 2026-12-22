@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { campaign, contact, contactNote, LEAD_STATUSES, leadChange, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
+import { campaign, contact, contactNote, LEAD_STATUSES, leadChange, leadEvent, leadTask, memberMessage, reply, sentMessage, UNCONFIRMED, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
 import { isManaged, managedSql } from "@/lib/deals";
@@ -211,6 +211,8 @@ export type TimelineEntry = {
   title: string;
   detail: string | null;
   actor: string | null;
+  /** A send whose outcome nobody knows; it is not repeated. */
+  unconfirmed?: boolean;
   /** Set when the change came from outside the panel. */
   origin?: ShownOrigin | null;
 };
@@ -240,7 +242,7 @@ export async function leadDetails(contactId: string) {
       .orderBy(asc(leadTask.dueOn))
       .limit(100),
     db
-      .select({ id: sentMessage.id, at: sentMessage.sentAt, subject: sentMessage.subject, campaign: campaign.name })
+      .select({ id: sentMessage.id, at: sentMessage.sentAt, subject: sentMessage.subject, campaign: campaign.name, error: sentMessage.error })
       .from(sentMessage)
       .innerJoin(campaign, eq(campaign.id, sentMessage.campaignId))
       .where(and(eq(sentMessage.contactId, contactId), eq(sentMessage.status, "sent")))
@@ -276,7 +278,7 @@ export async function leadDetails(contactId: string) {
       .limit(50),
   ]);
   const timeline: TimelineEntry[] = [
-    ...sent.map((m) => ({ id: m.id, at: m.at, kind: "sent" as const, title: m.subject, detail: m.campaign, actor: null })),
+    ...sent.map((m) => ({ id: m.id, at: m.at, kind: "sent" as const, title: m.subject, detail: m.campaign, actor: null, unconfirmed: m.error === UNCONFIRMED })),
     ...answers.map((m) => ({ id: m.id, at: m.at, kind: "answer" as const, title: m.subject, detail: null, actor: m.actor })),
     ...replies.map((r) => ({ id: r.id, at: r.at, kind: r.kind, title: r.subject, detail: r.summary, actor: null })),
     ...notes.map((n) => ({ id: n.id, at: n.at, kind: "note" as const, title: n.body, detail: null, actor: n.author, origin: shownOrigin(n) })),

@@ -158,6 +158,12 @@ describe("is refused", () => {
     await enroll({ ref }, { email });
     await deleteContacts(member, [(await byEmail(email)).id], false);
     expect(await code({ ref }, { email })).toBe("erased_here");
+    // Erased on request: the same person as another lead does not come back either.
+    const asked = address();
+    await enroll({}, { email: asked });
+    await deleteContacts(member, [(await byEmail(asked)).id], false, undefined, true);
+    expect(await code({}, { email: asked })).toBe("suppressed");
+    expect(await byEmail(asked)).toBeUndefined();
   });
 
   it("when it is no lead or its date makes no sense, and an erased person stays erased while both happen at once", async () => {

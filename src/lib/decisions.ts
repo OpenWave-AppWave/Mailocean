@@ -105,7 +105,7 @@ export async function approveProposal(memberId: string, id: string, version: str
     if (alive.length !== used.length) return { ok: false, error: "proposal_outdated" };
     const by: Origin = { kind: row.source, id: row.sourceId, name: row.sourceName, approvedBy: memberId };
     let done: Result = { ok: true };
-    if (wish.kind === "erasure") await deleteContacts(memberId, [row.subjectId], false, tx);
+    if (wish.kind === "erasure") await deleteContacts(memberId, [row.subjectId], false, tx, true);
     else if (wish.kind === "note") done = await addNote(row.subjectId, by, wish.input.text, tx);
     else if (wish.kind === "task") done = wish.input.dueOn < todayIn() ? { ok: false, error: "invalid_task" } : await addTask(row.subjectId, by, wish.input, tx);
     else {

@@ -155,8 +155,11 @@ export async function testImap(server: MailServer, credentials: Credentials): Pr
 
 export type Dkim = { domainName: string; keySelector: string; privateKey: string };
 
-/** A one-off SMTP transport through the guard, optionally DKIM-signing everything it sends. */
-export async function createSmtpTransport(server: MailServer, credentials: Credentials, dkim?: Dkim) {
+/**
+ * A one-off SMTP transport through the guard, optionally DKIM-signing everything it sends. `onHandedOver` is called when the
+ * whole message went to the server: until then it cannot have been delivered.
+ */
+export async function createSmtpTransport(server: MailServer, credentials: Credentials, dkim?: Dkim, onHandedOver?: () => void) {
   const target = await connectionTarget("smtp", server);
   return nodemailer.createTransport({
     host: target.address,
@@ -167,7 +170,8 @@ export async function createSmtpTransport(server: MailServer, credentials: Crede
     auth: "accessToken" in credentials ? { type: "OAuth2" as const, user: credentials.username, accessToken: credentials.accessToken } : { user: credentials.username, pass: credentials.password },
     ...TIMEOUTS,
     name: "mailocean",
-    logger: false,
+    // The library tells the end of the message only to its logger (`src/lib/smtp-outcome.test.ts` holds it to that).
+    logger: (onHandedOver ? { info: (entry: { tnx?: string; outByteCount?: number }) => void (entry.tnx === "message" && entry.outByteCount !== undefined && onHandedOver()) } : false) as false,
     debug: false,
     dkim,
   });

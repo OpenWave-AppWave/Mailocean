@@ -544,6 +544,11 @@ export const campaignContact = pgTable(
   ],
 );
 
+/**
+ * `sent_message.error` of a message that was handed over without an answer, or cut off by a crash: nobody knows whether it
+ * arrived. It counts as sent and is never repeated.
+ */
+export const UNCONFIRMED = "unconfirmed";
 export const sentMessage = pgTable(
   "sent_message",
   {
@@ -581,21 +586,31 @@ export const sentMessage = pgTable(
   ],
 );
 
+/** Keyed hashes of addresses whose people were erased (`erased-address.ts`): no import, app or search brings them back. */
+export const erasedAddress = pgTable("erased_address", {
+  hash: text("hash").primaryKey(),
+  /** They used the unsubscribe link after the erasure. */
+  unsubscribed: boolean("unsubscribed").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 /**
  * What an unsubscribe link points at: the contact and the address that received the mail. Independent of
- * campaigns, so links in delivered mail keep working; removed with the contact (erasure).
+ * campaigns, so links in delivered mail keep working. After an erasure only a hash of the address is left.
  */
 export const unsubscribeLink = pgTable(
   "unsubscribe_link",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    contactId: uuid("contact_id")
-      .notNull()
-      .references(() => contact.id, { onDelete: "cascade" }),
-    email: text("email").notNull(),
+    contactId: uuid("contact_id").references(() => contact.id, { onDelete: "cascade" }),
+    email: text("email"),
+    emailHash: text("email_hash"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (table) => [uniqueIndex("unsubscribe_link_contact_email_idx").on(table.contactId, table.email)],
+  (table) => [
+    uniqueIndex("unsubscribe_link_contact_email_idx").on(table.contactId, table.email),
+    check("unsubscribe_link_target_check", sql`(${table.contactId} is not null and ${table.email} is not null and ${table.emailHash} is null) or (${table.contactId} is null and ${table.email} is null and ${table.emailHash} is not null)`),
+  ],
 );
 
 export const REPLY_KINDS = ["reply", "auto_reply", "bounce"] as const;

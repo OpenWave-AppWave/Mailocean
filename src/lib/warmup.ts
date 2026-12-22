@@ -79,7 +79,7 @@ async function sendWarmup(
   }
   await db
     .update(warmupMessage)
-    .set(outcome.ok ? { status: "sent" } : { status: "failed", error: outcome.code })
+    .set(outcome.ok || outcome.kind === "uncertain" ? { status: "sent" } : { status: "failed", error: outcome.code })
     .where(eq(warmupMessage.id, row.id));
   if (!outcome.ok) console.error(`warmup: send from ${from.id} failed (${outcome.code})`);
   return outcome.ok;

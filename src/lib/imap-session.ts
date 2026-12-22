@@ -177,17 +177,23 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     async *heads(uids: number[]): AsyncGenerator<Head> {
       for (let i = 0; i < uids.length; i += CHUNK) {
         const chunk = uids.slice(i, i + CHUNK);
-        const got = new Map<number, FetchMessageObject>();
+        const got = new Map<number, { m: FetchMessageObject; raw: Buffer }>();
+        // What the server sends for this chunk is bounded too: past it the connection ends, and each is asked for by itself.
+        const most = live().stats().received + chunk.length * (HEAD_BYTES + 1024) + 64 * 1024;
         try {
-          for await (const m of live().fetch(chunk.join(","), query(HEAD_BYTES), { uid: true })) if (headerIn(m, HEAD_BYTES)) got.set(m.uid, m);
+          for await (const m of live().fetch(chunk.join(","), query(HEAD_BYTES), { uid: true })) {
+            if (live().stats().received > most) throw new Error("more than was asked for");
+            const raw = headerIn(m, HEAD_BYTES);
+            // Copied and only for what was asked: a server may send megabytes for each, and rows for any number of others.
+            if (raw && chunk.includes(m.uid)) got.set(m.uid, { m: { uid: m.uid, internalDate: m.internalDate } as FetchMessageObject, raw: Buffer.from(raw) });
+          }
         } catch {
           await renew();
         }
         for (const uid of chunk) {
-          const m = got.get(uid);
-          const raw = m && headerIn(m, HEAD_BYTES);
+          const row = got.get(uid);
           // One that did not come, or came cut, is asked for by itself.
-          const one = m && raw && raw.length < HEAD_BYTES ? await headOf(m, raw) : await readable(uid, head);
+          const one = row && row.raw.length < HEAD_BYTES ? await headOf(row.m, row.raw) : await readable(uid, head);
           if (one && !one.from && one.bytes >= LONG_HEAD_BYTES) await skipped(uid, "header_too_long");
           else if (one) yield one;
         }

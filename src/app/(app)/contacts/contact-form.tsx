@@ -38,14 +38,14 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
   const format = useFormatter();
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [message, setMessage] = useState<{ error?: string; success?: string; existingId?: string; blockedBy?: string }>({});
+  const [message, setMessage] = useState<{ error?: string; success?: string; existingId?: string; blockedBy?: string; erased?: boolean }>({});
   const [pending, setPending] = useState(false);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** `returning`: the member has read that this person was erased before. */
+  async function save(returning: boolean) {
     setPending(true);
     setMessage({});
-    const result = await runLong("saveContact", contactId, values);
+    const result = await runLong("saveContact", contactId, values, returning);
     setPending(false);
     if (!result.ok && "block" in result) {
       const { kind, value, by, origin, reason, at } = result.block;
@@ -53,7 +53,7 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
       return setMessage({ error: t(`contacts.blockedBy.${reason}`, { kind, value, name: by ?? (origin ? t(`origin.${origin.kind}`, { name: origin.name }) : ""), date }), blockedBy: value });
     }
     if (!result.ok) {
-      return setMessage({ error: errorText(result.error), existingId: "existingId" in result ? String(result.existingId) : undefined });
+      return setMessage({ error: errorText(result.error), existingId: "existingId" in result ? String(result.existingId) : undefined, erased: result.error === "erased_before" });
     }
     if (contactId === null && "id" in result) return router.push(`/contacts/${result.id}`);
     setMessage({ success: t("contacts.saved") });
@@ -69,7 +69,13 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
   };
 
   return (
-    <form onSubmit={save} className="grid gap-5">
+    <form
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        void save(false);
+      }}
+      className="grid gap-5"
+    >
       <Field id="contact-email" type="email" label={t("contacts.fields.email")} required maxLength={254} value={values.email} onChange={(e) => setValues({ ...values, email: e.target.value })} />
       <div className="grid items-start gap-4 sm:grid-cols-2">
         {FIELDS.map((name) => (
@@ -145,6 +151,11 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
           {pending ? t("common.saving") : t("common.save")}
         </Button>
         <FormMessage error={message.error} success={message.success} />
+        {message.erased && (
+          <Button type="button" variant="secondary" pending={pending} onClick={() => void save(true)}>
+            {t("contacts.addAnyway")}
+          </Button>
+        )}
         {message.existingId && (
           <Link href={`/contacts/${message.existingId}`} className="text-sm underline underline-offset-2">
             {t("contacts.openExisting")}
