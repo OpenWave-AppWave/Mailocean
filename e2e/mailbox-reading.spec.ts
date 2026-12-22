@@ -48,7 +48,7 @@ test("messages with very long headers do not keep a mailbox from being read", as
   await stranger(`To: ${people}\r\nSubject: lista`);
   await stranger(`To: ${sender}\r\nCc: ${people}\r\nSubject: lista`);
   // From a contact itself, so that the message is read whole.
-  await deliver({ envelope: { from: second, to: sender }, raw: `To: ${people}\r\nFrom: ${second}\r\nSubject: ${"b".repeat(70_000)}\r\nMessage-ID: <${r}@gmail.com>\r\n\r\nTak\r\n` });
+  await deliver({ envelope: { from: second, to: sender }, raw: `To: ${people}, ${people}\r\nFrom: ${second}\r\nSubject: ${"b".repeat(70_000)}\r\nMessage-ID: <${r}@gmail.com>\r\n\r\nTak\r\n` });
   await deliver({ from: `MAILER-DAEMON@example.com`, to: sender, subject: "Undelivered", text: `Status: 5.1.1\n\nMessage-ID: ${await idOf(second)}` });
 
   await expect.poll(() => (replyPoll(), rows(`select string_agg(from_email || ' ' || kind, ',' order by from_email) from reply r join mailbox m on m.id = r.mailbox_id where m.email = '${sender}'`))).toBe(`${first} reply,${second} reply,mailer-daemon@example.com bounce`);
@@ -62,5 +62,5 @@ test("messages with very long headers do not keep a mailbox from being read", as
   await page.goto(`/mailboxes/${id}`);
   await expect(page.getByText("Answers not read")).toBeVisible();
   await expect(page.getByText(/^Answers in this mailbox could not be read since/)).toBeVisible();
-  await expect(page.getByText("1 message of the last 30 days could not be read. Check the mailbox in your mail program.")).toBeVisible();
+  await expect(page.getByText("1 message could not be read in the last 30 days. Check the mailbox in your mail program.")).toBeVisible();
 });

@@ -121,6 +121,7 @@ async function imapClient(server: MailServer, credentials: Credentials, verifyOn
     // Bounds what a hostile server can make us buffer (imapflow GHSA-g78f mitigation).
     maxLineLength: 64 * 1024,
     maxResponseTokens: 10_000,
+    maxLiteralSize: 8 * 1024 * 1024,
   });
   client.on("error", () => {});
   return client;
@@ -129,7 +130,8 @@ async function imapClient(server: MailServer, credentials: Credentials, verifyOn
 async function connectedClient(server: MailServer, credentials: Credentials) {
   const client = await imapClient(server, credentials, false);
   try {
-    await client.connect();
+    // Of its own: whoever waits for the connection cannot close it yet.
+    await withDeadline(client.connect(), DEADLINE_MS, () => client.close());
     return client;
   } catch (error) {
     client.close();
@@ -213,6 +215,7 @@ export type InboxHandlers = {
 
 const POLL_DEADLINE_MS = 120_000;
 const MAX_SCANNED = 2_000;
+const SAVE_EVERY = 50;
 const MAX_PICKED = 200;
 const MAX_POLL_BYTES = 25 * 1024 * 1024;
 
@@ -234,18 +237,14 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
     await session.connect();
     const box = await session.open("INBOX");
     uidValidity = String(box.uidValidity);
-    let from = cursor.uidValidity === uidValidity && cursor.lastUid !== null ? cursor.lastUid + 1 : null;
-    if (from === null) {
-      const found = (await session.client().search({ since: cursor.since }, { uid: true })) || [];
-      if (found.length === 0) return handlers.progress(uidValidity, Math.max(0, Number(box.uidNext) - 1));
-      from = found.reduce((a, b) => Math.min(a, b));
-    }
-    const start = from;
-    // "N:*" also names the newest message when N is past the end.
-    const uids = ((await session.client().search({ uid: `${start}:*` }, { uid: true })) || []).filter((uid) => uid >= start).sort((a, b) => a - b).slice(0, MAX_SCANNED);
-    done = start - 1;
-    let bytes = 0;
-    let picked = 0;
+    // Later arrivals have UIDs from `uidNext` on and wait for the next run.
+    const last = Number(box.uidNext) - 1;
+    if (!Number.isSafeInteger(last)) throw new Error("no UIDNEXT");
+    const known = cursor.uidValidity === uidValidity && cursor.lastUid !== null;
+    const from = known ? (cursor.lastUid as number) + 1 : 1;
+    const uids = (await session.find(from, known ? undefined : cursor.since)).filter((uid) => uid <= last).slice(0, MAX_SCANNED);
+    done = uids.length ? uids[0] - 1 : done;
+    let [bytes, picked, scanned] = [0, 0, 0];
     for await (const { uid, receivedAt, from: sender, subject, mentions, bytes: size } of session.heads(uids)) {
       const limit = filter({ from: sender, subject, messageIds: mentions });
       if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) return handlers.progress(uidValidity, done);
@@ -256,11 +255,12 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
           bytes += source.length;
           await handlers.message({ uid, uidValidity, source, receivedAt, truncated: source.length >= limit });
         }
-        await handlers.progress(uidValidity, uid);
       }
       done = uid;
+      // Also over mail nobody wants: a run that ends at the deadline must not start again from the same place.
+      if (limit > 0 || ++scanned % SAVE_EVERY === 0) await handlers.progress(uidValidity, uid);
     }
-    await handlers.progress(uidValidity, uids.at(-1) ?? done);
+    await handlers.progress(uidValidity, uids.length === MAX_SCANNED ? uids[uids.length - 1] : Math.max(last, from - 1));
   };
   try {
     await withDeadline(read(), POLL_DEADLINE_MS, () => session.close());
@@ -309,7 +309,7 @@ export async function inspectWarmup(server: MailServer, credentials: Credentials
           await session.open(path);
           // Header SEARCH is unreliable (Dovecot with a full-text index, e.g. home.pl, finds nothing): read the
           // heads of the newest messages from the last days instead and compare Message-IDs here.
-          const recent = ((await session.client().search({ since: new Date(Date.now() - RECENT_DAYS * 86_400_000) }, { uid: true })) || []).slice(-RECENT_LIMIT);
+          const recent = (await session.find(1, new Date(Date.now() - RECENT_DAYS * 86_400_000))).slice(-RECENT_LIMIT);
           const matched: number[] = [];
           // At most five copies per id are touched: a sender who forges a known id cannot pull many mails out of spam.
           const perId = new Map<string, number>();

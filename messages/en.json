@@ -360,7 +360,7 @@
       "resumedToast": "{email} resumed.",
       "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program.",
       "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program.",
-      "skipped": "{count, plural, one {# message} other {# messages}} of the last 30 days could not be read. Check the mailbox in your mail program."
+      "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program."
     },
     "connection": {
       "wrong_password": "wrong login or password (for Google use an app password)",

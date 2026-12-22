@@ -111,6 +111,11 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             ? OTHER_LIMIT
             : 0;
 
+  /** Shown at the mailbox, where a member can look for it in their mail program. */
+  const leftOut = async (uidValidity: string, uid: number, reason: string) => {
+    console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
+    await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
+  };
   let stored = 0;
   try {
     await fetcher(
@@ -123,8 +128,8 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
           try {
             parsed = await parseMail(m.source);
           } catch {
-            // An unparsable message is skipped; database errors below stop the poll so the message is retried.
-            console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} could not be parsed`);
+            // An unparsable message is left out; database errors below stop the poll so the message is retried.
+            await leftOut(m.uidValidity, m.uid, "unparsable");
             return;
           }
           try {
@@ -138,20 +143,18 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
             // comes from the message itself and would fail forever: skip it.
             if (databaseUnavailable(error)) throw error;
-            console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} skipped (${errorCode(error) || "error"})`);
+            await leftOut(m.uidValidity, m.uid, `not_stored ${errorCode(error)}`.trim());
           }
         },
-        skipped: async (uidValidity, uid, reason) => {
-          console.error(`reply-poll: message ${uid} of mailbox ${boxId} could not be read (${reason})`);
-          await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
-        },
+        skipped: leftOut,
         progress: async (uidValidity, lastUid) => {
           await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(eq(mailbox.id, boxId));
         },
       },
     );
   } catch (error) {
-    if (databaseUnavailable(error)) throw error;
+    // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
+    if (/^(08|53|57)/.test(errorCode(error))) throw error;
     await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {

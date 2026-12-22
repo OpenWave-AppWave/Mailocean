@@ -571,13 +571,14 @@ describe("a mailbox that cannot be read", () => {
   it("keeps count of failed polls until one gets further, and of messages left out", async () => {
     const { boxId: box } = await sentCampaign([`liczba.${tag()}@example.com`]);
     const state = async () => (await db.select({ failures: mailbox.repliesFailures, uid: mailbox.imapLastUid }).from(mailbox).where(eq(mailbox.id, box)))[0];
-    const down: Fetcher = async () => Promise.reject(Object.assign(new Error("x"), { code: "NoConnection" }));
-    for (const n of [1, 2]) {
-      await expect(pollMailbox(box, down)).rejects.toThrow();
+    const down = (code: string): Fetcher => async () => Promise.reject(Object.assign(new Error("x"), { code }));
+    // As a refused connection and our own deadline are called.
+    for (const [n, code] of [[1, "ECONNREFUSED"], [2, "ETIMEDOUT"]] as const) {
+      await expect(pollMailbox(box, down(code))).rejects.toThrow();
       expect((await state()).failures).toBe(n);
     }
     // The database, not the mailbox.
-    await expect(pollMailbox(box, async () => Promise.reject(Object.assign(new Error("x"), { code: "57P01" })))).rejects.toThrow();
+    await expect(pollMailbox(box, down("57P01"))).rejects.toThrow();
     expect((await state()).failures).toBe(2);
     await pollMailbox(box, async (_box, _cursor, _filter, handlers) => {
       for (const uid of [5, 5]) await handlers.skipped("1", uid, "NoConnection");

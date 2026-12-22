@@ -3,37 +3,64 @@ import { expect, it } from "vitest";
 import { readHead } from "./imap-session";
 import { fetchInbox, type InboxHandlers, inspectWarmup } from "./mail-connection";
 
-type Mail = { from?: string; text?: string; id?: string };
-const mail = ({ from = "klient@example.com", text = "tak", id = "" }: Mail) => Buffer.from(`From: ${from}\r\nSubject: s\r\nMessage-ID: ${id}\r\n\r\n${text}`);
+type Mail = { from?: string; text?: string; id?: string; to?: string };
+const mail = ({ from = "klient@example.com", text = "tak", id = "", to = "x@y.pl" }: Mail) => Buffer.from(`To: ${to}\r\nFrom: ${from}\r\nSubject: s\r\nMessage-ID: ${id}\r\n\r\n${text}`);
+const lost = (code = "NoConnection") => Object.assign(new Error("gone"), { code });
 
-/** A server with these messages. `deadly` ones end the connection when touched; `goes(n)` decides whether the n-th request still gets an answer. */
-function server(mails: Record<number, Mail>, { deadly = [], goes = () => true }: { deadly?: number[]; goes?: (n: number) => boolean } = {}) {
+type Odd = {
+  /** These end the connection when touched; `sourceOnly`: when read whole. */
+  deadly?: number[];
+  sourceOnly?: boolean;
+  /** Whether the n-th request still gets an answer. */
+  goes?: (n: number) => boolean;
+  /** The answer to a request that names these messages, or to a search. */
+  refuse?: (what: { uid?: number; source?: boolean; search?: boolean }) => object | undefined;
+  /** Rows of a FETCH as they really come. */
+  rows?: (uid: number, row: object) => object[];
+};
+function server(mails: Record<number, Mail>, { deadly = [], sourceOnly = false, goes = () => true, refuse = () => undefined, rows = (_uid, row) => [row] }: Odd = {}) {
   let requests = 0;
   let connections = 0;
+  const all = Object.keys(mails).map(Number);
   const connect = async () => {
     let alive = true;
-    const ask = (uids: number[] = []) => {
-      if (!alive) throw Object.assign(new Error("gone"), { code: "NoConnection" });
-      if (goes(++requests) && !uids.some((uid) => deadly.includes(uid))) return;
-      alive = false;
-      throw Object.assign(new Error("gone"), { code: "NoConnection" });
+    const ask = (what: { uid?: number; source?: boolean; search?: boolean } = {}) => {
+      if (!alive) throw lost();
+      if (!goes(++requests) || (what.uid && deadly.includes(what.uid) && (what.source || !sourceOnly))) {
+        alive = false;
+        throw lost();
+      }
+      const error = refuse(what);
+      if (error) throw Object.assign(new Error("NO"), error);
     };
-    if (!goes(++requests)) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
+    if (!goes(++requests)) throw lost("ECONNREFUSED");
     connections++;
-    const all = () => Object.keys(mails).map(Number);
-    const row = (uid: number) => ({ uid, internalDate: new Date(), headers: mail(mails[uid]) });
+    const row = (uid: number, limit: number) => ({ uid, internalDate: new Date(), headers: mail(mails[uid]).subarray(0, limit) });
+    type Query = { source?: { maxLength: number }; bodyParts?: { maxLength: number }[] };
     return {
-      mailbox: { uidValidity: BigInt(7), uidNext: 1000 },
+      mailbox: { uidValidity: BigInt(7), uidNext: (all.at(-1) ?? 0) + 1, exists: all.length },
       getMailboxLock: async () => (ask(), { release() {} }),
-      search: async (q: { uid?: string }) => (ask(), all().filter((uid) => uid >= Number(q.uid?.split(":")[0] ?? 0))),
-      async *fetch(range: string) {
-        // Messages come one by one until the one that ends it.
+      search: async (q: { uid?: string; seq?: string }) => {
+        ask({ search: true });
+        const [first, last] = (q.seq ?? `1:${all.length}`).split(":").map(Number);
+        // The client takes 64 KB in one line.
+        if (last - first >= 5_000) throw lost();
+        const [from, to] = (q.uid ?? "1:*").split(":");
+        return all.slice(first - 1, last).filter((uid) => (to === undefined ? uid === Number(from) : uid >= Number(from)));
+      },
+      async *fetch(range: string, q: Query) {
         for (const uid of range.split(",").map(Number)) {
-          ask([uid]);
-          if (mails[uid]) yield row(uid);
+          ask({ uid });
+          if (mails[uid]) yield* rows(uid, row(uid, q.bodyParts?.[0].maxLength ?? 0));
         }
       },
-      fetchOne: async (range: string, q: { source?: unknown }) => (ask([Number(range)]), q.source ? { source: mail(mails[Number(range)]) } : row(Number(range))),
+      fetchOne: async (range: string, q: Query, options?: { uid: boolean }) => {
+        const uid = options?.uid ? Number(range) : all[Number(range) - 1];
+        ask(q.source || q.bodyParts ? { uid, source: Boolean(q.source) } : {});
+        if (!mails[uid]) return false;
+        const answer = q.source ? { uid, source: mail(mails[uid]).subarray(0, q.source.maxLength) } : q.bodyParts ? row(uid, q.bodyParts[0].maxLength) : { uid };
+        return rows(uid, answer)[0] ?? false;
+      },
       list: async () => (ask(), [{ name: "INBOX", path: "INBOX" }, { name: "MailOcean Warmup", path: "w" }]),
       messageFlagsAdd: async () => ask(),
       messageMove: async () => ask(),
@@ -94,6 +121,49 @@ it("a connection lost at any moment leaves nothing out: the next run reads the r
   }
 });
 
+const folder = (n: number, one: Mail = {}) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, one]));
+
+it("reads a folder and a backlog of any size, and leaves the unreadable one out there too", async () => {
+  const mails = { ...folder(12_000), 12_001: {}, 12_002: {} };
+  expect(await read(server(mails, { deadly: [12_001] }).connect, 12_000)).toEqual({ read: [12_002], skipped: [12_001], cursor: 12_002, error: null });
+  const strangers = server(folder(12_000, { from: "obcy@example.com" }));
+  expect(await read(strangers.connect)).toMatchObject({ cursor: 2_000, error: null });
+  expect(await read(strangers.connect, 11_000)).toMatchObject({ cursor: 12_000, error: null });
+});
+
+it("keeps its place over mail nobody wants when the run is cut", async () => {
+  const cut = await read(server(folder(500, { from: "obcy@example.com" }), { goes: (n) => n < 300 }).connect);
+  expect(cut.error).not.toBeNull();
+  expect(cut.cursor).toBe(250);
+});
+
+it("a refused search is no empty folder", async () => {
+  const { connect } = server({ 1: {}, 2: {} });
+  const refusing = async () => Object.assign(await connect(), { search: async () => false });
+  expect(await read(refusing)).toMatchObject({ read: [], cursor: 0, error: "the search was refused" });
+});
+
+it("leaves nothing out while the server cannot give any message whole, or asks to come back later", async () => {
+  const mails = { 1: {}, 2: {}, 3: {} };
+  for (const refuse of [{ responseStatus: "NO" }, { code: "NoConnection" }]) expect(await read(server(mails, { refuse: (what) => (what.source ? refuse : undefined) }).connect)).toMatchObject({ read: [], skipped: [], cursor: 0, error: expect.any(String) });
+  for (const refuse of [{ responseStatus: "NO", serverResponseCode: "UNAVAILABLE" }, { code: "ETHROTTLE" }]) expect(await read(server(mails, { refuse: (what) => (what.uid === 2 ? refuse : undefined) }).connect, 1)).toMatchObject({ read: [], skipped: [], cursor: 1, error: expect.any(String) });
+  // One message only: that is the message.
+  expect(await read(server(mails, { deadly: [2], sourceOnly: true }).connect)).toEqual({ read: [1, 3], skipped: [2], cursor: 3, error: null });
+});
+
+it("takes a row without a header, or none at all, for what it is", async () => {
+  const mails = { 1: {}, 2: {}, 3: {} };
+  // Somebody marks a message as read meanwhile: another row for it.
+  expect(await read(server(mails, { rows: (uid, row) => [row, { uid, flags: new Set(["\\Seen"]) }] }).connect)).toMatchObject({ read: [1, 2, 3], skipped: [], error: null });
+  // NIL, or left out although it is there.
+  for (const rows of [(uid: number, row: object) => [uid === 2 ? { uid, headers: false } : row], (uid: number, row: object) => (uid === 2 ? [] : [row])]) expect(await read(server(mails, { rows }).connect)).toMatchObject({ read: [1, 3], skipped: [2], cursor: 3, error: null });
+});
+
+it("finds the sender behind thousands of recipients", async () => {
+  const to = (n: number) => Array.from({ length: n }, (_, i) => `u${i}@example.com`).join(",\r\n ");
+  expect(await read(server({ 1: { to: to(5_000) }, 2: { to: to(20_000) }, 3: {} }).connect)).toEqual({ read: [1, 3], skipped: [2], cursor: 3, error: null });
+});
+
 it("an error of ours while storing is no unreadable message", async () => {
   const failed = await read(server({ 1: {}, 2: {} }).connect, 0, { message: async () => Promise.reject(Object.assign(new Error("db"), { code: "57P01" })) });
   expect(failed).toMatchObject({ skipped: [], cursor: 0, error: "57P01" });
@@ -108,6 +178,9 @@ it("reads a head with fields of any length and number", async () => {
   const many = Array.from({ length: 3000 }, (_, i) => `u${i}@example.com`).join(",\r\n ");
   const head = await readHead(Buffer.from(`To: ${many}\r\nFrom: =?utf-8?Q?Pawe=C5=82?= <Pawel@Example.com>\r\nSubject: Re:\r\n =?utf-8?Q?za=C5=BC?=\r\nIn-Reply-To: <a@b.pl>\r\nReferences: <c@d.pl>\r\n <a@b.pl>\r\nMessage-Id: <m@x.pl>\r\n\r\nFrom: z@z.pl`));
   expect(head).toMatchObject({ from: "pawel@example.com", subject: "Re: zaż", messageId: "<m@x.pl>", mentions: ["<a@b.pl>", "<c@d.pl>", "<a@b.pl>"] });
+  const start = performance.now();
+  await readHead(Buffer.from(`From: ${"a,".repeat(120_000)}\r\n`));
+  expect(performance.now() - start).toBeLessThan(100);
   // Cut in the middle, without an end, or not a header at all.
   for (const raw of ["", "Subject: a", "\u0000\u0001", `From: a@b.pl\r\nSubject: ${"x".repeat(70_000)}`]) await expect(readHead(Buffer.from(raw))).resolves.toBeTruthy();
 });

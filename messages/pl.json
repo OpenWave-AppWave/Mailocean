@@ -360,7 +360,7 @@
       "resumedToast": "Wznowiono {email}.",
       "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
       "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
-      "skipped": "Nie udało się odczytać wiadomości z ostatnich 30 dni: {count, number}. Sprawdź skrzynkę w programie pocztowym."
+      "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym."
     },
     "connection": {
       "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",

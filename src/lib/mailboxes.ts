@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, mailbox, sendingDomain, user } from "@/db/schema";
+import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -202,6 +202,7 @@ export async function updateMailbox(
     const error = firstError(await tester(input.smtp, input.imap, { username: input.username, password }));
     if (error) return { ok: false, error };
   }
+  const otherInbox = current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username;
   await db.transaction(async (tx) => {
     await tx
       .update(mailbox)
@@ -221,9 +222,10 @@ export async function updateMailbox(
         // A probe already running proved the old login: drop a queued start too.
         ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
         // Another IMAP account or server: its UIDs mean nothing for the old cursor.
-        ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
+        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0 }),
       })
       .where(eq(mailbox.id, id));
+    if (otherInbox) await tx.delete(mailboxSkipped).where(eq(mailboxSkipped.mailboxId, id));
     if (connectionChanged) await audit(tx, "mailbox_credentials_changed", actorId, current.email);
   });
   return { ok: true };
