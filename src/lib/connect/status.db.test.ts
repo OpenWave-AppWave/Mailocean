@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appConnection, campaignContact, contact, externalRef, leadEvent, oceanInbox, oceanOutbox } from "@/db/schema";
-import { audienceSize, createCampaign, saveAudience } from "@/lib/campaigns";
+import { audienceOptions, audienceSize, createCampaign, saveAudience } from "@/lib/campaigns";
 import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { advanceLead, setLeadDetails, setLeadStage } from "@/lib/crm";
 import { db } from "@/lib/db";
@@ -146,6 +146,12 @@ describe("a status from Hydrophone", () => {
     await db.insert(oceanOutbox).values({ connectionId, type: "record.send", subjectType: "contact", subjectId: id, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(Date.now() + 60_000), attempts: 1 });
     expect(await tell(id, { deal: { id: `deal-${id}`, url: "https://evil.example/x" } })).toBe("applied");
     expect((await handoverStates([id]))?.get(id)).toMatchObject({ managed: true, url: null });
+    // Also when the apps were paired again in between.
+    const other = await lead();
+    await db.insert(oceanOutbox).values({ connectionId, type: "record.send", subjectType: "contact", subjectId: other, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 1, state: "dead" });
+    await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, connectionId));
+    connectionId = await connected();
+    expect(await tell(other)).toBe("applied");
   });
 });
 
@@ -164,6 +170,7 @@ describe("a lead in Hydrophone", () => {
     // Who looks after it here is still the team's choice.
     expect(await setLeadDetails(id, { ownerId: member, value: null }, member)).toEqual({ ok: true });
     await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, connectionId));
+    expect(await tell(id, { state: "lost" })).toBe("closed");
     expect(await setLeadStage(id, "won", member)).toEqual({ ok: true });
   });
 
@@ -186,5 +193,11 @@ describe("a lead in Hydrophone", () => {
     expect(await audienceSize(next.id)).toBe(1);
     await tell(id, { state: "won", changedAt: at(2) });
     expect(await audienceSize(next.id)).toBe(0);
+    expect((await audienceOptions()).lists.find((l) => l.id === list.id)?.size).toBe(0);
+    // Disconnecting lets nobody back in; the member who takes the lead over says when it is lost.
+    await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, connectionId));
+    expect(await audienceSize(next.id)).toBe(0);
+    await setLeadStage(id, "lost", member);
+    expect(await audienceSize(next.id)).toBe(1);
   });
 });

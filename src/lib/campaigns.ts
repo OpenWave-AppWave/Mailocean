@@ -588,7 +588,7 @@ export async function listCampaigns() {
       .from(contact)
       .innerJoin(contactListMember, eq(contactListMember.contactId, contact.id))
       .innerJoin(campaignList, eq(campaignList.listId, contactListMember.listId))
-      .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`))
+      .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`))
       .groupBy(campaignList.campaignId),
   ]);
   const audience = new Map(sizes.map((r) => [r.campaignId, r.total]));
@@ -643,7 +643,7 @@ export async function audienceOptions() {
     .select({ listId: contactListMember.listId, size: sql<number>`count(*)::int`.as("size") })
     .from(contactListMember)
     .innerJoin(contact, eq(contact.id, contactListMember.contactId))
-    .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`))
+    .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`))
     .groupBy(contactListMember.listId)
     .as("sizes");
   const [lists, boxes] = await Promise.all([

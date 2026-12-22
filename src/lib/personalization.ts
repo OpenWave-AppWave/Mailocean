@@ -5,6 +5,7 @@ import { apifyConfigured } from "@/lib/apify";
 import { audienceWhere, getSequence } from "@/lib/campaigns";
 import { toStorable } from "@/lib/contact-import";
 import { blockedSql } from "@/lib/contacts";
+import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { APIFY_SOURCES, type EnrichmentDeps, ensureEnrichment, FRESH_DAYS, type PersonalizationSource, runEnrichment, targetsOf } from "@/lib/enrichment";
 import { aiLineUsage } from "@/lib/template";
@@ -302,10 +303,10 @@ async function queueJoined() {
   }
 }
 
-/** Waiting lines of contacts who were blocked, became invalid or left the campaign's lists: nothing more is fetched for them. */
+/** Waiting lines of contacts who were blocked, became invalid, are in talks with sales or left the campaign's lists: nothing more is fetched for them. */
 async function dropUnreachable() {
   await db.execute(
-    sql`delete from ${personalization} p using ${contact} where "contact"."id" = p.contact_id and p.status = 'pending' and ("contact"."email_status" <> 'valid' or ${blockedSql} or not exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = p.contact_id and cl.campaign_id = p.campaign_id))`,
+    sql`delete from ${personalization} p using ${contact} where "contact"."id" = p.contact_id and p.status = 'pending' and ("contact"."email_status" <> 'valid' or ${blockedSql} or ${inTalksSql} or not exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = p.contact_id and cl.campaign_id = p.campaign_id))`,
   );
   // Lookups nobody waits for any more (line dropped, written by a member, campaign deleted) are not paid for.
   await db.execute(

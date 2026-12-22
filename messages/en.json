@@ -1647,7 +1647,8 @@
     "card": {
       "stageFor": "Stage: {name}",
       "due": "task {date}",
-      "overdue": "overdue since {date}"
+      "overdue": "overdue since {date}",
+      "managed": "in Hydrophone"
     },
     "activity": {
       "title": "Activity",
