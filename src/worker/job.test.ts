@@ -1,5 +1,7 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
-import { beat, beating, HEARTBEAT_FILE, withTimeout } from "@/worker/job";
+import { withoutQueryValues } from "@/lib/db";
+import { beat, beating, failure, HEARTBEAT_FILE, withTimeout } from "@/worker/job";
 
 describe("withTimeout", () => {
   it("passes a timely result through and rejects one that hangs", async () => {
@@ -31,6 +33,14 @@ describe("beating", () => {
     await expect(handler([{ signal: controller.signal }])).rejects.toThrow("expired");
     expect(onBeat).toHaveBeenCalledOnce();
   });
+});
+
+it("names a failure without repeating its message", async () => {
+  const query = await withoutQueryValues(Promise.reject(new DrizzleQueryError("select", ["jan@b.pl"], Object.assign(new Error("x"), { code: "42703" })))).catch((e) => e);
+  expect(failure(query)).toBe("database query failed (42703)");
+  expect(failure(Object.assign(new Error("NO jan@b.pl"), { code: "ETHROTTLE" }))).toBe("ETHROTTLE");
+  expect(failure(new TypeError("jan@b.pl"))).toBe("TypeError");
+  expect(failure(null)).toBe("unknown");
 });
 
 describe("beat", () => {

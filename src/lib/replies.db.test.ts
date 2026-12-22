@@ -12,8 +12,8 @@ import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { readHead } from "@/lib/imap-session";
 import type { InboxHeaders } from "@/lib/mail-connection";
-import { connectMailbox } from "@/lib/mailboxes";
-import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
+import { connectMailbox, getMailbox, listMailboxes } from "@/lib/mailboxes";
+import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollAllMailboxes, pollLine, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
 import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
@@ -588,5 +588,42 @@ describe("a mailbox that cannot be read", () => {
     });
     expect(await state()).toEqual({ failures: 0, uid: 5 });
     expect(await skippedMessages(box)).toBe(1);
+  });
+
+  it("shows as not read after three failures, or an hour without any poll", async () => {
+    const { boxId: box } = await sentCampaign([`cisza.${tag()}@example.com`]);
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const shown = async () => {
+      const [one, broken, working] = await Promise.all([getMailbox(box), listMailboxes({ state: "broken" }), listMailboxes({ state: "working" })]);
+      expect([broken, working].map((list) => list.some((m) => m.id === box))).toEqual([one?.unread, !one?.unread]);
+      return one?.unread;
+    };
+    const set = (values: Partial<typeof mailbox.$inferInsert>) => db.update(mailbox).set(values).where(eq(mailbox.id, box));
+    // The first message has just left: no poll yet is no failure.
+    expect(await shown()).toBe(false);
+    await db.update(sentMessage).set({ sentAt: ago(70) }).where(eq(sentMessage.mailboxId, box));
+    expect(await shown()).toBe(true);
+    await set({ repliesCheckedAt: ago(5) });
+    expect(await shown()).toBe(false);
+    await set({ repliesFailures: 3 });
+    expect(await shown()).toBe(true);
+    await set({ repliesFailures: 0, repliesCheckedAt: ago(70) });
+    expect(await shown()).toBe(true);
+  });
+
+  it("one line of a run counts what was due, read, failed and left out, or says why there was nothing", async () => {
+    const { boxId: bad } = await sentCampaign([`zla.${tag()}@example.com`]);
+    const { boxId: odd } = await sentCampaign([`dziwna.${tag()}@example.com`]);
+    const run = await pollAllMailboxes(async (box, _cursor, _filter, handlers) => {
+      if (box.id === bad) throw new Error("x");
+      if (box.id === odd) await handlers.skipped("1", 1, "x");
+    }, async () => ({ ok: false, error: "ai_not_configured" }));
+    const { due, read, failed, leftOut } = run.providers.generic ?? { due: 0, read: 0, failed: 0, leftOut: 0 };
+    expect({ failed, leftOut, sum: read + failed }).toEqual({ failed: 1, leftOut: 1, sum: due });
+    expect(pollLine({ mailboxes: 3, working: 2, providers: { gmail: { due: 1, read: 1, failed: 0, leftOut: 0 }, microsoft: { due: 1, read: 0, failed: 1, leftOut: 2 } }, stored: 4, classified: 5 })).toBe("gmail due 1, read 1, failed 0, left out 0; microsoft due 1, read 0, failed 1, left out 2; stored 4, classified 5");
+    const nothing = { providers: {}, stored: 0, classified: 0 };
+    expect(pollLine({ mailboxes: 0, working: 0, ...nothing })).toBe("nothing to read, no mailboxes; stored 0, classified 0");
+    expect(pollLine({ mailboxes: 2, working: 0, ...nothing })).toContain("none of 2 has status ok");
+    expect(pollLine({ mailboxes: 2, working: 1, ...nothing })).toContain("none of 1 working ones has sent mail");
   });
 });

@@ -30,3 +30,9 @@ export function beating(run: (signal: AbortSignal) => Promise<void>, onBeat: () 
     await run(job.signal);
   };
 }
+
+/** What the log may say of a failed job: never a message, which can carry an address or what a server answered. */
+export function failure(error: unknown): string {
+  const { name = "unknown", code, message = "" } = (error ?? {}) as { name?: string; code?: unknown; message?: string };
+  return /^database query failed \(\w+\)$/.exec(message)?.[0] ?? (typeof code === "string" ? code : name);
+}
