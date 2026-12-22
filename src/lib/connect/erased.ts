@@ -1,11 +1,12 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { appConnection, contact, externalRef, oceanOutbox, oceanProposal } from "@/db/schema";
-import type { Tx } from "@/lib/db";
+import { db, type Executor, type Tx } from "@/lib/db";
 import type { EventData } from "@/lib/ocean/contract";
 import { LEASE_MS } from "@/lib/ocean/delivery";
 import type { Outcome } from "./inbox";
 import { CLOSED, openSettings, UUID, wasSent } from "./links";
 import type { Sender } from "./outbox";
+import type { PeerApp } from "./peer";
 
 // `record.erased`: a person or a deal was deleted in one app, and the other one hears of it by ids alone.
 
@@ -13,29 +14,48 @@ import type { Sender } from "./outbox";
 const WAIT_MS = 365 * 86_400_000;
 
 /**
- * Tells every connected app that knows these contacts, in the transaction that deletes them and before their links lose
- * their use. `peer`: the app's own record; none when a hand-over was tried but its answer never came, so that one goes
- * after the attempt that may still be under way.
+ * Tells every app that knows these contacts, in the transaction that deletes them and before their links lose
+ * their use. `peer`: the app's own record; none when a hand-over was tried, perhaps over an earlier connection (K8), but
+ * its answer never came. While a hand-over may still be under way the notice waits, so that it does not arrive first. For an app
+ * that is disconnected it waits until they are connected again (`retryErasures`).
  */
 export async function announceErasure(tx: Tx, actorId: string, contactIds: string[]) {
   const ids = sql.param(contactIds);
   const at = (date: Date) => sql`${sql.param(date, oceanOutbox.occurredAt)}::timestamp`;
   const now = new Date();
+  const later = at(new Date(now.getTime() + LEASE_MS));
   await tx.execute(sql`
     insert into ${oceanOutbox} (connection_id, type, subject_type, subject_id, params, origin, actor_id, occurred_at, next_attempt_at)
-    select r.connection_id, 'record.erased', 'contact', r.local_id, jsonb_build_object('peer', jsonb_build_object('type', r.remote_type, 'id', r.remote_id)), 'mailocean', ${actorId}, ${at(now)}, ${at(now)}
-      from ${externalRef} r join ${appConnection} c on c.id = r.connection_id and c.state = 'active'
+    select r.connection_id, 'record.erased', 'contact', r.local_id, jsonb_build_object('peer', jsonb_build_object('type', r.remote_type, 'id', r.remote_id)), 'mailocean', ${actorId}, ${at(now)},
+        case when exists (select 1 from ${oceanOutbox} o where o.connection_id = r.connection_id and o.subject_id = r.local_id and o.type = 'record.send' and o.state = 'pending') then ${later} else ${at(now)} end
+      from ${externalRef} r
       where r.local_type = 'contact' and r.remote_type in ('person', 'lead') and r.erased_at is null and r.local_id = any(${ids}::text[])
     union all
-    select distinct o.connection_id, 'record.erased', 'contact', o.subject_id, '{"peer": null}'::jsonb, 'mailocean', ${actorId}, ${at(now)}, ${at(new Date(now.getTime() + LEASE_MS))}
-      from ${oceanOutbox} o join ${appConnection} c on c.id = o.connection_id and c.state = 'active'
+    select distinct coalesce(c.id, old.id), 'record.erased', 'contact', o.subject_id, '{"peer": null}'::jsonb, 'mailocean', ${actorId}, ${at(now)}, ${later}
+      from ${oceanOutbox} o join ${appConnection} old on old.id = o.connection_id
+        left join ${appConnection} c on c.app = old.app and c.base_url = old.base_url and c.state = 'active'
       where o.type = 'record.send' and o.subject_id = any(${ids}::text[])
-        and not exists (select 1 from ${externalRef} r where r.connection_id = o.connection_id and r.remote_type = 'person' and r.local_type = 'contact' and r.local_id = o.subject_id)`);
+        and not exists (select 1 from ${externalRef} r where r.connection_id in (c.id, old.id) and r.remote_type = 'person' and r.local_type = 'contact' and r.local_id = o.subject_id)`);
 }
 
 export const recordErased: Sender<"record.erased"> = {
   content: async (row) => ({ ok: true, data: { scope: "person", ref: { type: "contact", id: row.subjectId }, peer: (row.params as { peer: EventData<"record.erased">["peer"] }).peer } }),
 };
+
+/**
+ * An erasure must not be given up on after three days, for example because the other app is older: daily, and with
+ * `connection` for what it missed while it was disconnected, over any earlier connection with the same app (K8).
+ */
+export async function retryErasures(on: Pick<Executor, "select" | "update"> = db, connection?: { id: string; app: PeerApp; baseUrl: string }) {
+  const over = on
+    .select({ id: appConnection.id })
+    .from(appConnection)
+    .where(connection ? and(eq(appConnection.app, connection.app), eq(appConnection.baseUrl, connection.baseUrl)) : eq(appConnection.state, "active"));
+  await on
+    .update(oceanOutbox)
+    .set({ connectionId: connection?.id, state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
+    .where(and(eq(oceanOutbox.type, "record.erased"), or(eq(oceanOutbox.state, "dead"), and(eq(oceanOutbox.state, "rejected"), eq(oceanOutbox.errorCode, "unsupported"))), inArray(oceanOutbox.connectionId, over)));
+}
 
 /**
  * A deal deleted there gives the lead's stage back to the team. A person deleted there stays here until a member decides
@@ -51,19 +71,22 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
   const of = eq(externalRef.connectionId, connection.id);
   const [link] = await tx.select({ localType: externalRef.localType, localId: externalRef.localId }).from(externalRef).where(and(of, eq(externalRef.remoteType, type), eq(externalRef.remoteId, ref.id)));
   const known = peer?.type === "contact" && UUID.test(peer.id) && (await wasSent(tx, connection, peer.id)) ? peer.id : null;
-  const contactId = link?.localId ?? known;
+  // The record the other app names comes first: the link moves when two contacts became one person there.
+  const contactId = known ?? link?.localId;
   if (!contactId) return done;
   // The contact first, like every other change of a lead and its erasure.
   const [person] = await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, contactId)).for("no key update");
   const gone = { erasedAt: new Date(), url: null, status: null, statusAt: null };
-  await tx
+  const [fresh] = await tx
     .insert(externalRef)
     .values({ connectionId: connection.id, remoteType: type, remoteId: ref.id, localType: "contact", localId: contactId, ...gone })
-    .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: gone, setWhere: isNull(externalRef.erasedAt) });
-  if (scope === "deal" || !person) return done;
+    .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: gone, setWhere: isNull(externalRef.erasedAt) })
+    .returning({ id: externalRef.remoteId });
+  // Told before: a member has decided, or will.
+  if (scope === "deal" || !person || !fresh) return done;
   // A person's deals went with them.
   if (connection.app === "hydrophone") await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt)));
-  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.state, "pending")));
+  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), eq(oceanProposal.state, "pending")));
   if (!waiting)
     await tx.insert(oceanProposal).values({ source: "connection", sourceId: connection.id, sourceName: connection.app === "adtsunami" ? "ADTsunami" : "Hydrophone", kind: "erasure", subjectType: "contact", subjectId: contactId, subjectVersion: person.updatedAt.toISOString(), params: {}, expiresAt: new Date(Date.now() + WAIT_MS) });
   return done;

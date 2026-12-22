@@ -6,6 +6,7 @@ import { cut, type EventData, type EventResult, sameOrigin, toMinor } from "@/li
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { isUniqueViolation, type Result } from "@/lib/team";
 import { ask, noteOutcome, openConnection, peerOf } from "./connections";
+import { erasedThere } from "./links";
 import type { Sender } from "./outbox";
 import { client } from "./peer";
 import type { DealStatus } from "./status";
@@ -62,6 +63,7 @@ async function contentOf({ contactId, replyId }: Handed): Promise<Content | null
 
 export const recordSend: Sender<"record.send"> = {
   async content(row) {
+    if (await erasedThere(db, row.connectionId, row.subjectId)) return { ok: false, code: "erased_here" };
     const { target, replyId } = row.params as { target: Target; replyId: string | null };
     const content = await contentOf({ contactId: row.subjectId, replyId });
     if (!content) return { ok: false, code: "lead_gone" };
@@ -73,9 +75,11 @@ export const recordSend: Sender<"record.send"> = {
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
     // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
     const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("key share");
+    // Deleted there since: the answer to a repeated event is still the first one.
+    const alive = still && !(await erasedThere(tx, row.connectionId, row.subjectId));
     for (const type of ["person", "deal"] as const) {
       const { id, url } = result[type];
-      const link = { localType: "contact", localId: row.subjectId, url: still && leadsThere(url, baseUrl) ? url : null, erasedAt: still ? null : new Date() };
+      const link = { localType: "contact", localId: row.subjectId, url: alive && leadsThere(url, baseUrl) ? url : null, erasedAt: alive ? null : new Date() };
       await tx.insert(externalRef).values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: link, setWhere: isNull(externalRef.erasedAt) });
     }
     // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
@@ -149,7 +153,8 @@ export async function sendLeads(memberId: string, connectionId: string, leads: H
     const [open] = await tx.select({ state: appConnection.state }).from(appConnection).where(eq(appConnection.id, connection.id)).for("share");
     if (open?.state !== "active") return { ok: false, error: "not_connected" };
     const contactIds = leads.map((l) => l.contactId);
-    const alive = new Set((await tx.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), isNotNull(contact.leadStatus)))).map((c) => c.id));
+    // An erasure waits for this, and then tells Hydrophone about these too.
+    const alive = new Set((await tx.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, contactIds), isNotNull(contact.leadStatus))).orderBy(contact.id).for("key share")).map((c) => c.id));
     const replyIds = leads.flatMap((l) => (l.replyId ? [l.replyId] : []));
     const replies = replyIds.length ? await tx.select({ id: reply.id, contactId: reply.contactId }).from(reply).where(inArray(reply.id, replyIds)) : [];
     const fit = leads.filter((l) => alive.has(l.contactId) && (!l.replyId || replies.some((r) => r.id === l.replyId && r.contactId === l.contactId)));

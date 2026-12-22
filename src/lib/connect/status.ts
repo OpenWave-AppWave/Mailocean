@@ -7,7 +7,7 @@ import { type EventData, fromMinor } from "@/lib/ocean/contract";
 import type { Origin } from "@/lib/origin";
 import { leadsThere } from "./handover";
 import type { Outcome } from "./inbox";
-import { CLOSED, openSettings, UUID, wasSent } from "./links";
+import { CLOSED, erasedThere, openSettings, UUID, wasSent } from "./links";
 
 // `record.status`: how a lead sent to Hydrophone is doing there.
 
@@ -16,6 +16,7 @@ export type DealStatus = { stage: { id: string; name: string }; state: "open" | 
 export async function applyStatus(tx: Tx, connection: typeof appConnection.$inferSelect, data: EventData<"record.status">): Promise<Outcome<Record<string, never>>> {
   const done = { ok: true, value: {} } as const;
   const missing = { ok: false, status: 404, code: "not_found", message: "This lead was not sent from here" } as const;
+  const erased = { ok: false, status: 409, code: "erased_here", message: "This person was erased" } as const;
   if (data.ref.type !== "contact" || !UUID.test(data.ref.id)) return missing;
   // Disconnected while this waited: the lead is the team's again.
   const settings = await openSettings(tx, connection.id);
@@ -25,9 +26,10 @@ export async function applyStatus(tx: Tx, connection: typeof appConnection.$infe
   const key = and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.remoteId, data.deal.id));
   const [link] = await tx.select().from(externalRef).where(key).for("update");
   if (link && (link.localType !== "contact" || link.localId !== data.ref.id)) return missing;
-  if (link?.erasedAt || (link && !person)) return { ok: false, status: 409, code: "erased_here", message: "This person was erased here" };
+  if (link?.erasedAt || (link && !person)) return erased;
   if (!person) return missing;
   if (!link && !(await wasSent(tx, connection, data.ref.id))) return missing;
+  if (!link && (await erasedThere(tx, connection.id, data.ref.id))) return erased;
   const changedAt = new Date(data.changedAt);
   if (link?.statusAt && changedAt < link.statusAt) return done;
   const status: DealStatus = { stage: data.stage, state: data.state, amountMinor: data.amountMinor, currency: data.currency };

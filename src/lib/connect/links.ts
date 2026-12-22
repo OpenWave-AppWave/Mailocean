@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import { appConnection, type ConnectionSettings, oceanOutbox } from "@/db/schema";
-import type { Tx } from "@/lib/db";
+import { appConnection, type ConnectionSettings, externalRef, oceanOutbox } from "@/db/schema";
+import type { Executor, Tx } from "@/lib/db";
 import type { Failure } from "./inbox";
 
 // What every event asks before it changes something here.
@@ -19,4 +19,10 @@ export async function openSettings(tx: Tx, connectionId: string): Promise<Connec
 export async function wasSent(tx: Tx, { app, baseUrl }: Connection, contactId: string): Promise<boolean> {
   const [sent] = await tx.select({ id: oceanOutbox.id }).from(oceanOutbox).innerJoin(appConnection, eq(appConnection.id, oceanOutbox.connectionId)).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(oceanOutbox.type, "record.send"), eq(oceanOutbox.subjectId, contactId))).limit(1);
   return sent !== undefined;
+}
+
+/** The other app deleted this person and has not got them again: nothing about them goes there, and no deal of theirs counts. */
+export async function erasedThere(on: Pick<Executor, "select">, connectionId: string, contactId: string): Promise<boolean> {
+  const links = await on.select({ erasedAt: externalRef.erasedAt }).from(externalRef).where(and(eq(externalRef.connectionId, connectionId), eq(externalRef.remoteType, "person"), eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId)));
+  return links.length > 0 && links.every((link) => link.erasedAt);
 }

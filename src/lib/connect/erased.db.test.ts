@@ -5,14 +5,16 @@ import { appConnection, contact, externalRef, oceanOutbox, oceanProposal } from 
 import { createContact, deleteContacts } from "@/lib/contacts";
 import { setLeadStage } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { inTalksSql } from "@/lib/deals";
 import { approveProposal, listDecisions, rejectProposal } from "@/lib/decisions";
 import { buildEvent, CONNECTION_HEADER, type EventData } from "@/lib/ocean/contract";
 import { newSecret, signedHeaders } from "@/lib/ocean/signature";
 import { encryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
-import { recordErased } from "./erased";
+import { deliverEvents } from "./deliver";
+import { recordErased, retryErasures } from "./erased";
 import { handleEvent } from "./events";
-import { handoverStates } from "./handover";
+import { handoverStates, recordSend } from "./handover";
 
 const tag = randomBytes(4).toString("hex");
 const secret = newSecret();
@@ -83,19 +85,49 @@ describe("a contact deleted here", () => {
     expect(await notices(stranger)).toEqual([]);
   });
 
-  it("is announced without the other app's id when a hand-over never got its answer, and to nobody once disconnected", async () => {
+  it("is announced without the other app's id when a hand-over never got its answer", async () => {
     const id = await lead();
     await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: id, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 2, state: "dead" });
-    const away = await sent();
     await deleteContacts(member, [id], false);
     const [row, ...more] = await notices(id);
     expect([row.params, more]).toEqual([{ peer: null }, []]);
     // After an attempt that may still be under way.
     expect(row.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
-    await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, hydrophone));
-    await deleteContacts(member, [away], false);
-    expect(await notices(away)).toEqual([]);
   });
+});
+
+it("an app that was disconnected hears of it once it is connected again", async () => {
+  const [id, unanswered] = [await sent(), await lead()];
+  await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: unanswered, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 1, state: "dead" });
+  await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, hydrophone));
+  await deleteContacts(member, [id, unanswered], false);
+  await db.update(oceanOutbox).set({ nextAttemptAt: new Date() });
+  // Nothing goes to a closed connection.
+  await deliverEvents();
+  expect([...(await notices(id)), ...(await notices(unanswered))].map((r) => [r.state, r.errorCode])).toEqual([["dead", "closed"], ["dead", "closed"]]);
+  const again = await connected("hydrophone");
+  await retryErasures(db, { id: again, app: "hydrophone", baseUrl: "https://hydrophone.example.com" });
+  for (const contactId of [id, unanswered]) expect(await notices(contactId)).toMatchObject([{ connectionId: again, state: "pending", attempts: 0 }]);
+  // What was not an erasure stays where it was.
+  expect((await db.select().from(oceanOutbox).where(eq(oceanOutbox.type, "record.send"))).filter((r) => r.connectionId === again)).toEqual([]);
+});
+
+it("a contact sent over an earlier connection is announced over the new one, and a notice nobody took is sent again", async () => {
+  const id = await lead();
+  await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: id, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 2, state: "dead" });
+  await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, hydrophone));
+  const again = await connected("hydrophone");
+  await link(again, "deal", id);
+  await deleteContacts(member, [id], false);
+  expect(await notices(id)).toMatchObject([{ connectionId: again, params: { peer: null } }]);
+  for (const change of [{ state: "dead", errorCode: "internal" }, { state: "rejected", errorCode: "unsupported" }] as const) {
+    await db.update(oceanOutbox).set({ ...change, attempts: 19 }).where(eq(oceanOutbox.connectionId, again));
+    await retryErasures();
+    expect(await notices(id)).toMatchObject([{ state: "pending", attempts: 0 }]);
+  }
+  await db.update(oceanOutbox).set({ state: "rejected", errorCode: "invalid" }).where(eq(oceanOutbox.connectionId, again));
+  await retryErasures();
+  expect(await notices(id)).toMatchObject([{ state: "rejected" }]);
 });
 
 describe("a person deleted in Hydrophone", () => {
@@ -130,7 +162,30 @@ describe("a person deleted in Hydrophone", () => {
     await tell("person", { type: "person", id: `person-${id}` });
     const [item] = await waiting(id);
     expect(await rejectProposal(member, item.id)).toEqual({ ok: true });
+    // Told again under another id: nobody is asked twice.
+    expect(await tell("person", { type: "person", id: `person-${id}` })).toBe("applied");
     expect([await exists(id), await waiting(id), await notices(id)]).toEqual([true, [], []]);
+  });
+
+  it("does not come back with a late answer or status, and nothing about it goes there again", async () => {
+    const id = await lead();
+    const [row] = await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: id, params: { target: { pipelineId: "p", stageId: "s", ownerId: null }, replyId: null }, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 1 }).returning();
+    expect((await recordSend.content(row)).ok).toBe(true);
+    await tell("person", { type: "person", id: "p-late" }, { type: "contact", id });
+    expect(await recordSend.content(row)).toEqual({ ok: false, code: "erased_here" });
+    const place = (name: string) => ({ id: name, url: "https://hydrophone.example.com/1" });
+    await db.transaction(async (tx) => recordSend.delivered?.(tx, row, "https://hydrophone.example.com", { person: place("p-late"), deal: place("d-late"), created: { person: true, deal: true } }));
+    expect(await setLeadStage(id, "meeting", member)).toEqual({ ok: true });
+    expect((await db.select().from(externalRef)).every((r) => r.erasedAt && r.url === null)).toBe(true);
+  });
+
+  it("gets no cold mail while the decision waits, nor after it, until the lead is lost", async () => {
+    const id = await sent();
+    const talks = async () => (await db.select({ yes: inTalksSql }).from(contact).where(eq(contact.id, id)))[0].yes;
+    await tell("person", { type: "person", id: `person-${id}` });
+    expect(await talks()).toBe(true);
+    await setLeadStage(id, "lost", member);
+    expect(await talks()).toBe(false);
   });
 
   it("that is not linked, or already deleted here, asks nothing", async () => {

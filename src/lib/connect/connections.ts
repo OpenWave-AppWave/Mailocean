@@ -9,6 +9,7 @@ import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, type Result } from "@/lib/team";
+import { retryErasures } from "./erased";
 import { stillSignedIn } from "./keys";
 import { client, OWN_URL, type PeerApp } from "./peer";
 
@@ -33,12 +34,17 @@ const activeWith = async (app: PeerApp, on: Tx) => (await on.select({ id: appCon
 /** Who we sign as towards this connection. */
 export const peerOf = (row: Pick<Row, "id" | "baseUrl" | "secretOut">): Peer => ({ id: row.id, baseUrl: row.baseUrl, secret: decryptSecret(row.secretOut ?? "", aad(row.id, "secret_out")) });
 
-/** The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8). */
-const takeOver = (tx: Tx, id: string, app: PeerApp, baseUrl: string) =>
-  tx
+/**
+ * The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8),
+ * and it hears of the people erased here meanwhile.
+ */
+const takeOver = async (tx: Tx, id: string, app: PeerApp, baseUrl: string) => {
+  await tx
     .update(externalRef)
     .set({ connectionId: id })
     .where(inArray(externalRef.connectionId, tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")))));
+  await retryErasures(tx, { id, app, baseUrl });
+};
 
 // ---- For members
 

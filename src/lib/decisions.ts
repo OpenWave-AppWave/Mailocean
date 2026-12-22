@@ -49,10 +49,10 @@ export type Decision = {
 };
 
 const PAGE = 25;
-/** The oldest proposals that wait, and how many there are. */
+/** The oldest proposals that wait, and how many there are. Erasures last: they wait a year, what an assistant proposed two weeks. */
 export async function listDecisions(): Promise<{ items: Decision[]; total: number; members: Map<string, string> }> {
   const [rows, [{ total }], members] = await Promise.all([
-    db.select().from(oceanProposal).where(waiting()).orderBy(asc(oceanProposal.createdAt), asc(oceanProposal.id)).limit(PAGE),
+    db.select().from(oceanProposal).where(waiting()).orderBy(eq(oceanProposal.kind, "erasure"), asc(oceanProposal.createdAt), asc(oceanProposal.id)).limit(PAGE),
     db.select({ total: count() }).from(oceanProposal).where(waiting()),
     activeMembers(),
   ]);
@@ -130,5 +130,5 @@ export async function purgeProposals() {
   // Skipping rows an erasure holds: it ends them itself.
   const late = db.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date()))).for("update", { skipLocked: true });
   await db.update(oceanProposal).set({ state: "expired" }).where(inArray(oceanProposal.id, late));
-  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date(Date.now() - 90 * 86_400_000))));
+  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(sql`coalesce(${oceanProposal.decidedAt}, ${oceanProposal.expiresAt})`, sql.param(new Date(Date.now() - 90 * 86_400_000), oceanProposal.expiresAt))));
 }
