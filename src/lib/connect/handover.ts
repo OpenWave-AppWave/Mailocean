@@ -74,7 +74,7 @@ export const recordSend: Sender<"record.send"> = {
   keep: ({ person, deal, created }) => ({ person: person.id, deal: deal.id, created }),
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
     // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
-    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("key share");
+    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("no key update");
     // Deleted there since: the answer to a repeated event is still the first one.
     const alive = still && !(await erasedThere(tx, row.connectionId, row.subjectId));
     for (const type of ["person", "deal"] as const) {

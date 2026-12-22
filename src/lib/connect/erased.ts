@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { appConnection, contact, externalRef, oceanOutbox, oceanProposal } from "@/db/schema";
 import { db, type Executor, type Tx } from "@/lib/db";
 import type { EventData } from "@/lib/ocean/contract";
@@ -43,18 +43,21 @@ export const recordErased: Sender<"record.erased"> = {
 };
 
 /**
- * An erasure must not be given up on after three days, for example because the other app is older: daily, and with
- * `connection` for what it missed while it was disconnected, over any earlier connection with the same app (K8).
+ * An erasure must not be given up on after three days, for example because the other app is older: what this connection
+ * did not get, or missed over any earlier one with the same app (K8), goes to it again.
  */
-export async function retryErasures(on: Pick<Executor, "select" | "update"> = db, connection?: { id: string; app: PeerApp; baseUrl: string }) {
-  const over = on
-    .select({ id: appConnection.id })
-    .from(appConnection)
-    .where(connection ? and(eq(appConnection.app, connection.app), eq(appConnection.baseUrl, connection.baseUrl)) : eq(appConnection.state, "active"));
+export async function retryErasures(on: Pick<Executor, "select" | "update">, { id, app, baseUrl }: { id: string; app: PeerApp; baseUrl: string }) {
+  const same = on.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl)));
+  const undelivered = or(eq(oceanOutbox.state, "dead"), and(eq(oceanOutbox.state, "rejected"), eq(oceanOutbox.errorCode, "unsupported")), and(eq(oceanOutbox.state, "pending"), ne(oceanOutbox.connectionId, id)));
   await on
     .update(oceanOutbox)
-    .set({ connectionId: connection?.id, state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
-    .where(and(eq(oceanOutbox.type, "record.erased"), or(eq(oceanOutbox.state, "dead"), and(eq(oceanOutbox.state, "rejected"), eq(oceanOutbox.errorCode, "unsupported"))), inArray(oceanOutbox.connectionId, over)));
+    .set({ connectionId: id, state: "pending", attempts: 0, nextAttemptAt: new Date(), leaseUntil: null, leaseToken: null, errorCode: null, finishedAt: null })
+    .where(and(eq(oceanOutbox.type, "record.erased"), undelivered, inArray(oceanOutbox.connectionId, same)));
+}
+
+/** Daily, for every app that is connected. */
+export async function retryAllErasures() {
+  for (const connection of await db.select().from(appConnection).where(eq(appConnection.state, "active"))) await retryErasures(db, connection);
 }
 
 /**
@@ -82,10 +85,11 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
     .values({ connectionId: connection.id, remoteType: type, remoteId: ref.id, localType: "contact", localId: contactId, ...gone })
     .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: gone, setWhere: isNull(externalRef.erasedAt) })
     .returning({ id: externalRef.remoteId });
-  // Told before: a member has decided, or will.
-  if (scope === "deal" || !person || !fresh) return done;
+  if (scope === "deal" || !person) return done;
   // A person's deals went with them.
-  if (connection.app === "hydrophone") await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt)));
+  const cleared = connection.app === "hydrophone" ? await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt))).returning({ id: externalRef.remoteId }) : [];
+  // Told before: a member has decided, or will.
+  if (!fresh && !cleared.length) return done;
   const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), eq(oceanProposal.state, "pending")));
   if (!waiting)
     await tx.insert(oceanProposal).values({ source: "connection", sourceId: connection.id, sourceName: connection.app === "adtsunami" ? "ADTsunami" : "Hydrophone", kind: "erasure", subjectType: "contact", subjectId: contactId, subjectVersion: person.updatedAt.toISOString(), params: {}, expiresAt: new Date(Date.now() + WAIT_MS) });

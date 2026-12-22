@@ -12,7 +12,7 @@ import { newSecret, signedHeaders } from "@/lib/ocean/signature";
 import { encryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
 import { deliverEvents } from "./deliver";
-import { recordErased, retryErasures } from "./erased";
+import { recordErased, retryAllErasures, retryErasures } from "./erased";
 import { handleEvent } from "./events";
 import { handoverStates, recordSend } from "./handover";
 
@@ -102,12 +102,14 @@ it("an app that was disconnected hears of it once it is connected again", async 
   await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, hydrophone));
   await deleteContacts(member, [id, unanswered], false);
   await db.update(oceanOutbox).set({ nextAttemptAt: new Date() });
-  // Nothing goes to a closed connection.
+  // Nothing goes to a closed connection. One deleted just before the new pairing still waits.
   await deliverEvents();
+  const late = await lead();
+  await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.erased", subjectType: "contact", subjectId: late, params: { peer: null }, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date() });
   expect([...(await notices(id)), ...(await notices(unanswered))].map((r) => [r.state, r.errorCode])).toEqual([["dead", "closed"], ["dead", "closed"]]);
   const again = await connected("hydrophone");
   await retryErasures(db, { id: again, app: "hydrophone", baseUrl: "https://hydrophone.example.com" });
-  for (const contactId of [id, unanswered]) expect(await notices(contactId)).toMatchObject([{ connectionId: again, state: "pending", attempts: 0 }]);
+  for (const contactId of [id, unanswered, late]) expect(await notices(contactId)).toMatchObject([{ connectionId: again, state: "pending", attempts: 0 }]);
   // What was not an erasure stays where it was.
   expect((await db.select().from(oceanOutbox).where(eq(oceanOutbox.type, "record.send"))).filter((r) => r.connectionId === again)).toEqual([]);
 });
@@ -122,11 +124,11 @@ it("a contact sent over an earlier connection is announced over the new one, and
   expect(await notices(id)).toMatchObject([{ connectionId: again, params: { peer: null } }]);
   for (const change of [{ state: "dead", errorCode: "internal" }, { state: "rejected", errorCode: "unsupported" }] as const) {
     await db.update(oceanOutbox).set({ ...change, attempts: 19 }).where(eq(oceanOutbox.connectionId, again));
-    await retryErasures();
+    await retryAllErasures();
     expect(await notices(id)).toMatchObject([{ state: "pending", attempts: 0 }]);
   }
   await db.update(oceanOutbox).set({ state: "rejected", errorCode: "invalid" }).where(eq(oceanOutbox.connectionId, again));
-  await retryErasures();
+  await retryAllErasures();
   expect(await notices(id)).toMatchObject([{ state: "rejected" }]);
 });
 

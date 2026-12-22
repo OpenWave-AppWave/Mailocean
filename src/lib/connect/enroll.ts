@@ -52,7 +52,7 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     // Held until the end, so that neither the switch nor the campaign changes under the enrolment.
     const settings = await openSettings(tx, connection.id);
     if (!settings) return CLOSED;
-    if (settings.acceptPeople !== true) return refused(409, "enroll_disabled", "MailOcean does not accept people from this connection");
+    if (settings.acceptPeople !== true || connection.settings.acceptPeople !== true) return refused(409, "enroll_disabled", "MailOcean does not accept people from this connection");
     const [target] = UUID.test(data.campaignId) ? await tx.select({ id: campaign.id, state: campaign.status }).from(campaign).where(eq(campaign.id, data.campaignId)).for("share") : [];
     if (!target) return refused(404, "campaign_missing", "No such campaign");
     // The member saw another state: a campaign started since then would write to people nobody meant to write to now.

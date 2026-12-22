@@ -8,6 +8,10 @@ test("a member makes a code for another Ocean app and is told when an address do
   const hydrophone = section.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Hydrophone", exact: true }) });
   await expect(hydrophone.getByText("Not connected")).toBeVisible();
   await hydrophone.getByRole("button", { name: "Make a code for Hydrophone" }).click();
+  await expect(hydrophone.getByText("This is not the address of an app.")).toBeVisible();
+  await hydrophone.getByLabel("Address of Hydrophone").fill("https://crm.example.com");
+  await hydrophone.getByRole("button", { name: "Make a code for Hydrophone" }).click();
+  await expect(hydrophone.getByText("at https://crm.example.com")).toBeVisible();
   const code = hydrophone.getByLabel("Connection code");
   await expect(code).toHaveValue(/^ocp_/);
 
@@ -19,7 +23,7 @@ test("a member makes a code for another Ocean app and is told when an address do
   expect(await pair()).toEqual([409, "wrong_app"]);
   expect(await pair()).toEqual([403, "code_invalid"]);
 
-  await hydrophone.getByLabel("Address of the app").fill("https://127.0.0.1");
+  await hydrophone.getByLabel("Address of Hydrophone").fill("https://127.0.0.1");
   await hydrophone.getByLabel("Code", { exact: true }).fill("ocp_x");
   await hydrophone.getByRole("button", { name: "Connect with Hydrophone" }).click();
   await expect(hydrophone.getByText("This address is not public.")).toBeVisible();

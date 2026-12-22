@@ -2527,6 +2527,6 @@
     "blocked": "This person is on the blocklist of MailOcean.",
     "deal": "{state, select, won {Won in Hydrophone} lost {Lost in Hydrophone} other {In Hydrophone: {stage}}}.",
     "managed": "Hydrophone changes the stage and value. After disconnecting you can change them here again.",
-    "dealGone": "The deal was deleted in Hydrophone. Cold mail to this person stays off until you mark the lead as lost."
+    "dealGone": "The deal was deleted in Hydrophone. Cold mail goes to this person only while the lead is marked as lost."
   }
 }

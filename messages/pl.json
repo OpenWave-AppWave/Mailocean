@@ -2527,6 +2527,6 @@
     "blocked": "Ta osoba jest na liście blokad MailOcean.",
     "deal": "{state, select, won {Wygrana w Hydrophone} lost {Przegrana w Hydrophone} other {W Hydrophone: {stage}}}.",
     "managed": "Etap i wartość zmienia Hydrophone. Po rozłączeniu znów zmienisz je tutaj.",
-    "dealGone": "Szansa usunięta w Hydrophone. Cold maile do tej osoby nie ruszą, dopóki nie oznaczysz leada jako przegranego."
+    "dealGone": "Szansa usunięta w Hydrophone. Cold maile do tej osoby idą dopiero, gdy lead jest oznaczony jako przegrany."
   }
 }
