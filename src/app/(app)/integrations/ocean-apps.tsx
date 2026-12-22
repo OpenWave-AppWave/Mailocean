@@ -148,7 +148,7 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
             type="button"
             variant="secondary"
             pending={making}
-            aria-label={t("makeNamed", { name })}
+            aria-label={t(made ? "makeAgainNamed" : "makeNamed", { name })}
             onClick={() =>
               startMaking(async () => {
                 setCodeError(undefined);

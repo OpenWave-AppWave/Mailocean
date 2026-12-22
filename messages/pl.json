@@ -1946,7 +1946,8 @@
         "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie.",
         "session_ended": "Twoja sesja się skończyła. Zaloguj się i spróbuj ponownie.",
         "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę."
-      }
+      },
+      "makeAgainNamed": "Utwórz nowy kod dla {name}"
     }
   },
   "prospects": {
