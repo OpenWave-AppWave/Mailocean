@@ -10,6 +10,7 @@ import { allow, secondsLeft } from "@/lib/rate-limit";
 import { page, personView, readRoutes, replyView } from "./api";
 import { authenticateKey } from "./keys";
 import { contactSubjects, fieldFacts, memberName, nameOf, personFacts, teamSubjects, writersOf, written } from "./people";
+import { propose, PROPOSALS, type ProposalInput, type ProposalKind } from "./proposals";
 import { contactsAfter, listsOf, peopleByIds, type PersonRow, repliesAfter, replyById } from "./reads";
 import { tokens } from "./tokens";
 import { answers } from "./turns";
@@ -88,7 +89,7 @@ function fromRoute(path: "/campaigns" | "/campaigns/{id}/stats" | "/stats", tool
 
 // ---- Tools
 
-const uuid = z.uuid();
+const uuid = z.uuid().toLowerCase();
 const cursor = z.string().max(500).optional();
 const limit = z.number().int().min(1).max(25).default(25);
 const whole = personal(z.string().max(500)).optional();
@@ -191,13 +192,31 @@ export const readTools: Tool[] = [
   }),
 ];
 
+const proposing = <K extends ProposalKind>(kind: K, tool: { name: string; title: string; description: string }) =>
+  defineTool<ProposalInput[K]>({
+    ...tool,
+    kind: "propose",
+    input: PROPOSALS[kind] as unknown as z.ZodObject & z.ZodType<ProposalInput[K]>,
+    subject: async ({ input }) => ((await peopleByIds([input.contactId])).size ? [input.contactId] : null),
+    run: async ({ principal, input }) => {
+      const made = await propose(principal, kind, input);
+      return made.ok ? { ok: true, value: { proposalId: made.id, url: `${ORIGIN}/decisions` } } : made;
+    },
+  });
+export const proposeTools: Tool[] = [
+  proposing("note", { name: "propose_note", title: "Propose a note", description: "A note on a contact (contactId)." }),
+  proposing("task", { name: "propose_task", title: "Propose a task", description: "A task about a contact for a member (assigneeId from list_members). dueOn: YYYY-MM-DD, today or later." }),
+  proposing("lead", { name: "propose_lead_change", title: "Propose a change of a lead", description: "A new stage, value or owner. A stage also adds a contact to the pipeline. valueMinor: grosze, whole złoty only (12300 = 123 zł). Leave out what stays." }),
+];
+
+const ORIGIN = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost").origin;
 export const mcp = createMcp({
   name: "MailOcean",
   version: "1",
-  origin: new URL(process.env.BETTER_AUTH_URL ?? "http://localhost").origin,
+  origin: ORIGIN,
   instructions: "MailOcean sends cold email campaigns and keeps the replies and the leads that come from them: contacts, a sales pipeline, campaigns, replies and results. Nothing here can send mail or change a campaign.",
   // Database errors carry the query's values: they stop here.
-  tools: readTools.map((tool) => ({ ...tool, run: (context: { principal: Principal }) => answers.run(context.principal.id, () => withoutQueryValues((tool.run as (c: unknown) => Promise<unknown>)(context))) }) as unknown as Tool),
+  tools: [...readTools, ...proposeTools].map((tool) => ({ ...tool, run: (context: { principal: Principal }) => answers.run(context.principal.id, () => withoutQueryValues((tool.run as (c: unknown) => Promise<unknown>)(context))), ...(tool.kind === "propose" && { subject: (context: Parameters<typeof tool.subject>[0]) => withoutQueryValues(tool.subject(context)) }) }) as unknown as Tool),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => {
     if (!allow(`mcp:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`mcp:${id}`) };

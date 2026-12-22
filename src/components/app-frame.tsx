@@ -6,15 +6,16 @@ import { AppFrameShell } from "@/components/app-frame-shell";
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/components/sidebar-cookie";
 import { ToastProvider } from "@/components/toast";
 import { dueTaskCount } from "@/lib/crm";
+import { decisionCount } from "@/lib/decisions";
 import { navStats } from "@/lib/nav-stats";
 import { unhandledCount } from "@/lib/replies";
 import { autoPaused } from "@/lib/send-guard";
 
 /** MailOcean's frame around every signed-in page: the design system's AppShell with this app's nav, data and banner. */
 export async function AppFrame({ user, children }: { user: { id: string; name: string; email: string }; children: ReactNode }) {
-  const [t, meter, unhandled, due, paused, store] = await Promise.all([getTranslations(), navStats(), unhandledCount(), dueTaskCount(user.id), autoPaused(), cookies()]);
+  const [t, meter, unhandled, due, paused, decisions, store] = await Promise.all([getTranslations(), navStats(), unhandledCount(), dueTaskCount(user.id), autoPaused(), decisionCount(), cookies()]);
   // meter.broken is the mailbox attention count (not paused, status not ok).
-  const badges = { mailboxes: meter.broken, inbox: unhandled, crm: due };
+  const badges = { mailboxes: meter.broken, inbox: unhandled, crm: due, decisions };
   // A strip across the top of the content, closed by a hairline, on the content's own measure; the destructive status
   // mark says how urgent and the words say the same.
   const banner = paused.length > 0 && (

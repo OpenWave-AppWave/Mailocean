@@ -105,7 +105,7 @@ function near(value: string, people: Subject[]): Subject[] {
   return people.filter(({ name }) => plain(name ?? "").split(/[^\p{L}]+/u).some((part) => part && (starts.has(part[0]) || (part.length >= 5 && folded.includes(part)))));
 }
 /** Everyone a text may be about; a contact itself and its addresses always. */
-const about = (value: string, subjects: Subject[], team: Subject[]) => {
+export const about = (value: string, subjects: Subject[], team: Subject[]) => {
   const always = subjects.filter((s) => s.address || s.company !== undefined);
   return [...always, ...near(value, [...subjects.filter((s) => !always.includes(s)), ...team])];
 };

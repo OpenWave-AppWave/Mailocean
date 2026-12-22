@@ -43,6 +43,7 @@ function pages() {
     ...detail("/inbox/:id", one("select id from reply order by received_at desc limit 1")),
     "/crm",
     "/crm/tasks",
+    "/decisions",
     "/integrations",
     "/team",
     "/account",

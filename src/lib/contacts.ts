@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, oceanProposal, suppression, user } from "@/db/schema";
 import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
@@ -530,7 +530,12 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
   return on.transaction(async (tx) => {
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });
     // What AI assistants know the person by stands for no one from now on.
-    if (deleted.length) await deleteTokensOf(tx, deleted);
+    if (deleted.length) {
+      await deleteTokensOf(tx, deleted);
+      const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
+      await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));
+      await tx.update(oceanProposal).set({ params: {} }).where(theirs);
+    }
     if (block && deleted.length) {
       await tx
         .insert(suppression)

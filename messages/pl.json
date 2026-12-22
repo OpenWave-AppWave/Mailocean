@@ -82,7 +82,9 @@
       "from": "z {count, plural, =0 {żadnej działającej skrzynki} one {# skrzynki} few {# skrzynek} many {# skrzynek} other {# skrzynki}}",
       "summary": "Dziś {sent} / {limit} z {count, plural, =0 {żadnej działającej skrzynki} one {# skrzynki} few {# skrzynek} many {# skrzynek} other {# skrzynki}}",
       "issues": "{count, plural, one {# skrzynka wstrzymana lub z błędem} few {# skrzynki wstrzymane lub z błędem} many {# skrzynek wstrzymanych lub z błędem} other {# skrzynki wstrzymane lub z błędem}}"
-    }
+    },
+    "decisions": "Do potwierdzenia",
+    "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}"
   },
   "palette": {
     "open": "Szukaj…",
@@ -1827,12 +1829,14 @@
         "pii:read": "Dane osobowe",
         "replies:read": "Treść odpowiedzi",
         "write": "Zmiany kontaktów i leadów",
-        "mcp": "Asystent AI (MCP)"
+        "mcp": "Asystent AI (MCP)",
+        "propose": "Proponowanie zmian"
       },
       "scopeHelp": {
         "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili, streszczenia odpowiedzi od AI, nazwy list oraz nazwiska członków zespołu. Bez tej zgody są pomijane; nazwy kampanii i produktów widać zawsze.",
         "replies:read": "Pełny tekst tego, co ludzie odpisali. Wymaga też danych osobowych.",
-        "write": "Dodawanie i uzupełnianie kontaktów, etap, wartość i opiekun leada, notatki, nowe zadania oraz blokowanie adresów. Klucz dowie się też, czy podany adres jest już zapisany albo zablokowany. Nigdy wysyłka, listy, kampanie ani usuwanie."
+        "write": "Dodawanie i uzupełnianie kontaktów, etap, wartość i opiekun leada, notatki, nowe zadania oraz blokowanie adresów. Klucz dowie się też, czy podany adres jest już zapisany albo zablokowany. Nigdy wysyłka, listy, kampanie ani usuwanie.",
+        "propose": "Notatki, zadania oraz etap, wartość i opiekun leada. Nic się nie zmieni, dopóki ktoś z zespołu tego nie zatwierdzi w „Do potwierdzenia”."
       },
       "name": "Nazwa",
       "nameHelp": "Gdzie klucz będzie używany, na przykład „Raport tygodniowy”. Historia kontaktu pokazuje ją przy zmianach.",
@@ -1861,7 +1865,7 @@
       },
       "mcp": {
         "title": "Asystenci AI (MCP)",
-        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie zmienia ani nie wysyła. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q].",
+        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie wysyła, a zmiany może najwyżej zaproponować. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q].",
         "warning": "Ukrywanie w wolnym tekście nie jest pełne. Może się przedostać nazwisko innej osoby wpisane w notatkę, temat, odpowiedź albo nazwę kampanii lub listy, a także nick z kawałkiem nazwiska. Tokeny obejmują dane samego kontaktu, osób, które za niego odpisały, i zespołu oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta.",
         "address": "Adres serwera",
         "command": "Polecenie dla Claude Code (wstaw swój klucz)",
@@ -2325,5 +2329,43 @@
     "mute": "Wycisz",
     "error": "Nie udało się odtworzyć nagrania. Odśwież stronę albo pobierz plik.",
     "seekTo": "Odtwórz od {time}"
+  },
+  "decisions": {
+    "title": "Do potwierdzenia",
+    "intro": "Zmiany, które zaproponował asystent AI. Każda czeka, aż ktoś z zespołu ją zatwierdzi.",
+    "empty": "Nic nie czeka na decyzję",
+    "emptyBody": "Tu pojawią się zmiany, które zaproponuje asystent AI. Klucz dla asystenta tworzysz w Integracjach.",
+    "kinds": {
+      "note": "Notatka",
+      "task": "Zadanie",
+      "lead": "Zmiana leada",
+      "gone": "Nieaktualna propozycja"
+    },
+    "from": "MCP „{name}”, {at}. Wygasa {until}.",
+    "note": "Treść",
+    "task": "Zadanie",
+    "dueOn": "Termin",
+    "assignee": "Dla kogo",
+    "stage": "Etap",
+    "value": "Wartość",
+    "owner": "Opiekun",
+    "none": "brak",
+    "formerMember": "osoba spoza zespołu",
+    "change": "{before} → {after}",
+    "changed": "Kontakt zmienił się od czasu tej propozycji. Obok nowej wartości widać obecną.",
+    "gone": "Danych, których dotyczyła ta propozycja, już nie ma albo się zmieniły. Można ją tylko odrzucić.",
+    "more": "{count, plural, one {Czeka jeszcze # propozycja.} few {Czekają jeszcze # propozycje.} many {Czeka jeszcze # propozycji.} other {Czeka jeszcze # propozycji.}} Pojawią się po decyzji o tych.",
+    "approve": "Zatwierdź",
+    "approveNamed": "Zatwierdź: {name}",
+    "reject": "Odrzuć",
+    "rejectNamed": "Odrzuć: {name}",
+    "approved": "Zmiana zapisana.",
+    "rejected": "Propozycja odrzucona.",
+    "errors": {
+      "already_decided": "Ta propozycja już nie czeka: ktoś o niej zdecydował albo wygasła.",
+      "proposal_changed": "Kontakt zmienił się w międzyczasie. Sprawdź propozycję jeszcze raz.",
+      "proposal_outdated": "Tej propozycji nie da się już zastosować. Odrzuć ją.",
+      "proposal_day_passed": "Termin tego zadania już minął. Odrzuć propozycję i dodaj zadanie ręcznie."
+    }
   }
 }

@@ -14,12 +14,13 @@ import { GLYPHS, LogoMark, Wordmark } from "@/components/wave-mark";
 import { authClient } from "@/lib/auth-client";
 import type { SendingMeter } from "@/lib/nav-stats";
 
-type NavBadges = { mailboxes: number; inbox: number; crm: number };
+type NavBadges = { mailboxes: number; inbox: number; crm: number; decisions: number };
 // Spoken text for each count, and whether it is overdue work (attention) or just new work.
 const BADGE = {
   mailboxes: { label: "attention", tone: "attention" },
   inbox: { label: "unhandled", tone: undefined },
   crm: { label: "dueTasks", tone: "attention" },
+  decisions: { label: "toDecide", tone: undefined },
 } as const;
 
 // Server Components cannot rewrite cookies; one request per page load lets better-auth renew the session cookie.

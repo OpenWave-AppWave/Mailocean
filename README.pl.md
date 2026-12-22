@@ -54,7 +54,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
 - **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza, mogą też dodawać kontakty i pracować na leadach. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
-- **Asystenci AI (MCP)**: Claude i inni czytają to samo, a dane osobowe zastępują tokeny.
+- **Asystenci AI (MCP)**: Claude i inni czytają to samo, a dane osobowe zastępują tokeny. Zmiany może tylko proponować: każdą zatwierdza członek zespołu w **Do potwierdzenia**.
 - **Zespół**
   - Brak publicznej rejestracji: członkowie dołączają przez zaproszenia.
   - Reset hasła mailem.
@@ -209,6 +209,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 - Imiona i nazwiska, e-maile, telefony, adresy, strony, pola własne oraz nazwy członków zespołu i skrzynek trafiają do asystenta jako tokeny, na przykład `[OSOBA_7F3K2Q]`. Członek zespołu odczytuje je w **Odkoduj tokeny**. Usunięcie kontaktu usuwa jego tokeny.
 - Nazwisko osoby, której aplikacja nie zna, wpisane w notatkę, temat albo odpowiedź, może się przedostać.
+- Ze zgodą **Proponowanie zmian** asystent może poprosić o notatkę, zadanie albo zmianę leada. Nic się nie dzieje, dopóki członek zespołu tego nie zatwierdzi w **Do potwierdzenia**; propozycja bez decyzji wygasa po 14 dniach.
 - Nigdy nie dawaj asystentowi klucza API: z nim może zobaczyć prawdziwe dane.
 
 ## Bezpieczeństwo
