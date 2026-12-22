@@ -1,0 +1,207 @@
+import type { FetchMessageObject, ImapFlow } from "imapflow";
+import { parseMail, senderOf } from "@/lib/mail-parse";
+
+// Reading a folder that anybody can write to. Everything a sender chose arrives as one block of limited length: the parsed
+// lists servers make of a header (ENVELOPE) can be longer than the client takes, which ends the connection, and with it
+// every later read of the folder.
+
+/** Of a message's header. A real one has a few kilobytes; one that is longer is asked for again, up to the second limit. */
+const HEAD_BYTES = 32 * 1024;
+export const LONG_HEAD_BYTES = 256 * 1024;
+/** Of the lines with the sender and the subject: decoding a list of thousands of names takes long. */
+const LINE_BYTES = 4 * 1024;
+const CHUNK = 50;
+/** A server answers a search with one line: asked about this many messages at a time, it stays within what the client takes. */
+const WINDOW = 5_000;
+/** The server asks to come back later: about itself, never about one message. */
+const LATER = new Set(["UNAVAILABLE", "INUSE", "OVERQUOTA", "THROTTLED"]);
+/** Messages with trouble looked at in one run: each costs new connections. The next run goes on after them. */
+const MAX_TROUBLES = 5;
+
+export type Head = { uid: number; receivedAt: Date | null; from: string; subject: string; messageId: string; mentions: string[]; bytes: number };
+type Reader<T> = (uid: number) => Promise<T | null>;
+
+const FIELDS = new Set(["from", "subject", "message-id", "in-reply-to", "references"]);
+const IDS = /<[^<>\s@\u0000-\u001f]{1,200}@[^<>\s\u0000-\u001f]{1,200}>/g;
+
+/** The fields we need, without looking into the others: a list of thousands of recipients is skipped as lines. */
+export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receivedAt">> {
+  const found = new Map<string, string[]>();
+  let current: string[] | undefined;
+  // latin1 keeps every byte as it is until the parser decodes it.
+  for (const line of raw.toString("latin1").split(/\r?\n/)) {
+    if (!line) break;
+    if (/^[ \t]/.test(line)) {
+      current?.push(line);
+      continue;
+    }
+    const name = line.slice(0, Math.max(0, line.indexOf(":"))).trim().toLowerCase();
+    current = FIELDS.has(name) && !found.has(name) ? [line] : undefined;
+    if (current) found.set(name, current);
+  }
+  const lines = (...names: string[]) => names.flatMap((name) => found.get(name) ?? []);
+  const parsed = await parseMail(Buffer.from([lines("from"), lines("subject")].filter((field) => field.length).map((field) => field.join("\r\n").slice(0, LINE_BYTES)).join("\r\n") + "\r\n\r\n", "latin1"));
+  return {
+    from: senderOf(parsed).address.toLowerCase(),
+    subject: parsed.subject ?? "",
+    messageId: lines("message-id").join(" ").match(IDS)?.[0] ?? "",
+    mentions: lines("in-reply-to", "references").join(" ").match(IDS) ?? [],
+    bytes: raw.length,
+  };
+}
+
+export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: number, reason: string) => Promise<void>) {
+  let client: ImapFlow | undefined;
+  let lock: { release: () => void } | undefined;
+  let folder = "";
+  let validity = "";
+  let closed = false;
+  let troubles = 0;
+
+  const live = () => {
+    if (!client || closed) throw new Error("the session is closed");
+    return client;
+  };
+  async function enter() {
+    lock = await live().getMailboxLock(folder);
+    const box = live().mailbox;
+    if (!box) throw new Error("no mailbox");
+    if (validity && validity !== String(box.uidValidity)) throw new Error("the folder was rebuilt");
+    validity = String(box.uidValidity);
+    return box;
+  }
+  async function renew() {
+    client?.close();
+    if (closed) throw new Error("the session is closed");
+    client = await connect();
+    // Closed while it was connecting.
+    if (closed) client.close();
+    if (folder) await enter();
+  }
+
+  /** One search, by UID. A refused one is an error, never an empty folder. */
+  async function search(criteria: { uid?: string; seq?: string; since?: Date }) {
+    const found = await live().search(criteria, { uid: true });
+    if (!Array.isArray(found)) throw new Error("the search was refused");
+    return found;
+  }
+  /**
+   * The UIDs from `from` on (and since a day), ascending. Asked for by places in the folder, from its end: UIDs may have
+   * wide gaps. What is deleted meanwhile moves messages down, so one can come twice but none is missed.
+   */
+  async function find(from: number, since?: Date) {
+    const found = new Set<number>();
+    const box = live().mailbox;
+    for (let end = box ? box.exists : 0; end > 0; end -= WINDOW) {
+      const start = Math.max(1, end - WINDOW + 1);
+      // A range past the last message also names that one.
+      const part = (await search({ seq: `${start}:${end}`, uid: `${from}:*`, ...(since && { since }) })).filter((uid) => uid >= from);
+      for (const uid of part) found.add(uid);
+      // UIDs grow with the place: below a window without any there are only older ones. One that is not full says nothing,
+      // as messages may have been deleted since they were counted.
+      if (!since && part.length === 0) break;
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+
+  /** What was asked for did not come: null for a message that is gone, an error for one that is still there. */
+  async function gone(uid: number) {
+    if ((await search({ uid: String(uid) })).includes(uid)) throw new Error("the message was left out of the answer");
+    return null;
+  }
+  const headOf = async (m: FetchMessageObject, raw: Buffer): Promise<Head> => {
+    const at = m.internalDate ? new Date(m.internalDate) : null;
+    return { uid: m.uid, receivedAt: at && !Number.isNaN(at.getTime()) ? at : null, ...(await readHead(raw)) };
+  };
+  const query = (maxLength: number) => ({ uid: true, internalDate: true, bodyParts: [{ key: "HEADER", start: 0, maxLength }] });
+  /** The header, if this row has one: a change of flags sends rows of its own, and an empty answer is no empty header. */
+  const headerIn = (m: FetchMessageObject | false, limit: number) => (m && Buffer.isBuffer(m.headers) && m.headers.length ? m.headers.subarray(0, limit) : null);
+  const head: Reader<Head> = async (uid) => {
+    const m = await live().fetchOne(String(uid), query(LONG_HEAD_BYTES), { uid: true });
+    const raw = headerIn(m, LONG_HEAD_BYTES);
+    return m && raw ? headOf(m, raw) : gone(uid);
+  };
+
+  /** Another message of the folder reads in the same way: the connection and the server work. Otherwise throws. */
+  async function proveOthersRead(uid: number, read: Reader<unknown>) {
+    const { exists } = live().mailbox || { exists: 0 };
+    // The oldest one first: many of the kind may have come together, but it was here before all of them.
+    for (const place of new Set([1, Math.ceil(exists / 2), exists])) {
+      try {
+        const other = place > 0 && (await live().fetchOne(String(place), { uid: true }));
+        if (other && other.uid !== uid && (await read(other.uid)) !== null) return;
+      } catch {
+        await renew();
+      }
+    }
+    throw new Error("nothing else in the folder reads");
+  }
+
+  /**
+   * What `read` gives; null for a message that is gone, or left out: it failed twice, while another one read before and
+   * after. Anything else (a lost connection, a server in trouble) is thrown, and nothing is left out.
+   */
+  async function readable<T>(uid: number, read: Reader<T>): Promise<T | null> {
+    const again = async (error: unknown) => {
+      const { code, serverResponseCode } = (error ?? {}) as { code?: string; serverResponseCode?: string };
+      if (code === "ETHROTTLE" || LATER.has(serverResponseCode ?? "")) throw error;
+      await renew();
+      await proveOthersRead(uid, read);
+    };
+    try {
+      return await read(uid);
+    } catch (first) {
+      if (++troubles > MAX_TROUBLES) throw first;
+      await again(first);
+      try {
+        return await read(uid);
+      } catch (second) {
+        await again(second);
+        const code = (second as { code?: unknown } | null)?.code;
+        await skipped(uid, typeof code === "string" ? code.slice(0, 60) : "unreadable");
+        return null;
+      }
+    }
+  }
+
+  return {
+    client: live,
+    connect: renew,
+    find,
+    async open(path: string) {
+      lock?.release();
+      [folder, validity] = [path, ""];
+      return enter();
+    },
+    /** The heads of these messages (ascending UIDs), in this order; ones that are gone or left out are missing. */
+    async *heads(uids: number[]): AsyncGenerator<Head> {
+      for (let i = 0; i < uids.length; i += CHUNK) {
+        const chunk = uids.slice(i, i + CHUNK);
+        const got = new Map<number, FetchMessageObject>();
+        try {
+          for await (const m of live().fetch(chunk.join(","), query(HEAD_BYTES), { uid: true })) if (headerIn(m, HEAD_BYTES)) got.set(m.uid, m);
+        } catch {
+          await renew();
+        }
+        for (const uid of chunk) {
+          const m = got.get(uid);
+          const raw = m && headerIn(m, HEAD_BYTES);
+          // One that did not come, or came cut, is asked for by itself.
+          const one = m && raw && raw.length < HEAD_BYTES ? await headOf(m, raw) : await readable(uid, head);
+          if (one && !one.from && one.bytes >= LONG_HEAD_BYTES) await skipped(uid, "header_too_long");
+          else if (one) yield one;
+        }
+      }
+    },
+    /** The message, cut at `limit`: the server's own claims about its size are not trusted. */
+    source: (uid: number, limit: number) =>
+      readable(uid, async (id) => {
+        const one = await live().fetchOne(String(id), { uid: true, source: { start: 0, maxLength: limit } }, { uid: true });
+        return one && Buffer.isBuffer(one.source) && one.source.length ? one.source.subarray(0, limit) : gone(id);
+      }),
+    close() {
+      closed = true;
+      client?.close();
+    },
+  };
+}

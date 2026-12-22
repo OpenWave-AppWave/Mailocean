@@ -7,7 +7,7 @@ import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
-import { pollAllMailboxes } from "@/lib/replies";
+import { pollAllMailboxes, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
@@ -55,7 +55,8 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     expireInSeconds: 1800,
     run: async (signal) => {
       const s = await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal));
-      return s.stored + s.failed + s.classified ? `stored ${s.stored}, classified ${s.classified}, failed mailboxes ${s.failed}` : null;
+      const read = Object.entries(s.read).map(([provider, n]) => `${provider} ${n}`).join(", ");
+      return s.mailboxes + s.failed + s.classified ? `read ${read || "none"}; stored ${s.stored}, classified ${s.classified}, failed mailboxes ${s.failed}` : null;
     },
   },
   // Warm-up between our own mailboxes every 5 minutes: arrivals first (placement, filing, answers), then due sends.
@@ -137,6 +138,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     expireInSeconds: 3600,
     run: async () => {
       await withoutQueryValues(purgeInbox());
+      await withoutQueryValues(purgeSkipped());
       await withoutQueryValues(purgeProposals());
       await withoutQueryValues(retryAllErasures());
       await withoutQueryValues(purgePairing());

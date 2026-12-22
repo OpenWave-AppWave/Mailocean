@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, mailbox, sendingDomain, user } from "@/db/schema";
+import { and, asc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
+import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -202,6 +202,7 @@ export async function updateMailbox(
     const error = firstError(await tester(input.smtp, input.imap, { username: input.username, password }));
     if (error) return { ok: false, error };
   }
+  const otherInbox = current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username;
   await db.transaction(async (tx) => {
     await tx
       .update(mailbox)
@@ -221,9 +222,10 @@ export async function updateMailbox(
         // A probe already running proved the old login: drop a queued start too.
         ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
         // Another IMAP account or server: its UIDs mean nothing for the old cursor.
-        ...((current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username) && { imapUidValidity: null, imapLastUid: null }),
+        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0 }),
       })
       .where(eq(mailbox.id, id));
+    if (otherInbox) await tx.delete(mailboxSkipped).where(eq(mailboxSkipped.mailboxId, id));
     if (connectionChanged) await audit(tx, "mailbox_credentials_changed", actorId, current.email);
   });
   return { ok: true };
@@ -348,6 +350,8 @@ const publicColumns = {
   paused: mailbox.paused,
   status: mailbox.status,
   statusDetail: mailbox.statusDetail,
+  repliesFailures: mailbox.repliesFailures,
+  repliesCheckedAt: mailbox.repliesCheckedAt,
   checkedAt: mailbox.checkedAt,
   domainId: mailbox.domainId,
   domain: sendingDomain.name,
@@ -360,6 +364,8 @@ const publicColumns = {
   autoPause: mailbox.autoPause,
 };
 
+/** Reading answers failed this many times in a row (every 5 minutes): more than a server restarting. */
+export const REPLIES_FAILING = 3;
 export const MAILBOX_STATES = ["working", "broken", "paused"] as const;
 export const WARMUP_STATES = ["on", "starting", "failed", "off"] as const;
 export type MailboxFilters = {
@@ -371,8 +377,8 @@ export type MailboxFilters = {
 };
 
 const STATE_WHERE: Record<(typeof MAILBOX_STATES)[number], SQL | undefined> = {
-  working: and(eq(mailbox.paused, false), eq(mailbox.status, "ok")),
-  broken: and(eq(mailbox.paused, false), ne(mailbox.status, "ok")),
+  working: and(eq(mailbox.paused, false), eq(mailbox.status, "ok"), lt(mailbox.repliesFailures, REPLIES_FAILING)),
+  broken: and(eq(mailbox.paused, false), or(ne(mailbox.status, "ok"), gte(mailbox.repliesFailures, REPLIES_FAILING))),
   paused: eq(mailbox.paused, true),
 };
 const WARMUP_WHERE: Record<(typeof WARMUP_STATES)[number], SQL | undefined> = {

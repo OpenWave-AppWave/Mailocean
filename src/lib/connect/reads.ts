@@ -3,6 +3,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import { campaign, CAMPAIGN_STATUSES, campaignMailbox, campaignStep, contact, contactList, contactListMember, LEAD_STATUSES, product, REPLY_CATEGORIES, reply, user } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
 import { db } from "@/lib/db";
+import { normalized } from "@/lib/ocean/normalized";
 
 // Lists for `/api/v1`, newest first, one page after a position. Positions keep the database's microseconds: with a
 // JavaScript date two rows of the same millisecond would be skipped or repeated.
@@ -45,7 +46,7 @@ function findsPerson({ name, email, phone }: Find) {
   return and(
     email === undefined ? undefined : eq(contact.email, email.trim().toLowerCase()),
     phone === undefined ? undefined : phoneDigits(phone).length < 6 ? sql`false` : sql`regexp_replace(regexp_replace(${contact.phone}, '\\D', '', 'g'), '^(00)?48([0-9]{9})$', '\\2') = ${phoneDigits(phone)}`,
-    name === undefined ? undefined : sql`lower(regexp_replace(trim(concat_ws(' ', ${contact.firstName}, ${contact.lastName})), '\\s+', ' ', 'g')) = lower(${name.normalize("NFC").trim().replace(/\s+/g, " ")}) and ${name.trim()} <> ''`,
+    name === undefined ? undefined : sql`lower(regexp_replace(trim(concat_ws(' ', ${contact.firstName}, ${contact.lastName})), '\\s+', ' ', 'g')) = lower(${normalized(name).trim().replace(/\s+/g, " ")}) and ${name.trim()} <> ''`,
   );
 }
 

@@ -20,7 +20,9 @@ describe("bounces", () => {
   it("recognises senders and statuses", () => {
     expect(isBounceSender("MAILER-DAEMON@mx.google.com")).toBe(true);
     expect(isBounceSender("postmaster@firma.pl")).toBe(true);
+    expect(isBounceSender("MAILER-DAEMON")).toBe(true);
     expect(isBounceSender("jan@firma.pl")).toBe(false);
+    expect(isBounceSender("postmasters")).toBe(false);
     expect(bounceStatus("Reporting-MTA: dns; mx\nAction: failed\nStatus: 5.1.1\n")).toBe("permanent");
     expect(bounceStatus("Action: delayed\nStatus: 4.4.7")).toBe("temporary");
     expect(bounceStatus("550 5.1.1 The email account that you tried to reach does not exist")).toBe("permanent");

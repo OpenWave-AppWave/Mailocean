@@ -3,12 +3,12 @@ import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
-import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
+import { campaign, campaignContact, campaignVariant, contact, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
-import { parseMail } from "@/lib/mail-parse";
+import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
 import { isReportMailbox, isReportSubject, parseAggregate, storeReport, unpackReport } from "@/lib/dmarc";
 import { guardAfterBounce } from "@/lib/send-guard";
@@ -51,7 +51,7 @@ const REPORT_LIMIT = 5 * 1024 * 1024;
 /** Polls every working mailbox that has sent campaign mail or receives DMARC reports, then classifies what is waiting. */
 export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifier: Classifier = classifyReply, signal?: AbortSignal) {
   const boxes = await db
-    .select({ id: mailbox.id })
+    .select({ id: mailbox.id, provider: mailbox.provider })
     .from(mailbox)
     .where(
       and(
@@ -60,13 +60,16 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
       ),
     );
   const summary = { mailboxes: 0, stored: 0, failed: 0 };
+  /** How many were read, by provider. */
+  const read: Partial<Record<MailboxRow["provider"], number>> = {};
   let next = 0;
   const lane = async () => {
     while (next < boxes.length && !signal?.aborted) {
-      const { id } = boxes[next++];
+      const { id, provider } = boxes[next++];
       try {
         summary.stored += await pollMailbox(id, fetcher);
         summary.mailboxes++;
+        read[provider] = (read[provider] ?? 0) + 1;
       } catch (error) {
         summary.failed++;
         // A fixed connection code, never the error text: IMAP errors can echo server responses.
@@ -76,7 +79,7 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
   };
   await Promise.all(Array.from({ length: 3 }, lane));
   const classified = await classifyPending(classifier);
-  return { ...summary, classified };
+  return { ...summary, read, classified };
 }
 
 /** Reads new INBOX mail of one mailbox and stores what belongs to a campaign contact. Returns how many were stored. */
@@ -111,6 +114,11 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             ? OTHER_LIMIT
             : 0;
 
+  /** Shown at the mailbox, where a member can look for it in their mail program. */
+  const leftOut = async (uidValidity: string, uid: number, reason: string) => {
+    console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
+    await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
+  };
   let stored = 0;
   try {
     await fetcher(
@@ -123,8 +131,8 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
           try {
             parsed = await parseMail(m.source);
           } catch {
-            // An unparsable message is skipped; database errors below stop the poll so the message is retried.
-            console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} could not be parsed`);
+            // An unparsable message is left out; database errors below stop the poll so the message is retried.
+            await leftOut(m.uidValidity, m.uid, "unparsable");
             return;
           }
           try {
@@ -138,15 +146,19 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
             // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
             // comes from the message itself and would fail forever: skip it.
             if (databaseUnavailable(error)) throw error;
-            console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} skipped (${errorCode(error) || "error"})`);
+            await leftOut(m.uidValidity, m.uid, `not_stored ${errorCode(error)}`.trim());
           }
         },
+        skipped: leftOut,
         progress: async (uidValidity, lastUid) => {
-          await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date() }).where(eq(mailbox.id, boxId));
+          await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(eq(mailbox.id, boxId));
         },
       },
     );
   } catch (error) {
+    // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
+    if (/^(08|53|57)/.test(errorCode(error))) throw error;
+    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
       await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(eq(mailbox.id, boxId));
@@ -156,11 +168,17 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
   return stored;
 }
 
+const SKIPPED_DAYS = 30;
+const skippedSince = () => new Date(Date.now() - SKIPPED_DAYS * 86_400_000);
+/** How many messages of a mailbox could not be read in the last 30 days. */
+export const skippedMessages = (boxId: string) => db.$count(mailboxSkipped, and(eq(mailboxSkipped.mailboxId, boxId), gt(mailboxSkipped.createdAt, skippedSince())));
+export const purgeSkipped = () => db.delete(mailboxSkipped).where(lte(mailboxSkipped.createdAt, skippedSince()));
+
 /** Parses one message, matches it to a campaign send or contact, stores it and applies its effects. */
 async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null) {
-  const from = parsed.from?.value[0];
-  const fromEmail = toStorable(from?.address ?? "").toLowerCase().slice(0, 320);
-  const fromName = toDisplayName(toStorable(from?.name ?? "")) || null;
+  const from = senderOf(parsed);
+  const fromEmail = toStorable(from.address).toLowerCase().slice(0, 320);
+  const fromName = toDisplayName(toStorable(from.name)) || null;
   const subject = toStorable(parsed.subject ?? "").slice(0, 500);
   const raw = source.toString("utf8");
   // The server's arrival time; a sender's Date header could pin a message to the top.

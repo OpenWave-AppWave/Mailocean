@@ -11,7 +11,8 @@ export function isAutoReply(headers: { autoSubmitted?: string; autoReply?: boole
   return AUTO_SUBJECT.test(subject);
 }
 
-export const isBounceSender = (address: string) => /^(mailer-daemon|postmaster)@/i.test(address);
+/** Mail systems also write themselves without a domain. */
+export const isBounceSender = (address: string) => /^(mailer-daemon|postmaster)(@|$)/i.test(address);
 
 // Whole month names and abbreviations in English, Polish (both cases) and German; prefixes would read "list" as November.
 const MONTHS = [

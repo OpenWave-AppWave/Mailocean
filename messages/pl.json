@@ -307,7 +307,8 @@
       "auth_failed": "Wymaga ponownego połączenia",
       "connection_failed": "Problem z połączeniem",
       "paused": "Wstrzymana",
-      "never": "jeszcze nie"
+      "never": "jeszcze nie",
+      "unread": "Odpowiedzi nieodczytane"
     },
     "new": {
       "title": "Nowa skrzynka",
@@ -356,7 +357,10 @@
       "tested": "Test zakończony.",
       "domainLink": "Uwierzytelnianie domeny {domain}",
       "pausedToast": "Wstrzymano {email}.",
-      "resumedToast": "Wznowiono {email}."
+      "resumedToast": "Wznowiono {email}.",
+      "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
+      "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
+      "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym."
     },
     "connection": {
       "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",

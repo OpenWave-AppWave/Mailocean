@@ -1,6 +1,7 @@
 import { asc, inArray } from "drizzle-orm";
 import { mailbox, reply, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import { normalized } from "@/lib/ocean/normalized";
 import { company, type Marked, pii, type Subject, text } from "@/lib/ocean/pii";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { trimEnd } from "@/lib/trim-end";
@@ -93,7 +94,7 @@ export async function writersOf(contactIds: string[]): Promise<Map<string, Subje
 }
 
 /** Letters without marks and invisible characters, so that a name compares like in the library. */
-const plain = (value: string) => value.normalize("NFD").replace(/[\p{M}\p{Cf}]/gu, "").replaceAll("ł", "l").replaceAll("Ł", "L").toLowerCase();
+const plain = (value: string) => normalized(value, "NFD").replace(/[\p{M}\p{Cf}]/gu, "").replaceAll("ł", "l").replaceAll("Ł", "L").toLowerCase();
 /**
  * Those of `people` a text may mention: a word starts with the first letter of a part of the name (all that case endings
  * leave: "Olka" is Olek, "Idze" is Iga), or a longer part stands inside a word. Looking for one name takes a millisecond,

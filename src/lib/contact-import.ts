@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalized } from "@/lib/ocean/normalized";
 
 export const STANDARD_FIELDS = ["email", "firstName", "lastName", "company", "title", "website", "phone"] as const;
 export type StandardField = (typeof STANDARD_FIELDS)[number];
@@ -8,9 +9,7 @@ export const MAX_CUSTOM_FIELDS = 30;
 export const MAX_VALUE_LENGTH = 500;
 
 const folded = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
+  normalized(s.toLowerCase(), "NFD")
     .replace(/\p{Diacritic}/gu, "")
     .replace(/ł/g, "l");
 

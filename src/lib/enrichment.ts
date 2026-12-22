@@ -3,6 +3,7 @@ import { contact, ENRICHMENT_SOURCES, enrichment, enrichmentRun, type PERSONALIZ
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
 import { toStorable } from "@/lib/contact-import";
 import { db } from "@/lib/db";
+import { normalized } from "@/lib/ocean/normalized";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { fetchPage } from "@/lib/web-fetch";
 
@@ -33,8 +34,7 @@ const slug = (raw: string) => {
   }
 };
 const normalizeKey = (key: string) =>
-  key
-    .normalize("NFD")
+  normalized(key, "NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/ł/g, "l")
     .toLowerCase()
@@ -99,9 +99,7 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Company names compared without legal forms and punctuation ("ACME Sp. z o.o." = "Acme"). */
 export const normalizeCompany = (name: string) =>
-  name
-    .toLowerCase()
-    .normalize("NFD")
+  normalized(name.toLowerCase(), "NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/\b(sp\.? ?z ?o\.? ?o\.?|spolka z ograniczona odpowiedzialnoscia|s\.? ?a\.?|sp\.? ?k\.?|sp\.? ?j\.?|ltd|llc|inc|gmbh|plc)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
@@ -197,7 +195,7 @@ export const APIFY_SOURCES: Record<EnrichmentSource, ApifySpec> = {
       const out = new Map<string, Record<string, unknown>>();
       for (const item of items.map(obj)) {
         const universalName = String(item.universalName ?? "").toLowerCase();
-        const name = normalizeCompany(String(item.name ?? ""));
+        const name = normalizeCompany(str(item.name, 200) ?? "");
         const target = targets.find((t) => (t.startsWith("name:") ? name !== "" && normalizeCompany(t.slice(5)) === name : t === universalName));
         if (!target) continue;
         out.set(target, {

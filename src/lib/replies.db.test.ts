@@ -10,9 +10,10 @@ import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, 
 import { addSuppressions, createContact, createList } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { readHead } from "@/lib/imap-session";
 import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox } from "@/lib/mailboxes";
-import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, unhandledCount } from "@/lib/replies";
+import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
 import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
@@ -192,7 +193,7 @@ describe("pollMailbox", () => {
     expect(stillActive).toHaveLength(1);
   });
 
-  it("marks the contact invalid on a permanent bounce report", async () => {
+  it.each(["MAILER-DAEMON@mx.example", "MAILER-DAEMON", "Mail System <postmaster>"])("marks the contact invalid on a permanent bounce report from %s", async (from) => {
     const email = `gone@bounce-${tag()}.example`;
     const { campaignId, boxId, sent } = await sentCampaign([email]);
     const report = await raw({
@@ -201,7 +202,8 @@ describe("pollMailbox", () => {
       subject: "Undelivered Mail Returned to Sender",
       text: `Action: failed\nStatus: 5.1.1\n\nMessage-ID: ${sent[0].messageId}`,
     });
-    const { fetcher } = fakeInbox([{ from: "mailer-daemon@mx.example", source: report }]);
+    const source = Buffer.from(report.toString().replace(/^From: .*$/m, `From: ${from}`));
+    const { fetcher } = fakeInbox([{ from: (await readHead(source)).from, source }]);
     expect(await pollMailbox(boxId, fetcher)).toBe(1);
     const [person] = await db.select().from(contact).where(eq(contact.email, email));
     expect(person.emailStatus).toBe("invalid");
@@ -564,5 +566,27 @@ describe("memes and value messages (feature 020)", () => {
   it("refuses unsafe or incomplete uploads", async () => {
     expect(await addMedia(actor, { name: "x.svg", alt: "x", bytes: Buffer.from("<svg/>") })).toEqual({ ok: false, error: "unsupported_file" });
     expect(await addMedia(actor, { name: "x.jpg", alt: "  ", bytes: sampleJpeg() })).toEqual({ ok: false, error: "alt_required" });
+  });
+});
+
+describe("a mailbox that cannot be read", () => {
+  it("keeps count of failed polls until one gets further, and of messages left out", async () => {
+    const { boxId: box } = await sentCampaign([`liczba.${tag()}@example.com`]);
+    const state = async () => (await db.select({ failures: mailbox.repliesFailures, uid: mailbox.imapLastUid }).from(mailbox).where(eq(mailbox.id, box)))[0];
+    const down = (code: string): Fetcher => async () => Promise.reject(Object.assign(new Error("x"), { code }));
+    // As a refused connection and our own deadline are called.
+    for (const [n, code] of [[1, "ECONNREFUSED"], [2, "ETIMEDOUT"]] as const) {
+      await expect(pollMailbox(box, down(code))).rejects.toThrow();
+      expect((await state()).failures).toBe(n);
+    }
+    // The database, not the mailbox.
+    await expect(pollMailbox(box, down("57P01"))).rejects.toThrow();
+    expect((await state()).failures).toBe(2);
+    await pollMailbox(box, async (_box, _cursor, _filter, handlers) => {
+      for (const uid of [5, 5]) await handlers.skipped("1", uid, "NoConnection");
+      await handlers.progress("1", 5);
+    });
+    expect(await state()).toEqual({ failures: 0, uid: 5 });
+    expect(await skippedMessages(box)).toBe(1);
   });
 });

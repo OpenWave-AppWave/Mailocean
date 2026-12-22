@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { mailboxCampaigns } from "@/lib/campaigns";
 import { DAILY_CAP } from "@/lib/mail-discovery";
-import { getMailbox } from "@/lib/mailboxes";
+import { getMailbox, REPLIES_FAILING } from "@/lib/mailboxes";
+import { skippedMessages } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
 import { MailboxStatusBadge } from "../status-badge";
 import { warmupStatus } from "@/lib/warmup";
@@ -34,12 +35,13 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const microsoftResult = typeof back === "string" && /^[a-z_]{2,40}$/.test(back) ? back : undefined;
   await requireMember();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [mailbox, warmup, campaigns, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), mailboxCampaigns(id), getTranslations(), getFormatter()]);
+  const [mailbox, warmup, campaigns, skipped, t, format] = await Promise.all([getMailbox(id), warmupStatus(id), mailboxCampaigns(id), skippedMessages(id), getTranslations(), getFormatter()]);
   if (!mailbox || !warmup) notFound();
   const now = new Date();
   const [ramp, used] = await Promise.all([rampedLimit(mailbox, now), usedToday(mailbox.id, now)]);
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
+  const unread = mailbox.repliesFailures >= REPLIES_FAILING;
   return (
     <div className="grid max-w-work gap-6">
       {/* PageHeader's title cannot truncate: a long address would widen the page on a phone. Same look, title truncated. */}
@@ -59,7 +61,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           {t("mailboxes.detail.health")}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
-          <MailboxStatusBadge status={mailbox.status} paused={mailbox.paused} />
+          <MailboxStatusBadge status={mailbox.status} paused={mailbox.paused} unread={unread} />
           {detail && (
             <span className="text-sm text-destructive">
               {detail.split("_")[0].toUpperCase()}: {t(`mailboxes.connection.${detail.split("_").slice(1).join("_")}`)}
@@ -74,6 +76,13 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         {mailbox.paused && mailbox.autoPause && (
           <StatusLine tone="error" items={[t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })]} />
         )}
+        {unread && (
+          <StatusLine
+            tone="error"
+            items={[mailbox.repliesCheckedAt ? t("mailboxes.detail.unreadSince", { date: format.dateTime(mailbox.repliesCheckedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("mailboxes.detail.unread")]}
+          />
+        )}
+        {skipped > 0 && <StatusLine tone="stale" items={[t("mailboxes.detail.skipped", { count: skipped })]} />}
         <p className="text-sm text-text-secondary tabular-nums">
           {ramp.ramping ? t("guard.ramp.ramping", { used, limit: ramp.limit, day: ramp.day, max: mailbox.dailyLimit }) : t("guard.ramp.full", { used, limit: ramp.limit })}
         </p>

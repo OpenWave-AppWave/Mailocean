@@ -3,6 +3,7 @@ import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import SMTPConnection from "nodemailer/lib/smtp-connection";
 import XOAuth2 from "nodemailer/lib/xoauth2";
+import { imapSession, LONG_HEAD_BYTES } from "@/lib/imap-session";
 import type { MailServer } from "@/lib/mail-discovery";
 import { assertMailPort, GuardError, isInsecureTestHost, resolvePublicHost, usesImplicitTls } from "@/lib/net-guard";
 
@@ -120,9 +121,22 @@ async function imapClient(server: MailServer, credentials: Credentials, verifyOn
     // Bounds what a hostile server can make us buffer (imapflow GHSA-g78f mitigation).
     maxLineLength: 64 * 1024,
     maxResponseTokens: 10_000,
+    maxLiteralSize: 8 * 1024 * 1024,
   });
   client.on("error", () => {});
   return client;
+}
+
+async function connectedClient(server: MailServer, credentials: Credentials) {
+  const client = await imapClient(server, credentials, false);
+  try {
+    // Of its own: whoever waits for the connection cannot close it yet.
+    await withDeadline(client.connect(), DEADLINE_MS, () => client.close());
+    return client;
+  } catch (error) {
+    client.close();
+    throw error;
+  }
 }
 
 export async function testImap(server: MailServer, credentials: Credentials): Promise<ConnectionError | null> {
@@ -193,72 +207,64 @@ export type InboxFilter = (h: InboxHeaders) => number;
 export type InboxHandlers = {
   /** Handles one downloaded message (`source` may be cut at the filter's limit). */
   message: (m: { uid: number; uidValidity: string; source: Buffer; receivedAt: Date | null; truncated: boolean }) => Promise<void>;
-  /** Persists the cursor; called after each handled message and once at the end. */
-  progress: (uidValidity: string, lastUid: number) => Promise<void>;
+  /** Records a message that could not be read; the cursor then goes past it. */
+  skipped: (uidValidity: string, uid: number, reason: string) => Promise<void>;
+  /** Persists the cursor (null: nothing seen yet, so the next run looks from `since` again); called after each handled message and once at the end. */
+  progress: (uidValidity: string, lastUid: number | null) => Promise<void>;
 };
 
 const POLL_DEADLINE_MS = 120_000;
 const MAX_SCANNED = 2_000;
+const SAVE_EVERY = 50;
 const MAX_PICKED = 200;
 const MAX_POLL_BYTES = 25 * 1024 * 1024;
-const HEADER_FIELDS = ["in-reply-to", "references"];
 
 /**
- * Walks new INBOX messages since the cursor: headers for each, the source only for those the filter wants,
- * one at a time, saving progress after each so a failure never loses or repeats finished work. A changed
- * UIDVALIDITY (rebuilt folder) rescans from `since`. Bounded by count, bytes and a deadline.
+ * Walks new INBOX messages since the cursor: the head of each, the source only for those the filter wants, one at a time,
+ * saving progress after each so a failure never loses or repeats finished work. A message that cannot be read while others
+ * can is reported and passed over (`imap-session.ts`). A changed UIDVALIDITY (rebuilt folder) rescans from `since`.
+ * Bounded by count, bytes and a deadline.
  */
-export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) {
-  const client = await imapClient(server, credentials, false);
-  try {
-    await withDeadline(
-      (async () => {
-        await client.connect();
-        const lock = await client.getMailboxLock("INBOX");
-        try {
-          const box = client.mailbox;
-          if (!box) throw new Error("no mailbox");
-          const uidValidity = String(box.uidValidity);
-          let from = cursor.uidValidity === uidValidity && cursor.lastUid !== null ? cursor.lastUid + 1 : null;
-          if (from === null) {
-            const found = (await client.search({ since: cursor.since }, { uid: true })) || [];
-            if (found.length === 0) return handlers.progress(uidValidity, Math.max(0, Number(box.uidNext) - 1));
-            from = found.reduce((a, b) => Math.min(a, b));
-          }
-          let scannedTo = from - 1;
-          let scanned = 0;
-          const picked: { uid: number; limit: number; receivedAt: Date | null }[] = [];
-          for await (const m of client.fetch(`${from}:*`, { uid: true, envelope: true, internalDate: true, headers: HEADER_FIELDS }, { uid: true })) {
-            // "N:*" also returns the newest message when N is past the end.
-            if (m.uid < from) continue;
-            if (++scanned > MAX_SCANNED || picked.length >= MAX_PICKED) break;
-            scannedTo = Math.max(scannedTo, m.uid);
-            const headerText = m.headers?.toString("utf8") ?? "";
-            const ids = [m.envelope?.inReplyTo ?? "", headerText].join(" ").match(/<[^<>\s@\u0000-\u001f]{1,200}@[^<>\s\u0000-\u001f]{1,200}>/g) ?? [];
-            const limit = filter({ from: (m.envelope?.from?.[0]?.address ?? "").toLowerCase(), subject: m.envelope?.subject ?? "", messageIds: ids });
-            const date = m.internalDate ? new Date(m.internalDate) : null;
-            if (limit > 0) picked.push({ uid: m.uid, limit, receivedAt: date && !Number.isNaN(date.getTime()) ? date : null });
-          }
-          let bytes = 0;
-          for (const p of picked) {
-            if (bytes >= MAX_POLL_BYTES) return handlers.progress(uidValidity, p.uid - 1);
-            const one = await client.fetchOne(String(p.uid), { source: { start: 0, maxLength: p.limit } }, { uid: true });
-            // The server's own size claims are not trusted: cut again here.
-            const source = one && one.source ? one.source.subarray(0, p.limit) : Buffer.alloc(0);
-            bytes += source.length;
-            if (source.length) await handlers.message({ uid: p.uid, uidValidity, source, receivedAt: p.receivedAt, truncated: source.length >= p.limit });
-            await handlers.progress(uidValidity, p.uid);
-          }
-          await handlers.progress(uidValidity, scannedTo);
-        } finally {
-          lock.release();
+export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers, connect = () => connectedClient(server, credentials)) {
+  let uidValidity = "";
+  let [done, bytes] = [0, 0];
+  const session = imapSession(connect, async (uid, reason) => {
+    done = uid;
+    if (reason === "header_too_long") bytes += LONG_HEAD_BYTES;
+    await handlers.skipped(uidValidity, uid, reason);
+    await handlers.progress(uidValidity, uid);
+  });
+  const read = async () => {
+    await session.connect();
+    const box = await session.open("INBOX");
+    uidValidity = String(box.uidValidity);
+    const known = cursor.uidValidity === uidValidity ? cursor.lastUid : null;
+    const uids = (await (known === null ? session.find(1, cursor.since) : session.find(known + 1))).slice(0, MAX_SCANNED);
+    // Only what was seen moves the cursor: an empty answer may also be a damaged one.
+    if (!uids.length) return handlers.progress(uidValidity, known);
+    done = uids[0] - 1;
+    let [picked, scanned] = [0, 0];
+    for await (const { uid, receivedAt, from: sender, subject, mentions, bytes: size } of session.heads(uids)) {
+      const limit = filter({ from: sender, subject, messageIds: mentions });
+      if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) return handlers.progress(uidValidity, done);
+      bytes += size;
+      if (limit > 0) {
+        const source = await session.source(uid, limit);
+        if (source) {
+          bytes += source.length;
+          await handlers.message({ uid, uidValidity, source, receivedAt, truncated: source.length >= limit });
         }
-      })(),
-      POLL_DEADLINE_MS,
-      () => client.close(),
-    );
+      }
+      done = uid;
+      // Also over mail nobody wants: a run that ends at the deadline must not start again from the same place.
+      if (limit > 0 || ++scanned % SAVE_EVERY === 0) await handlers.progress(uidValidity, uid);
+    }
+    await handlers.progress(uidValidity, uids[uids.length - 1]);
+  };
+  try {
+    await withDeadline(read(), POLL_DEADLINE_MS, () => session.close());
   } finally {
-    client.close();
+    session.close();
   }
 }
 
@@ -270,27 +276,28 @@ const RECENT_DAYS = 2;
 const RECENT_LIMIT = 500;
 
 /**
- * Finds our warm-up messages in INBOX and the junk folder by the Message-IDs in the envelopes of the newest
+ * Finds our warm-up messages in INBOX and the junk folder by the Message-IDs of the newest
  * messages (header SEARCH is unreliable on some servers). A message in junk is moved to INBOX first (the "not
  * spam" signal); every found one is marked read and filed in the warm-up folder. Bounded to 50 ids, 5
  * matches per id and a deadline.
  */
-export async function inspectWarmup(server: MailServer, credentials: Credentials, messageIds: string[]): Promise<Map<string, WarmupPlacement>> {
+export async function inspectWarmup(server: MailServer, credentials: Credentials, messageIds: string[], connect = () => connectedClient(server, credentials)): Promise<Map<string, WarmupPlacement>> {
   const found = new Map<string, WarmupPlacement>();
   const ids = messageIds.slice(0, 50);
   if (ids.length === 0) return found;
-  const client = await imapClient(server, credentials, false);
+  // One that cannot be read is no warm-up message of ours.
+  const session = imapSession(connect, async () => {});
   try {
     await withDeadline(
       (async () => {
-        await client.connect();
-        const folders = await client.list();
+        await session.connect();
+        const folders = await session.client().list();
         // Compare the folder's own name, not the path: servers may nest everything under "INBOX.".
         const junk = folders.find((f) => f.specialUse === "\\Junk") ?? folders.find((f) => JUNK_NAMES.test(f.name));
         let filed: string | null = folders.find((f) => f.name === WARMUP_FOLDER)?.path ?? null;
         if (!filed) {
           try {
-            filed = (await client.mailboxCreate(WARMUP_FOLDER)).path;
+            filed = (await session.client().mailboxCreate(WARMUP_FOLDER)).path;
           } catch {
             // Some servers refuse top-level folders: the messages are still marked read, just not filed.
             filed = null;
@@ -298,38 +305,31 @@ export async function inspectWarmup(server: MailServer, credentials: Credentials
         }
         const wanted = new Set(ids);
         for (const [path, placement] of [...(junk ? [[junk.path, "spam"] as const] : []), ["INBOX", "inbox"] as const]) {
-          const lock = await client.getMailboxLock(path);
-          try {
-            // Header SEARCH is unreliable (Dovecot with a full-text index, e.g. home.pl, finds nothing): read the
-            // envelopes of the newest messages from the last days instead and compare Message-IDs here.
-            const recent = ((await client.search({ since: new Date(Date.now() - RECENT_DAYS * 86_400_000) }, { uid: true })) || []).slice(-RECENT_LIMIT);
-            const matched: number[] = [];
-            // At most five copies per id are touched: a sender who forges a known id cannot pull many mails out of spam.
-            const perId = new Map<string, number>();
-            if (recent.length) {
-              for await (const m of client.fetch(recent.join(","), { uid: true, envelope: true }, { uid: true })) {
-                const id = m.envelope?.messageId;
-                if (!id || !wanted.has(id) || (perId.get(id) ?? 0) >= 5) continue;
-                perId.set(id, (perId.get(id) ?? 0) + 1);
-                matched.push(m.uid);
-                if (!found.has(id)) found.set(id, placement);
-              }
-            }
-            if (matched.length === 0) continue;
-            const range = matched.join(",");
-            await client.messageFlagsAdd(range, ["\\Seen"], { uid: true });
-            if (placement === "spam") await client.messageMove(range, "INBOX", { uid: true });
-            else if (filed) await client.messageMove(range, filed, { uid: true });
-          } finally {
-            lock.release();
+          await session.open(path);
+          // Header SEARCH is unreliable (Dovecot with a full-text index, e.g. home.pl, finds nothing): read the
+          // heads of the newest messages from the last days instead and compare Message-IDs here.
+          const recent = (await session.find(1, new Date(Date.now() - RECENT_DAYS * 86_400_000))).slice(-RECENT_LIMIT);
+          const matched: number[] = [];
+          // At most five copies per id are touched: a sender who forges a known id cannot pull many mails out of spam.
+          const perId = new Map<string, number>();
+          for await (const { uid, messageId: id } of session.heads(recent)) {
+            if (!id || !wanted.has(id) || (perId.get(id) ?? 0) >= 5) continue;
+            perId.set(id, (perId.get(id) ?? 0) + 1);
+            matched.push(uid);
+            if (!found.has(id)) found.set(id, placement);
           }
+          if (matched.length === 0) continue;
+          const range = matched.join(",");
+          await session.client().messageFlagsAdd(range, ["\\Seen"], { uid: true });
+          if (placement === "spam") await session.client().messageMove(range, "INBOX", { uid: true });
+          else if (filed) await session.client().messageMove(range, filed, { uid: true });
         }
       })(),
       POLL_DEADLINE_MS,
-      () => client.close(),
+      () => session.close(),
     );
   } finally {
-    client.close();
+    session.close();
   }
   return found;
 }

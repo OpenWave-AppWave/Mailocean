@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { MAILBOX_PROVIDERS } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
-import { listMailboxes, MAILBOX_STATES, type MailboxFilters, mailboxDomains, WARMUP_STATES } from "@/lib/mailboxes";
+import { listMailboxes, MAILBOX_STATES, type MailboxFilters, mailboxDomains, REPLIES_FAILING, WARMUP_STATES } from "@/lib/mailboxes";
 import { sentTodayByMailbox } from "@/lib/sending";
 import { firstSends, rampFor } from "@/lib/send-guard";
 import { requireMember } from "@/lib/session";
@@ -137,6 +137,7 @@ export default async function MailboxesPage({ searchParams }: PageProps<"/mailbo
               displayName: m.displayName,
               createdBy: m.createdBy,
               status: m.status,
+              unread: m.repliesFailures >= REPLIES_FAILING,
               paused: m.paused,
               // Today's limit, which is lower while a new mailbox ramps up (feature 025).
               usage: `${sentToday.get(m.id) ?? 0} / ${rampFor(m, started.get(m.id) ?? null, new Date()).limit}`,
