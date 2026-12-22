@@ -7,6 +7,7 @@ import { campaign, campaignContact, campaignVariant, contact, mailbox, mailboxSk
 import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
+import { readsReplies } from "@/lib/mailboxes";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
@@ -48,30 +49,26 @@ const OTHER_LIMIT = 256 * 1024;
 // DMARC aggregate reports are compressed XML attachments, a few kilobytes to a few megabytes.
 const REPORT_LIMIT = 5 * 1024 * 1024;
 
+type Tally = { due: number; read: number; failed: number; leftOut: number };
+
 /** Polls every working mailbox that has sent campaign mail or receives DMARC reports, then classifies what is waiting. */
 export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifier: Classifier = classifyReply, signal?: AbortSignal) {
-  const boxes = await db
-    .select({ id: mailbox.id, provider: mailbox.provider })
-    .from(mailbox)
-    .where(
-      and(
-        eq(mailbox.status, "ok"),
-        sql`(exists (select 1 from ${sentMessage} s where s.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`,
-      ),
-    );
-  const summary = { mailboxes: 0, stored: 0, failed: 0 };
-  /** How many were read, by provider. */
-  const read: Partial<Record<MailboxRow["provider"], number>> = {};
+  const all = await db.select({ id: mailbox.id, provider: mailbox.provider, status: mailbox.status, reads: readsReplies }).from(mailbox);
+  const working = all.filter((box) => box.status === "ok");
+  const boxes = working.filter((box) => box.reads);
+  const providers: Partial<Record<MailboxRow["provider"], Tally>> = {};
+  for (const { provider } of boxes) (providers[provider] ??= { due: 0, read: 0, failed: 0, leftOut: 0 }).due++;
+  let stored = 0;
   let next = 0;
   const lane = async () => {
     while (next < boxes.length && !signal?.aborted) {
       const { id, provider } = boxes[next++];
+      const tally = providers[provider] as Tally;
       try {
-        summary.stored += await pollMailbox(id, fetcher);
-        summary.mailboxes++;
-        read[provider] = (read[provider] ?? 0) + 1;
+        stored += await pollMailbox(id, fetcher, () => void tally.leftOut++);
+        tally.read++;
       } catch (error) {
-        summary.failed++;
+        tally.failed++;
         // A fixed connection code, never the error text: IMAP errors can echo server responses.
         console.error(`reply-poll: mailbox ${id} failed (${mapConnectionError(error)})`);
       }
@@ -79,11 +76,18 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
   };
   await Promise.all(Array.from({ length: 3 }, lane));
   const classified = await classifyPending(classifier);
-  return { ...summary, read, classified };
+  return { mailboxes: all.length, working: working.length, providers, stored, classified };
+}
+
+/** One line for the log, without addresses. It names the reason when there was nothing to read: silence would look like a failure. */
+export function pollLine({ mailboxes, working, providers, stored, classified }: Awaited<ReturnType<typeof pollAllMailboxes>>) {
+  const reason = !mailboxes ? "no mailboxes" : !working ? `none of ${mailboxes} has status ok` : `none of ${working} working ones has sent mail or takes reports`;
+  const read = Object.entries(providers).map(([provider, t]) => `${provider} due ${t.due}, read ${t.read}, failed ${t.failed}, left out ${t.leftOut}`);
+  return `${read.join("; ") || `nothing to read, ${reason}`}; stored ${stored}, classified ${classified}`;
 }
 
 /** Reads new INBOX mail of one mailbox and stores what belongs to a campaign contact. Returns how many were stored. */
-export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher) {
+export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, onLeftOut = () => {}) {
   const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
   if (!box) return 0;
   const [first] = await db.select({ at: sql<Date>`min(${sentMessage.sentAt})` }).from(sentMessage).where(eq(sentMessage.mailboxId, boxId));
@@ -116,6 +120,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
 
   /** Shown at the mailbox, where a member can look for it in their mail program. */
   const leftOut = async (uidValidity: string, uid: number, reason: string) => {
+    onLeftOut();
     console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
     await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
   };

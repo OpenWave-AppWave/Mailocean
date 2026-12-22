@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { mailboxCampaigns } from "@/lib/campaigns";
 import { DAILY_CAP } from "@/lib/mail-discovery";
-import { getMailbox, REPLIES_FAILING } from "@/lib/mailboxes";
+import { getMailbox } from "@/lib/mailboxes";
 import { skippedMessages } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
 import { MailboxStatusBadge } from "../status-badge";
@@ -41,7 +41,6 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const [ramp, used] = await Promise.all([rampedLimit(mailbox, now), usedToday(mailbox.id, now)]);
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
-  const unread = mailbox.repliesFailures >= REPLIES_FAILING;
   return (
     <div className="grid max-w-work gap-6">
       {/* PageHeader's title cannot truncate: a long address would widen the page on a phone. Same look, title truncated. */}
@@ -61,7 +60,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
           {t("mailboxes.detail.health")}
         </h2>
         <div className="flex flex-wrap items-center gap-3">
-          <MailboxStatusBadge status={mailbox.status} paused={mailbox.paused} unread={unread} />
+          <MailboxStatusBadge status={mailbox.status} paused={mailbox.paused} unread={mailbox.unread} />
           {detail && (
             <span className="text-sm text-destructive">
               {detail.split("_")[0].toUpperCase()}: {t(`mailboxes.connection.${detail.split("_").slice(1).join("_")}`)}
@@ -76,7 +75,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         {mailbox.paused && mailbox.autoPause && (
           <StatusLine tone="error" items={[t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })]} />
         )}
-        {unread && (
+        {mailbox.unread && (
           <StatusLine
             tone="error"
             items={[mailbox.repliesCheckedAt ? t("mailboxes.detail.unreadSince", { date: format.dateTime(mailbox.repliesCheckedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("mailboxes.detail.unread")]}

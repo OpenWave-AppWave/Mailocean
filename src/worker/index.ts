@@ -7,7 +7,7 @@ import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
-import { pollAllMailboxes, purgeSkipped } from "@/lib/replies";
+import { pollAllMailboxes, pollLine, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
@@ -17,7 +17,7 @@ import { deliverEvents } from "@/lib/connect/deliver";
 import { retryAllErasures } from "@/lib/connect/erased";
 import { purgeInbox } from "@/lib/connect/inbox";
 import { purgeProposals } from "@/lib/decisions";
-import { beat, beating, withTimeout } from "@/worker/job";
+import { beat, beating, failure, withTimeout } from "@/worker/job";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -53,11 +53,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     name: "reply-poll",
     cron: "*/5 * * * *",
     expireInSeconds: 1800,
-    run: async (signal) => {
-      const s = await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal));
-      const read = Object.entries(s.read).map(([provider, n]) => `${provider} ${n}`).join(", ");
-      return s.mailboxes + s.failed + s.classified ? `read ${read || "none"}; stored ${s.stored}, classified ${s.classified}, failed mailboxes ${s.failed}` : null;
-    },
+    run: async (signal) => pollLine(await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal))),
   },
   // Warm-up between our own mailboxes every 5 minutes: arrivals first (placement, filing, answers), then due sends.
   {
@@ -152,7 +148,11 @@ for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.work(
     name,
     beating(async (signal) => {
-      const line = await run(signal);
+      const line = await run(signal).catch((error) => {
+        // pg-boss keeps the failure in the database only.
+        console.error(`${name}: failed (${failure(error)})`);
+        throw error;
+      });
       if (line) console.log(`${name}: ${line}`);
     }),
   );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, sendingDomain, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
@@ -334,6 +334,15 @@ export async function deleteMailbox(actorId: string, id: string): Promise<Result
   return deleted ? { ok: true } : { ok: false, error: "not_found" };
 }
 
+/** Answers are read in a mailbox that sent campaign mail, and one that receives DMARC reports. */
+export const readsReplies = sql<boolean>`(exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`;
+/**
+ * Answers are not read: three polls in a row failed (one every 5 minutes: more than a server restarting), or none has
+ * got there for an hour, as when the whole job fails.
+ */
+const repliesUnread = sql<boolean>`("mailbox"."replies_failures" >= 3 or ("mailbox"."status" = 'ok' and coalesce("mailbox"."replies_checked_at" < now() - interval '1 hour', true)
+  and exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id" and s.sent_at < now() - interval '1 hour')))`;
+
 const publicColumns = {
   id: mailbox.id,
   email: mailbox.email,
@@ -350,7 +359,7 @@ const publicColumns = {
   paused: mailbox.paused,
   status: mailbox.status,
   statusDetail: mailbox.statusDetail,
-  repliesFailures: mailbox.repliesFailures,
+  unread: repliesUnread,
   repliesCheckedAt: mailbox.repliesCheckedAt,
   checkedAt: mailbox.checkedAt,
   domainId: mailbox.domainId,
@@ -364,8 +373,6 @@ const publicColumns = {
   autoPause: mailbox.autoPause,
 };
 
-/** Reading answers failed this many times in a row (every 5 minutes): more than a server restarting. */
-export const REPLIES_FAILING = 3;
 export const MAILBOX_STATES = ["working", "broken", "paused"] as const;
 export const WARMUP_STATES = ["on", "starting", "failed", "off"] as const;
 export type MailboxFilters = {
@@ -377,8 +384,8 @@ export type MailboxFilters = {
 };
 
 const STATE_WHERE: Record<(typeof MAILBOX_STATES)[number], SQL | undefined> = {
-  working: and(eq(mailbox.paused, false), eq(mailbox.status, "ok"), lt(mailbox.repliesFailures, REPLIES_FAILING)),
-  broken: and(eq(mailbox.paused, false), or(ne(mailbox.status, "ok"), gte(mailbox.repliesFailures, REPLIES_FAILING))),
+  working: and(eq(mailbox.paused, false), eq(mailbox.status, "ok"), not(repliesUnread)),
+  broken: and(eq(mailbox.paused, false), or(ne(mailbox.status, "ok"), repliesUnread)),
   paused: eq(mailbox.paused, true),
 };
 const WARMUP_WHERE: Record<(typeof WARMUP_STATES)[number], SQL | undefined> = {
