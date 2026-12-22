@@ -11,7 +11,7 @@ import { createMember, deactivateMember, setTemporaryPassword } from "@/lib/team
 
 // The other app is a small server here; only its exact host name may be private and use http.
 vi.hoisted(() => {
-  process.env.OCEAN_TEST_HOSTS = "127.0.0.1,mailocean";
+  process.env.OCEAN_TEST_HOSTS = "127.0.0.1";
   process.env.OCEAN_TEST_BASE_URL = "http://mailocean:3000";
 });
 const { connect, createCode, disconnect, handleEvent, handlePair, listConnections, purgePairing, testConnection } = await import("./connections");
@@ -146,7 +146,7 @@ describe("our code, pasted in the other app", () => {
 
 describe("the pairing from the other side", () => {
   it("is refused when the code was pasted with another address, which passed it on to us (K28)", async () => {
-    for (const [baseUrl, code] of [["https://mail-ocean.example", "wrong_address"], ["http://mailocean:3000/x", "wrong_address"], [undefined, "verify_failed"]] as const) {
+    for (const [baseUrl, code] of [["https://mail-ocean.example", "wrong_address"], ["http://mailocean:3001", "wrong_address"], [undefined, "verify_failed"]] as const) {
       const made = await createCode(member, sessionId, "hydrophone");
       if (!made.ok) throw new Error(made.error);
       const secret = newSecret();
