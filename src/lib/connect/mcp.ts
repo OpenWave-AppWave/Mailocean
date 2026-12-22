@@ -10,7 +10,7 @@ import { allow, secondsLeft } from "@/lib/rate-limit";
 import { page, personView, readRoutes, replyView } from "./api";
 import { authenticateKey } from "./keys";
 import { contactSubjects, fieldFacts, memberName, nameOf, personFacts, teamSubjects, writersOf, written } from "./people";
-import { propose, PROPOSALS, proposalSubjects, type ProposalInput, type ProposalKind } from "./proposals";
+import { propose, PROPOSALS, type ProposalInput, type ProposalKind } from "./proposals";
 import { contactsAfter, listsOf, peopleByIds, type PersonRow, repliesAfter, replyById } from "./reads";
 import { tokens } from "./tokens";
 import { answers } from "./turns";
@@ -197,9 +197,9 @@ const proposing = <K extends ProposalKind>(kind: K, tool: { name: string; title:
     ...tool,
     kind: "propose",
     input: PROPOSALS[kind] as unknown as z.ZodObject & z.ZodType<ProposalInput[K]>,
-    subject: ({ input }) => proposalSubjects(input.contactId, input),
-    run: async ({ principal, input, raw }) => {
-      const made = await propose(principal, kind, input, raw);
+    subject: async ({ input }) => ((await peopleByIds([input.contactId])).size ? [input.contactId] : null),
+    run: async ({ principal, input }) => {
+      const made = await propose(principal, kind, input);
       return made.ok ? { ok: true, value: { proposalId: made.id, url: `${ORIGIN}/decisions` } } : made;
     },
   });
