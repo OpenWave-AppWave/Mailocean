@@ -51,7 +51,7 @@ const REPORT_LIMIT = 5 * 1024 * 1024;
 /** Polls every working mailbox that has sent campaign mail or receives DMARC reports, then classifies what is waiting. */
 export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifier: Classifier = classifyReply, signal?: AbortSignal) {
   const boxes = await db
-    .select({ id: mailbox.id })
+    .select({ id: mailbox.id, provider: mailbox.provider })
     .from(mailbox)
     .where(
       and(
@@ -60,13 +60,16 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
       ),
     );
   const summary = { mailboxes: 0, stored: 0, failed: 0 };
+  /** How many were read, by provider. */
+  const read: Partial<Record<MailboxRow["provider"], number>> = {};
   let next = 0;
   const lane = async () => {
     while (next < boxes.length && !signal?.aborted) {
-      const { id } = boxes[next++];
+      const { id, provider } = boxes[next++];
       try {
         summary.stored += await pollMailbox(id, fetcher);
         summary.mailboxes++;
+        read[provider] = (read[provider] ?? 0) + 1;
       } catch (error) {
         summary.failed++;
         // A fixed connection code, never the error text: IMAP errors can echo server responses.
@@ -76,7 +79,7 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
   };
   await Promise.all(Array.from({ length: 3 }, lane));
   const classified = await classifyPending(classifier);
-  return { ...summary, classified };
+  return { ...summary, read, classified };
 }
 
 /** Reads new INBOX mail of one mailbox and stores what belongs to a campaign contact. Returns how many were stored. */
