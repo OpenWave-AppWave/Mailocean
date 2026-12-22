@@ -167,6 +167,8 @@ export async function retryHandover(memberId: string, contactId: string): Promis
   if (!last || last.state === "delivered") return { ok: false, error: "not_found" };
   if (last.state === "pending") return { ok: false, error: "already_sending" };
   const { target, replyId } = last.params as { target: Target; replyId: string | null };
+  // Blocked since the member last saw the lead: only the window says so, so it has to go from there.
+  if (last.state === "rejected" && (await blocked([contactId], last.occurredAt)).size) return { ok: false, error: "blocked_since" };
   if (last.state === "rejected") return sendLeads(memberId, connection.id, [{ contactId, replyId }], target);
   try {
     const [again] = await db

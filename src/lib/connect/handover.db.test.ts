@@ -207,6 +207,11 @@ describe("a confirmed lead", () => {
     await deliverEvents();
     expect(events.map((e) => e.data.ref.id)).toEqual([before]);
     expect(await state(after)).toMatchObject({ state: "failed", error: "blocked_since" });
+    // Try again would not show the block; the window does.
+    expect(await retryHandover(member, after)).toEqual({ ok: false, error: "blocked_since" });
+    await queue(after);
+    await deliverEvents();
+    expect(await state(after)).toMatchObject({ state: "sent" });
   });
 
   it("goes only to the Hydrophone the member saw", async () => {
