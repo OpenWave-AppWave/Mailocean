@@ -173,7 +173,7 @@ describe("tools", () => {
       const subjects = [...contactSubjects(person), ...writerSubjects({ contactId: person.id, fromName: `${word()} ${word()}`, fromEmail: `a@y${i}.example` })];
       return { ...personFacts(person, subjects, team), summary: written(`Łatwo zażółcić ${word()} jaźń. `.repeat(10), subjects, team) };
     });
-    return mask(items, { hmacKey: Buffer.alloc(32), store: { issue: async (v) => new Map(v.map((x) => [x.hmac, "[ID_000000]"])), reveal: async () => new Map() } }).then(() => undefined);
+    return mask(items, { hmacKey: Buffer.alloc(32), store: { issue: async (v) => new Map(v.map((x) => [x.hmac, "[ID_000000]"])), reveal: async () => new Map(), linked: async () => new Set() } }).then(() => undefined);
   }, 2_000);
 
   it("answer a full page of contacts with many fields without holding up the process", async () => {
@@ -245,6 +245,13 @@ describe("tokens", () => {
     expect(new Set(made).size).toBe(20);
     expect(JSON.stringify(await db.select().from(piiToken).where(inArray(piiToken.token, made)))).not.toContain(tag);
     expect(await decodeTokens(`Napisz do ${all[0].get(values[0].hmac)} i [OSOBA_000000]`)).toEqual({ text: `Napisz do p0.${tag}@klient.example i [OSOBA_000000]`, unknown: 1 });
+  });
+
+  it("are known to belong to a contact only where they were made for it", async () => {
+    const [{ id }, { id: other }] = [await lead(), await lead({ firstName: "Inna", lastName: "Osoba" })];
+    const { name, email } = (await call("get_contact", { id })).value;
+    expect(await tokens.store.linked([name, email, "[OSOBA_000000]"], [id])).toEqual(new Set([name, email]));
+    expect(await tokens.store.linked([name, email], [other])).toEqual(new Set());
   });
 
   it("go away with the contact, and a deleted one gets no new ones", async () => {
