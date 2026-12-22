@@ -5,6 +5,9 @@ x-local-env: &local-env
   DATABASE_URL: postgres://mailocean:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/mailocean
   # Test hook, local only: lets the app reach the GreenMail container (private address, self-signed TLS, ports 3465/3993).
   INSECURE_MAIL_TEST_HOSTS: greenmail
+  # Test hook, local only: connects two Ocean apps running on this machine (their exact host names, and our address for them).
+  OCEAN_TEST_HOSTS: ${OCEAN_TEST_HOSTS:-}
+  OCEAN_TEST_BASE_URL: ${OCEAN_TEST_BASE_URL:-}
 
 services:
   db:

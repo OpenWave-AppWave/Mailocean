@@ -1,0 +1,202 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { CopyField } from "@/components/copy-field";
+import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
+import { useToast } from "@/components/toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { ConnectionRow } from "@/lib/connect/connections";
+import type { PeerApp } from "@/lib/connect/peer";
+import { useErrorText } from "@/lib/error-text";
+import { runLong } from "@/lib/run-long";
+import { useLongTask } from "@/lib/use-long-task";
+import { createConnectionCodeAction } from "./actions";
+
+const NAMES: Record<PeerApp, string> = { adtsunami: "ADTsunami", hydrophone: "Hydrophone" };
+
+/** One Ocean app: connected (test, disconnect), or the two ways to connect it. */
+export function OceanApp({ app, connection }: { app: PeerApp; connection: ConnectionRow | null }) {
+  const t = useTranslations("integrations.ocean");
+  const name = NAMES[app];
+  return (
+    <li className="surface-panel grid gap-4 p-4">
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="text-base font-medium">{name}</h3>
+          <Badge variant={connection ? "success" : "neutral"}>{t(connection ? "on" : "off")}</Badge>
+        </div>
+        <p className="text-sm text-text-secondary">{t(`purpose.${app}`)}</p>
+      </div>
+      {connection ? <Connected name={name} connection={connection} /> : <Connect app={app} name={name} />}
+    </li>
+  );
+}
+
+function Connected({ name, connection: c }: { name: string; connection: ConnectionRow }) {
+  const t = useTranslations("integrations.ocean");
+  const format = useFormatter();
+  const cancel = useTranslations("common")("cancel");
+  const errorText = useErrorText("integrations.ocean.errors");
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useLongTask();
+  const time = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
+  return (
+    <>
+      <div className="grid gap-1 text-sm">
+        <p className="[overflow-wrap:anywhere]">{c.baseUrl}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("since", { name: c.by ?? "—", date: c.since ? time(c.since) : "—" })}
+          {c.lastSuccessAt && ` · ${t("lastSuccess", { date: time(c.lastSuccessAt) })}`}
+        </p>
+        {c.lastError && c.lastErrorAt && <p className="text-destructive">{t("lastError", { date: time(c.lastErrorAt), error: errorText(c.lastError) })}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          pending={pending}
+          aria-label={t("testNamed", { name })}
+          onClick={() =>
+            start(async () => {
+              const result = await runLong("testConnection", c.id);
+              toast(result.ok ? { title: t("testOk", { name }) } : { title: errorText(result.error), variant: "error" });
+              router.refresh();
+            })
+          }
+        >
+          {t("test")}
+        </Button>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button type="button" variant="ghost" className="text-destructive" disabled={pending} aria-label={t("disconnectNamed", { name })}>
+              {t("disconnect")}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("disconnectTitle", { name })}</AlertDialogTitle>
+              <AlertDialogDescription>{t("disconnectBody", { name })}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() =>
+                  start(async () => {
+                    const result = await runLong("disconnectApp", c.id);
+                    toast(result.ok ? { title: t(result.told ? "disconnected" : "disconnectedAlone", { name }) } : { title: errorText(result.error), variant: "error" });
+                    router.refresh();
+                  })
+                }
+              >
+                {t("disconnect")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </>
+  );
+}
+
+function Connect({ app, name }: { app: PeerApp; name: string }) {
+  const t = useTranslations("integrations.ocean");
+  const format = useFormatter();
+  const errorText = useErrorText("integrations.ocean.errors");
+  const router = useRouter();
+  const toast = useToast();
+  const [made, setMade] = useState<{ code: string; address: string; expiresAt: Date } | null>(null);
+  const [codeError, setCodeError] = useState<string>();
+  const [making, startMaking] = useTransition();
+  const [address, setAddress] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useLongTask();
+
+  // The other app opens the connection: look for it while the code can still be used.
+  useEffect(() => {
+    if (!made) return;
+    const timer = setInterval(() => (new Date() > made.expiresAt ? setMade(null) : router.refresh()), 10_000);
+    return () => clearInterval(timer);
+  }, [made, router]);
+
+  return (
+    <div className="grid gap-5 md:grid-cols-2 md:gap-8">
+      <section aria-labelledby={`${app}-make`} className="grid content-start gap-3">
+        <h4 id={`${app}-make`} className="text-sm font-medium">
+          {t("makeTitle")}
+        </h4>
+        <p className="text-sm text-text-secondary">{t("makeBody", { name })}</p>
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            pending={making}
+            aria-label={t("makeNamed", { name })}
+            onClick={() =>
+              startMaking(async () => {
+                setCodeError(undefined);
+                const result = await createConnectionCodeAction(app);
+                if (result.ok) setMade(result);
+                else setCodeError(errorText(result.error));
+              })
+            }
+          >
+            {t(made ? "makeAgain" : "make")}
+          </Button>
+        </div>
+        {made && (
+          <div role="status" className="grid gap-2">
+            <p className="text-sm">{t("made", { name, time: format.dateTime(made.expiresAt, { timeStyle: "short" }) })}</p>
+            <CopyField value={made.address} label={t("ourAddress")} />
+            <CopyField value={made.code} label={t("ourCode")} />
+          </div>
+        )}
+        <FormMessage error={codeError} />
+      </section>
+      <form
+        aria-labelledby={`${app}-paste`}
+        className="grid content-start gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            setError(undefined);
+            const result = await runLong("connectApp", { app, address, code });
+            if (!result.ok) return setError(errorText(result.error));
+            toast({ title: t("connected", { name }) });
+            router.refresh();
+          });
+        }}
+      >
+        <h4 id={`${app}-paste`} className="text-sm font-medium">
+          {t("pasteTitle")}
+        </h4>
+        <p className="text-sm text-text-secondary">{t("pasteBody", { name })}</p>
+        <Field id={`${app}-address`} label={t("address")} type="url" required maxLength={300} placeholder={`https://${app}.example.com`} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
+        <Field id={`${app}-code`} label={t("code")} required maxLength={200} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
+        <div>
+          <Button type="submit" pending={pending} aria-label={t("connectNamed", { name })}>
+            {t("connect")}
+          </Button>
+        </div>
+        <FormMessage error={error} />
+      </form>
+    </div>
+  );
+}

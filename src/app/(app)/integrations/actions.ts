@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { PEER_APPS } from "@/db/schema";
 import { aiModel, clearSecret, KEY_SHAPE, MODEL_ID, SECRET_NAMES, setAiModel, setSecret } from "@/lib/app-secrets";
 import { checkModel, listModels } from "@/lib/openai";
+import { connect, createCode, disconnect, isPeerApp, testConnection } from "@/lib/connect/connections";
 import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
@@ -20,6 +22,36 @@ export async function createApiKeyAction(input: KeyInput) {
   const result = await withoutQueryValues(createKey(user.id, session.id, input));
   revalidatePath("/integrations");
   return result;
+}
+
+/** A code the other app needs, with our address, within 15 minutes; this answer is the only place it appears. */
+export async function createConnectionCodeAction(app: string) {
+  const { user } = await requireMember();
+  if (!isPeerApp(app)) return { ok: false, error: "invalid" } as const;
+  if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  return withoutQueryValues(createCode(user.id, app));
+}
+
+const pasted = z.object({ app: z.enum(PEER_APPS), address: z.string().max(300), code: z.string().trim().min(1).max(200) });
+export async function connectAppAction(input: z.input<typeof pasted>) {
+  const { user } = await requireMember();
+  if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const parsed = pasted.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" } as const;
+  return withoutQueryValues(connect(user.id, parsed.data.app, parsed.data.address, parsed.data.code));
+}
+
+export async function testConnectionAction(id: string) {
+  const { user } = await requireMember();
+  if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "invalid" } as const;
+  return withoutQueryValues(testConnection(id));
+}
+
+export async function disconnectAppAction(id: string) {
+  const { user } = await requireMember();
+  if (!z.uuid().safeParse(id).success) return { ok: false, error: "invalid" } as const;
+  return withoutQueryValues(disconnect(user.id, id));
 }
 
 /** Shows a member what the tokens in a text from an AI assistant stand for. */

@@ -242,7 +242,11 @@
         "mailbox_removed": "Mailbox removed",
         "domain_added": "Sending domain added (new DKIM key)",
         "dmarc_report_changed": "DMARC report address changed",
-        "hubspot_settings_saved": "HubSpot settings saved"
+        "hubspot_settings_saved": "HubSpot settings saved",
+        "connection_code_created": "Connection code created",
+        "connection_opened": "App connected",
+        "connection_changed": "Connection changed",
+        "connection_closed": "App disconnected"
       },
       "system": "System"
     }
@@ -1810,6 +1814,9 @@
       },
       "api": {
         "title": "API"
+      },
+      "ocean": {
+        "title": "Ocean apps"
       }
     },
     "api": {
@@ -1879,6 +1886,63 @@
         "result": "With the data",
         "none": "There are no tokens in this text.",
         "unknown": "{count, plural, one {# token stands} other {# tokens stand}} for no one any more: the data was deleted or the token is mistyped."
+      }
+    },
+    "ocean": {
+      "title": "Ocean apps",
+      "intro": "Connect MailOcean with ADTsunami and Hydrophone. You make a code in one app and paste it in the other.",
+      "on": "Connected",
+      "off": "Not connected",
+      "purpose": {
+        "adtsunami": "People from ad leads join a campaign you choose when someone from the team clicks it in ADTsunami.",
+        "hydrophone": "You send leads to the CRM with one click, and their stage and amount come back by themselves."
+      },
+      "since": "Connected by {name}, {date}",
+      "lastSuccess": "last answer {date}",
+      "lastError": "Error {date}: {error}",
+      "test": "Test",
+      "testNamed": "Test the connection: {name}",
+      "testOk": "{name} answers.",
+      "disconnect": "Disconnect",
+      "disconnectNamed": "Disconnect: {name}",
+      "disconnectTitle": "Disconnect {name}?",
+      "disconnectBody": "Nothing more goes to {name} or comes from it. What was already sent stays in both apps.",
+      "disconnected": "Disconnected: {name}.",
+      "disconnectedAlone": "Disconnected here. {name} does not answer now and will notice at its next attempt.",
+      "makeTitle": "Make a code here",
+      "makeBody": "Then open Integrations in {name} and paste the address and the code there.",
+      "make": "Make a code",
+      "makeAgain": "Make a new code",
+      "makeNamed": "Make a code for {name}",
+      "made": "Paste this in {name}. The code works once, until {time}.",
+      "ourAddress": "Address of MailOcean",
+      "ourCode": "Connection code",
+      "pasteTitle": "Or paste a code from the other app",
+      "pasteBody": "You make the code in {name}, under Integrations.",
+      "address": "Address of the app",
+      "code": "Code",
+      "connect": "Connect",
+      "connectNamed": "Connect with {name}",
+      "connected": "Connected with {name}.",
+      "errors": {
+        "invalid_address": "This is not the address of an app. Enter only its beginning, for example https://crm.example.com.",
+        "address_not_allowed": "This address is not public.",
+        "host_not_found": "There is no such address.",
+        "connection_failed": "This app does not answer.",
+        "tls_error": "The certificate of this site is not valid.",
+        "timeout": "This app did not answer in time.",
+        "too_large": "Something other than an Ocean app answers at this address.",
+        "redirected": "This address redirects elsewhere. Enter the final one.",
+        "invalid_code": "This code is wrong, used or expired. Make a new one.",
+        "wrong_app": "A different app is at this address or made this code.",
+        "version_mismatch": "The apps have different versions of the connection. Update both.",
+        "already_connected": "Such an app is already connected. Disconnect it first, here or there.",
+        "verify_failed": "That app could not reach the address of this MailOcean.",
+        "pairing_failed": "Connecting failed. If the other app shows a connection, disconnect it there and try with a new code.",
+        "closed_there": "The other app closed this connection.",
+        "bad_reply": "The other app gave an answer nobody understands.",
+        "unauthorized": "The other app did not recognise the signature. Disconnect and connect again.",
+        "not_found": "This connection is gone."
       }
     }
   },
