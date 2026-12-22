@@ -1,12 +1,14 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, reply, suppression, user } from "@/db/schema";
+import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, oceanProposal, reply, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
+import { stopSequences } from "@/lib/deals";
 import { cut, type EventData, type EventResult, sameOrigin, toMinor } from "@/lib/ocean/contract";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { isUniqueViolation, type Result } from "@/lib/team";
 import { ask, noteOutcome, openConnection, peerOf } from "./connections";
 import type { Sender } from "./outbox";
 import { client } from "./peer";
+import type { DealStatus } from "./status";
 
 // "Wyślij do Hydrophone": a member sends a lead, with one reply, to the CRM. Nothing goes there by itself (contract §4).
 
@@ -76,6 +78,9 @@ export const recordSend: Sender<"record.send"> = {
       const link = { localType: "contact", localId: row.subjectId, url: still && leadsThere(url, baseUrl) ? url : null, erasedAt: still ? null : new Date() };
       await tx.insert(externalRef).values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: link, setWhere: isNull(externalRef.erasedAt) });
     }
+    // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
+    await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending")));
+    await stopSequences(tx, row.subjectId);
   },
 };
 /** Which of these contacts are on the blocklist, by address or domain; `since`: only through a block made after that. */
@@ -89,7 +94,7 @@ async function blocked(contactIds: string[], since?: Date): Promise<Set<string>>
   return new Set(rows.map((r) => r.id));
 }
 /** Members click these links: only to the app itself. In a test of two local apps the browser knows it as localhost. */
-const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) || (Boolean(client.testHosts?.length) && URL.canParse(url) && new URL(url).hostname === "localhost");
+export const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) || (Boolean(client.testHosts?.length) && URL.canParse(url) && new URL(url).hostname === "localhost");
 
 // ---- The window
 
@@ -99,6 +104,8 @@ export type HandoverWindow = {
   pipelines: { id: string; name: string; stages: { id: string; name: string }[] }[];
   members: { id: string; name: string }[];
   target: Target | null;
+  /** What the stages stand for here, from the card. */
+  stages: NonNullable<ConnectionSettings["stages"]>;
   leads: { contactId: string; replyId: string | null; content: Content; /** On the blocklist: MailOcean no longer writes to them. */ blocked: boolean }[];
   /** Chosen, but no lead any more. */
   gone: number;
@@ -130,7 +137,7 @@ export async function handoverWindow(memberId: string, leads: { contactId: strin
   const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, memberId));
   const owner = members.find((m) => m.id === saved?.ownerId) ?? members.find((m) => m.email.toLowerCase() === me?.email.toLowerCase());
   const place = there && saved ? { pipelineId: saved.pipelineId, stageId: saved.stageId } : first && { pipelineId: first.id, stageId: first.stages[0].id };
-  return { ok: true, connectionId: connection.id, pipelines, members: members.map(({ id, name }) => ({ id, name })), target: place ? { ...place, ownerId: owner?.id ?? null } : null, leads: shown, gone: leads.length - shown.length };
+  return { ok: true, connectionId: connection.id, stages: connection.settings.stages ?? {}, pipelines, members: members.map(({ id, name }) => ({ id, name })), target: place ? { ...place, ownerId: owner?.id ?? null } : null, leads: shown, gone: leads.length - shown.length };
 }
 
 /** Queues the confirmed leads for the Hydrophone the member saw. One that is on its way already is left alone. */
@@ -186,7 +193,7 @@ export async function retryHandover(memberId: string, contactId: string): Promis
 
 // ---- What a lead shows
 
-export type HandoverState = { state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null };
+export type HandoverState = { /** Its stage and value are Hydrophone's to change. */ managed: boolean; state: "none" | "sending" | "sent" | "failed"; /** In Hydrophone, once it is there. */ url: string | null; error: string | null; /** What Hydrophone last said about it; null before its first word. */ deal: DealStatus | null };
 /** For each contact how far it got; null when no Hydrophone is connected. */
 export async function handoverStates(contactIds: string[]): Promise<Map<string, HandoverState> | null> {
   const connection = await openConnection("hydrophone");
@@ -199,7 +206,7 @@ export async function handoverStates(contactIds: string[]): Promise<Map<string, 
           .where(and(eq(oceanOutbox.connectionId, connection.id), eq(oceanOutbox.type, "record.send"), inArray(oceanOutbox.subjectId, contactIds)))
           .orderBy(oceanOutbox.subjectId, desc(oceanOutbox.occurredAt)),
         db
-          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url })
+          .selectDistinctOn([externalRef.localId], { contactId: externalRef.localId, url: externalRef.url, status: externalRef.status })
           .from(externalRef)
           .where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, "deal"), eq(externalRef.localType, "contact"), inArray(externalRef.localId, contactIds), isNull(externalRef.erasedAt)))
           .orderBy(externalRef.localId, sql`${externalRef.createdAt} desc`),
@@ -209,7 +216,7 @@ export async function handoverStates(contactIds: string[]): Promise<Map<string, 
     contactIds.map((id) => {
       const [event, deal] = [events.find((e) => e.contactId === id), deals.find((d) => d.contactId === id)];
       const failed = event?.state === "rejected" || event?.state === "dead";
-      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null }];
+      return [id, { state: event?.state === "pending" ? "sending" : failed ? "failed" : deal ? "sent" : "none", url: deal?.url ?? null, error: failed ? event.error : null, managed: Boolean(deal), deal: (deal?.status ?? null) as DealStatus | null }];
     }),
   );
 }

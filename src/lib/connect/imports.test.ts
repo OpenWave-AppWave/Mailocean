@@ -12,6 +12,7 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
   "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "todayIn", "validDueDay"],
+  "@/lib/deals": ["isManaged", "stopSequences"],
   "@/lib/email-check": ["checkDomains"],
   "@/lib/reply-parse": ["isFreeMailDomain"],
   "@/lib/secrets": ["decryptSecret", "derivedKeys", "encryptSecret"],

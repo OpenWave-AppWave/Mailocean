@@ -45,7 +45,10 @@ export function LeadPanel(props: {
   const tOrigin = useTranslations("origin");
   const format = useFormatter();
   const router = useRouter();
-  const [details, setDetails] = useState({ ownerId: props.ownerId, value: props.value === null ? "" : String(props.value) });
+  const [ownerId, setOwnerId] = useState(props.ownerId);
+  // Undefined until the member types: only then is it sent, so a newer amount is not overwritten.
+  const [typed, setTyped] = useState<string>();
+  const managed = props.handover?.managed ?? false;
   const [task, setTask] = useState({ title: "", dueOn: props.today, assigneeId: props.me });
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<{ part: "details" | "task" | "note"; error?: string; success?: string } | null>(null);
@@ -64,7 +67,7 @@ export function LeadPanel(props: {
 
   const saveDetails = (e: FormEvent) => {
     e.preventDefault();
-    run("details", () => setLeadDetailsAction(props.contactId, details), () => {});
+    run("details", () => setLeadDetailsAction(props.contactId, { ownerId, value: managed ? undefined : typed }), () => setTyped(undefined));
   };
   const saveTask = (e: FormEvent) => {
     e.preventDefault();
@@ -94,11 +97,11 @@ export function LeadPanel(props: {
       <form onSubmit={saveDetails} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <div className="grid gap-1.5">
           <Label htmlFor="lead-stage">{t("stage")}</Label>
-          <LeadStageSelect id="lead-stage" contactId={props.contactId} stage={props.stage} />
+          <LeadStageSelect id="lead-stage" contactId={props.contactId} stage={props.stage} disabled={managed} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="lead-owner">{t("owner")}</Label>
-          <NativeSelect id="lead-owner" value={details.ownerId} onChange={(e) => setDetails({ ...details, ownerId: e.target.value })}>
+          <NativeSelect id="lead-owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
             <option value="">{t("noOwner")}</option>
             {props.ownerId && !props.members.some((m) => m.id === props.ownerId) && <option value={props.ownerId}>{t("formerOwner")}</option>}
             {props.members.map((m) => (
@@ -115,8 +118,9 @@ export function LeadPanel(props: {
           inputMode="numeric"
           min={0}
           step={1}
-          value={details.value}
-          onChange={(e) => setDetails({ ...details, value: e.target.value })}
+          disabled={managed}
+          value={(managed ? undefined : typed) ?? props.value ?? ""}
+          onChange={(e) => setTyped(e.target.value)}
         />
         <Button type="submit" variant="secondary" pending={pending && message === null}>
           {t("saveDetails")}

@@ -15,6 +15,8 @@ export function LeadStageSelect(props: {
   label?: string;
   id?: string;
   className?: string;
+  /** Sent to Hydrophone, which decides the stage. */
+  disabled?: boolean;
   /** The board moves cards itself (optimistic, one shared status line); elsewhere the select saves directly. */
   onMove?: (stage: (typeof LEAD_STATUSES)[number] | null) => void;
 }) {
@@ -22,21 +24,21 @@ export function LeadStageSelect(props: {
   const t = useTranslations("crm");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   return (
     <>
       <NativeSelect
         id={id}
         aria-label={label}
         value={stage}
-        disabled={pending}
+        disabled={pending || props.disabled}
         className={cn(className)}
         onChange={(e) => {
           const next = e.target.value;
           if (onMove) return onMove((next || null) as (typeof LEAD_STATUSES)[number] | null);
           startTransition(async () => {
             const result = await setStageAction(contactId, next);
-            setFailed(!result.ok);
+            setFailed(result.ok ? undefined : result.error === "managed_elsewhere" ? t("errors.managed_elsewhere") : t("moveFailed"));
             router.refresh();
           });
         }}
@@ -50,7 +52,7 @@ export function LeadStageSelect(props: {
       </NativeSelect>
       {!onMove && (
         <span role="status" className="text-xs text-destructive empty:hidden">
-          {failed ? t("moveFailed") : null}
+          {failed}
         </span>
       )}
     </>

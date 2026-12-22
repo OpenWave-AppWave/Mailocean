@@ -19,6 +19,8 @@ export function ReplyControls(props: {
   handled: boolean;
   contactId: string;
   leadStatus: string;
+  /** In Hydrophone, which decides the stage. */
+  managed: boolean;
   /** AI said unsubscribe for a sender we could not verify: nothing was blocked yet. */
   blockable: boolean;
 }) {
@@ -27,11 +29,11 @@ export function ReplyControls(props: {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const run = (action: () => Promise<{ ok: boolean }>) =>
+  const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
     startTransition(async () => {
       setError(undefined);
       const result = await action();
-      if (!result.ok) return setError(t("error"));
+      if (!result.ok) return setError(result.error === "managed_elsewhere" ? tCrm("errors.managed_elsewhere") : t("error"));
       router.refresh();
     });
   // Handled flips at once and rolls back when the server refuses; its own transition keeps the selects usable.
@@ -78,7 +80,7 @@ export function ReplyControls(props: {
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="lead-status">{t("leadStatus")}</Label>
-          <NativeSelect id="lead-status" value={props.leadStatus} disabled={pending} onChange={(e) => run(() => setStageAction(props.contactId, e.target.value))}>
+          <NativeSelect id="lead-status" value={props.leadStatus} disabled={pending || props.managed} onChange={(e) => run(() => setStageAction(props.contactId, e.target.value))}>
             <option value="">{tCrm("none")}</option>
             {LEAD_STATUSES.map((s) => (
               <option key={s} value={s}>

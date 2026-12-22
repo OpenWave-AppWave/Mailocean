@@ -18,6 +18,7 @@ import {
 import { audienceWhere, getReadiness, getSequence, getSequences, readyLine, valuesFor } from "@/lib/campaigns";
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
 import { blockedSql } from "@/lib/contacts";
+import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
@@ -338,9 +339,10 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
   return settle(outcome, done, nextFree);
 
   async function prepare() {
-  const [person] = await db.select({ person: contact, blocked: blockedSql }).from(contact).where(eq(contact.id, enrolment.contactId));
+  const [person] = await db.select({ person: contact, blocked: blockedSql, inTalks: inTalksSql }).from(contact).where(eq(contact.id, enrolment.contactId));
   if (!person) return stop("invalid");
   if (person.blocked) return stop("blocked");
+  if (person.inTalks) return stop("crm");
   if (person.person.emailStatus !== "valid") return stop("invalid");
   // Before the first message the address is checked with the verification service (when one is set up).
   if (enrolment.nextStep === 0 && !(await verifyBeforeSend(person.person))) return stop("invalid");

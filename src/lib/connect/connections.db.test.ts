@@ -14,7 +14,8 @@ vi.hoisted(() => {
   process.env.OCEAN_TEST_HOSTS = "127.0.0.1";
   process.env.OCEAN_TEST_BASE_URL = "http://mailocean:3000";
 });
-const { connect, createCode, disconnect, handleEvent, handlePair, listConnections, purgePairing, testConnection } = await import("./connections");
+const { connect, createCode, disconnect, handlePair, listConnections, purgePairing, testConnection } = await import("./connections");
+const { handleEvent } = await import("./events");
 
 const tag = randomBytes(4).toString("hex");
 let member = "";

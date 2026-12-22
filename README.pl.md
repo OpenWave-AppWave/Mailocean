@@ -216,7 +216,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 MailOcean działa sam, a w **Integracje → Aplikacje Ocean** możesz go połączyć z ADTsunami i Hydrophone. W jednej aplikacji tworzysz kod dla adresu drugiej i wklejasz go tam razem z adresem tej pierwszej; kod działa raz, przez 15 minut i tylko dla tego adresu. Obie aplikacje muszą mieć publiczny adres HTTPS i wywołują się nawzajem pod `/api/v1/connections/*`; każde żądanie jest podpisane sekretem tego połączenia. Rozłączyć może każda strona, w dowolnej chwili.
 
-Gdy Hydrophone jest połączony, lead ma przycisk **Wyślij do Hydrophone**, a z tablicy CRM wyślesz do 25 leadów jednym potwierdzeniem. Okno pokazuje dokładnie, co wyjdzie (osoba, szansa i odpowiedź) i gdzie trafi. Nic nie wychodzi samo. Nieudaną wysyłkę aplikacja ponawia przez około 3 dni, potem czeka na **Spróbuj ponownie**.
+Gdy Hydrophone jest połączony, lead ma przycisk **Wyślij do Hydrophone**, a z tablicy CRM wyślesz do 25 leadów jednym potwierdzeniem. Okno pokazuje dokładnie, co wyjdzie (osoba, szansa i odpowiedź) i gdzie trafi. Nic nie wychodzi samo. Nieudaną wysyłkę aplikacja ponawia przez około 3 dni, potem czeka na **Spróbuj ponownie**. Od tej chwili o etapie i wartości tego leada decyduje Hydrophone: wygrana i przegrana wracają same razem z kwotą, a otwarte etapy według tabeli na karcie połączenia. Cold maile do tej osoby stają i nie ruszą, dopóki szansa jest otwarta albo wygrana.
 
 ## Bezpieczeństwo
 

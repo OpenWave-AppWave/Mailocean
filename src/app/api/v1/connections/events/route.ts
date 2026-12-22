@@ -1,4 +1,4 @@
-import { handleEvent } from "@/lib/connect/connections";
+import { handleEvent } from "@/lib/connect/events";
 import { limited } from "@/lib/connect/limited";
 
 // Anyone may call it: the signature of a connection decides.

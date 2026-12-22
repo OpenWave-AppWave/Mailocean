@@ -480,7 +480,7 @@ export const campaignVariant = pgTable(
 );
 
 export const ENROLMENT_STATUSES = ["active", "finished", "stopped"] as const;
-export const STOP_REASONS = ["replied", "unsubscribed", "bounced", "blocked", "invalid", "failed"] as const;
+export const STOP_REASONS = ["replied", "unsubscribed", "bounced", "blocked", "invalid", "failed", "crm"] as const;
 
 /** A contact's progress through one campaign. */
 export const campaignContact = pgTable(
@@ -970,7 +970,11 @@ export const appConnection = pgTable(
   ],
 );
 /** Chosen on the card of a connection. `target`: where a lead lands in Hydrophone unless the member says otherwise. */
-export type ConnectionSettings = { target?: { pipelineId: string; stageId: string; ownerId: string | null } };
+export type ConnectionSettings = {
+  target?: { pipelineId: string; stageId: string; ownerId: string | null };
+  /** Which of our stages an open stage of Hydrophone (its id) stands for; one not listed changes nothing here. */
+  stages?: Record<string, Exclude<(typeof LEAD_STATUSES)[number], "won" | "lost">>;
+};
 
 /**
  * Events for other apps, written in the same transaction as their cause. `params` holds ids and choices only: the content

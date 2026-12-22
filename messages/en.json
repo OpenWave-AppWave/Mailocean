@@ -1288,7 +1288,8 @@
           "blocked": "Blocked",
           "invalid": "Invalid addresses",
           "failed": "Send errors",
-          "replied": "Replied"
+          "replied": "Replied",
+          "crm": "In talks with sales"
         }
       },
       "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume."
@@ -1646,7 +1647,8 @@
     "card": {
       "stageFor": "Stage: {name}",
       "due": "task {date}",
-      "overdue": "overdue since {date}"
+      "overdue": "overdue since {date}",
+      "managed": "in Hydrophone"
     },
     "activity": {
       "title": "Activity",
@@ -1674,7 +1676,8 @@
       "invalid_value": "The value must be a whole number from 0.",
       "invalid_task": "Enter a title (up to 200 characters) and a date.",
       "invalid_note": "The note cannot be empty (up to 5,000 characters).",
-      "not_found": "Contact or team member not found."
+      "not_found": "Contact or team member not found.",
+      "managed_elsewhere": "This lead is in Hydrophone. Change its stage and value there."
     },
     "moveFailed": "Could not change the stage.",
     "changedMeanwhile": "Not undone: someone changed this lead's stage in the meantime.",
@@ -1949,11 +1952,14 @@
         "wrong_address": "This code was made for another address. Check the addresses in both apps and make a new code."
       },
       "makeAgainNamed": "Make a new code for {name}",
-      "place": "Default place of a lead",
-      "placeBody": "The pipeline, stage and owner the sending window suggests first.",
-      "placeChoose": "Choose a place",
-      "placeSave": "Save the place",
-      "placeSaved": "Default place saved.",
+      "place": "Default place and stages",
+      "placeBody": "Where a sent lead lands and what the stages of Hydrophone mean in MailOcean.",
+      "placeChoose": "Set up",
+      "placeSave": "Save settings",
+      "placeSaved": "Settings saved.",
+      "stages": "Stages of Hydrophone",
+      "stagesBody": "When a deal enters the stage on the left, the lead gets the stage on the right here. Won and lost carry over by themselves.",
+      "stageKept": "only show its name",
       "addressHint": "Needed either way: a code works only with this address."
     }
   },
@@ -2440,7 +2446,8 @@
       "already_decided": "This proposal no longer waits: someone decided or it expired.",
       "proposal_changed": "The contact changed meanwhile. Look at the proposal again.",
       "proposal_outdated": "This proposal can no longer be applied. Reject it.",
-      "proposal_day_passed": "The due day of this task has passed. Reject the proposal and add the task yourself."
+      "proposal_day_passed": "The due day of this task has passed. Reject the proposal and add the task yourself.",
+      "managed_elsewhere": "This lead is in Hydrophone now, which decides its stage, value and owner. Reject the proposal."
     }
   },
   "handover": {
@@ -2501,6 +2508,8 @@
       "rate_limited": "Too many attempts at once. Wait a minute.",
       "blocked_since": "This person was put on the blocklist before the lead left. If it should reach the CRM all the same, send it from the window."
     },
-    "blocked": "This person is on the blocklist of MailOcean."
+    "blocked": "This person is on the blocklist of MailOcean.",
+    "deal": "{state, select, won {Won in Hydrophone} lost {Lost in Hydrophone} other {In Hydrophone: {stage}}}.",
+    "managed": "Hydrophone changes the stage and value. After disconnecting you can change them here again."
   }
 }

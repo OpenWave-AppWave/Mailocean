@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { campaign, contact, contactNote, LEAD_STATUSES, leadChange, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
+import { isManaged, managedSql } from "@/lib/deals";
 import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import type { Result } from "@/lib/team";
 
@@ -35,6 +36,9 @@ async function isActiveMember(id: string, on: Executor) {
   return Boolean(row);
 }
 
+/** A lead sent to Hydrophone changes its stage and value only by what Hydrophone says. */
+const fromConnection = (actor: Actor | null) => typeof actor === "object" && actor?.kind === "connection";
+
 /**
  * Moves a lead to a stage, or out of the pipeline with null, and records the change in its history. With `expected`
  * (an Undo) the move applies only while the lead is still in `expected.stage` (null = out of the pipeline), else
@@ -52,6 +56,7 @@ export async function setLeadStage(
     if (!current) return { ok: false, error: "not_found" };
     if (expected && current.stage !== expected.stage) return { ok: false, error: "changed" };
     if (current.stage === stage) return { ok: true };
+    if (!fromConnection(actor) && (await isManaged(tx, contactId))) return { ok: false, error: "managed_elsewhere" };
     // Encoded like the column (timestamp without time zone), not as a raw Date parameter.
     const since = expected?.leadAt ? sql.param(expected.leadAt, contact.leadAt) : sql`now()`;
     await tx
@@ -75,7 +80,7 @@ export async function advanceLead(contactId: string, from: LeadStage | null, to:
     const [moved] = await tx
       .update(contact)
       .set({ leadStatus: to, leadAt: sql`coalesce(${contact.leadAt}, now())`, updatedAt: new Date() })
-      .where(and(eq(contact.id, contactId), from ? eq(contact.leadStatus, from) : and(isNull(contact.leadStatus), sql`not ${removedByMember}`)))
+      .where(and(eq(contact.id, contactId), sql`not ${managedSql}`, from ? eq(contact.leadStatus, from) : and(isNull(contact.leadStatus), sql`not ${removedByMember}`)))
       .returning({ id: contact.id });
     if (moved) await tx.insert(leadEvent).values({ contactId, actorId: memberOf(actor), ...originOf(actor), fromStage: from, toStage: to });
     return Boolean(moved);
@@ -87,6 +92,9 @@ export async function setLeadDetails(contactId: string, details: { ownerId?: str
   return on.transaction(async (tx) => {
     const [current] = await tx.select({ ownerId: contact.leadOwnerId, value: contact.leadValue }).from(contact).where(eq(contact.id, contactId)).for("update");
     if (!current) return { ok: false, error: "not_found" };
+    const changes = { value: details.value !== undefined && details.value !== current.value, owner: details.ownerId !== undefined && details.ownerId !== current.ownerId };
+    // Members may still hand a sent lead to a colleague; an API key or an assistant may not touch it (K23).
+    if (!fromConnection(actor) && (changes.value || (changes.owner && typeof actor !== "string")) && (await isManaged(tx, contactId))) return { ok: false, error: "managed_elsewhere" };
     // Only a new owner must be active: a lead kept by a since-deactivated member stays editable.
     if (details.ownerId && details.ownerId !== current.ownerId && !(await isActiveMember(details.ownerId, tx))) return { ok: false, error: "not_found" };
     await tx
@@ -98,8 +106,8 @@ export async function setLeadDetails(contactId: string, details: { ownerId?: str
       })
       .where(eq(contact.id, contactId));
     const by = { contactId, actorId: memberOf(actor), ...originOf(actor) };
-    if (details.value !== undefined && details.value !== current.value) await tx.insert(leadChange).values({ ...by, field: "value", fromValue: current.value, toValue: details.value });
-    if (details.ownerId !== undefined && details.ownerId !== current.ownerId) await tx.insert(leadChange).values({ ...by, field: "owner", fromOwnerId: current.ownerId, toOwnerId: details.ownerId });
+    if (changes.value) await tx.insert(leadChange).values({ ...by, field: "value", fromValue: current.value, toValue: details.value });
+    if (changes.owner) await tx.insert(leadChange).values({ ...by, field: "owner", fromOwnerId: current.ownerId, toOwnerId: details.ownerId });
     return { ok: true };
   });
 }
