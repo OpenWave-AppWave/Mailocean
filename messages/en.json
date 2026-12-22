@@ -134,7 +134,9 @@
     "rate_limited": "Too many attempts in a short time. Try again in a minute.",
     "reset_rate_limited": "Too many attempts. Try again in 15 minutes.",
     "reset_invalid": "The link is no longer valid. Request a new one.",
-    "smtp_password_required": "Enter the password: the server or login changed."
+    "smtp_password_required": "Enter the password: the server or login changed.",
+    "key_name_invalid": "Enter a name for the key (up to 60 characters).",
+    "invalid_key_options": "Choose what the key may do."
   },
   "signIn": {
     "title": "Sign in",
@@ -184,14 +186,14 @@
     "temporaryPassword": {
       "action": "Set temporary password",
       "title": "Temporary password for {name}",
-      "body": "All of their sessions end. They must set a new password when they sign in.",
+      "body": "All of their sessions end and their API keys stop working. They must set a new password when they sign in.",
       "confirm": "Set password",
       "result": "Give this password to {name}. It is shown only now."
     },
     "deactivate": {
       "action": "Deactivate",
       "title": "Deactivate {name}?",
-      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites are revoked. Their data stays.",
+      "body": "They are signed out immediately and cannot sign in until someone reactivates them. Their open invites and API keys are revoked. Their data stays.",
       "confirm": "Deactivate"
     },
     "reactivate": {
@@ -222,8 +224,10 @@
         "temporary_password_set": "Temporary password set",
         "member_deactivated": "Member deactivated",
         "member_reactivated": "Member reactivated",
-        "api_key_saved": "API key saved",
-        "api_key_removed": "API key removed",
+        "api_key_created": "API key created",
+        "api_key_revoked": "API key revoked",
+        "api_key_saved": "Service key saved",
+        "api_key_removed": "Service key removed",
         "ai_model_changed": "AI model changed",
         "password_reset_requested": "Password reset requested",
         "password_reset": "Password reset by email",
@@ -254,7 +258,8 @@
     "languageHelp": "Applies to the whole interface on all your devices.",
     "menu": "Account menu",
     "page": "Account",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "workingKeys": "Working API keys you made: {count}. Changing your password does not stop them. <link>Check the keys</link>"
   },
   "invite": {
     "title": "Join MailOcean",
@@ -1795,7 +1800,48 @@
       },
       "mail": {
         "title": "System mail"
+      },
+      "api": {
+        "title": "API"
       }
+    },
+    "api": {
+      "title": "API",
+      "intro": "Lets your other tools read contacts, leads, campaigns and replies without anyone signing in. <link>API description (OpenAPI)</link>",
+      "empty": "No API keys yet.",
+      "list": "API keys",
+      "expired": "Expired",
+      "created": "Created by {name}, {date}",
+      "expiresOn": "expires {date}",
+      "expiredOn": "expired {date}",
+      "noExpiry": "never expires",
+      "lastUsed": "last used {date}",
+      "neverUsed": "never used",
+      "scopes": {
+        "read": "Read contacts, leads, campaigns and results",
+        "pii:read": "Personal data",
+        "replies:read": "Text of replies"
+      },
+      "scopeHelp": {
+        "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects and team members' names. Without it they are left out.",
+        "replies:read": "The full text of what people wrote back. Needs personal data too."
+      },
+      "name": "Name",
+      "nameHelp": "Where the key will be used, for example “Weekly report”.",
+      "access": "What the key may do",
+      "expiry": "Valid for",
+      "days": "{days} days",
+      "never": "No end date",
+      "create": "Create key",
+      "madeTitle": "Key {name} is ready",
+      "madeLabel": "New API key",
+      "madeOnce": "Copy it now: it will not be shown again. Anyone who has it can use it.",
+      "revoke": "Revoke",
+      "revokeNamed": "Revoke key {name}",
+      "revokeTitle": "Revoke key {name}?",
+      "revokeBody": "Tools that use it stop working at once. This cannot be undone.",
+      "revokeConfirm": "Revoke key",
+      "revoked": "Key revoked."
     }
   },
   "prospects": {
@@ -1950,7 +1996,7 @@
     "sent": "If this address belongs to a MailOcean account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys made from this account stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",

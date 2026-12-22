@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
+import { workingKeys } from "@/lib/connect/keys";
 import { requireMember } from "@/lib/session";
 import { PasswordForm, ProfileForm } from "./account-forms";
 
@@ -12,6 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AccountPage() {
   const [{ user }, t] = await Promise.all([requireMember(), getTranslations()]);
+  const keys = await workingKeys(user.id);
   return (
     <div className="grid max-w-work gap-10">
       <PageHeader title={t("account.title")} />
@@ -19,7 +21,7 @@ export default async function AccountPage() {
         <ProfileForm name={user.name} email={user.email} />
       </Panel>
       <Panel aria-labelledby="password-title" title={<span id="password-title">{t("account.passwordTitle")}</span>}>
-        <PasswordForm />
+        <PasswordForm keys={keys} />
       </Panel>
       <Panel aria-labelledby="language-title" title={<span id="language-title">{t("language.label")}</span>}>
         {/* Takes effect at once, so there is no save button. */}

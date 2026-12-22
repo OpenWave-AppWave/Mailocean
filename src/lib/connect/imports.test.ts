@@ -1,0 +1,33 @@
+import { globSync, readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+
+// No way from the API, MCP or a connected app to sending mail, campaign changes, erasure, unblocking, paid work, settings,
+// members or secrets. Everything these folders take from the app is listed here by name.
+const ALLOWED: Record<string, string[]> = {
+  "@/db/schema": ["accountEvent", "apiKey", "campaign", "contact", "contactList", "contactListMember", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
+  "@/lib/db": ["db", "withoutQueryValues"],
+  "@/lib/team": ["actorIsActive"],
+  "@/lib/rate-limit": ["allow", "secondsLeft"],
+  "@/lib/campaigns": ["campaignNames", "listCampaigns"],
+  "@/lib/contacts": ["blockedSql"],
+  "@/lib/crm": ["activeMembers", "leadDetails"],
+  "@/lib/sending": ["campaignStats"],
+  "@/lib/stats": ["campaignTable", "statsRange"],
+};
+const OWN = /^(\.\.?\/|@\/lib\/ocean\/|@\/lib\/connect\/|zod$|drizzle-orm|node:crypto$)/;
+
+it("the API reaches only the listed functions", () => {
+  const files = globSync(["src/lib/connect/**/*.ts", "src/app/api/v1/**/*.ts"]).filter((f) => !f.endsWith(".test.ts"));
+  expect(files.length).toBeGreaterThan(3);
+  const unexpected: string[] = [];
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    if (/\bimport\s*\(|\brequire\s*\(|\bexport\b[^;]*?\bfrom\s*"/.test(source)) unexpected.push(`${file}: use a plain import`);
+    for (const [, typeOnly, names, from] of source.matchAll(/^import\s+(type\s+)?([^;]*?)\s+from\s+"([^"]+)";/gm)) {
+      if (typeOnly || OWN.test(from)) continue;
+      const taken = /^\{([^}]*)\}$/.exec(names)?.[1].split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ")) ?? [names];
+      for (const name of taken) if (!ALLOWED[from]?.includes(name.split(" as ")[0])) unexpected.push(`${file}: ${name} from ${from}`);
+    }
+  }
+  expect(unexpected).toEqual([]);
+});

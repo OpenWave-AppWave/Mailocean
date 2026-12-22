@@ -59,6 +59,9 @@ export const ACCOUNT_EVENT_TYPES = [
   "temporary_password_set",
   "member_deactivated",
   "member_reactivated",
+  // A key made here for /api/v1; api_key_saved and api_key_removed are about a provider's key.
+  "api_key_created",
+  "api_key_revoked",
   "api_key_saved",
   "api_key_removed",
   "ai_model_changed",
@@ -368,6 +371,8 @@ export const mediaAsset = pgTable(
   ],
 );
 
+export const CAMPAIGN_STATUSES = ["draft", "active", "paused"] as const;
+
 export const campaign = pgTable(
   "campaign",
   {
@@ -375,7 +380,7 @@ export const campaign = pgTable(
     name: text("name").notNull(),
     productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
     audience: text("audience"),
-    status: text("status", { enum: ["draft", "active", "paused"] }).notNull().default("draft"),
+    status: text("status", { enum: CAMPAIGN_STATUSES }).notNull().default("draft"),
     launchedAt: timestamp("launched_at"),
     // Text before the unsubscribe link in every message; null means the default for the language.
     unsubscribeText: text("unsubscribe_text"),
@@ -856,6 +861,22 @@ export const appSetting = pgTable(
   },
   (table) => [check("app_setting_name_check", sql`${table.name} in ('openai_model', 'env_imported', 'system_smtp', 'verifier_error')`)],
 );
+
+// ---- API (ocean-connect)
+
+/** A key for `/api/v1`: only its SHA-256 is stored. A key whose creator is gone or deactivated does not work. */
+export const apiKey = pgTable("api_key", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  scopes: text("scopes").array().notNull(),
+  hash: text("hash").notNull().unique(),
+  last4: text("last4").notNull(),
+  createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at"),
+  lastUsedAt: timestamp("last_used_at"),
+  revokedAt: timestamp("revoked_at"),
+});
 
 // ---- Lead finder (feature 014)
 
