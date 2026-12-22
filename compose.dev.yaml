@@ -8,6 +8,9 @@ x-local-env: &local-env
   # Test hook, local only: two Ocean apps on this machine (their exact host names, and our address for them).
   OCEAN_TEST_HOSTS: ${OCEAN_TEST_HOSTS:-}
   OCEAN_TEST_BASE_URL: ${OCEAN_TEST_BASE_URL:-}
+  # Test hook, local only: the documents of the AI assistants that may sign in come from the container below.
+  OAUTH_TEST_HOST: oauth-clients
+  OAUTH_TEST_URL: http://oauth-clients:3002/
 
 services:
   db:
@@ -37,11 +40,20 @@ services:
       - "127.0.0.1:3993:3993"
       - "127.0.0.1:3025:3025"
 
+  oauth-clients:
+    image: node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+    command: ["node", "/srv/oauth-clients.mjs"]
+    init: true
+    volumes:
+      - ./e2e/oauth-clients.mjs:/srv/oauth-clients.mjs:ro
+
   web:
     environment: *local-env
     depends_on:
       db:
         condition: service_healthy
+      oauth-clients:
+        condition: service_started
     ports:
       - "127.0.0.1:3000:3000"
 

@@ -1,5 +1,5 @@
 import { and, asc, count, eq, exists, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { apiKey, contact, type LEAD_STATUSES, oceanProposal, piiToken } from "@/db/schema";
+import { apiKey, contact, type LEAD_STATUSES, oauthGrant, oceanProposal, piiToken } from "@/db/schema";
 import { DECODED, type ProposalInput, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
 import { peopleByIds } from "@/lib/connect/reads";
 import { tokens } from "@/lib/connect/tokens";
@@ -14,8 +14,13 @@ import type { Result } from "@/lib/team";
 
 type Row = typeof oceanProposal.$inferSelect;
 type Wish = { [K in ProposalKind]: { kind: K; input: ProposalInput[K] } }[ProposalKind] | { kind: "erasure" };
-/** A proposal made with a key that was revoked since then waits for nobody: the key may have been stolen. */
-const keyWorks = () => or(ne(oceanProposal.source, "mcp"), exists(db.select({ id: apiKey.id }).from(apiKey).where(and(sql`${apiKey.id}::text = ${oceanProposal.sourceId}`, isNull(apiKey.revokedAt)))));
+/** A proposal made with a key or a sign-in that was revoked since then waits for nobody: it may have been stolen. */
+const keyWorks = () =>
+  or(
+    ne(oceanProposal.source, "mcp"),
+    exists(db.select({ id: apiKey.id }).from(apiKey).where(and(sql`${apiKey.id}::text = ${oceanProposal.sourceId}`, isNull(apiKey.revokedAt)))),
+    exists(db.select({ id: oauthGrant.id }).from(oauthGrant).where(and(sql`${oauthGrant.id}::text = ${oceanProposal.sourceId}`, isNull(oauthGrant.revokedAt)))),
+  );
 const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()), keyWorks());
 
 /** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */

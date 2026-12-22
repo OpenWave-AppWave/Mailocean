@@ -7,6 +7,7 @@ import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { redirectUri } from "@/lib/microsoft";
+import { listGrants } from "@/lib/oauth-grants";
 import { listModels } from "@/lib/openai";
 import { CopyField } from "@/components/copy-field";
 import { PageHeader } from "@/components/page-header";
@@ -29,9 +30,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [keys, apiKeys, connections, model, models, smtp, verifier, t, format] = await Promise.all([
+  const [keys, apiKeys, assistants, connections, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
     withoutQueryValues(listKeys()),
+    withoutQueryValues(listGrants()),
     withoutQueryValues(listConnections()),
     aiModelStatus(),
     listModels(),
@@ -164,7 +166,7 @@ export default async function IntegrationsPage() {
           <ApiSection keys={apiKeys} />
         </div>
         <div className="surface-panel grid gap-5 p-4">
-          <McpSection address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />
+          <McpSection assistants={assistants} address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />
         </div>
       </Group>
     </div>

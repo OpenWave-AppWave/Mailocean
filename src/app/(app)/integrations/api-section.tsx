@@ -75,9 +75,13 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
                   {k.lastUsedAt ? t("lastUsed", { date: format.dateTime(k.lastUsedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("neverUsed")}
                 </p>
               </div>
-              <RevokeKey
-                name={k.name}
-                onRevoke={async () => {
+              <ConfirmRevoke
+                label={t("revoke")}
+                ariaLabel={t("revokeNamed", { name: k.name })}
+                title={t("revokeTitle", { name: k.name })}
+                body={t("revokeBody")}
+                confirm={t("revokeConfirm")}
+                onConfirm={async () => {
                   const result = await revokeApiKeyAction(k.id);
                   if (result.ok && made?.key.endsWith(k.last4)) setMade(null);
                   toast(result.ok ? { title: t("revoked") } : { title: errorText(result.error), variant: "error" });
@@ -167,26 +171,26 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
   );
 }
 
-function RevokeKey({ name, onRevoke }: { name: string; onRevoke: () => Promise<void> }) {
-  const t = useTranslations("integrations.api");
+/** The small action at the end of a row that ends somebody's access, with its question. */
+export function ConfirmRevoke({ label, ariaLabel, title, body, confirm, onConfirm }: { label: string; ariaLabel: string; title: string; body: string; confirm: string; onConfirm: () => Promise<void> }) {
   const cancel = useTranslations("common")("cancel");
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button type="button" size="sm" variant="ghost" className="text-destructive" pending={pending} aria-label={t("revokeNamed", { name })}>
-          {t("revoke")}
+        <Button type="button" size="sm" variant="ghost" className="text-destructive" pending={pending} aria-label={ariaLabel}>
+          {label}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("revokeTitle", { name })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("revokeBody")}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => startTransition(onRevoke)}>
-            {t("revokeConfirm")}
+          <AlertDialogAction variant="destructive" onClick={() => startTransition(onConfirm)}>
+            {confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

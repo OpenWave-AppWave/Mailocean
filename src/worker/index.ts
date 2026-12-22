@@ -8,6 +8,7 @@ import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes } from "@/lib/replies";
+import { cleanUpOauth } from "@/lib/oauth-grants";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
@@ -117,6 +118,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async () => {
       const sent = await withoutQueryValues(deliverEvents());
       return sent ? `tried ${sent} events` : null;
+    },
+  },
+  // AI assistants signed in with OAuth: expired tokens and sign-ins nothing works for any more. Daily.
+  {
+    name: "oauth-cleanup",
+    cron: "37 3 * * *",
+    expireInSeconds: 600,
+    run: async () => {
+      await withoutQueryValues(cleanUpOauth());
+      return null;
     },
   },
   // What the sources said about contacts, and lead-finder searches, are kept 30 days.

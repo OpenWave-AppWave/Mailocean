@@ -535,6 +535,7 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
     if (deleted.length) {
       await deleteTokensOf(tx, deleted);
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
+      await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(theirs).orderBy(oceanProposal.id).for("update");
       await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));
       await tx.update(oceanProposal).set({ params: {} }).where(theirs);
       await announceErasure(tx, actorId, deleted.map((d) => d.id));

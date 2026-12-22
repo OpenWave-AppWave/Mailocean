@@ -43,8 +43,8 @@ test("a member makes an API key, uses it, and revokes it", async ({ page, reques
   await expect(section.getByText(name, { exact: true })).toBeVisible();
   await expect(page.getByText("ocn_mailocean_")).toHaveCount(0);
   await page.goto("/account");
-  await expect(page.getByText("Working API keys you made: 2.")).toBeVisible();
-  await page.getByRole("link", { name: "Check the keys" }).click();
+  await expect(page.getByText("You made 2 working API keys and connected 0 AI assistants.")).toBeVisible();
+  await page.getByRole("link", { name: "Check them" }).click();
 
   await section.getByRole("button", { name: `Revoke key ${name}`, exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Revoke key" }).click();

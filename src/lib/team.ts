@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, connectionCode, invite, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, connectionCode, invite, oceanProposal, passwordReset, session, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
+import { revokeGrantsOf } from "@/lib/oauth-grants";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
 
@@ -196,10 +197,21 @@ export async function findOpenReset(token: string) {
 }
 
 /**
- * Revokes every API key a member made. Also when their access had to be restored: whoever got into the account could
+ * What a disconnected assistant proposed no longer waits for anyone. Locked in the order of ids, as an erasure does, so
+ * that the two cannot wait for each other.
+ */
+export async function closeProposalsOf(tx: Tx, sourceIds: string[]) {
+  const mine = and(inArray(oceanProposal.sourceId, sourceIds), eq(oceanProposal.state, "pending"));
+  await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(mine).orderBy(oceanProposal.id).for("update");
+  await tx.update(oceanProposal).set({ state: "expired", decidedAt: new Date(), errorCode: "key_revoked" }).where(mine);
+}
+
+/**
+ * Revokes every API key a member made and disconnects the AI assistants they signed in. Also when their access had to be restored: whoever got into the account could
  * have made a key that outlives the sessions.
  */
 async function revokeKeysOf(tx: Tx, memberId: string, actorId: string) {
+  await revokeGrantsOf(tx, memberId, actorId);
   const keys = await tx
     .update(apiKey)
     .set({ revokedAt: new Date() })
