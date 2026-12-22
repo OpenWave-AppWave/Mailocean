@@ -110,7 +110,7 @@ describe("what a member allows", () => {
     const t = await connect();
     expect((await who(t))?.scopes.toSorted()).toEqual(["mcp", "write"]);
     expect((await tools(t)).some((n) => /^(propose|update|add|set|create)/.test(n))).toBe(true);
-    const [row] = await db.insert(contact).values({ email: `lucja.${tag}@example.com`, firstName: "Łucja", lastName: "Wrońska", leadStatus: "new", createdById: memberId }).returning();
+    const [row] = await db.insert(contact).values({ email: `lucja.${randomBytes(4).toString("hex")}@example.com`, firstName: "Łucja", lastName: "Wrońska", leadStatus: "new", createdById: memberId }).returning();
     const [grant] = await db.select().from(oauthGrant).orderBy(oauthGrant.createdAt).limit(1);
     const principal = await who(t);
     if (!principal) throw new Error("no principal");
@@ -259,7 +259,7 @@ describe("a sign-in ends", () => {
     await dead(t);
     await reactivateMember(adminId, memberId);
     await dead(t);
-    expect((await db.select().from(accountEvent).where(and(eq(accountEvent.type, "assistant_disconnected"), eq(accountEvent.actorId, adminId)))).length).toBeGreaterThan(0);
+    expect((await db.select().from(accountEvent).where(and(eq(accountEvent.type, "assistant_disconnected"), eq(accountEvent.actorId, adminId), eq(accountEvent.detail, "Claude Code (Olga)")))).length).toBeGreaterThan(0);
   });
 
   it("when the client gives its token back", async () => {
@@ -415,6 +415,10 @@ describe("the doors", () => {
     expect(server).toMatchObject({ issuer: `${origin()}/api/auth`, code_challenge_methods_supported: ["S256"], client_id_metadata_document_supported: true });
     expect(server).not.toHaveProperty("registration_endpoint");
     expect(server).not.toHaveProperty("dpop_signing_alg_values_supported");
+    expect(Object.keys(server).filter((name) => name.startsWith("introspection_"))).toEqual([]);
+    expect([server.token_endpoint_auth_methods_supported, server.revocation_endpoint_auth_methods_supported]).toEqual([["none", "private_key_jwt"], ["none", "private_key_jwt"]]);
+    // Every address it names is one we let in.
+    for (const [name, address] of Object.entries(server)) if (name.endsWith("_endpoint")) expect(OAUTH_ROUTES.some((r) => r.endsWith(` ${new URL(String(address)).pathname}`)), name).toBe(true);
     expect(await read("/.well-known/oauth-protected-resource/api/mcp")).toMatchObject({ resource: mcpResource(), authorization_servers: [`${origin()}/api/auth`] });
   });
 });
@@ -468,7 +472,7 @@ describe("at the same moment", () => {
   it("a reset link and approving what the assistant proposed both work", async () => {
     const principal = await who(await connect());
     if (!principal) throw new Error("no principal");
-    const [row] = await db.insert(contact).values({ email: `ewa.${tag}@example.com`, leadStatus: "new", createdById: memberId }).returning();
+    const [row] = await db.insert(contact).values({ email: `lucja.${randomBytes(4).toString("hex")}@example.com`, firstName: "Łucja", lastName: "Wrońska", leadStatus: "new", createdById: memberId }).returning();
     const made = await propose(principal, "note", { contactId: row.id, text: "Oddzwonić" });
     if (!made.ok) throw new Error(made.code);
     const reset = await setPassword();
