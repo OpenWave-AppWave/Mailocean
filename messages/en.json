@@ -1655,8 +1655,12 @@
         "note": "Note",
         "task": "Task",
         "task_done": "Task done",
-        "stage": "Stage changed"
-      }
+        "stage": "Stage changed",
+        "value": "Value changed",
+        "owner": "Owner changed"
+      },
+      "value": "Value: {value}",
+      "owner": "Owner: {name}"
     },
     "errors": {
       "generic": "Could not save.",
@@ -1826,7 +1830,7 @@
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
         "replies:read": "The full text of what people wrote back. Needs personal data too.",
-        "write": "Add and complete contacts, a lead's stage, value and owner, notes, tasks, and block addresses. Never sending, lists, campaigns or deleting."
+        "write": "Add and complete contacts, a lead's stage, value and owner, notes, new tasks, and block addresses. The key also learns whether an address it sends is already saved or blocked. Never sending, lists, campaigns or deleting."
       },
       "name": "Name",
       "nameHelp": "Where the key will be used, for example “Weekly report”. A contact's history shows it next to changes.",

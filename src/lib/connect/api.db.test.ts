@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { count, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { apiKey, contact, contactListMember, leadEvent, oceanInbox, reply, session, suppression, user } from "@/db/schema";
+import { apiKey, campaignContact, contact, contactListMember, leadEvent, oceanInbox, reply, session, suppression, user } from "@/db/schema";
 import { createCampaign } from "@/lib/campaigns";
 import { api } from "@/lib/connect/api";
 import { createKey, listKeys, revokeKey, workingKeys } from "@/lib/connect/keys";
@@ -115,7 +115,7 @@ describe("reading", () => {
     const list = await createList(member, `Lista prywatna ${tag}`);
     if (list.ok) await addToList(list.id, [id]);
     await setLeadStage(id, "meeting", member);
-    await setLeadDetails(id, { value: 1200, ownerId: member });
+    await setLeadDetails(id, { value: 1200, ownerId: member }, member);
     await addNote(id, member, "tajna notatka");
     await addTask(id, member, { title: "tajne zadanie", dueOn: todayIn(), assigneeId: member });
     const paths = ["/contacts?limit=100", `/contacts/${id}`, "/leads?limit=100", `/leads/${id}`, "/members"];
@@ -127,7 +127,8 @@ describe("reading", () => {
     }
     const full = (await call(keys.pii, `/leads/${id}`)).body;
     expect(full).toMatchObject({ firstName: "Sekretna", stage: "meeting", valueMinor: 120_000, currency: "PLN", owner: { id: member, name: "Member api" }, blocked: false });
-    expect(full.timeline.map((e: { kind: string }) => e.kind).sort()).toEqual(["note", "stage", "task"]);
+    expect(full.timeline.map((e: { kind: string }) => e.kind).sort()).toEqual(["note", "owner", "stage", "task", "value"]);
+    expect(full.timeline.find((e: { kind: string }) => e.kind === "value")).toMatchObject({ valueMinor: 120_000, text: null, memberName: "Member api" });
     expect(full.timeline.find((e: { kind: string }) => e.kind === "stage")).toMatchObject({ fromStage: null, toStage: "meeting", origin: null });
 
     await addSuppressions(member, [{ kind: "email", value: full.email }]);
@@ -235,6 +236,17 @@ describe("writing", () => {
     const [same] = await db.select({ at: contact.updatedAt }).from(contact).where(eq(contact.id, made.id));
     expect(same.at).toEqual(row.updatedAt);
 
+    // Fields go into mails: one line only, never while a sequence runs, and the sending time is the members' choice.
+    const lines = fresh();
+    const added = await post("/contacts", { email: lines, firstName: "Ala\nBcc: x" });
+    expect((await db.select().from(contact).where(eq(contact.id, added.body.id)))[0].firstName).toBe("Ala Bcc: x");
+    expect((await post("/contacts", { email: lines, customFields: { timezone: "Asia/Tokyo" } })).body.error.code).toBe("time_zone_set_by_members");
+    const running = await createCampaign(member, `Running ${tag}`, null);
+    if (!running.ok) throw new Error(running.error);
+    await db.insert(campaignContact).values({ campaignId: running.id, contactId: added.body.id });
+    expect((await post("/contacts", { email: lines, company: "Acme" })).body.error.code).toBe("in_campaign");
+    expect(await post("/contacts", { email: lines, firstName: "Ola" })).toMatchObject({ status: 200 });
+
     const blocked = fresh();
     expect(await post("/blocklist", { email: blocked })).toMatchObject({ status: 201, body: { blocked: true } });
     expect((await db.select().from(suppression).where(eq(suppression.value, blocked)))[0]).toMatchObject({ kind: "email", createdById: null, originName: `Key ${tag}` });
@@ -252,25 +264,27 @@ describe("writing", () => {
 
     const changed = await patch({ version, stage: "meeting", valueMinor: 120_000, currency: "PLN", ownerId: member });
     expect(changed.status).toBe(200);
-    expect((await call(keys.write, `/leads/${id}`)).body).toMatchObject({ stage: "meeting", valueMinor: 120_000, owner: { id: member }, version: changed.body.version, timeline: [{ kind: "stage", origin: { kind: "api_key" } }] });
+    expect((await call(keys.write, `/leads/${id}`)).body).toMatchObject({ stage: "meeting", valueMinor: 120_000, owner: { id: member }, version: changed.body.version });
+    const { timeline } = (await call(keys.write, `/leads/${id}`)).body;
+    expect(timeline.map((e: { kind: string; origin: unknown }) => [e.kind, e.origin]).sort()).toEqual(["owner", "stage", "value"].map((kind) => [kind, { kind: "api_key" }]));
     expect(await patch({ version, stage: "won" })).toMatchObject({ status: 409, body: { error: { code: "version_conflict" } } });
     for (const bad of [{ valueMinor: 150 , currency: "PLN" }, { valueMinor: 100 }, { valueMinor: null, currency: "PLN" }]) expect((await patch({ version: changed.body.version, ...bad })).body.error.code).toBe("value_invalid");
     const [{ total }] = await db.select({ total: count() }).from(leadEvent).where(eq(leadEvent.contactId, id));
     expect(total).toBe(1);
   });
 
-  it("adds notes and tasks once and completes a task", async () => {
+  it("adds notes and tasks once", async () => {
     const id = await person();
     const key = randomUUID();
     for (let i = 0; i < 2; i++) expect(await post(`/contacts/${id}/notes`, { text: "Prosi o ofertę" }, key)).toMatchObject({ status: 201 });
     expect(await post(`/contacts/${randomUUID()}/notes`, { text: "x" })).toMatchObject({ status: 404 });
     expect(await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: todayIn(), assigneeId: "nobody" })).toMatchObject({ status: 422, body: { error: { code: "member_not_active" } } });
-    expect(await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: "1999-01-01", assigneeId: member })).toMatchObject({ status: 422, body: { error: { code: "invalid_task" } } });
+    expect(await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: todayIn(new Date(Date.now() - 2 * 86_400_000)), assigneeId: member })).toMatchObject({ status: 422, body: { error: { code: "invalid_task" } } });
     const task = await post(`/contacts/${id}/tasks`, { title: "Zadzwonić", dueOn: todayIn(), assigneeId: member });
-    expect(await call(keys.write, `/tasks/${task.body.id}`, { method: "PATCH", body: { done: true } })).toMatchObject({ status: 200, body: { done: true } });
+    expect(task).toMatchObject({ status: 201, body: { id: expect.any(String) } });
     await setLeadStage(id, "new", member);
     const lead = (await call(keys.pii, `/leads/${id}`)).body;
     expect(lead.timeline.filter((e: { kind: string }) => e.kind === "note")).toMatchObject([{ text: "Prosi o ofertę", memberName: null, origin: { name: `Key ${tag}` } }]);
-    expect(lead.tasks).toMatchObject([{ title: "Zadzwonić", doneAt: expect.any(String) }]);
+    expect(lead.tasks).toMatchObject([{ title: "Zadzwonić", doneAt: null }]);
   });
 });

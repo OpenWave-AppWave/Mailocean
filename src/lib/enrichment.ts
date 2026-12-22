@@ -55,9 +55,10 @@ function websiteOf(person: Pick<ContactRow, "website" | "email">) {
   return domain && !isFreeMailDomain(domain) ? `https://${domain}/` : null;
 }
 
-/** What each source is asked for: LinkedIn URLs come from any custom field, the city from a city/miasto field. */
+/** What each source is asked for: LinkedIn URLs come from any custom field (one called "linkedin" first), the city from a city/miasto field. */
 export function targetsOf(person: Pick<ContactRow, "website" | "email" | "company" | "customFields">): Targets {
-  const values = Object.values(person.customFields);
+  const { linkedin, ...rest } = person.customFields;
+  const values = [linkedin ?? "", ...Object.values(rest)];
   const personMatch = values.map((v) => PERSON_URL.exec(v)).find(Boolean);
   const companyMatch = values.map((v) => COMPANY_URL.exec(v)).find(Boolean);
   const company = person.company?.trim() || null;

@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
 import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
@@ -450,7 +450,8 @@ const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"]
 
 /**
  * Adds a contact, or completes a saved one with the same address: only empty fields are filled, nothing a member wrote is
- * replaced. `mailable`: whether the domain takes mail, looked up before the caller's transaction.
+ * replaced. Refused for a contact in a running sequence, because its next mail would carry the new values, and for the
+ * time zone of a saved contact, which decides when mail goes out. `mailable`: whether the domain takes mail, looked up before the caller's transaction.
  */
 export async function addOrFillContact(actor: Actor, input: ContactFields, mailable: boolean, on: Executor = db): Promise<Result<{ id: string; created: boolean }>> {
   return on.transaction(async (tx) => {
@@ -466,8 +467,11 @@ export async function addOrFillContact(actor: Actor, input: ContactFields, maila
     }
     const fields = Object.fromEntries(FILLED.filter((f) => input[f] && !saved[f]).map((f) => [f, input[f]]));
     const custom = Object.entries(input.custom ?? {}).filter(([key]) => !Object.hasOwn(saved.customFields, key));
-    if (Object.keys(saved.customFields).length + custom.length > MAX_CUSTOM_FIELDS) return { ok: false, error: "too_many_fields" };
+    if (custom.length && Object.keys(saved.customFields).length + custom.length > MAX_CUSTOM_FIELDS) return { ok: false, error: "too_many_fields" };
+    if (custom.some(([key]) => key === "timezone")) return { ok: false, error: "time_zone_set_by_members" };
     if (Object.keys(fields).length || custom.length) {
+      const [running] = await tx.select({ id: campaignContact.id }).from(campaignContact).where(and(eq(campaignContact.contactId, saved.id), eq(campaignContact.status, "active"))).limit(1);
+      if (running) return { ok: false, error: "in_campaign" };
       await tx
         .update(contact)
         .set({ ...fields, customFields: { ...saved.customFields, ...Object.fromEntries(custom) }, updatedAt: new Date() })

@@ -10,7 +10,7 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/rate-limit": ["allow", "secondsLeft"],
   "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
-  "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "setTaskDone"],
+  "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "todayIn"],
   "@/lib/email-check": ["checkDomains"],
   "@/lib/secrets": ["derivedKeys"],
   "@/lib/sending": ["campaignStats"],

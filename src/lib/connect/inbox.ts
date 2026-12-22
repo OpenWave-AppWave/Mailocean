@@ -3,6 +3,7 @@ import { oceanInbox } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { fingerprint } from "@/lib/ocean/signature";
 import { derivedKeys } from "@/lib/secrets";
+import { inTurn } from "./turns";
 
 export type Failure = { ok: false; status: 400 | 404 | 409 | 422; code: string; message: string };
 export type Outcome<T> = { ok: true; value: T; status?: 200 | 201 } | Failure;
@@ -16,11 +17,13 @@ class Undo extends Error {
 /** Runs `work` in one transaction and undoes all of it when it ends in a failure. */
 export async function atomically<T>(work: (tx: Tx) => Promise<Outcome<T>>): Promise<Outcome<T>> {
   try {
-    return await db.transaction(async (tx) => {
-      const outcome = await work(tx);
-      if (!outcome.ok) throw new Undo(outcome);
-      return outcome;
-    });
+    return await inTurn(() =>
+      db.transaction(async (tx) => {
+        const outcome = await work(tx);
+        if (!outcome.ok) throw new Undo(outcome);
+        return outcome;
+      }),
+    );
   } catch (error) {
     if (error instanceof Undo) return error.failure;
     throw error;

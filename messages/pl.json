@@ -1655,8 +1655,12 @@
         "note": "Notatka",
         "task": "Zadanie",
         "task_done": "Zadanie zrobione",
-        "stage": "Zmiana etapu"
-      }
+        "stage": "Zmiana etapu",
+        "value": "Zmiana wartości",
+        "owner": "Zmiana opiekuna"
+      },
+      "value": "Wartość: {value}",
+      "owner": "Opiekun: {name}"
     },
     "errors": {
       "generic": "Nie udało się zapisać.",
@@ -1826,7 +1830,7 @@
       "scopeHelp": {
         "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili, streszczenia odpowiedzi od AI, nazwy list oraz nazwiska członków zespołu. Bez tej zgody są pomijane; nazwy kampanii i produktów widać zawsze.",
         "replies:read": "Pełny tekst tego, co ludzie odpisali. Wymaga też danych osobowych.",
-        "write": "Dodawanie i uzupełnianie kontaktów, etap, wartość i opiekun leada, notatki, zadania oraz blokowanie adresów. Nigdy wysyłka, listy, kampanie ani usuwanie."
+        "write": "Dodawanie i uzupełnianie kontaktów, etap, wartość i opiekun leada, notatki, nowe zadania oraz blokowanie adresów. Klucz dowie się też, czy podany adres jest już zapisany albo zablokowany. Nigdy wysyłka, listy, kampanie ani usuwanie."
       },
       "name": "Nazwa",
       "nameHelp": "Gdzie klucz będzie używany, na przykład „Raport tygodniowy”. Historia kontaktu pokazuje ją przy zmianach.",

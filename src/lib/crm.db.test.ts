@@ -78,8 +78,8 @@ describe("pipeline", () => {
   it("keeps owner and value, filters the board by owner and shows the next open task", async () => {
     const id = await person();
     await setLeadStage(id, "proposal", actor);
-    expect(await setLeadDetails(id, { ownerId: other, value: 12_000 })).toEqual({ ok: true });
-    expect(await setLeadDetails(id, { ownerId: "no-such-member" })).toEqual({ ok: false, error: "not_found" });
+    expect(await setLeadDetails(id, { ownerId: other, value: 12_000 }, actor)).toEqual({ ok: true });
+    expect(await setLeadDetails(id, { ownerId: "no-such-member" }, actor)).toEqual({ ok: false, error: "not_found" });
     await addTask(id, actor, { title: "Później", dueOn: inDays(40), assigneeId: other });
     await addTask(id, actor, { title: "Najpierw", dueOn: inDays(30), assigneeId: other });
     const mine = await leadBoard(other);
@@ -148,6 +148,13 @@ describe("changes from outside the panel", () => {
     for (const kind of ["stage", "note", "task"]) expect(lead?.timeline.find((e) => e.kind === kind)).toMatchObject({ origin });
     expect(lead?.timeline.find((e) => e.kind === "stage")).toMatchObject({ actor: null });
 
+    // Value and owner leave a trace too, only when they change, and are no decision about the pipeline.
+    await setLeadDetails(id, { value: 900, ownerId: other }, zapier);
+    await setLeadDetails(id, { value: 900, ownerId: other }, actor);
+    const changes = (await leadDetails(id))?.timeline.filter((e) => e.kind === "value" || e.kind === "owner") ?? [];
+    expect(changes).toHaveLength(2);
+    expect(changes).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "value", title: "900", actor: null, origin }), expect.objectContaining({ kind: "owner", title: "Bartek CRM", origin })]));
+
     // Taken out from outside: automation may bring the lead back, unlike after a member's removal.
     await setLeadStage(id, null, zapier);
     expect(await advanceLead(id, null, "new", null)).toBe(true);
@@ -159,7 +166,7 @@ describe("changes from outside the panel", () => {
     await expect(
       db.transaction(async (tx) => {
         await setLeadStage(id, "new", zapier, undefined, tx);
-        await setLeadDetails(id, { value: 500 }, tx);
+        await setLeadDetails(id, { value: 500 }, zapier, tx);
         await addNote(id, zapier, "Cofnięta", tx);
         throw new Error("later step failed");
       }),
@@ -194,9 +201,9 @@ describe("edge cases", () => {
     const owner = await createMember(`crm-owner.${tag()}@db-test.example`, "Owner", "db-test-password-1234");
     if (!owner.ok) throw new Error("setup");
     await setLeadStage(id, "won", actor);
-    await setLeadDetails(id, { ownerId: owner.userId, value: 500 });
+    await setLeadDetails(id, { ownerId: owner.userId, value: 500 }, actor);
     await deactivateMember(actor, owner.userId);
-    expect(await setLeadDetails(id, { ownerId: owner.userId, value: 700 })).toEqual({ ok: true });
+    expect(await setLeadDetails(id, { ownerId: owner.userId, value: 700 }, actor)).toEqual({ ok: true });
     const won = (await stageTotals(owner.userId)).find((s) => s.stage === "won");
     expect(won).toEqual({ stage: "won", count: 1, value: 700 });
   });

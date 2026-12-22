@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { campaign, contact, contactNote, LEAD_STATUSES, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
+import { campaign, contact, contactNote, LEAD_STATUSES, leadChange, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
 import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
@@ -82,10 +82,10 @@ export async function advanceLead(contactId: string, from: LeadStage | null, to:
   });
 }
 
-/** Owner and value of a lead; `undefined` leaves a field as it is. */
-export async function setLeadDetails(contactId: string, details: { ownerId?: string | null; value?: number | null }, on: Executor = db): Promise<Result> {
+/** Owner and value of a lead; `undefined` leaves a field as it is. Each one that changed goes to the history. */
+export async function setLeadDetails(contactId: string, details: { ownerId?: string | null; value?: number | null }, actor: Actor | null, on: Executor = db): Promise<Result> {
   return on.transaction(async (tx) => {
-    const [current] = await tx.select({ ownerId: contact.leadOwnerId }).from(contact).where(eq(contact.id, contactId)).for("update");
+    const [current] = await tx.select({ ownerId: contact.leadOwnerId, value: contact.leadValue }).from(contact).where(eq(contact.id, contactId)).for("update");
     if (!current) return { ok: false, error: "not_found" };
     // Only a new owner must be active: a lead kept by a since-deactivated member stays editable.
     if (details.ownerId && details.ownerId !== current.ownerId && !(await isActiveMember(details.ownerId, tx))) return { ok: false, error: "not_found" };
@@ -97,6 +97,9 @@ export async function setLeadDetails(contactId: string, details: { ownerId?: str
         updatedAt: new Date(),
       })
       .where(eq(contact.id, contactId));
+    const by = { contactId, actorId: memberOf(actor), ...originOf(actor) };
+    if (details.value !== undefined && details.value !== current.value) await tx.insert(leadChange).values({ ...by, field: "value", fromValue: current.value, toValue: details.value });
+    if (details.ownerId !== undefined && details.ownerId !== current.ownerId) await tx.insert(leadChange).values({ ...by, field: "owner", fromOwnerId: current.ownerId, toOwnerId: details.ownerId });
     return { ok: true };
   });
 }
@@ -195,7 +198,8 @@ export async function dueTaskCount(memberId: string, now = new Date()) {
 export type TimelineEntry = {
   id: string;
   at: Date;
-  kind: "sent" | "answer" | "reply" | "auto_reply" | "bounce" | "note" | "task" | "task_done" | "stage";
+  kind: "sent" | "answer" | "reply" | "auto_reply" | "bounce" | "note" | "task" | "task_done" | "stage" | "value" | "owner";
+  /** For a stage, value or owner: the new one, empty when it was cleared. */
   title: string;
   detail: string | null;
   actor: string | null;
@@ -207,7 +211,8 @@ export type TimelineEntry = {
 export async function leadDetails(contactId: string) {
   const author = alias(user, "author");
   const assignee = alias(user, "assignee");
-  const [[lead], notes, tasks, sent, answers, replies, events] = await Promise.all([
+  const newOwner = alias(user, "new_owner");
+  const [[lead], notes, tasks, sent, answers, replies, events, changes] = await Promise.all([
     db
       .select({ stage: contact.leadStatus, ownerId: contact.leadOwnerId, value: contact.leadValue })
       .from(contact)
@@ -253,6 +258,14 @@ export async function leadDetails(contactId: string) {
       .where(eq(leadEvent.contactId, contactId))
       .orderBy(desc(leadEvent.createdAt))
       .limit(50),
+    db
+      .select({ id: leadChange.id, at: leadChange.createdAt, field: leadChange.field, value: leadChange.toValue, owner: newOwner.name, actor: author.name, originKind: leadChange.originKind, originName: leadChange.originName })
+      .from(leadChange)
+      .leftJoin(author, eq(author.id, leadChange.actorId))
+      .leftJoin(newOwner, eq(newOwner.id, leadChange.toOwnerId))
+      .where(eq(leadChange.contactId, contactId))
+      .orderBy(desc(leadChange.createdAt))
+      .limit(50),
   ]);
   const timeline: TimelineEntry[] = [
     ...sent.map((m) => ({ id: m.id, at: m.at, kind: "sent" as const, title: m.subject, detail: m.campaign, actor: null })),
@@ -262,6 +275,7 @@ export async function leadDetails(contactId: string) {
     ...tasks.map((t) => ({ id: t.id, at: t.at, kind: "task" as const, title: t.title, detail: t.dueOn, actor: t.assignee, origin: shownOrigin(t) })),
     ...tasks.flatMap((t) => (t.doneAt ? [{ id: `${t.id}-done`, at: t.doneAt, kind: "task_done" as const, title: t.title, detail: null, actor: t.assignee }] : [])),
     ...events.map((e) => ({ id: e.id, at: e.at, kind: "stage" as const, title: e.to ?? "", detail: e.from, actor: e.actor, origin: shownOrigin(e) })),
+    ...changes.map((c) => ({ id: c.id, at: c.at, kind: c.field, title: c.field === "value" ? String(c.value ?? "") : (c.owner ?? ""), detail: null, actor: c.actor, origin: shownOrigin(c) })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 100);

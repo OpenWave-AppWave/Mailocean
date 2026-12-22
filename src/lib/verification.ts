@@ -88,7 +88,8 @@ export async function verifyPending(verifier?: Verifier | null, signal?: AbortSi
         eq(contact.emailStatus, "valid"),
         sql`not ${blockedSql}`,
         due,
-        sql`("contact"."created_at" > now() - make_interval(days => ${NEW_CONTACT_DAYS}) or exists (select 1 from campaign_contact cc join campaign c on c.id = cc.campaign_id where cc.contact_id = "contact"."id" and cc.status = 'active' and cc.next_step = 0 and c.status = 'active'))`,
+        // Contacts added from outside cost a check only once a member put them in a campaign.
+        sql`(("contact"."created_by_id" is not null and "contact"."created_at" > now() - make_interval(days => ${NEW_CONTACT_DAYS})) or exists (select 1 from campaign_contact cc join campaign c on c.id = cc.campaign_id where cc.contact_id = "contact"."id" and cc.status = 'active' and cc.next_step = 0 and c.status = 'active'))`,
       ),
     )
     .orderBy(sql`"contact"."created_at" desc`)

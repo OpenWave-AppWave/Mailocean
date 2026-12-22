@@ -37,11 +37,11 @@ const details = z.object({
 });
 
 export async function setLeadDetailsAction(contactId: string, input: z.input<typeof details>) {
-  await requireMember();
+  const { user } = await requireMember();
   const parsed = details.safeParse(input);
   if (!id.safeParse(contactId).success) return notFound;
   if (!parsed.success) return { ok: false, error: "invalid_value" } as const;
-  const result = await setLeadDetails(contactId, { ownerId: parsed.data.ownerId || null, value: parsed.data.value === "" ? null : parsed.data.value });
+  const result = await setLeadDetails(contactId, { ownerId: parsed.data.ownerId || null, value: parsed.data.value === "" ? null : parsed.data.value }, user.id);
   refresh();
   return result;
 }
