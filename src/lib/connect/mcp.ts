@@ -4,7 +4,7 @@ import { activeMembers, leadDetails } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
 import { toMinor } from "@/lib/ocean/contract";
 import { createMcp, defineTool, personal, type Tool } from "@/lib/ocean/mcp";
-import { authenticateGrant, origin } from "@/lib/oauth-grants";
+import { authenticateGrant, oauthPossible, origin } from "@/lib/oauth-grants";
 import { pii, safe, type Subject } from "@/lib/ocean/pii";
 import type { Principal } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
@@ -218,7 +218,7 @@ export const mcp = createMcp({
   instructions: "MailOcean sends cold email campaigns and keeps the replies and the leads that come from them: contacts, a sales pipeline, campaigns, replies and results. Nothing here can send mail or change a campaign.",
   // Database errors carry the query's values: they stop here.
   tools: [...readTools, ...proposeTools].map((tool) => ({ ...tool, run: (context: { principal: Principal }) => answers.run(context.principal.id, () => withoutQueryValues((tool.run as (c: unknown) => Promise<unknown>)(context))), ...(tool.kind === "propose" && { subject: (context: Parameters<typeof tool.subject>[0]) => withoutQueryValues(tool.subject(context)) }) }) as unknown as Tool),
-  oauth: { metadataUrl: `${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`, origins: ["https://claude.ai", "https://claude.com", "https://chatgpt.com"] },
+  oauth: oauthPossible() ? { metadataUrl: `${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`, origins: ["https://claude.ai", "https://claude.com", "https://chatgpt.com"] } : undefined,
   authenticate: (request) => withoutQueryValues((async () => (await authenticateKey(request)) ?? (await authenticateGrant(request)))()),
   limit: ({ id }) => {
     if (!allow(`mcp:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`mcp:${id}`) };

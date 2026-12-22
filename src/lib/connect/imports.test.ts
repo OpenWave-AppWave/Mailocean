@@ -9,7 +9,7 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/net-guard": ["resolvePublicHost"],
   "@/lib/team": ["actorIsActive", "isUniqueViolation"],
   // The assistants members signed in: only whose token it is, never ending or making one.
-  "@/lib/oauth-grants": ["authenticateGrant", "origin"],
+  "@/lib/oauth-grants": ["authenticateGrant", "oauthPossible", "origin"],
   "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],
   "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
