@@ -3,7 +3,7 @@ import { oceanInbox } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { fingerprint } from "@/lib/ocean/signature";
 import { derivedKeys } from "@/lib/secrets";
-import { inTurn } from "./turns";
+import { answers } from "./turns";
 
 export type Failure = { ok: false; status: 400 | 404 | 409 | 422; code: string; message: string };
 export type Outcome<T> = { ok: true; value: T; status?: 200 | 201 } | Failure;
@@ -14,10 +14,10 @@ class Undo extends Error {
   }
 }
 
-/** Runs `work` in one transaction and undoes all of it when it ends in a failure. */
-export async function atomically<T>(work: (tx: Tx) => Promise<Outcome<T>>): Promise<Outcome<T>> {
+/** Runs `work` for a caller in one transaction and undoes all of it when it ends in a failure. */
+export async function atomically<T>(source: string, work: (tx: Tx) => Promise<Outcome<T>>): Promise<Outcome<T>> {
   try {
-    return await inTurn(() =>
+    return await answers.run(source, () =>
       db.transaction(async (tx) => {
         const outcome = await work(tx);
         if (!outcome.ok) throw new Undo(outcome);
@@ -40,7 +40,7 @@ export async function once<T>(source: string, id: string, type: string, request:
   // Under every key, the current one first: a retry after ENCRYPTION_KEYS were rotated is still a retry.
   const prints = derivedKeys("ocean_inbox").map((key) => ({ eventId: fingerprint(key, [source, id]), requestHash: fingerprint(key, [type, request]) }));
   const [{ eventId, requestHash }, ...older] = prints;
-  return atomically<T>(async (tx) => {
+  return atomically<T>(source, async (tx) => {
     const own = and(eq(oceanInbox.sourceId, source), eq(oceanInbox.eventId, eventId));
     // A copy sent at the same moment waits here until the first one is done.
     const [fresh] = await tx.insert(oceanInbox).values({ sourceId: source, eventId, type, requestHash, status: 0 }).onConflictDoNothing().returning({ eventId: oceanInbox.eventId });

@@ -5,6 +5,7 @@ import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { checkDomains } from "@/lib/email-check";
+import { cityOf, targetsOf } from "@/lib/enrichment";
 import { startOfDay } from "@/lib/time";
 import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import { isUniqueViolation, type Result } from "@/lib/team";
@@ -466,7 +467,13 @@ export async function addOrFillContact(actor: Actor, input: ContactFields, maila
       if (!saved) return { ok: false, error: "changed" };
     }
     const fields = Object.fromEntries(FILLED.filter((f) => input[f] && !saved[f]).map((f) => [f, input[f]]));
-    const custom = Object.entries(input.custom ?? {}).filter(([key]) => !Object.hasOwn(saved.customFields, key));
+    // A city or LinkedIn address the contact has under another name also counts as filled: paid lookups go by it.
+    const [had, city] = [targetsOf(saved), cityOf(saved.customFields)];
+    const custom = Object.entries(input.custom ?? {}).filter(([key, value]) => {
+      const alone = { [key]: value };
+      const adds = targetsOf({ ...saved, customFields: alone });
+      return !Object.hasOwn(saved.customFields, key) && !(city && cityOf(alone)) && !(had.linkedinPerson && adds.linkedinPerson) && !(had.linkedinCompany && adds.linkedinCompany);
+    });
     if (custom.length && Object.keys(saved.customFields).length + custom.length > MAX_CUSTOM_FIELDS) return { ok: false, error: "too_many_fields" };
     if (custom.some(([key]) => key === "timezone")) return { ok: false, error: "time_zone_set_by_members" };
     if (Object.keys(fields).length || custom.length) {

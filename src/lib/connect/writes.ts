@@ -8,6 +8,7 @@ import { checkDomains } from "@/lib/email-check";
 import type { Origin } from "@/lib/origin";
 import { defineRoute, type Principal } from "@/lib/ocean/rest";
 import { atomically, type Failure, once } from "./inbox";
+import { lookups } from "./turns";
 
 // Changes through `/api/v1`: contacts, leads, notes, new tasks and single blocked addresses, through the functions the panel
 // uses. No lists on purpose: every minute the lists of running campaigns are enrolled, and a draft's lists get mail once it
@@ -65,7 +66,7 @@ export const writeRoutes = [
       const { customFields, ...fields } = body;
       const domain = fields.email.slice(fields.email.lastIndexOf("@") + 1);
       // Before the transaction: it must not wait for DNS.
-      const mailable = (await checkDomains([domain])).get(domain) !== false;
+      const mailable = (await lookups.run(principal.id, () => checkDomains([domain]))).get(domain) !== false;
       return once(principal.id, idempotencyKey as string, "contact.add", body, async (tx) => {
         const saved = await addOrFillContact(origin(principal), { ...fields, custom: customFields }, mailable, tx);
         return saved.ok ? { ok: true, status: saved.created ? 201 : 200, value: { id: saved.id, created: saved.created } } : refused(saved.error);
@@ -91,7 +92,7 @@ export const writeRoutes = [
       // The pipeline keeps whole zlotys.
       const value = typeof valueMinor === "number" ? valueMinor / 100 : valueMinor;
       if ((valueMinor === undefined) !== (currency === undefined) || (valueMinor === null) !== (currency === null) || (typeof value === "number" && (!Number.isInteger(value) || value > MAX_LEAD_VALUE))) return refused("value_invalid");
-      return atomically(async (tx) => {
+      return atomically(principal.id, async (tx) => {
         const read = () => tx.select({ stage: contact.leadStatus, updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, params.id)).for("update");
         const [current] = await read();
         if (!current) return NOT_FOUND;

@@ -183,9 +183,14 @@ describe("reading", () => {
     expect(new Set(methods)).toEqual(new Set(["get", "post", "patch"]));
   });
 
-  it("prepares a few answers at a time and still answers every one", async () => {
-    const answers = await Promise.all(Array.from({ length: 30 }, () => call(keys.pii, "/leads?limit=100")));
-    expect(answers.every((a) => a.status === 200)).toBe(true);
+  it("queues a burst, refuses the rest of it, and still answers another key", async () => {
+    const eager = await make(["read"]);
+    const burst = Array.from({ length: 60 }, () => call(eager, "/leads?limit=100"));
+    const other = await call(keys.pii, "/leads?limit=1");
+    const statuses = (await Promise.all(burst)).map((a) => a.status);
+    expect(other.status).toBe(200);
+    expect(new Set(statuses)).toEqual(new Set([200, 429]));
+    expect((await call(eager, "/leads?limit=1")).status).toBe(200);
   });
 
   it("stops a key that asks too often, not the others", async () => {
@@ -226,11 +231,12 @@ describe("writing", () => {
 
   it("fills only empty fields of a saved contact and refuses a blocked address", async () => {
     const email = fresh();
-    const made = await createContact(member, { email, firstName: "Ola", custom: { city: "Kraków" } }, valid);
+    const made = await createContact(member, { email, firstName: "Ola", custom: { miasto: "Kraków", profil: "https://linkedin.com/in/ola-n" } }, valid);
     if (!made.ok) throw new Error(made.error);
-    expect(await post("/contacts", { email: email.toUpperCase(), firstName: "Inna", company: "Acme", customFields: { city: "Łódź", size: "10" } })).toMatchObject({ status: 200, body: { id: made.id, created: false } });
+    // The city and the LinkedIn address are there under other names.
+    expect(await post("/contacts", { email: email.toUpperCase(), firstName: "Inna", company: "Acme", customFields: { city: "Łódź", linkedin: "https://linkedin.com/in/kto-inny", size: "10" } })).toMatchObject({ status: 200, body: { id: made.id, created: false } });
     const [row] = await db.select().from(contact).where(eq(contact.id, made.id));
-    expect(row).toMatchObject({ firstName: "Ola", company: "Acme", customFields: { city: "Kraków", size: "10" }, createdById: member, originKind: null });
+    expect(row).toMatchObject({ firstName: "Ola", company: "Acme", customFields: { miasto: "Kraków", profil: "https://linkedin.com/in/ola-n", size: "10" }, createdById: member, originKind: null });
     // Nothing new: the version stays, so a daily repeat does not look like a change.
     await post("/contacts", { email, company: "Other" });
     const [same] = await db.select({ at: contact.updatedAt }).from(contact).where(eq(contact.id, made.id));

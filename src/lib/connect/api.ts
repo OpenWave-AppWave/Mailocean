@@ -9,7 +9,7 @@ import { campaignStats } from "@/lib/sending";
 import { campaignTable, statsRange } from "@/lib/stats";
 import { authenticateKey } from "./keys";
 import { campaignExists, campaignsAfter, contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
-import { inTurn, tooBusy } from "./turns";
+import { answers, lookups } from "./turns";
 import { writeRoutes } from "./writes";
 
 // `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps sending, campaign
@@ -284,8 +284,11 @@ export const api = createApi({
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
   // Writes take their turn themselves, after waiting for DNS.
-  routes: [...routes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => inTurn(() => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
+  routes: [...routes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
-  limit: ({ id }) => (tooBusy() ? { ok: false, retryAfterS: 5 } : allow(`api:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`api:${id}`) }),
+  limit: ({ id }) => {
+    if (!allow(`api:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`api:${id}`) };
+    return answers.full(id) || lookups.full(id) ? { ok: false, retryAfterS: 5 } : { ok: true };
+  },
   onError: (route, error) => console.error(`api: ${route} failed (${error instanceof Error ? error.name : "unknown"})`),
 });
