@@ -457,7 +457,8 @@ const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"]
  */
 export async function addOrFillContact(actor: Actor, input: ContactFields, mailable: boolean, on: Executor = db): Promise<Result<{ id: string; created: boolean }>> {
   return on.transaction(async (tx) => {
-    const find = () => tx.select().from(contact).where(eq(contact.email, normaliseEmail(input.email))).for("update");
+    // Not `update`: that would hold up an enrolment of this contact, which waits for us in turn.
+    const find = () => tx.select().from(contact).where(eq(contact.email, normaliseEmail(input.email))).for("no key update");
     let [saved] = await find();
     if (!saved) {
       const created = await createContact(actor, input, async (domains) => new Map([...domains].map((d) => [d, mailable])), tx);

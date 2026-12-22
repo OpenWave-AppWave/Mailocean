@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
 import { getSequence } from "@/lib/campaigns";
 import { isValidEmail } from "@/lib/contact-import";
@@ -33,7 +33,7 @@ export const enrolmentBasis = (contactId: string) =>
     .orderBy(asc(campaignContact.enrolledAt));
 
 const refused = (status: Failure["status"], code: string, message: string): Failure => ({ ok: false, status, code, message });
-const clean = (value: string | null, max = 200) => cut(value?.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim() ?? "", max) || undefined;
+const clean = (value: string | null, max = 200) => cut(value?.replace(/[\p{Cf}\p{Co}]/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim() ?? "", max) || undefined;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** Looks up what must not be waited for in a transaction, and gives back the change itself. */
@@ -42,10 +42,13 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
   const email = data.person.email.trim().toLowerCase();
   const valid = isValidEmail(email);
   const domain = email.slice(email.lastIndexOf("@") + 1);
-  const [mailable, sequence] = await Promise.all([valid ? lookups.run(connection.id, () => checkDomains([domain])).then((found) => found.get(domain) !== false) : false, UUID.test(data.campaignId) ? getSequence(data.campaignId) : []]);
-  const line = aiLineUsage(sequence.flatMap((step) => step.variants.flatMap((v) => [v.subject, v.body])));
+  const mailable = valid && connection.settings.acceptPeople === true && (await lookups.run(connection.id, () => checkDomains([domain]))).get(domain) !== false;
+  const confirmedAt = new Date(data.basis.confirmedAt);
+  const [name, address] = [clean(actor?.name ?? null), clean(actor?.email ?? null, 320)];
 
   return async (tx) => {
+    // Only a lead: a "deal" here would count as one in Hydrophone and lock the contact.
+    if (data.ref.type !== "lead" || confirmedAt.getUTCFullYear() < 2000 || confirmedAt.getTime() > Date.now() + 86_400_000) return refused(422, "invalid", "The event does not fit the contract");
     // Held until the end, so that neither the switch nor the campaign changes under the enrolment.
     const [open] = await tx.select({ settings: appConnection.settings }).from(appConnection).where(and(eq(appConnection.id, connection.id), eq(appConnection.state, "active"))).for("share");
     if (open?.settings.acceptPeople !== true) return refused(409, "enroll_disabled", "MailOcean does not accept people from this connection");
@@ -53,11 +56,10 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     if (!target) return refused(404, "campaign_missing", "No such campaign");
     // The member saw another state: a campaign started since then would write to people nobody meant to write to now.
     if (target.state !== data.expectedState) return refused(409, "campaign_state_changed", "The campaign's state changed");
+    const line = aiLineUsage((await getSequence(target.id, tx)).flatMap((step) => step.variants.flatMap((v) => [v.subject, v.body])));
     if (line === "required") return refused(422, "needs_ai_line", "This campaign needs an AI line for each person");
     if (!valid || !mailable) return refused(422, "invalid_email", "This address takes no mail");
     if ((await blockedAddresses([email], tx)).size) return refused(409, "suppressed", "This address is on the blocklist");
-    const [known] = await tx.select({ erasedAt: externalRef.erasedAt }).from(externalRef).where(and(eq(externalRef.connectionId, connection.id), eq(externalRef.remoteType, data.ref.type), eq(externalRef.remoteId, data.ref.id)));
-    if (known?.erasedAt) return refused(409, "erased_here", "This person was erased here");
 
     const by: Origin = { kind: "connection", id: connection.id, name: "ADTsunami" };
     const [firstName, ...rest] = (clean(data.person.name) ?? "").split(" ");
@@ -70,14 +72,19 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     if (person.emailStatus !== "valid") return refused(422, "invalid_email", "This address takes no mail");
     if (person.inTalks) return refused(409, "suppressed", "Sales is already talking to this person");
 
-    const [joined] = await tx
-      .insert(campaignContact)
-      .values({ campaignId: target.id, contactId: saved.id, originKind: by.kind, originId: by.id, originName: by.name, basisConfirmedBy: actor && `${actor.name} <${actor.email}>`, basisConfirmedAt: new Date(data.basis.confirmedAt) })
-      .onConflictDoNothing()
-      .returning({ id: campaignContact.id });
+    const basis = { originKind: by.kind, originId: by.id, originName: by.name, basisConfirmedBy: name && address ? `${name} <${address}>` : null, basisConfirmedAt: confirmedAt };
+    const [joined] = await tx.insert(campaignContact).values({ campaignId: target.id, contactId: saved.id, ...basis }).onConflictDoNothing().returning({ id: campaignContact.id });
+    // A list had put the person there already: the basis is kept all the same.
+    if (!joined) await tx.update(campaignContact).set(basis).where(and(eq(campaignContact.campaignId, target.id), eq(campaignContact.contactId, saved.id), isNull(campaignContact.basisConfirmedAt)));
     // Settled without a line, so that nobody pays for one: the template's own text is used (R11).
     if (joined && line === "fallback") await tx.insert(personalization).values({ campaignId: target.id, contactId: saved.id, status: "failed", error: "not_generated" }).onConflictDoNothing();
-    await tx.insert(externalRef).values({ connectionId: connection.id, remoteType: data.ref.type, remoteId: data.ref.id, localType: "contact", localId: saved.id }).onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: { localId: saved.id } });
+    // Erased here while this waited: `once` then takes everything above back.
+    const [linked] = await tx
+      .insert(externalRef)
+      .values({ connectionId: connection.id, remoteType: "lead", remoteId: data.ref.id, localType: "contact", localId: saved.id })
+      .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: { localId: saved.id }, setWhere: isNull(externalRef.erasedAt) })
+      .returning({ localId: externalRef.localId });
+    if (!linked) return refused(409, "erased_here", "This person was erased here");
     const url = new URL(`/contacts/${saved.id}`, process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href;
     return { ok: true, value: { contact: { id: saved.id, url }, outcome: joined ? "enrolled" : "already_enrolled", campaignState: target.state } };
   };

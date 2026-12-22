@@ -1,13 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
-import { audienceSize, createCampaign, getCampaign, saveSequence } from "@/lib/campaigns";
+import { appConnection, campaign, campaignContact, contact, contactList, contactListMember, externalRef, personalization } from "@/db/schema";
+import { audienceSize, createCampaign, getCampaign, getReadiness, listCampaigns, saveSequence } from "@/lib/campaigns";
 import { addSuppressions, createContact, deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { buildEvent, CONNECTION_HEADER, type EventData } from "@/lib/ocean/contract";
 import { newSecret, signedHeaders } from "@/lib/ocean/signature";
 import { encryptSecret } from "@/lib/secrets";
+import { personalizeTick, requestLines } from "@/lib/personalization";
 import { createMember } from "@/lib/team";
 
 vi.mock("@/lib/email-check", async (original) => ({ ...(await original<object>()), checkDomains: async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, !d.startsWith("nomail")])) }));
@@ -76,8 +77,10 @@ describe("a person from ADTsunami", () => {
     expect(person).toMatchObject({ firstName: "Łucja", lastName: "Maria Wrońska", company: "Ogrody", emailStatus: "valid", createdById: null, originKind: "connection", originName: "ADTsunami" });
     expect(await enrolments(person.id)).toMatchObject([{ campaignId, status: "active", originName: "ADTsunami" }]);
     expect(await enrolmentBasis(person.id)).toMatchObject([{ app: "ADTsunami", by: "Ada Reklama <ada@agencja.example>", at: new Date("2026-12-20T10:00:00.000Z") }]);
-    // On no list: no other campaign can pick the person up.
-    expect(await audienceSize(campaignId)).toBe(0);
+    // On no list: this campaign counts the person, no other can pick them up.
+    expect(await audienceSize(campaignId)).toBe(1);
+    expect((await listCampaigns()).find((c) => c.id === campaignId)?.audience).toBe(1);
+    expect(await db.select().from(contactListMember).where(eq(contactListMember.contactId, person.id))).toEqual([]);
     expect((await enroll({ ref }, { email })).result.outcome).toBe("already_enrolled");
     expect((await db.select().from(campaign).where(eq(campaign.id, campaignId)))[0].status).toBe("draft");
   });
@@ -87,6 +90,21 @@ describe("a person from ADTsunami", () => {
     const both = await Promise.all([enroll({}, { email }, { eventId }), enroll({}, { email }, { eventId })]);
     expect(both.map((r) => r.status).sort()).toEqual(["applied", "duplicate"]);
     expect(await enrolments((await byEmail(email)).id)).toHaveLength(1);
+  });
+
+  it("can be all a campaign has: it is ready for a member to start", async () => {
+    await enroll();
+    expect((await getReadiness(campaignId))?.items).toContainEqual(expect.objectContaining({ key: "audience", ok: true }));
+  });
+
+  it("on a list of the campaign keeps the basis too", async () => {
+    const email = address();
+    const [list] = await db.insert(contactList).values({ name: `L ${randomUUID()}`, createdById: member }).returning({ id: contactList.id });
+    const saved = await createContact(member, { email, listIds: [list.id] }, async (d) => new Map([...d].map((x) => [x, true])));
+    if (!saved.ok) throw new Error(saved.error);
+    await db.insert(campaignContact).values({ campaignId, contactId: saved.id });
+    expect((await enroll({}, { email })).result.outcome).toBe("already_enrolled");
+    expect(await enrolmentBasis(saved.id)).toMatchObject([{ app: "ADTsunami", by: "Ada Reklama <ada@agencja.example>" }]);
   });
 
   it("we know already keeps what members wrote, also in the middle of another sequence", async () => {
@@ -142,6 +160,22 @@ describe("is refused", () => {
     expect(await code({ ref }, { email })).toBe("erased_here");
   });
 
+  it("when it is no lead or its date makes no sense, and an erased person stays erased while both happen at once", async () => {
+    expect(await code({ ref: { type: "deal", id: "x" } })).toBe("invalid");
+    expect(await code({ basis: { confirmed: true, confirmedAt: "0000-01-01T00:00:00Z" } })).toBe("invalid");
+    const [ref, email] = [{ type: "lead" as const, id: randomUUID() }, address()];
+    await enroll({ ref }, { email });
+    const person = await byEmail(email);
+    let answer: ReturnType<typeof code> | undefined;
+    await db.transaction(async (tx) => {
+      await deleteContacts(member, [person.id], false, tx);
+      answer = code({ ref }, { email });
+      await new Promise((done) => setTimeout(done, 300));
+    });
+    expect(await answer).toBe("erased_here");
+    expect(await byEmail(email)).toBeUndefined();
+  });
+
   it("when the template cannot do without an AI line; with other text it goes without paying for one", async () => {
     campaignId = await newCampaign("{{aiLine}} Pozdrawiam");
     expect(await code()).toBe("needs_ai_line");
@@ -149,6 +183,11 @@ describe("is refused", () => {
     const email = address();
     expect((await enroll({}, { email })).result?.outcome).toBe("enrolled");
     expect(await db.select().from(personalization).where(and(eq(personalization.campaignId, campaignId), eq(personalization.contactId, (await byEmail(email)).id)))).toMatchObject([{ status: "failed", error: "not_generated", line: null }]);
+    // A member may still ask for one, and the person is not dropped for being on no list.
+    const id = (await byEmail(email)).id;
+    expect(await requestLines(campaignId, { contactId: id })).toEqual({ ok: true, queued: 1 });
+    await personalizeTick({ write: async () => ({ ok: true, line: "Widziałam Państwa ogrody." }) } as never).catch(() => {});
+    expect(await db.select().from(personalization).where(eq(personalization.contactId, id))).toHaveLength(1);
   });
 });
 
