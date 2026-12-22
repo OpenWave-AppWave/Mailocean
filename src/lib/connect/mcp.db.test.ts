@@ -203,7 +203,7 @@ describe("tools", () => {
     const email = (await decodeTokens(value.email)).text;
     const name = (await decodeTokens(value.name)).text;
     for (const args of [{ email: value.email }, { name: value.name }, { phone: value.phone }, { email: email.toUpperCase() }, { phone: phone.replace("+", "00") }, { phone: phone.slice(4) }, { name: ` ${name.toLowerCase().replace(" ", "  ")} ` }]) expect([args, await found(args)]).toEqual([args, expect.arrayContaining([id])]);
-    for (const args of [{ email: email.slice(0, 8) }, { email: "%" }, { name: "Łucja" }, { name: " " }, { phone: digits }, { phone: "x" }]) expect([args, await found(args)]).toEqual([args, []]);
+    for (const args of [{ email: email.slice(0, 8) }, { email: "%" }, { name: name.split(" ")[1] }, { name: " " }, { phone: digits }, { phone: "x" }]) expect([args, await found(args)]).toEqual([args, []]);
     expect((await call("find_contacts", { cursor: value.email })).value).toEqual({ error: { code: "invalid_input", fields: ["cursor"] } });
   });
 
