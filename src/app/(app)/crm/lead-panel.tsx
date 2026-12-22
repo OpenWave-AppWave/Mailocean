@@ -179,7 +179,7 @@ export function LeadPanel(props: {
               at: n.at.toISOString(),
               time: format.dateTime(n.at, { dateStyle: "medium", timeStyle: "short" }),
               marker: "note" as const,
-              title: n.author ?? (n.origin ? tOrigin(n.origin.kind, { name: n.origin.name }) : "—"),
+              title: [n.author, n.origin && tOrigin(n.origin.kind, { name: n.origin.name })].filter(Boolean).join(", ") || "—",
               comment: n.body,
             }))}
           />

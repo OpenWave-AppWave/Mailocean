@@ -12,6 +12,7 @@ import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
 import { purgeInbox } from "@/lib/connect/inbox";
+import { purgeProposals } from "@/lib/decisions";
 import { beat, beating, withTimeout } from "@/worker/job";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -112,6 +113,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     expireInSeconds: 3600,
     run: async () => {
       await withoutQueryValues(purgeInbox());
+      await withoutQueryValues(purgeProposals());
       return `deleted ${await withoutQueryValues(purgeEnrichment())} source records, ${await withoutQueryValues(purgeMapsSearches())} map searches`;
     },
   },

@@ -1,0 +1,116 @@
+import { and, asc, count, eq, gt, lt, ne } from "drizzle-orm";
+import { contact, type LEAD_STATUSES, oceanProposal } from "@/db/schema";
+import { type ProposalInput, PROPOSALS, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
+import { peopleByIds } from "@/lib/connect/reads";
+import { tokens } from "@/lib/connect/tokens";
+import { activeMembers, addNote, addTask, setLeadDetails, setLeadStage } from "@/lib/crm";
+import { db } from "@/lib/db";
+import { unmask, unmaskFor } from "@/lib/ocean/pii";
+import type { Origin } from "@/lib/origin";
+import type { Result } from "@/lib/team";
+
+// Do potwierdzenia: what AI assistants proposed, for a signed-in member to approve or reject. Only the panel uses this.
+
+type Row = typeof oceanProposal.$inferSelect;
+type Wish = { [K in ProposalKind]: { kind: K; input: ProposalInput[K] } }[ProposalKind];
+const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()));
+
+/** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */
+async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<Wish | null> {
+  const plain = await unmask(row.params, tokens.store);
+  if (!plain.ok) return null;
+  const subjects = await proposalSubjects(row.subjectId, plain.value as Record<string, unknown>);
+  const fits = subjects && (await unmaskFor(row.params, subjects, tokens.store));
+  if (!fits?.ok) return null;
+  const input = PROPOSALS[row.kind].safeParse(fits.value);
+  return input.success && input.data.contactId === row.subjectId ? ({ kind: row.kind, input: input.data } as Wish) : null;
+}
+
+export type Decision = {
+  id: string;
+  from: string;
+  at: Date;
+  expiresAt: Date;
+  contact: { id: string; name: string; stage: (typeof LEAD_STATUSES)[number] | null; value: number | null; owner: string | null };
+  /** The contact as shown here; an approval against another one is refused. */
+  version: string;
+  changed: boolean;
+  /** Null: can only be rejected. */
+  wish: Wish | null;
+};
+
+const PAGE = 25;
+/** The oldest proposals that wait, and how many there are. */
+export async function listDecisions(): Promise<{ items: Decision[]; total: number; members: Map<string, string> }> {
+  const [rows, [{ total }], members] = await Promise.all([
+    db.select().from(oceanProposal).where(waiting()).orderBy(asc(oceanProposal.createdAt), asc(oceanProposal.id)).limit(PAGE),
+    db.select({ total: count() }).from(oceanProposal).where(waiting()),
+    activeMembers(),
+  ]);
+  const people = await peopleByIds([...new Set(rows.map((r) => r.subjectId))]);
+  const items: Decision[] = [];
+  for (const row of rows) {
+    const p = people.get(row.subjectId);
+    if (!p) continue;
+    const version = p.updatedAt.toISOString();
+    items.push({
+      id: row.id,
+      from: row.sourceName,
+      at: row.createdAt,
+      expiresAt: row.expiresAt,
+      contact: { id: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email, stage: p.stage, value: p.value, owner: p.ownerName },
+      version,
+      changed: row.kind === "lead" && row.subjectVersion !== version,
+      wish: await wishOf(row),
+    });
+  }
+  return { items, total, members: new Map(members.map((m) => [m.id, m.name])) };
+}
+
+export async function decisionCount(): Promise<number> {
+  const [{ n }] = await db.select({ n: count() }).from(oceanProposal).where(waiting());
+  return n;
+}
+
+/** Does what was proposed, as the member's own change. `version` is the contact the member was looking at. */
+export async function approveProposal(memberId: string, id: string, version: string): Promise<Result> {
+  const [row] = await db.select().from(oceanProposal).where(and(eq(oceanProposal.id, id), waiting()));
+  if (!row) return { ok: false, error: "already_decided" };
+  const wish = await wishOf(row);
+  if (!wish) return { ok: false, error: "proposal_outdated" };
+  return db.transaction(async (tx) => {
+    // The contact first, like an erasure does.
+    const [person] = await tx.select({ updatedAt: contact.updatedAt, stage: contact.leadStatus }).from(contact).where(eq(contact.id, row.subjectId)).for("update");
+    const [still] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.id, id), waiting())).for("update");
+    if (!person || !still) return { ok: false, error: "already_decided" };
+    const by: Origin = { kind: row.source, id: row.sourceId, name: row.sourceName, approvedBy: memberId };
+    let done: Result = { ok: true };
+    if (wish.kind === "note") done = await addNote(row.subjectId, by, wish.input.text, tx);
+    else if (wish.kind === "task") done = await addTask(row.subjectId, by, wish.input, tx);
+    else {
+      const { stage, valueMinor, ownerId } = wish.input;
+      if (person.updatedAt.toISOString() !== version || (!person.stage && !stage)) return { ok: false, error: "proposal_changed" };
+      // First what can be refused: a member who left meanwhile.
+      if (valueMinor !== undefined || ownerId !== undefined) done = await setLeadDetails(row.subjectId, { value: valueMinor === undefined ? undefined : valueMinor / 100, ownerId }, by, tx);
+      if (done.ok && stage) done = await setLeadStage(row.subjectId, stage, by, undefined, tx);
+    }
+    if (!done.ok) return { ok: false, error: done.error === "invalid_task" ? "proposal_day_passed" : "proposal_outdated" };
+    await tx.update(oceanProposal).set({ state: "approved", decidedById: memberId, decidedAt: new Date() }).where(eq(oceanProposal.id, id));
+    return { ok: true };
+  });
+}
+
+export async function rejectProposal(memberId: string, id: string): Promise<Result> {
+  const [row] = await db
+    .update(oceanProposal)
+    .set({ state: "rejected", decidedById: memberId, decidedAt: new Date() })
+    .where(and(eq(oceanProposal.id, id), waiting()))
+    .returning({ id: oceanProposal.id });
+  return row ? { ok: true } : { ok: false, error: "already_decided" };
+}
+
+/** Daily: what nobody decided in time ends, and decided proposals are kept 90 days. */
+export async function purgeProposals() {
+  await db.update(oceanProposal).set({ state: "expired" }).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date())));
+  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date(Date.now() - 90 * 86_400_000))));
+}

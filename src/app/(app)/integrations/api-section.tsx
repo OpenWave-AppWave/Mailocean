@@ -27,8 +27,9 @@ import { useErrorText } from "@/lib/error-text";
 import { useLongTask } from "@/lib/use-long-task";
 import { createApiKeyAction, revokeApiKeyAction } from "./actions";
 
-const EXTRA = ["pii:read", "replies:read", "write"] as const;
-type Kind = "api" | "mcp";
+const EXTRA = { api: ["pii:read", "replies:read", "write"], mcp: ["write"] } as const;
+type Kind = keyof typeof EXTRA;
+type Extra = (typeof EXTRA)["api"][number];
 const DAYS = ["30", "90", "365", "never"] as const;
 
 /** API keys: the working ones with what they may do, and a form for a new one. The key itself is shown once. */
@@ -39,15 +40,15 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
   const toast = useToast();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("api");
-  const [extra, setExtra] = useState<(typeof EXTRA)[number][]>([]);
+  const [extra, setExtra] = useState<Extra[]>([]);
   const [days, setDays] = useState<string>("90");
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useLongTask();
   // A reply's text is personal data: one permission brings the other, and losing that one takes it away.
-  const toggle = (scope: (typeof EXTRA)[number], on: boolean) => {
+  const toggle = (scope: Extra, on: boolean) => {
     const pair = scope === (on ? "replies:read" : "pii:read") ? ["pii:read", "replies:read"] : [scope];
-    setExtra(EXTRA.filter((s) => (pair.includes(s) ? on : extra.includes(s))));
+    setExtra(EXTRA.api.filter((s) => (pair.includes(s) ? on : extra.includes(s))));
   };
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
 
@@ -65,7 +66,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
                   <span className="font-mono text-xs text-text-secondary">…{k.last4}</span>
                   {k.expired && <Badge variant="neutral">{t("expired")}</Badge>}
                 </div>
-                <p className="text-text-secondary">{k.scopes.map((s) => t(`scopes.${s as "read"}`)).join(" · ")}</p>
+                <p className="text-text-secondary">{k.scopes.map((s) => t(`scopes.${s === "write" && k.scopes.includes("mcp") ? "propose" : (s as "read")}`)).join(" · ")}</p>
                 <p className="text-xs text-muted-foreground">
                   {t("created", { name: k.createdBy ?? "—", date: date(k.createdAt) })}
                   {" · "}
@@ -102,7 +103,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
           start(async () => {
             setError(undefined);
             setMade(null);
-            const result = await createApiKeyAction({ name, scopes: kind === "mcp" ? ["mcp"] : ["read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) });
+            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) });
             if (!result.ok) return setError(errorText(result.error));
             setMade({ name: name.trim(), key: result.key });
             setName("");
@@ -139,14 +140,14 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
             <Checkbox checked disabled readOnly />
             {t("scopes.read")}
           </label>
-          {(kind === "api" ? EXTRA : []).map((s) => (
+          {EXTRA[kind].map((s) => (
             <div key={s} className="grid">
               <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
                 <Checkbox checked={extra.includes(s)} aria-describedby={`api-scope-${s}`} onChange={(e) => toggle(s, e.target.checked)} />
-                {t(`scopes.${s}`)}
+                {t(`scopes.${kind === "mcp" ? "propose" : s}`)}
               </label>
               <p id={`api-scope-${s}`} className="pl-6 text-xs text-muted-foreground">
-                {t(`scopeHelp.${s}`)}
+                {t(`scopeHelp.${kind === "mcp" ? "propose" : s}`)}
               </p>
             </div>
           ))}

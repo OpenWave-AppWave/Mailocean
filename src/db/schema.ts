@@ -920,6 +920,38 @@ export const piiToken = pgTable(
   (table) => [uniqueIndex("pii_token_value_idx").on(table.kind, table.valueHmac), index("pii_token_hmac_idx").on(table.valueHmac)],
 );
 
+export const PROPOSAL_KINDS = ["note", "task", "lead"] as const;
+/**
+ * A change an AI assistant asked for: nothing happens until a member approves it (Do potwierdzenia). `params` keeps the
+ * text with its tokens, never the values; the page and the approval put them back. `subject_version` is the contact's
+ * `updated_at` the proposal was made against.
+ */
+export const oceanProposal = pgTable(
+  "ocean_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source", { enum: ["mcp", "connection"] }).notNull(),
+    sourceId: text("source_id").notNull(),
+    sourceName: text("source_name").notNull(),
+    kind: text("kind", { enum: PROPOSAL_KINDS }).notNull(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    subjectVersion: text("subject_version"),
+    params: jsonb("params").$type<Record<string, unknown>>().notNull(),
+    state: text("state", { enum: ["pending", "approved", "rejected", "expired"] }).notNull().default("pending"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    decidedById: text("decided_by_id").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at"),
+    errorCode: text("error_code"),
+  },
+  (table) => [
+    index("ocean_proposal_pending_idx").on(table.createdAt).where(sql`${table.state} = 'pending'`),
+    index("ocean_proposal_subject_idx").on(table.subjectId),
+    check("ocean_proposal_state_check", sql`${table.state} in ('pending', 'approved', 'rejected', 'expired')`),
+  ],
+);
+
 /** Whose data a token stands for (a contact's id): erasing the contact deletes its tokens. */
 export const piiTokenRef = pgTable(
   "pii_token_ref",

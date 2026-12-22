@@ -54,7 +54,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **API**: other tools read contacts, leads, campaigns, results and replies with a key, and can add contacts and work on leads. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.
-- **AI assistants (MCP)**: Claude and others can read the same things, with tokens in place of personal data.
+- **AI assistants (MCP)**: Claude and others can read the same things, with tokens in place of personal data. Changes they can only propose: a member approves each one under **To approve**.
 - **Team**
   - No public sign-up: members join through invite links.
   - Password reset by email.
@@ -209,6 +209,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 - Names, emails, phones, addresses, websites, own fields and the names of members and mailboxes reach the assistant as tokens like `[OSOBA_7F3K2Q]`. A member turns them back under **Decode tokens**. Deleting a contact deletes its tokens.
 - A name of someone the app does not know, written into a note, a subject or a reply, may get through.
+- With the permission **Propose changes** an assistant can ask for a note, a task or a change of a lead. Nothing happens until a member approves it under **To approve**; a proposal nobody decides ends after 14 days.
 - Never give an API key to an assistant: with it, the assistant can see real data.
 
 ## Security

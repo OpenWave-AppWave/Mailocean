@@ -82,7 +82,9 @@
       "from": "from {count, plural, =0 {no working mailboxes} one {# mailbox} other {# mailboxes}}",
       "summary": "Today {sent} / {limit} from {count, plural, =0 {no working mailboxes} one {# mailbox} other {# mailboxes}}",
       "issues": "{count, plural, one {# mailbox paused or failing} other {# mailboxes paused or failing}}"
-    }
+    },
+    "decisions": "To approve",
+    "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}"
   },
   "palette": {
     "open": "Search…",
@@ -1827,12 +1829,14 @@
         "pii:read": "Personal data",
         "replies:read": "Text of replies",
         "write": "Change contacts and leads",
-        "mcp": "AI assistant (MCP)"
+        "mcp": "AI assistant (MCP)",
+        "propose": "Propose changes"
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
         "replies:read": "The full text of what people wrote back. Needs personal data too.",
-        "write": "Add and complete contacts, a lead's stage, value and owner, notes, new tasks, and block addresses. The key also learns whether an address it sends is already saved or blocked. Never sending, lists, campaigns or deleting."
+        "write": "Add and complete contacts, a lead's stage, value and owner, notes, new tasks, and block addresses. The key also learns whether an address it sends is already saved or blocked. Never sending, lists, campaigns or deleting.",
+        "propose": "Notes, tasks and the stage, value and owner of a lead. Nothing changes until someone from the team approves it under “To approve”."
       },
       "name": "Name",
       "nameHelp": "Where the key will be used, for example “Weekly report”. A contact's history shows it next to changes.",
@@ -1861,7 +1865,7 @@
       },
       "mcp": {
         "title": "AI assistants (MCP)",
-        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It changes and sends nothing. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
+        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
         "warning": "Hiding data in free text is not complete. The name of someone else may get through when it is written into a note, a subject, a reply or the name of a campaign or list, and so may a nickname with a part of a name. Tokens cover the data of the contact, of everyone who answered for it and of the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
         "address": "Server address",
         "command": "Command for Claude Code (put your key in)",
@@ -2325,5 +2329,43 @@
     "mute": "Mute",
     "error": "The recording could not be played. Reload the page or download the file.",
     "seekTo": "Play from {time}"
+  },
+  "decisions": {
+    "title": "To approve",
+    "intro": "Changes an AI assistant proposed. Each waits until someone from the team approves it.",
+    "empty": "Nothing waits for a decision",
+    "emptyBody": "Changes an AI assistant proposes appear here. You make a key for an assistant in Integrations.",
+    "kinds": {
+      "note": "Note",
+      "task": "Task",
+      "lead": "Lead change",
+      "gone": "Outdated proposal"
+    },
+    "from": "MCP “{name}”, {at}. Expires {until}.",
+    "note": "Text",
+    "task": "Task",
+    "dueOn": "Due",
+    "assignee": "For",
+    "stage": "Stage",
+    "value": "Value",
+    "owner": "Owner",
+    "none": "none",
+    "formerMember": "someone outside the team",
+    "change": "{before} → {after}",
+    "changed": "The contact changed since this was proposed. The current value stands next to the new one.",
+    "gone": "The data this proposal was about is gone or has changed. It can only be rejected.",
+    "more": "{count, plural, one {# more proposal waits.} other {# more proposals wait.}} They appear once these are decided.",
+    "approve": "Approve",
+    "approveNamed": "Approve: {name}",
+    "reject": "Reject",
+    "rejectNamed": "Reject: {name}",
+    "approved": "Change saved.",
+    "rejected": "Proposal rejected.",
+    "errors": {
+      "already_decided": "This proposal no longer waits: someone decided or it expired.",
+      "proposal_changed": "The contact changed meanwhile. Look at the proposal again.",
+      "proposal_outdated": "This proposal can no longer be applied. Reject it.",
+      "proposal_day_passed": "The due day of this task has passed. Reject the proposal and add the task yourself."
+    }
   }
 }

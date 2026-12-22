@@ -1,11 +1,11 @@
 import type { ORIGIN_KINDS } from "@/db/schema";
 
 /** An outside caller. The name is stored with the change, so the history still reads after a key is removed. */
-export type Origin = { kind: (typeof ORIGIN_KINDS)[number]; id: string; name: string };
-/** Who makes a change: a member (their id) or an outside caller. An outside change never names a member as its author. */
+export type Origin = { kind: (typeof ORIGIN_KINDS)[number]; id: string; name: string; /** The member who approved what it proposed: the change is theirs, and the origin says whose idea it was. */ approvedBy?: string };
+/** Who makes a change: a member (their id) or an outside caller. An outside change names a member as its author only when one approved it. */
 export type Actor = string | Origin;
 
-export const memberOf = (actor: Actor | null) => (typeof actor === "string" ? actor : null);
+export const memberOf = (actor: Actor | null) => (typeof actor === "string" ? actor : (actor?.approvedBy ?? null));
 export const originOf = (actor: Actor | null) =>
   actor && typeof actor !== "string"
     ? { originKind: actor.kind, originId: actor.id, originName: actor.name }
