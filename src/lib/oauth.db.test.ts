@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { mcp } from "@/lib/connect/mcp";
 import { propose } from "@/lib/connect/proposals";
 import { db } from "@/lib/db";
-import { listDecisions } from "@/lib/decisions";
+import { approveProposal, listDecisions } from "@/lib/decisions";
 import { authRoute, OAUTH_ROUTES, SIGN_IN_ROUTES, wellKnown } from "@/lib/oauth";
 import { authenticateGrant, cleanUpOauth, mcpResource, origin, revokeGrant } from "@/lib/oauth-grants";
 import { createMember, deactivateMember, reactivateMember, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
@@ -426,4 +426,54 @@ it("a password reset link ends it too", async () => {
   password = `next-${randomBytes(12).toString("hex")}`;
   expect(await resetPassword(link.token, password)).toMatchObject({ ok: true });
   expect(await who(t)).toBeNull();
+});
+
+describe("at the same moment", () => {
+  /** Holds a row while both start, until each waits for a lock; then neither may fail because of the other. */
+  const together = async (row: ReturnType<typeof sql>, first: () => Promise<unknown>, second: () => Promise<unknown>) => {
+    const waiting = async (n: number) => {
+      const locked = async () => Number((await db.execute(sql`select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows[0].n);
+      for (let i = 0; i < 200 && (await locked()) < n; i++) await new Promise((done) => setTimeout(done, 25));
+      expect(await locked()).toBe(n);
+    };
+    let both: Promise<unknown>[] = [];
+    await db.transaction(async (tx) => {
+      await tx.execute(row);
+      both = [first()];
+      await waiting(1);
+      both.push(second());
+      await waiting(2);
+    });
+    return Promise.all(both);
+  };
+  const setPassword = async () => {
+    const link = await requestPasswordReset(email);
+    if (!link) throw new Error("no link");
+    password = `next-${randomBytes(12).toString("hex")}`;
+    return () => resetPassword(link.token, password);
+  };
+
+  it.each(["a reset link", "a temporary password", "a deactivation"])("%s and disconnecting the assistant both work", async (how) => {
+    const t = await connect();
+    const [grant] = await db.select().from(oauthGrant);
+    const end = how === "a reset link" ? await setPassword() : how === "a deactivation" ? () => deactivateMember(adminId, memberId) : () => setTemporaryPassword(adminId, memberId);
+    const [ended] = await together(sql`select 1 from oauth_access_token for update`, end, () => revokeGrant(adminId, grant.id));
+    expect(ended).toMatchObject({ ok: true });
+    expect(await who(t)).toBeNull();
+    if (how === "a deactivation") await reactivateMember(adminId, memberId);
+    if (how === "a temporary password") password = (ended as { password: string }).password;
+    await db.update(user).set({ mustChangePassword: false }).where(eq(user.id, memberId));
+  });
+
+  it("a reset link and approving what the assistant proposed both work", async () => {
+    const principal = await who(await connect());
+    if (!principal) throw new Error("no principal");
+    const [row] = await db.insert(contact).values({ email: `ewa.${tag}@example.com`, leadStatus: "new", createdById: memberId }).returning();
+    const made = await propose(principal, "note", { contactId: row.id, text: "Oddzwonić" });
+    if (!made.ok) throw new Error(made.code);
+    const reset = await setPassword();
+    const done = await together(sql`select 1 from ocean_proposal where id = ${made.id} for update`, () => approveProposal(memberId, made.id, row.updatedAt.toISOString()), reset);
+    expect(done).toMatchObject([{ ok: true }, { ok: true }]);
+    await db.delete(contact).where(eq(contact.id, row.id));
+  });
 });

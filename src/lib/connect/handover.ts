@@ -96,7 +96,10 @@ export const recordSend: Sender<"record.send"> = {
       if (type === "person" && erasedAt && still) await askToErase(tx, { id: row.connectionId, app: "hydrophone" }, row.subjectId, still.updatedAt);
     }
     // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
-    await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending")));
+    const waiting = and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending"));
+    // In the order of ids, as everything that ends several proposals.
+    await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(waiting).orderBy(oceanProposal.id).for("update");
+    await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(waiting);
     await stopSequences(tx, row.subjectId);
   },
 };
