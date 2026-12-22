@@ -12,6 +12,7 @@ import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
 import { purgePairing } from "@/lib/connect/connections";
+import { deliverEvents } from "@/lib/connect/deliver";
 import { purgeInbox } from "@/lib/connect/inbox";
 import { purgeProposals } from "@/lib/decisions";
 import { beat, beating, withTimeout } from "@/worker/job";
@@ -105,6 +106,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async () => {
       const checked = (await apifyConfigured()) ? await withoutQueryValues(collectMapsSearches()) : 0;
       return checked ? `checked ${checked}` : null;
+    },
+  },
+  // Events for other Ocean apps: the web sends them at once, this is for those that failed and are due again.
+  {
+    name: "ocean-outbox",
+    cron: "* * * * *",
+    expireInSeconds: 900,
+    run: async () => {
+      const sent = await withoutQueryValues(deliverEvents());
+      return sent ? `tried ${sent} events` : null;
     },
   },
   // What the sources said about contacts, and lead-finder searches, are kept 30 days.

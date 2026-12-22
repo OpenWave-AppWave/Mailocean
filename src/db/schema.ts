@@ -967,8 +967,66 @@ export const appConnection = pgTable(
     check("app_connection_secrets_check", sql`case ${table.state} when 'active' then ${table.secretOut} is not null and ${table.secretIn} is not null when 'closed' then ${table.secretOut} is null and ${table.secretIn} is null else true end`),
   ],
 );
-/** Chosen on the card of a connection. */
-export type ConnectionSettings = Record<string, never>;
+/** Chosen on the card of a connection. `target`: where a lead lands in Hydrophone unless the member says otherwise. */
+export type ConnectionSettings = { target?: { pipelineId: string; stageId: string; ownerId: string | null } };
+
+/**
+ * Events for other apps, written in the same transaction as their cause. `params` holds ids and choices only: the content
+ * is put together when it is sent, so whoever was erased meanwhile does not leave. The id is the event's, on every attempt.
+ */
+export const oceanOutbox = pgTable(
+  "ocean_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => appConnection.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+    origin: text("origin").notNull(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    occurredAt: timestamp("occurred_at").notNull(),
+    notBefore: timestamp("not_before"),
+    state: text("state", { enum: ["pending", "delivered", "rejected", "dead"] }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at").notNull(),
+    leaseUntil: timestamp("lease_until"),
+    leaseToken: uuid("lease_token"),
+    errorCode: text("error_code"),
+    result: jsonb("result"),
+    finishedAt: timestamp("finished_at"),
+  },
+  (table) => [
+    index("ocean_outbox_due_idx").on(table.nextAttemptAt).where(sql`${table.state} = 'pending'`),
+    index("ocean_outbox_subject_idx").on(table.subjectId, table.type, table.occurredAt),
+    // One hand-over of a lead at a time, also when two members click at once.
+    uniqueIndex("ocean_outbox_sending_idx").on(table.connectionId, table.subjectId).where(sql`${table.state} = 'pending' and ${table.type} = 'record.send'`),
+    check("ocean_outbox_state_check", sql`${table.state} in ('pending', 'delivered', 'rejected', 'dead')`),
+  ],
+);
+
+/** Which record of another app is which of ours. Outlives an erasure as ids alone (`erased_at`), so nothing comes back. */
+export const externalRef = pgTable(
+  "external_ref",
+  {
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => appConnection.id),
+    remoteType: text("remote_type").notNull(),
+    remoteId: text("remote_id").notNull(),
+    localType: text("local_type").notNull(),
+    localId: text("local_id").notNull(),
+    url: text("url"),
+    /** The last `record.status`. */
+    status: jsonb("status"),
+    statusAt: timestamp("status_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    erasedAt: timestamp("erased_at"),
+  },
+  (table) => [primaryKey({ columns: [table.connectionId, table.remoteType, table.remoteId] }), index("external_ref_local_idx").on(table.localType, table.localId)],
+);
 
 export const PROPOSAL_KINDS = ["note", "task", "lead"] as const;
 /**

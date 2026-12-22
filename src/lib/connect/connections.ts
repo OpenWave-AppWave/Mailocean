@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, appConnection, connectionCode, PEER_APPS, user } from "@/db/schema";
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { accountEvent, type AccountEventType, appConnection, connectionCode, type ConnectionSettings, externalRef, oceanOutbox, PEER_APPS, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { createPairingCode, hashPairingCode } from "@/lib/ocean/api-key";
 import { parseBaseUrl, type Peer, postEvent, postJson } from "@/lib/ocean/client";
-import { buildEvent, CONNECTION_HEADER, CONTRACT_VERSION, errorBody, errorReply, type EventReply, isQuery, PAIR_PATH, pairReply, pairRequest, parseEvent, REJECTIONS } from "@/lib/ocean/contract";
-import { classify } from "@/lib/ocean/delivery";
+import { buildEvent, CONNECTION_HEADER, CONTRACT_VERSION, errorBody, errorReply, type EventData, type EventReply, type EventType, isQuery, PAIR_PATH, pairReply, pairRequest, parseEvent, REJECTIONS } from "@/lib/ocean/contract";
+import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { deliveryFrom, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, type Result } from "@/lib/team";
@@ -31,7 +31,14 @@ type Row = typeof appConnection.$inferSelect;
 const audit = (on: Tx, type: AccountEventType, actorId: string | null, app: PeerApp, baseUrl?: string) => on.insert(accountEvent).values({ type, actorId, detail: baseUrl ? `${app} (${baseUrl})` : app });
 const activeWith = async (app: PeerApp, on: Tx) => (await on.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.state, "active"))))[0];
 /** Who we sign as towards this connection. */
-const peerOf = (row: Pick<Row, "id" | "baseUrl" | "secretOut">): Peer => ({ id: row.id, baseUrl: row.baseUrl, secret: decryptSecret(row.secretOut ?? "", aad(row.id, "secret_out")) });
+export const peerOf = (row: Pick<Row, "id" | "baseUrl" | "secretOut">): Peer => ({ id: row.id, baseUrl: row.baseUrl, secret: decryptSecret(row.secretOut ?? "", aad(row.id, "secret_out")) });
+
+/** The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8). */
+const takeOver = (tx: Tx, id: string, app: PeerApp, baseUrl: string) =>
+  tx
+    .update(externalRef)
+    .set({ connectionId: id })
+    .where(inArray(externalRef.connectionId, tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")))));
 
 // ---- For members
 
@@ -96,7 +103,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
     try {
       return await failed(error);
     } finally {
-      await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed");
+      await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed", {});
     }
   };
   if (reply.data.app !== app) return undo("wrong_app");
@@ -113,6 +120,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
         .where(and(eq(appConnection.id, id), eq(appConnection.state, "pending")))
         .returning({ id: appConnection.id });
       if (!row) return { ok: false, error: "pairing_failed" };
+      await takeOver(tx, id, app, baseUrl);
       // A code made here meanwhile would open another connection after this one is closed.
       await tx.delete(connectionCode).where(eq(connectionCode.app, app));
       await audit(tx, "connection_opened", memberId, app, baseUrl);
@@ -125,29 +133,47 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
 }
 
 /** Sends a question or a farewell that needs no retries; anything that must arrive goes through the outbox. */
-async function ask(peer: Peer, type: "connection.verify" | "connection.closed") {
+export async function ask<T extends EventType>(peer: Peer, type: T, data: EventData<T>): Promise<Outcome<T>> {
   const id = randomUUID();
-  const event = buildEvent({ id, type, origin: "mailocean", actor: null, occurredAt: new Date(), data: {} });
+  const event = buildEvent({ id, type, origin: "mailocean", actor: null, occurredAt: new Date(), data });
   if (!event.ok) throw new Error(`${type} does not fit the contract`);
   return classify(type, await postEvent(client, peer, id, event.body));
 }
 
 // The other app's own words are neither kept nor shown.
-const KNOWN: readonly string[] = [...REJECTIONS, "address_not_allowed", "host_not_found", "connection_failed", "tls_error", "timeout", "too_large", "redirected", "invalid_address", "bad_reply", "unauthorized", "rate_limited", "internal"];
+const KNOWN: readonly string[] = [...REJECTIONS, "wrong_app", "address_not_allowed", "host_not_found", "connection_failed", "tls_error", "timeout", "too_large", "redirected", "invalid_address", "bad_reply", "unauthorized", "rate_limited", "internal"];
 const knownCode = (code: string) => (KNOWN.includes(code) || /^http_\d{3}$/.test(code) ? code : "bad_reply");
+
+/** Notes on the card how the last exchange went, in words we know. Closes the connection when the other app did. */
+export async function noteOutcome(id: string, outcome: Outcome<EventType>): Promise<string | null> {
+  if (outcome.kind === "closed") {
+    await close(id, null);
+    return "closed_there";
+  }
+  const code = outcome.kind === "delivered" ? null : knownCode(outcome.code);
+  // A refusal is an answer too: the connection works, the event was the trouble.
+  const works = outcome.kind !== "retry";
+  await db
+    .update(appConnection)
+    .set(works ? { lastSuccessAt: new Date(), lastError: null, lastErrorAt: null } : { lastError: code, lastErrorAt: new Date() })
+    .where(and(eq(appConnection.id, id), eq(appConnection.state, "active")));
+  return code;
+}
+
+/** The open connection with an app. */
+export async function openConnection(app: PeerApp): Promise<Row | null> {
+  const [row] = await db.select().from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.state, "active")));
+  return row ?? null;
+}
 
 /** Whether the other app answers now; the card keeps the result. */
 export async function testConnection(id: string): Promise<Result> {
   const [row] = await db.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active")));
   if (!row) return { ok: false, error: "not_found" };
-  const outcome = await ask(peerOf(row), "connection.verify");
-  if (outcome.kind === "closed") {
-    await close(row.id, null);
-    return { ok: false, error: "closed_there" };
-  }
-  const right = outcome.kind === "delivered" && "app" in outcome.result && outcome.result.app === row.app;
-  const code = right ? null : outcome.kind === "delivered" ? "wrong_app" : knownCode(outcome.code);
-  await db.update(appConnection).set(code ? { lastError: code, lastErrorAt: new Date() } : { lastSuccessAt: new Date(), lastError: null, lastErrorAt: null }).where(eq(appConnection.id, id));
+  const outcome = await ask(peerOf(row), "connection.verify", {});
+  // Another app at that address answers well, but it is not the one we connected.
+  const right = outcome.kind !== "delivered" || outcome.result.app === row.app;
+  const code = await noteOutcome(id, right ? outcome : { kind: "retry", code: "wrong_app", retryAfterS: null });
   return code ? { ok: false, error: code } : { ok: true };
 }
 
@@ -157,6 +183,8 @@ async function close(id: string, actorId: string | null): Promise<{ closed: bool
     const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"))).for("update");
     if (!row) return { closed: false, peer: null };
     await tx.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null, closedAt: new Date() }).where(eq(appConnection.id, id));
+    // What still waited has nowhere to go; a new pairing does not send it either.
+    await tx.update(oceanOutbox).set({ state: "dead", errorCode: "closed", finishedAt: new Date() }).where(and(eq(oceanOutbox.connectionId, id), eq(oceanOutbox.state, "pending")));
     await audit(tx, "connection_closed", actorId, row.app, row.baseUrl);
     try {
       return { closed: true, peer: peerOf(row) };
@@ -172,8 +200,19 @@ export async function disconnect(memberId: string, id: string): Promise<Result<{
   const { closed, peer } = await close(id, memberId);
   if (!closed) return { ok: false, error: "not_found" };
   if (!peer) return { ok: true, told: false };
-  const outcome = await ask(peer, "connection.closed");
+  const outcome = await ask(peer, "connection.closed", {});
   return { ok: true, told: outcome.kind === "delivered" || outcome.kind === "closed" };
+}
+
+/** Where leads land in Hydrophone unless a member says otherwise. */
+export async function setTarget(memberId: string, id: string, target: ConnectionSettings["target"]): Promise<Result> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"), eq(appConnection.app, "hydrophone"))).for("update");
+    if (!row) return { ok: false, error: "not_found" };
+    await tx.update(appConnection).set({ settings: { ...row.settings, target } }).where(eq(appConnection.id, id));
+    await audit(tx, "connection_changed", memberId, row.app, row.baseUrl);
+    return { ok: true };
+  });
 }
 
 /** Daily: codes past their time, and connections whose pairing broke off. */
@@ -209,8 +248,8 @@ export async function handlePair(request: Request): Promise<Response> {
   if (contractVersion !== CONTRACT_VERSION) return refuse(409, "version_mismatch", "The apps speak different versions");
   const baseUrl = parseBaseUrl(input.data.baseUrl, client.testHosts);
   if (!baseUrl || baseUrl === OWN_URL) return refuse(400, "invalid_address", "The address is not one of an app");
-  const check = await ask({ id: connectionId, baseUrl, secret }, "connection.verify");
-  if (check.kind !== "delivered" || !("app" in check.result) || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
+  const check = await ask({ id: connectionId, baseUrl, secret }, "connection.verify", {});
+  if (check.kind !== "delivered" || check.result.app !== app) return refuse(409, "verify_failed", "The app did not answer at its address");
   const ours = newSecret();
   try {
     const refused = await db.transaction(async (tx) => {
@@ -232,6 +271,7 @@ export async function handlePair(request: Request): Promise<Response> {
         activatedAt: now,
         lastSuccessAt: now,
       });
+      await takeOver(tx, connectionId, code.app, baseUrl);
       await audit(tx, "connection_opened", code.memberId, code.app, baseUrl);
       return null;
     });
