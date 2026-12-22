@@ -206,7 +206,8 @@ async function timing(scope: Scope, from: Date, to: Date) {
 
 const sparkBuckets = (range: Range) => (range.weekly ? range.buckets : range.buckets.slice(-30));
 
-export async function campaignTable(scope: Scope, range: Range) {
+/** `withSparks`: also the small trend line per campaign, for the panel. */
+export async function campaignTable(scope: Scope, range: Range, withSparks = true) {
   const list = await rows<{ id: string; name: string; status: string; sent: number; contacted: number; rejected: number }>(sql`
     select c.id, c.name, c.status,
       count(*) filter (where s.status = 'sent') as sent,
@@ -225,7 +226,7 @@ export async function campaignTable(scope: Scope, range: Range) {
       count(distinct r.contact_id) filter (where r.kind = 'reply' and r.category in (${positiveList})) as positive,
       count(*) filter (where r.kind = 'bounce') as reports
     from reply r where r.campaign_id in (${ids}) and r.received_at >= ${range.from} and r.received_at < ${range.to} ${scoped(scope, "r")} group by 1`);
-  const spark = await sparks(sql`s.campaign_id`, sql`s.campaign_id in (${ids}) ${scoped(scope, "s")}`, range);
+  const spark = !withSparks ? null : await sparks(sql`s.campaign_id`, sql`s.campaign_id in (${ids}) ${scoped(scope, "s")}`, range);
   const by = new Map(back.map((r) => [r.id, r]));
   return list.map((c) => {
     const r = by.get(c.id);
@@ -238,7 +239,7 @@ export async function campaignTable(scope: Scope, range: Range) {
       replied: num(r?.replied),
       positive: num(r?.positive),
       bounced: num(c.rejected) + num(r?.reports),
-      spark: spark.get(c.id) ?? [],
+      spark: spark?.get(c.id) ?? [],
     };
   });
 }

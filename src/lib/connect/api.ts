@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { CAMPAIGN_STATUSES, EMAIL_STATUSES, LEAD_STATUSES, ORIGIN_KINDS, REPLY_CATEGORIES, STOP_REASONS, VERIFICATIONS } from "@/db/schema";
-import { campaignNames, listCampaigns } from "@/lib/campaigns";
 import { activeMembers, leadDetails } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
 import { toMinor } from "@/lib/ocean/contract";
@@ -9,7 +8,7 @@ import { allow, secondsLeft } from "@/lib/rate-limit";
 import { campaignStats } from "@/lib/sending";
 import { campaignTable, statsRange } from "@/lib/stats";
 import { authenticateKey } from "./keys";
-import { contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
+import { campaignExists, campaignsAfter, contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
 
 // `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps sending, campaign
 // changes, erasure, unblocking, paid work, settings, members and secrets out of this folder.
@@ -26,6 +25,9 @@ const limit = z.coerce.number().int().min(1).max(100).default(PAGE);
 // Postgres has no year 0: dates before 2000 are refused like any other broken filter.
 const since2000 = at.refine((value) => value >= "2000");
 const flag = z.enum(["true", "false"]).optional();
+// Ids of members come from better-auth: letters and digits. Postgres refuses NUL and would answer with an error.
+const memberId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+const day = z.iso.date().refine((value) => value >= "2000");
 const byId = z.object({ id: z.uuid() });
 const personal = piiField(z.string().nullable());
 const member = z.object({ id: z.string(), name: personal }).nullable();
@@ -129,7 +131,7 @@ const routes = [
     scope: "read",
     summary: "One contact with its lists",
     params: byId,
-    response: z.object({ ...personFields, lists: z.array(z.object({ id: z.string(), name: z.string() })) }),
+    response: z.object({ ...personFields, lists: z.array(z.object({ id: z.string(), name: piiField(z.string()) })) }),
     run: async ({ params }) => {
       const person = await personById(params.id);
       return person ? { ok: true, value: { ...personView(person), lists: await listsOf(params.id) } } : NOT_FOUND;
@@ -140,7 +142,7 @@ const routes = [
     path: "/leads",
     scope: "read",
     summary: "Contacts in the sales pipeline, by when the contact was added, newest first",
-    query: z.object({ stage: z.enum(LEAD_STATUSES).optional(), ownerId: z.string().min(1).max(100).optional(), updatedSince: since2000.optional(), cursor, limit }),
+    query: z.object({ stage: z.enum(LEAD_STATUSES).optional(), ownerId: memberId.optional(), updatedSince: since2000.optional(), cursor, limit }),
     response: z.object({ items: z.array(z.object(personFields)), nextCursor }),
     run: ({ query }) =>
       page(query, (from, n) => contactsAfter({ leads: true, stage: query.stage, ownerId: query.ownerId, updatedSince: query.updatedSince ? new Date(query.updatedSince) : undefined }, from, n), personView),
@@ -165,7 +167,7 @@ const routes = [
           detail: personal,
           memberName: personal,
           /** Set when the change came from outside the panel. */
-          origin: z.object({ kind: z.enum(ORIGIN_KINDS), name: z.string() }).nullable(),
+          origin: z.object({ kind: z.enum(ORIGIN_KINDS), name: piiField(z.string()) }).nullable(),
         }),
       ),
     }),
@@ -200,9 +202,10 @@ const routes = [
     method: "GET",
     path: "/campaigns",
     scope: "read",
-    summary: "Campaigns by name",
-    response: z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), status: z.enum(CAMPAIGN_STATUSES), product: z.string().nullable(), steps: z.number(), mailboxes: z.number(), audience: z.number(), updatedAt: at })) }),
-    run: async () => ({ ok: true, value: { items: (await listCampaigns()).map((c) => ({ ...c, updatedAt: iso(c.updatedAt) })) } }),
+    summary: "Campaigns, newest first. Names of campaigns and products are given as members typed them",
+    query: z.object({ status: z.enum(CAMPAIGN_STATUSES).optional(), cursor, limit }),
+    response: z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), status: z.enum(CAMPAIGN_STATUSES), product: z.string().nullable(), steps: z.number(), mailboxes: z.number(), createdAt: at, updatedAt: at })), nextCursor }),
+    run: ({ query }) => page(query, (from, n) => campaignsAfter({ status: query.status }, from, n), (c) => ({ ...c, createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt) })),
   }),
   defineRoute({
     method: "GET",
@@ -212,7 +215,7 @@ const routes = [
     params: byId,
     response: z.object({ enrolled: z.number(), active: z.number(), finished: z.number(), stopped: z.object(Object.fromEntries(STOP_REASONS.map((r) => [r, z.number()]))), sent: z.number(), sentToday: z.number() }),
     run: async ({ params }) => {
-      if (!(await campaignNames()).some((c) => c.id === params.id)) return NOT_FOUND;
+      if (!(await campaignExists(params.id))) return NOT_FOUND;
       const { stopped, today, ...rest } = await campaignStats(params.id);
       return { ok: true, value: { ...rest, sentToday: today, stopped: Object.fromEntries(STOP_REASONS.map((r) => [r, stopped[r] ?? 0])) } };
     },
@@ -222,7 +225,7 @@ const routes = [
     path: "/stats",
     scope: "read",
     summary: "Results per campaign in a period of whole days in Europe/Warsaw, up to a year; the last 30 days by default. The 200 campaigns with the most messages",
-    query: z.object({ since: z.iso.date().optional(), until: z.iso.date().optional() }),
+    query: z.object({ since: day.optional(), until: day.optional() }),
     response: z.object({
       since: at,
       /** Exclusive. */
@@ -234,7 +237,7 @@ const routes = [
       const range = statsRange(asked ? { days: "custom", from: query.since, to: query.until } : {});
       // A period it cannot serve becomes a preset there: here that is the caller's mistake.
       if (asked && range.preset !== null) return { ok: false, status: 400, code: "invalid_query", message: "Send since and until together, not after today, up to a year" };
-      const items = await campaignTable({}, range);
+      const items = await campaignTable({}, range, false);
       return { ok: true, value: { since: iso(range.from), until: iso(range.to), items: items.map((c) => ({ ...c, status: c.status as (typeof CAMPAIGN_STATUSES)[number] })) } };
     },
   }),
@@ -270,12 +273,29 @@ const routes = [
   }),
 ];
 
+// The API shares the web process's database connections with the panel: a few answers are prepared at a time, the rest wait.
+const AT_ONCE = 3;
+let running = 0;
+const waiting: (() => void)[] = [];
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  else running++;
+  try {
+    return await work();
+  } finally {
+    // The place goes to the next one directly, so nobody can slip in between.
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 export const api = createApi({
   title: "MailOcean",
   version: "1",
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
-  routes: routes.map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
+  routes: routes.map((route) => ({ ...route, run: (context) => inTurn(() => withoutQueryValues(route.run(context))) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => (allow(`api:${id}`, PER_MINUTE, 60_000) ? { ok: true } : { ok: false, retryAfterS: secondsLeft(`api:${id}`) }),
   onError: (route, error) => console.error(`api: ${route} failed (${error instanceof Error ? error.name : "unknown"})`),

@@ -4,11 +4,10 @@ import { expect, it } from "vitest";
 // No way from the API, MCP or a connected app to sending mail, campaign changes, erasure, unblocking, paid work, settings,
 // members or secrets. Everything these folders take from the app is listed here by name.
 const ALLOWED: Record<string, string[]> = {
-  "@/db/schema": ["accountEvent", "apiKey", "campaign", "contact", "contactList", "contactListMember", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
+  "@/db/schema": ["accountEvent", "apiKey", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "product", "reply", "session", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
   "@/lib/db": ["db", "withoutQueryValues"],
   "@/lib/team": ["actorIsActive"],
   "@/lib/rate-limit": ["allow", "secondsLeft"],
-  "@/lib/campaigns": ["campaignNames", "listCampaigns"],
   "@/lib/contacts": ["blockedSql"],
   "@/lib/crm": ["activeMembers", "leadDetails"],
   "@/lib/sending": ["campaignStats"],

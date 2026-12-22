@@ -5,7 +5,7 @@ import { apiKey, contact, reply, session, user } from "@/db/schema";
 import { createCampaign } from "@/lib/campaigns";
 import { api } from "@/lib/connect/api";
 import { createKey, listKeys, revokeKey, workingKeys } from "@/lib/connect/keys";
-import { addSuppressions, createContact, createList } from "@/lib/contacts";
+import { addSuppressions, addToList, createContact, createList } from "@/lib/contacts";
 import { addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { encodeCursor } from "@/lib/ocean/rest";
@@ -40,7 +40,7 @@ const person = async (fields: Partial<Parameters<typeof createContact>[1]> = {})
   if (!made.ok) throw new Error(made.error);
   return made.id;
 };
-const PERSONAL = ["Sekretna", "Kowalska", `secret-${tag}`, "+48600999111", "tajna notatka", "tajne zadanie", "Member api"];
+const PERSONAL = ["Sekretna", "Kowalska", `secret-${tag}`, "+48600999111", "tajna notatka", "tajne zadanie", "Member api", "Lista prywatna"];
 
 beforeAll(async () => {
   member = await join("api");
@@ -105,6 +105,8 @@ describe("keys", () => {
 describe("reading", () => {
   it("leaves personal data out unless the key may read it", async () => {
     const id = await person();
+    const list = await createList(member, `Lista prywatna ${tag}`);
+    if (list.ok) await addToList(list.id, [id]);
     await setLeadStage(id, "meeting", member);
     await setLeadDetails(id, { value: 1200, ownerId: member });
     await addNote(id, member, "tajna notatka");
@@ -142,7 +144,7 @@ describe("reading", () => {
   });
 
   it("refuses broken filters, cursors, ids and periods instead of guessing", async () => {
-    for (const path of ["/contacts?unknown=1", "/contacts?limit=0", "/leads?stage=nope", "/contacts?updatedSince=yesterday", "/stats?since=2026-01-01", "/stats?since=2026-05-01&until=2026-04-01"])
+    for (const path of ["/contacts?unknown=1", "/contacts?limit=0", "/leads?stage=nope", "/contacts?updatedSince=yesterday", "/stats?since=2026-01-01", "/stats?since=2026-05-01&until=2026-04-01", "/stats?since=0000-01-01&until=0000-01-01", "/leads?ownerId=%00", "/campaigns?status=nope"])
       expect(await call(keys.read, path), path).toMatchObject({ status: 400, body: { error: { code: "invalid_query" } } });
     for (const cursor of ["x", encodeCursor({ at: "2026-02-31T00:00:00.000000", id: randomUUID() })]) expect(await call(keys.read, `/contacts?cursor=${cursor}`)).toMatchObject({ status: 400, body: { error: { code: "invalid_cursor" } } });
     for (const path of [`/contacts/${randomUUID()}`, "/contacts/1", `/leads/${await person()}`, `/campaigns/${randomUUID()}/stats`, `/replies/${randomUUID()}`, "/settings"]) expect((await call(keys.text, path)).status, path).toBe(404);
@@ -162,7 +164,7 @@ describe("reading", () => {
     const list = await createList(member, `Api ${tag}`);
     const made = await createCampaign(member, `Api ${tag}`, null);
     if (!made.ok || !list.ok) throw new Error("setup");
-    expect((await call(keys.read, "/campaigns")).body.items).toContainEqual(expect.objectContaining({ id: made.id, status: "draft", steps: expect.any(Number) }));
+    expect((await call(keys.read, "/campaigns?status=draft&limit=1")).body.items).toContainEqual(expect.objectContaining({ id: made.id, status: "draft", steps: expect.any(Number) }));
     expect((await call(keys.read, `/campaigns/${made.id}/stats`)).body).toMatchObject({ enrolled: 0, stopped: { replied: 0, unsubscribed: 0 }, sentToday: 0 });
     expect((await call(keys.read, "/stats")).status).toBe(200);
     expect((await call(keys.read, "/stats?since=2026-01-01&until=2026-01-31")).body).toMatchObject({ since: "2025-12-31T23:00:00.000Z", until: "2026-01-31T23:00:00.000Z" });
@@ -170,6 +172,11 @@ describe("reading", () => {
     expect(Object.keys(document.paths)).toEqual(expect.arrayContaining(["/contacts", "/leads/{id}", "/replies/{id}"]));
     const methods = Object.values(document.paths as Record<string, object>).flatMap((p) => Object.keys(p));
     expect(new Set(methods)).toEqual(new Set(["get"]));
+  });
+
+  it("prepares a few answers at a time and still answers every one", async () => {
+    const answers = await Promise.all(Array.from({ length: 30 }, () => call(keys.pii, "/leads?limit=100")));
+    expect(answers.every((a) => a.status === 200)).toBe(true);
   });
 
   it("stops a key that asks too often, not the others", async () => {

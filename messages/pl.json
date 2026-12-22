@@ -1823,7 +1823,7 @@
         "replies:read": "Treść odpowiedzi"
       },
       "scopeHelp": {
-        "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili oraz nazwiska członków zespołu. Bez tej zgody są pomijane.",
+        "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili, streszczenia odpowiedzi od AI, nazwy list oraz nazwiska członków zespołu. Bez tej zgody są pomijane; nazwy kampanii i produktów widać zawsze.",
         "replies:read": "Pełny tekst tego, co ludzie odpisali. Wymaga też danych osobowych."
       },
       "name": "Nazwa",

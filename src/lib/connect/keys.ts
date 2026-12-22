@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, apiKey, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -37,7 +37,9 @@ export async function createKey(memberId: string, sessionId: string, input: unkn
     const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId)));
     if (!open) return { ok: false, error: "unauthorized" };
     await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
-    await tx.insert(accountEvent).values({ type: "api_key_created", actorId: memberId, detail: `${name} ••••${made.last4}` });
+    // What the key could do stays readable after it is revoked.
+    const detail = `${name} ••••${made.last4} (${scopes.join(", ")}; ${days ? `${days} d` : "∞"})`;
+    await tx.insert(accountEvent).values({ type: "api_key_created", actorId: memberId, detail });
     return { ok: true, key: made.key };
   });
 }
@@ -51,9 +53,9 @@ export async function revokeKey(memberId: string, id: string): Promise<Result> {
       .update(apiKey)
       .set({ revokedAt: new Date() })
       .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
-      .returning({ name: apiKey.name, last4: apiKey.last4 });
+      .returning({ name: apiKey.name, last4: apiKey.last4, owner: sql<string | null>`(select u.name from ${user} u where u.id = "api_key"."created_by_id")` });
     if (!row) return { ok: false, error: "not_found" };
-    await tx.insert(accountEvent).values({ type: "api_key_revoked", actorId: memberId, detail: `${row.name} ••••${row.last4}` });
+    await tx.insert(accountEvent).values({ type: "api_key_revoked", actorId: memberId, detail: `${row.name} ••••${row.last4}${row.owner ? ` (${row.owner})` : ""}` });
     return { ok: true };
   });
 }

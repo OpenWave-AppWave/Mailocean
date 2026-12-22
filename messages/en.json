@@ -1823,7 +1823,7 @@
         "replies:read": "Text of replies"
       },
       "scopeHelp": {
-        "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects and team members' names. Without it they are left out.",
+        "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
         "replies:read": "The full text of what people wrote back. Needs personal data too."
       },
       "name": "Name",
