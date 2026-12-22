@@ -36,13 +36,16 @@ export const peerOf = (row: Pick<Row, "id" | "baseUrl" | "secretOut">): Peer => 
 
 /**
  * The same app at the same address again: its links, and the traces of erased people, count for the new connection (K8),
- * and it hears of the people erased here meanwhile.
+ * and it hears of the people erased here meanwhile. The place for leads and the meaning of stages stay too, so that the
+ * state it now sends once (K14) lands right; people are accepted only after a member turns that on again.
  */
 const takeOver = async (tx: Tx, id: string, app: PeerApp, baseUrl: string) => {
   await tx
     .update(externalRef)
     .set({ connectionId: id })
     .where(inArray(externalRef.connectionId, tx.select({ id: appConnection.id }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed")))));
+  const [last] = await tx.select({ settings: appConnection.settings }).from(appConnection).where(and(eq(appConnection.app, app), eq(appConnection.baseUrl, baseUrl), eq(appConnection.state, "closed"))).orderBy(desc(appConnection.closedAt)).limit(1);
+  if (last) await tx.update(appConnection).set({ settings: { target: last.settings.target, stages: last.settings.stages } }).where(eq(appConnection.id, id));
   await retryErasures(tx, { id, app, baseUrl });
 };
 

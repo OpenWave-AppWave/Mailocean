@@ -332,6 +332,15 @@ describe("requests over a connection", () => {
   });
 });
 
+it("pairing again with the same app keeps where leads go and what stages mean, but not the consent to add people", async () => {
+  const settings = { target: { pipelineId: "p", stageId: "s", ownerId: null }, stages: { s: "meeting" as const } };
+  const first = await paired();
+  await db.update(appConnection).set({ settings: { ...settings, acceptPeople: true } }).where(eq(appConnection.id, first.id));
+  await disconnect(member, first.id);
+  const second = await paired();
+  expect((await db.select().from(appConnection).where(eq(appConnection.id, second.id)))[0].settings).toEqual(settings);
+});
+
 it("clears what a broken pairing left behind", async () => {
   await db.insert(appConnection).values({ id: randomUUID(), app: "hydrophone", baseUrl: address, state: "pending", createdAt: new Date(Date.now() - 2 * 3_600_000) });
   await createCode(member, sessionId, "adtsunami", address);
