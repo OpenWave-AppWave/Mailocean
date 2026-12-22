@@ -1,10 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { LEAD_STATUSES } from "@/db/schema";
+import { setTarget } from "@/lib/connect/connections";
+import { deliverEvents } from "@/lib/connect/deliver";
+import { handoverWindow, MAX_LEADS, retryHandover, sendLeads } from "@/lib/connect/handover";
 import { addNote, addTask, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, setLeadDetails, setLeadStage, setTaskDone } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
+import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 
 const id = z.uuid();
@@ -72,6 +77,54 @@ export async function setTaskDoneAction(taskId: string, done: boolean) {
   await requireMember();
   if (!id.safeParse(taskId).success) return notFound;
   const result = await setTaskDone(taskId, done === true);
+  refresh();
+  return result;
+}
+
+// ---- To Hydrophone
+
+const chosen = z.array(z.object({ contactId: id, replyId: id.optional() })).max(MAX_LEADS);
+/** What can be chosen in Hydrophone and exactly what would leave for these leads. Asks the other app. */
+export async function handoverWindowAction(leads: z.input<typeof chosen>) {
+  const { user } = await requireMember();
+  const parsed = chosen.safeParse(leads);
+  if (!parsed.success) return { ok: false, error: "invalid" } as const;
+  if (!allow(`handover:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  return withoutQueryValues(handoverWindow(user.id, parsed.data));
+}
+
+const remoteId = z.string().min(1).max(200);
+const target = z.object({ pipelineId: remoteId, stageId: remoteId, ownerId: remoteId.nullable() });
+const confirmed = z.array(z.object({ contactId: id, replyId: id.nullable() })).min(1).max(MAX_LEADS);
+export async function sendLeadsAction(connectionId: string, leads: z.input<typeof confirmed>, to: z.input<typeof target>) {
+  const { user } = await requireMember();
+  const [parsed, place] = [confirmed.safeParse(leads), target.safeParse(to)];
+  if (!parsed.success || !place.success || !id.safeParse(connectionId).success) return { ok: false, error: "invalid" } as const;
+  const result = await withoutQueryValues(sendLeads(user.id, connectionId, parsed.data, place.data));
+  return started(result);
+}
+
+export async function retryHandoverAction(contactId: string) {
+  const { user } = await requireMember();
+  if (!id.safeParse(contactId).success) return notFound;
+  return started(await withoutQueryValues(retryHandover(user.id, contactId)));
+}
+
+/** Sends at once, without the member waiting; what fails is the worker's. */
+function started(result: Awaited<ReturnType<typeof sendLeads>>) {
+  if (!result.ok) return result;
+  after(async () => {
+    await withoutQueryValues(deliverEvents(result.ids)).catch(() => console.error("handover: left to the worker"));
+  });
+  refresh();
+  return { ok: true, count: result.ids.length } as const;
+}
+
+export async function saveTargetAction(connectionId: string, to: z.input<typeof target>) {
+  const { user } = await requireMember();
+  const place = target.safeParse(to);
+  if (!id.safeParse(connectionId).success || !place.success) return { ok: false, error: "invalid" } as const;
+  const result = await withoutQueryValues(setTarget(user.id, connectionId, place.data));
   refresh();
   return result;
 }

@@ -3,10 +3,12 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryBadge } from "@/components/category-badge";
+import { handoverStates } from "@/lib/connect/handover";
 import { withoutQueryValues } from "@/lib/db";
 import { getConversation } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
 import { pendingValue } from "@/lib/value-message";
+import { Handover } from "../../crm/handover";
 import { InboxView } from "../inbox-view";
 import { ReplyComposer } from "./reply-composer";
 import { ReplyControls } from "./reply-controls";
@@ -24,6 +26,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
   if (!UUID.test(id)) notFound();
   const [data, value, t, format] = await Promise.all([withoutQueryValues(getConversation(id)), pendingValue(id), getTranslations("inbox"), getFormatter()]);
   if (!data) notFound();
+  const handover = data.reply.kind === "reply" && data.contact.leadStatus ? (await handoverStates([data.contact.id]))?.get(data.contact.id) : null;
   const name = [data.contact.firstName, data.contact.lastName].filter(Boolean).join(" ");
   const back = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   return (
@@ -71,6 +74,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           leadStatus={data.contact.leadStatus ?? ""}
           blockable={data.reply.category === "unsubscribe" && data.reply.categorySetBy === "ai" && !data.reply.verified}
         />
+        {handover && <Handover contactId={data.contact.id} replyId={data.reply.id} name={name || data.contact.email} handover={handover} />}
       </section>
 
       <section aria-labelledby="thread-title" className="grid gap-3">

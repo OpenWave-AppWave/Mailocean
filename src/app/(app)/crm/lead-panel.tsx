@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { useFormatter, useTranslations } from "next-intl";
+import type { HandoverState } from "@/lib/connect/handover";
 import type { ShownOrigin } from "@/lib/origin";
 import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { Textarea } from "@/components/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { addNoteAction, addTaskAction, setLeadDetailsAction } from "./actions";
+import { Handover } from "./handover";
 import { LeadStageSelect } from "./lead-stage-select";
 import { TaskCheckbox } from "./task-checkbox";
 
@@ -35,6 +37,9 @@ export function LeadPanel(props: {
   today: string;
   tasks: Task[];
   notes: Note[];
+  /** Null: no Hydrophone is connected. */
+  handover: HandoverState | null;
+  name: string;
 }) {
   const t = useTranslations("crm");
   const tOrigin = useTranslations("origin");
@@ -118,6 +123,7 @@ export function LeadPanel(props: {
         </Button>
       </form>
       {feedback("details")}
+      {props.handover && props.stage && <Handover contactId={props.contactId} name={props.name} handover={props.handover} />}
 
       <section aria-labelledby="lead-tasks" className="grid gap-3">
         <h3 id="lead-tasks" className="text-base font-medium">

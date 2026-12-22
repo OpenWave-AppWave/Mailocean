@@ -21,10 +21,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ConnectionRow } from "@/lib/connect/connections";
+import type { HandoverWindow, Target } from "@/lib/connect/handover";
 import type { PeerApp } from "@/lib/connect/peer";
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
+import { saveTargetAction } from "../crm/actions";
+import { TargetFields } from "../crm/handover";
 import { createConnectionCodeAction } from "./actions";
 
 const NAMES: Record<PeerApp, string> = { adtsunami: "ADTsunami", hydrophone: "Hydrophone" };
@@ -66,6 +69,7 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
         </p>
         {c.lastError && c.lastErrorAt && <p className="text-destructive">{t("lastError", { date: time(c.lastErrorAt), error: errorText(c.lastError) })}</p>}
       </div>
+      {c.app === "hydrophone" && <DefaultTarget connectionId={c.id} />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -112,6 +116,70 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
         </AlertDialog>
       </div>
     </>
+  );
+}
+
+/** Where a lead lands in Hydrophone unless the member chooses otherwise; the choices are asked of Hydrophone. */
+function DefaultTarget({ connectionId }: { connectionId: string }) {
+  const t = useTranslations("integrations.ocean");
+  const errorText = useErrorText("handover");
+  const toast = useToast();
+  const [data, setData] = useState<HandoverWindow | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+  const [error, setError] = useState<string>();
+  const [loading, load] = useLongTask();
+  const [saving, save] = useTransition();
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1">
+        <h4 className="text-sm font-medium">{t("place")}</h4>
+        <p className="text-sm text-text-secondary">{t("placeBody")}</p>
+      </div>
+      {data && target ? (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(async () => {
+              setError(undefined);
+              const result = await saveTargetAction(connectionId, target);
+              if (!result.ok) return setError(errorText(result.error));
+              toast({ title: t("placeSaved") });
+              setData(null);
+            });
+          }}
+        >
+          <TargetFields id="default" pipelines={data.pipelines} members={data.members} value={target} onChange={setTarget} />
+          <div>
+            <Button type="submit" size="sm" variant="secondary" pending={saving}>
+              {t("placeSave")}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            pending={loading}
+            onClick={() =>
+              load(async () => {
+                setError(undefined);
+                const result = await runLong("handoverWindow", []);
+                if (!result.ok) return setError(errorText(result.error));
+                if (!result.target) return setError(errorText("target_missing"));
+                setData(result);
+                setTarget(result.target);
+              })
+            }
+          >
+            {t("placeChoose")}
+          </Button>
+        </div>
+      )}
+      <FormMessage error={error} />
+    </div>
   );
 }
 

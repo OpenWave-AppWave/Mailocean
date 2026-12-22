@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, oceanProposal, suppression, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, oceanProposal, suppression, user } from "@/db/schema";
 import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
@@ -535,6 +535,8 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
       await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));
       await tx.update(oceanProposal).set({ params: {} }).where(theirs);
+      // In other apps they stay known by their ids alone, so that nothing brings them back.
+      await tx.update(externalRef).set({ erasedAt: new Date(), url: null, status: null, statusAt: null }).where(and(eq(externalRef.localType, "contact"), sql`${externalRef.localId} = any(${sql.param(deleted.map((d) => d.id))})`));
     }
     if (block && deleted.length) {
       await tx
