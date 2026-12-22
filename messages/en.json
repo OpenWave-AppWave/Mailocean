@@ -2498,7 +2498,6 @@
       "not_found": "There is nothing to try again.",
       "too_large": "This lead cannot be sent: there is too much data.",
       "rate_limited": "Too many attempts at once. Wait a minute.",
-      "changed": "The lead changed between attempts. Click “Try again” to send its current data.",
       "blocked_since": "This person was put on the blocklist before the lead left."
     },
     "blocked": "This person is on the blocklist of MailOcean."

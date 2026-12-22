@@ -5,13 +5,12 @@ import { db, type Tx } from "@/lib/db";
 import { postEvent } from "@/lib/ocean/client";
 import { buildEvent, type EventData, type EventResult, type EventType } from "@/lib/ocean/contract";
 import { classify, LEASE_MS, nextAttemptAt, type Outcome } from "@/lib/ocean/delivery";
-import { fingerprint } from "@/lib/ocean/signature";
-import { derivedKeys } from "@/lib/secrets";
 import { knownCode, noteOutcome, peerOf } from "./connections";
 import { client } from "./peer";
 
 // Events on their way to another app: written with their cause, sent at once and, if that fails, again by the worker every
-// minute it is due (from 1 minute up to 6 hours apart, about 3 days), each time under the same id.
+// minute it is due (from 1 minute up to 6 hours apart, about 3 days), each time under the same id. The content may have
+// changed since an attempt whose answer was lost: the other app goes by the id alone and answers with what it did (K29).
 
 export type OutboxRow = typeof oceanOutbox.$inferSelect;
 /** How one type of event gets its content when it is sent, and what its answer changes here. */
@@ -82,13 +81,6 @@ async function send<T extends EventType>(row: OutboxRow, type: T, sender: Sender
   async function attempt() {
     const content = await sender.content(row);
     if (!content.ok) return finish({ kind: "rejected", code: content.code });
-    // Under one id always the same content: an earlier attempt may have arrived, and the other app knows it by its content.
-    const prints = derivedKeys("ocean_outbox").map((key) => fingerprint(key, content.data));
-    const before = row.params.print;
-    if (before === undefined) {
-      const [mine] = await db.update(oceanOutbox).set({ params: { ...row.params, print: prints[0] } }).where(ours(row)).returning({ id: oceanOutbox.id });
-      if (!mine) return;
-    } else if (!prints.some((print) => print === before)) return finish({ kind: "rejected", code: "changed" });
     const [actor] = row.actorId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, row.actorId)) : [];
     const event = buildEvent({ id: row.id, type, origin: "mailocean", actor: actor ? { name: actor.name.slice(0, 200), email: actor.email } : null, occurredAt: row.occurredAt, data: content.data });
     if (!event.ok) return finish({ kind: "rejected", code: event.error });

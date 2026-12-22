@@ -77,6 +77,8 @@ beforeAll(async () => {
       expect(parseEvent(event).ok).toBe(true);
       events.push(event);
       const said = await answer(event);
+      // Applied, but the answer never arrives.
+      if (said.status === 0) return request.socket.destroy();
       response.writeHead(said.status, { "content-type": "application/json" }).end(JSON.stringify(said.body ?? {}));
     });
   });
@@ -252,21 +254,20 @@ describe("a failed delivery", () => {
     expect(await retryHandover(member, id)).toEqual({ ok: false, error: "not_found" });
   });
 
-  it("never sends other data under an id that may have arrived", async () => {
+  it("whose answer was lost ends as one deal, also when the contact changed meanwhile (K29)", async () => {
     const id = await lead();
     const event = await queue(id);
-    answer = () => ({ status: 503 });
+    // Hydrophone applies the first one, but its answer never arrives.
+    answer = () => ({ status: 0 });
     await deliverEvents();
+    expect(await row(event)).toMatchObject({ state: "pending", attempts: 1, errorCode: "connection_failed" });
     await db.update(contact).set({ phone: "600300400" }).where(eq(contact.id, id));
     await due(event);
+    answer = (e) => ({ status: 200, body: { ...(made(e).body as object), status: "duplicate" } });
     await deliverEvents();
-    expect(events).toHaveLength(1);
-    expect(await state(id)).toMatchObject({ state: "failed", error: "changed" });
-    answer = (e) => made(e);
-    expect(await retryHandover(member, id)).toMatchObject({ ok: true });
-    await deliverEvents();
-    expect(events[1]).toMatchObject({ data: { person: { phone: "600300400" } } });
-    expect(events[1].id).not.toBe(event);
+    expect(events.map((e) => e.id)).toEqual([event, event]);
+    expect(await state(id)).toEqual({ state: "sent", url: `${address}/deals/1`, error: null });
+    expect(await db.select().from(externalRef).where(eq(externalRef.localId, id))).toHaveLength(2);
   });
 
   it("does not keep the other app's own words", async () => {

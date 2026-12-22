@@ -2498,7 +2498,6 @@
       "not_found": "Nie ma czego ponowić.",
       "too_large": "Tego leada nie da się wysłać: danych jest za dużo.",
       "rate_limited": "Za dużo prób naraz. Poczekaj minutę.",
-      "changed": "Dane leada zmieniły się między próbami. Kliknij „Spróbuj ponownie”, a wyjdą aktualne.",
       "blocked_since": "Ta osoba trafiła na listę blokad, zanim lead wyszedł."
     },
     "blocked": "Ta osoba jest na liście blokad MailOcean."
