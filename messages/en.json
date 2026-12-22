@@ -136,7 +136,8 @@
     "reset_invalid": "The link is no longer valid. Request a new one.",
     "smtp_password_required": "Enter the password: the server or login changed.",
     "key_name_invalid": "Enter a name for the key (up to 60 characters).",
-    "invalid_key_options": "Choose what the key may do."
+    "invalid_key_options": "Choose what the key may do.",
+    "text_too_long": "This text is too long. Paste up to 20,000 characters."
   },
   "signIn": {
     "title": "Sign in",
@@ -1810,8 +1811,8 @@
       }
     },
     "api": {
-      "title": "API",
-      "intro": "Lets your other tools read contacts, leads, campaigns and replies, and work on leads, without anyone signing in. <link>API description (OpenAPI)</link>",
+      "title": "API and MCP",
+      "intro": "Lets your other tools and AI assistants read contacts, leads, campaigns and replies without anyone signing in. Tools with an API key can also work on leads. <link>API description (OpenAPI)</link>",
       "empty": "No API keys yet.",
       "list": "API keys",
       "expired": "Expired",
@@ -1825,7 +1826,8 @@
         "read": "Read contacts, leads, campaigns and results",
         "pii:read": "Personal data",
         "replies:read": "Text of replies",
-        "write": "Change contacts and leads"
+        "write": "Change contacts and leads",
+        "mcp": "AI assistant (MCP)"
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
@@ -1847,7 +1849,33 @@
       "revokeTitle": "Revoke key {name}?",
       "revokeBody": "Tools that use it stop working at once. This cannot be undone.",
       "revokeConfirm": "Revoke key",
-      "revoked": "Key revoked."
+      "revoked": "Key revoked.",
+      "kind": "Who the key is for",
+      "kinds": {
+        "api": "A tool (API)",
+        "mcp": "An AI assistant (MCP)"
+      },
+      "kindHelp": {
+        "api": "For Zapier, Make or a script. Do not give it to an AI assistant: with it, the assistant can see people's real data.",
+        "mcp": "For Claude and other assistants. Opens only their server, where tokens stand for personal data."
+      },
+      "mcp": {
+        "title": "AI assistants (MCP)",
+        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It changes and sends nothing. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
+        "warning": "Some data may get through: the name of someone else written into a note, a subject or a reply, or a nickname with a part of a name. Tokens cover the data of the contact, whoever sent the reply and the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
+        "address": "Server address",
+        "command": "Command for Claude Code (put your key in)",
+        "keyPlaceholder": "YOUR_KEY"
+      },
+      "decode": {
+        "title": "Decode tokens",
+        "help": "Paste text from an assistant. The names and contact details appear only here.",
+        "label": "Text with tokens",
+        "submit": "Decode",
+        "result": "With the data",
+        "none": "There are no tokens in this text.",
+        "unknown": "{count, plural, one {# token stands} other {# tokens stand}} for no one any more: the data was deleted or the token is mistyped."
+      }
     }
   },
   "prospects": {

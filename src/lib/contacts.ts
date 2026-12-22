@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, piiToken, piiTokenRef, suppression, user } from "@/db/schema";
 import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
@@ -527,7 +527,9 @@ export async function updateContact(
 export async function deleteContacts(actorId: string, ids: string[], block: boolean, on: Executor = db) {
   if (ids.length === 0) return 0;
   return on.transaction(async (tx) => {
-    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ email: contact.email });
+    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email });
+    // What AI assistants know the person by stands for no one from now on.
+    if (deleted.length) await tx.delete(piiToken).where(inArray(piiToken.token, tx.select({ token: piiTokenRef.token }).from(piiTokenRef).where(inArray(piiTokenRef.subject, deleted.map((d) => d.id)))));
     if (block && deleted.length) {
       await tx
         .insert(suppression)

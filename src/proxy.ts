@@ -47,7 +47,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Only real static files skip the proxy: a page URL ending in ".png" must still get the CSP. api/v1/ (API keys) checks
-  // the key and limits the raw body itself.
-  matcher: ["/((?!_next/|api/v1/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|integrations/).*)"],
+  // Only real static files skip the proxy: a page URL ending in ".png" must still get the CSP. api/v1/ and api/mcp (API keys)
+  // check the key and limit the raw body themselves.
+  matcher: ["/((?!_next/|api/v1/|api/mcp$|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|integrations/).*)"],
 };

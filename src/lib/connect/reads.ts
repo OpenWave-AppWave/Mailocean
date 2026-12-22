@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { campaign, CAMPAIGN_STATUSES, campaignMailbox, campaignStep, contact, contactList, contactListMember, LEAD_STATUSES, product, REPLY_CATEGORIES, reply, user } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
@@ -37,11 +37,24 @@ const personColumns = {
 const people = () => db.select({ ...personColumns, position: positionOf(contact.createdAt) }).from(contact).leftJoin(user, eq(user.id, contact.leadOwnerId)).$dynamic();
 export type PersonRow = Awaited<ReturnType<typeof contactsAfter>>[number];
 
+export type Find = { name?: string; email?: string; phone?: string };
+/** The digits of a phone without the Polish country code, however it is written. */
+const phoneDigits = (value: string) => value.replace(/\D/g, "").replace(/^(?:00)?48(?=\d{9}$)/, "");
+/** Whole values only: with parts of them an assistant could spell out what its tokens hide (contract K7). */
+function findsPerson({ name, email, phone }: Find) {
+  return and(
+    email === undefined ? undefined : eq(contact.email, email.trim().toLowerCase()),
+    phone === undefined ? undefined : phoneDigits(phone).length < 6 ? sql`false` : sql`regexp_replace(regexp_replace(${contact.phone}, '\\D', '', 'g'), '^(00)?48([0-9]{9})$', '\\2') = ${phoneDigits(phone)}`,
+    name === undefined ? undefined : sql`lower(regexp_replace(trim(concat_ws(' ', ${contact.firstName}, ${contact.lastName})), '\\s+', ' ', 'g')) = lower(${name.normalize("NFC").trim().replace(/\s+/g, " ")}) and ${name.trim()} <> ''`,
+  );
+}
+
 /** Contacts by when they were added; with `leads` only those in the pipeline. */
-export function contactsAfter(filter: { leads?: boolean; stage?: (typeof LEAD_STATUSES)[number]; ownerId?: string; updatedSince?: Date }, position: Position | null, limit: number) {
+export function contactsAfter(filter: { find?: Find; leads?: boolean; stage?: (typeof LEAD_STATUSES)[number]; ownerId?: string; updatedSince?: Date }, position: Position | null, limit: number) {
   return people()
     .where(
       and(
+        filter.find && findsPerson(filter.find),
         filter.leads ? isNotNull(contact.leadStatus) : undefined,
         filter.stage && eq(contact.leadStatus, filter.stage),
         filter.ownerId ? eq(contact.leadOwnerId, filter.ownerId) : undefined,
@@ -52,6 +65,11 @@ export function contactsAfter(filter: { leads?: boolean; stage?: (typeof LEAD_ST
     // "nulls last" as in contact_added_idx, although the column is never null: otherwise every page sorts the whole table.
     .orderBy(sql`${contact.createdAt} desc nulls last`, desc(contact.id))
     .limit(limit);
+}
+
+/** The contacts behind a page of replies. */
+export async function peopleByIds(ids: string[]) {
+  return new Map((ids.length ? await people().where(inArray(contact.id, ids)) : []).map((p) => [p.id, p]));
 }
 
 export async function personById(id: string) {

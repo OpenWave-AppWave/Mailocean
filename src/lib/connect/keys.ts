@@ -2,20 +2,20 @@ import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, apiKey, session, user } from "@/db/schema";
 import { db } from "@/lib/db";
-import { bearerKey, createApiKey, hashApiKey } from "@/lib/ocean/api-key";
+import { bearerKey, createApiKey, hashApiKey, isKeyFor } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Result } from "@/lib/team";
 
 /** Scopes a member can give a key. `replies:read` is MailOcean's own: the text people wrote back. */
-export const KEY_SCOPES = ["read", "pii:read", "replies:read", "write"] as const;
+export const KEY_SCOPES = ["read", "pii:read", "replies:read", "write", "mcp"] as const;
 export const KEY_DAYS = [30, 90, 365] as const;
 const USED_EVERY_MS = 60_000;
 
 const keyInput = z.object({
   name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u),
   scopes: z.array(z.enum(KEY_SCOPES)).refine(
-    // Every key reads; the rest is added on top. A reply's text is personal data, so it needs both.
-    (list) => list.includes("read") && new Set(list).size === list.length && (!list.includes("replies:read") || list.includes("pii:read")),
+    // For a tool or for an AI assistant, never both. A reply's text is personal data, so it needs both permissions.
+    (list) => new Set(list).size === list.length && (isKeyFor("mcp", list) || (isKeyFor("api", list) && (!list.includes("replies:read") || list.includes("pii:read")))),
   ),
   /** Null: never expires. */
   days: z.union(KEY_DAYS.map((d) => z.literal(d))).nullable(),
@@ -34,7 +34,7 @@ export async function createKey(memberId: string, sessionId: string, input: unkn
     // Locks the member's row, then looks at the session again: a password reset under way either ended this session
     // already or waits for the lock and revokes the new key with the others.
     if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
-    const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId)));
+    const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())));
     if (!open) return { ok: false, error: "unauthorized" };
     await tx.insert(apiKey).values({ name, scopes, hash: made.hash, last4: made.last4, createdById: memberId, expiresAt: days && new Date(Date.now() + days * 86_400_000) });
     // What the key could do stays readable after it is revoked.
