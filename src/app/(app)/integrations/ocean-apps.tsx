@@ -51,7 +51,7 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
   const t = useTranslations("integrations.ocean");
   const format = useFormatter();
   const cancel = useTranslations("common")("cancel");
-  const errorText = useErrorText("integrations.ocean.errors");
+  const errorText = useErrorText("integrations.ocean");
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useLongTask();
@@ -118,7 +118,7 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
 function Connect({ app, name }: { app: PeerApp; name: string }) {
   const t = useTranslations("integrations.ocean");
   const format = useFormatter();
-  const errorText = useErrorText("integrations.ocean.errors");
+  const errorText = useErrorText("integrations.ocean");
   const router = useRouter();
   const toast = useToast();
   const [made, setMade] = useState<{ code: string; address: string; expiresAt: Date } | null>(null);

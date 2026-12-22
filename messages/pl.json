@@ -1933,7 +1933,6 @@
         "timeout": "Ta aplikacja nie odpowiedziała na czas.",
         "too_large": "Pod tym adresem odpowiada coś innego niż aplikacja Ocean.",
         "redirected": "Ten adres przekierowuje dalej. Wpisz adres docelowy.",
-        "invalid_code": "Ten kod jest błędny, użyty albo wygasł. Utwórz nowy.",
         "wrong_app": "Pod tym adresem albo z tym kodem jest inna aplikacja.",
         "version_mismatch": "Aplikacje mają różne wersje połączenia. Zaktualizuj obie.",
         "already_connected": "Taka aplikacja jest już połączona. Najpierw ją rozłącz, tutaj albo tam.",
@@ -1942,7 +1941,9 @@
         "closed_there": "Druga aplikacja rozłączyła to połączenie.",
         "bad_reply": "Druga aplikacja odpowiedziała niezrozumiale.",
         "unauthorized": "Druga aplikacja nie rozpoznała podpisu. Rozłącz i połącz ponownie.",
-        "not_found": "Tego połączenia już nie ma."
+        "not_found": "Tego połączenia już nie ma.",
+        "code_invalid": "Ten kod jest błędny, użyty albo wygasł. Utwórz nowy.",
+        "busy": "Właśnie trwa łączenie z tą aplikacją. Poczekaj minutę i spróbuj ponownie."
       }
     }
   },

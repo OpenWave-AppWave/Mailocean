@@ -212,6 +212,10 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - Ze zgodą **Proponowanie zmian** asystent może poprosić o notatkę, zadanie albo zmianę leada. Nic się nie dzieje, dopóki członek zespołu tego nie zatwierdzi w **Do potwierdzenia**; propozycja bez decyzji wygasa po 14 dniach.
 - Nigdy nie dawaj asystentowi klucza API: z nim może zobaczyć prawdziwe dane.
 
+## Łączenie aplikacji Ocean
+
+MailOcean działa sam, a w **Integracje → Aplikacje Ocean** możesz go połączyć z ADTsunami i Hydrophone. W jednej aplikacji tworzysz kod, w drugiej wklejasz go razem z adresem; kod działa raz, przez 15 minut. Obie aplikacje muszą mieć publiczny adres HTTPS i wywołują się nawzajem pod `/api/v1/connections/*`; każde żądanie jest podpisane sekretem tego połączenia. Rozłączyć może każda strona, w dowolnej chwili.
+
 ## Bezpieczeństwo
 
 - **Zapisane sekrety** (hasła skrzynek, tokeny OAuth, klucze DKIM, klucze API) są szyfrowane AES-256-GCM kluczami z `ENCRYPTION_KEYS`, a zapytania odczytu nigdy ich nie zwracają.

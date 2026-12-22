@@ -1933,7 +1933,6 @@
         "timeout": "This app did not answer in time.",
         "too_large": "Something other than an Ocean app answers at this address.",
         "redirected": "This address redirects elsewhere. Enter the final one.",
-        "invalid_code": "This code is wrong, used or expired. Make a new one.",
         "wrong_app": "A different app is at this address or made this code.",
         "version_mismatch": "The apps have different versions of the connection. Update both.",
         "already_connected": "Such an app is already connected. Disconnect it first, here or there.",
@@ -1942,7 +1941,9 @@
         "closed_there": "The other app closed this connection.",
         "bad_reply": "The other app gave an answer nobody understands.",
         "unauthorized": "The other app did not recognise the signature. Disconnect and connect again.",
-        "not_found": "This connection is gone."
+        "not_found": "This connection is gone.",
+        "code_invalid": "This code is wrong, used or expired. Make a new one.",
+        "busy": "This app is being connected right now. Wait a minute and try again."
       }
     }
   },

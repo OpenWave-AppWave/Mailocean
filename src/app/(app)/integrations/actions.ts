@@ -26,19 +26,19 @@ export async function createApiKeyAction(input: KeyInput) {
 
 /** A code the other app needs, with our address, within 15 minutes; this answer is the only place it appears. */
 export async function createConnectionCodeAction(app: string) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!isPeerApp(app)) return { ok: false, error: "invalid" } as const;
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  return withoutQueryValues(createCode(user.id, app));
+  return withoutQueryValues(createCode(user.id, session.id, app));
 }
 
 const pasted = z.object({ app: z.enum(PEER_APPS), address: z.string().max(300), code: z.string().trim().min(1).max(200) });
 export async function connectAppAction(input: z.input<typeof pasted>) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = pasted.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" } as const;
-  return withoutQueryValues(connect(user.id, parsed.data.app, parsed.data.address, parsed.data.code));
+  return withoutQueryValues(connect(user.id, session.id, parsed.data.app, parsed.data.address, parsed.data.code));
 }
 
 export async function testConnectionAction(id: string) {

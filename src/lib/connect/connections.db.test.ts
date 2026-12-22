@@ -3,11 +3,11 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { accountEvent, appConnection, connectionCode } from "@/db/schema";
+import { accountEvent, appConnection, connectionCode, session } from "@/db/schema";
 import { db } from "@/lib/db";
 import { buildEvent, CONNECTION_HEADER, type EventType } from "@/lib/ocean/contract";
 import { newSecret, signedHeaders, verify } from "@/lib/ocean/signature";
-import { createMember, deactivateMember } from "@/lib/team";
+import { createMember, deactivateMember, setTemporaryPassword } from "@/lib/team";
 
 // The other app is a small server here; only its exact host name may be private and use http.
 vi.hoisted(() => {
@@ -18,6 +18,7 @@ const { connect, createCode, disconnect, handleEvent, handlePair, listConnection
 
 const tag = randomBytes(4).toString("hex");
 let member = "";
+let sessionId = "";
 let server: Server;
 let address = "";
 type Call = { path: string; headers: Record<string, string>; body: string };
@@ -28,6 +29,11 @@ const join = async (name: string) => {
   const made = await createMember(`${name}.${tag}@db-test.example`, `Pair ${name}`, `pass-${randomBytes(12).toString("hex")}`);
   if (!made.ok) throw new Error(made.error);
   return made.userId;
+};
+const signIn = async (userId: string) => {
+  const id = randomUUID();
+  await db.insert(session).values({ id, token: randomUUID(), userId, expiresAt: new Date(Date.now() + 3_600_000), updatedAt: new Date() });
+  return id;
 };
 const pairing = (body: object) => handlePair(new Request("http://localhost/api/v1/connections/pair", { method: "POST", body: JSON.stringify(body) }));
 const event = async (peer: { id: string; secret: string }, type: EventType, data: object = {}, change: { secret?: string; now?: number; body?: string; origin?: "hydrophone" | "adtsunami" } = {}) => {
@@ -45,7 +51,7 @@ const verified = (secret: () => string, app = "hydrophone") => (call: Call) => {
 };
 /** Hydrophone pastes our code. */
 const paired = async (change: object = {}) => {
-  const made = await createCode(member, "hydrophone");
+  const made = await createCode(member, sessionId, "hydrophone");
   if (!made.ok) throw new Error(made.error);
   const [connectionId, secret] = [randomUUID(), newSecret()];
   answer = verified(() => secret);
@@ -55,6 +61,7 @@ const paired = async (change: object = {}) => {
 
 beforeAll(async () => {
   member = await join("anna");
+  sessionId = await signIn(member);
   server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
@@ -94,8 +101,8 @@ describe("our code, pasted in the other app", () => {
     expect((await event({ id, secret: body.secret }, "connection.verify")).body).toEqual({ status: "applied", result: { app: "mailocean", contractVersion: 1 } });
     // The same code again, and a second connection with such an app.
     const again = await pairing({ code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret: newSecret(), contractVersion: 1 });
-    expect([again.status, (await again.json()).error.code]).toEqual([403, "invalid_code"]);
-    expect(await createCode(member, "hydrophone")).toEqual({ ok: false, error: "already_connected" });
+    expect([again.status, (await again.json()).error.code]).toEqual([403, "code_invalid"]);
+    expect(await createCode(member, sessionId, "hydrophone")).toEqual({ ok: false, error: "already_connected" });
     expect(await db.select().from(accountEvent).where(and(eq(accountEvent.actorId, member), like(accountEvent.detail, `%${address}%`)))).toMatchObject([{ type: "connection_opened" }]);
   });
 
@@ -103,11 +110,11 @@ describe("our code, pasted in the other app", () => {
     [{ app: "adtsunami" }, 409, "wrong_app"],
     [{ contractVersion: 2 }, 409, "version_mismatch"],
     [{ baseUrl: "https://10.0.0.1" }, 409, "verify_failed"],
-    [{ baseUrl: "http://example.com" }, 400, "invalid"],
-    [{ baseUrl: "http://mailocean:3000" }, 400, "invalid"],
+    [{ baseUrl: "http://example.com" }, 400, "invalid_address"],
+    [{ baseUrl: "http://mailocean:3000" }, 400, "invalid_address"],
     [{ secret: newSecret() }, 409, "verify_failed"],
     [{ secret: "short" }, 400, "invalid"],
-    [{ code: "ocp_guess" }, 403, "invalid_code"],
+    [{ code: "ocp_guess" }, 403, "code_invalid"],
   ])("refuses %j and opens nothing", async (change, status, code) => {
     const result = await paired(change);
     expect([result.status, result.body.error.code]).toEqual([status, code]);
@@ -118,21 +125,51 @@ describe("our code, pasted in the other app", () => {
     const attempt = async (code: string) => (await pairing({ code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret: newSecret(), contractVersion: 1 })).status;
     const failed = await paired({ contractVersion: 2 });
     expect(await attempt(failed.code)).toBe(403);
-    const old = await createCode(member, "hydrophone");
-    await createCode(member, "hydrophone");
+    const old = await createCode(member, sessionId, "hydrophone");
+    await createCode(member, sessionId, "hydrophone");
     if (old.ok) expect(await attempt(old.code)).toBe(403);
     await db.update(connectionCode).set({ expiresAt: new Date(Date.now() - 1000) });
-    const late = await createCode(member, "adtsunami");
+    const late = await createCode(member, sessionId, "adtsunami");
     await db.update(connectionCode).set({ expiresAt: new Date(Date.now() - 1000) });
     if (late.ok) expect(await attempt(late.code)).toBe(403);
 
     const leaver = await join("leaver");
-    const made = await createCode(leaver, "hydrophone");
+    const made = await createCode(leaver, await signIn(leaver), "hydrophone");
     if (!made.ok) throw new Error(made.error);
     await deactivateMember(member, leaver);
     const secret = newSecret();
     answer = verified(() => secret);
     expect((await pairing({ code: made.code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret, contractVersion: 1 })).status).toBe(403);
+    expect(await listConnections()).toEqual([]);
+  });
+});
+
+describe("the pairing from the other side", () => {
+  it("takes an id in capitals as the same connection", async () => {
+    const id = randomUUID();
+    const { status, body } = await paired({ connectionId: id.toUpperCase() });
+    expect(status).toBe(200);
+    expect(await listConnections()).toMatchObject([{ id }]);
+    expect((await event({ id: id.toUpperCase(), secret: body.secret }, "connection.verify")).status).toBe(200);
+    expect(await testConnection(id)).toEqual({ ok: true });
+  });
+
+  it("is refused while we paste a code of that app, and when the member's access was reset meanwhile", async () => {
+    await db.insert(appConnection).values({ id: randomUUID(), app: "hydrophone", baseUrl: address, state: "pending", createdAt: new Date() });
+    expect((await paired()).body.error.code).toBe("busy");
+    expect(await connect(member, sessionId, "hydrophone", address, "x")).toEqual({ ok: false, error: "busy" });
+    await db.delete(appConnection);
+
+    const helper = await join("helper");
+    const made = await createCode(helper, await signIn(helper), "hydrophone");
+    if (!made.ok) throw new Error(made.error);
+    const secret = newSecret();
+    answer = async (call) => {
+      await setTemporaryPassword(member, helper);
+      return verified(() => secret)(call);
+    };
+    const refused = await pairing({ code: made.code, connectionId: randomUUID(), app: "hydrophone", baseUrl: address, secret, contractVersion: 1 });
+    expect([refused.status, (await refused.json()).error.code]).toEqual([403, "code_invalid"]);
     expect(await listConnections()).toEqual([]);
   });
 });
@@ -153,12 +190,30 @@ describe("a code of the other app, pasted here", () => {
   it("opens the connection, and both directions work", async () => {
     const seen: { status?: number } = {};
     theirSide({}, seen);
-    expect(await connect(member, "hydrophone", ` ${address}/ `, " ocp_code ")).toEqual({ ok: true });
+    expect(await connect(member, sessionId, "hydrophone", ` ${address}/ `, " ocp_code ")).toEqual({ ok: true });
     expect(seen.status).toBe(200);
     expect(JSON.parse(calls[0].body)).toMatchObject({ code: "ocp_code", app: "mailocean", baseUrl: "http://mailocean:3000", contractVersion: 1 });
     const [{ id }] = await listConnections();
     expect(await testConnection(id)).toEqual({ ok: true });
-    expect(await connect(member, "hydrophone", address, "x")).toEqual({ ok: false, error: "already_connected" });
+    expect(await connect(member, sessionId, "hydrophone", address, "x")).toEqual({ ok: false, error: "already_connected" });
+  });
+
+  it("tells the other app when it cannot open it: the session ended, or another app answered", async () => {
+    for (const [body, error] of [[{}, "unauthorized"], [{ app: "adtsunami" }, "wrong_app"], [{ contractVersion: 2 }, "version_mismatch"]] as const) {
+      const mine = await signIn(member);
+      calls = [];
+      const ours = theirSide(body);
+      const next = answer;
+      answer = async (call) => {
+        if (error === "unauthorized" && call.path.endsWith("/pair")) await db.delete(session).where(eq(session.id, mine));
+        return next(call);
+      };
+      expect(await connect(member, mine, "hydrophone", address, "x")).toEqual({ ok: false, error });
+      const last = calls.at(-1);
+      expect(JSON.parse(last?.body ?? "")).toMatchObject({ type: "connection.closed" });
+      expect(verify({ id: last?.headers["webhook-id"] ?? "", timestamp: last?.headers["webhook-timestamp"] ?? "", signature: last?.headers["webhook-signature"] ?? "", body: Buffer.from(last?.body ?? "") }, ours)).toBe(true);
+      expect(await db.select().from(appConnection)).toEqual([]);
+    }
   });
 
   it.each([
@@ -167,20 +222,19 @@ describe("a code of the other app, pasted here", () => {
     ["https://10.1.2.3", "address_not_allowed"],
     ["http://mailocean:3000", "invalid_address"],
   ])("does not call %s", async (to, error) => {
-    expect(await connect(member, "hydrophone", to, "x")).toEqual({ ok: false, error });
+    expect(await connect(member, sessionId, "hydrophone", to, "x")).toEqual({ ok: false, error });
     expect(calls).toEqual([]);
     expect(await db.select().from(appConnection)).toEqual([]);
   });
 
   it.each([
-    [{ status: 403, body: { error: { code: "invalid_code", message: "x" } } }, "invalid_code"],
+    [{ status: 403, body: { error: { code: "code_invalid", message: "x" } } }, "code_invalid"],
     [{ status: 403, body: { error: { code: "made_up", message: "x" } } }, "pairing_failed"],
-    [{ status: 200, body: { app: "adtsunami", secret: newSecret(), contractVersion: 1 } }, "wrong_app"],
     [{ status: 200, body: { app: "hydrophone" } }, "pairing_failed"],
     [{ status: 302, body: {}, headers: { location: "https://elsewhere.example" } }, "redirected"],
   ])("says why it failed: %j", async (said, error) => {
     answer = () => said;
-    expect(await connect(member, "hydrophone", address, "x")).toEqual({ ok: false, error });
+    expect(await connect(member, sessionId, "hydrophone", address, "x")).toEqual({ ok: false, error });
     expect(await db.select().from(appConnection)).toEqual([]);
   });
 });
@@ -206,7 +260,7 @@ describe("requests over a connection", () => {
       for (const type of ["connection.verify", "connection.closed"] as const) statuses.push((await event({ id, secret }, type)).status);
       return { status: 500 };
     };
-    expect(await connect(member, "hydrophone", address, "x")).toEqual({ ok: false, error: "pairing_failed" });
+    expect(await connect(member, sessionId, "hydrophone", address, "x")).toEqual({ ok: false, error: "pairing_failed" });
     expect(statuses).toEqual([200, 401]);
   });
 
@@ -226,6 +280,13 @@ describe("requests over a connection", () => {
     expect(await listConnections()).toEqual([]);
   });
 
+  it("can be ended even when the secret cannot be read any more", async () => {
+    const { id } = await paired();
+    await db.update(appConnection).set({ secretOut: "v1.lost.a.b.c" }).where(eq(appConnection.id, id));
+    expect(await disconnect(member, id)).toEqual({ ok: true, told: false });
+    expect(await listConnections()).toEqual([]);
+  });
+
   it("keep the last error on the card until the next answer", async () => {
     const { id, theirs } = await paired();
     answer = () => ({ status: 500 });
@@ -239,7 +300,7 @@ describe("requests over a connection", () => {
 
 it("clears what a broken pairing left behind", async () => {
   await db.insert(appConnection).values({ id: randomUUID(), app: "hydrophone", baseUrl: address, state: "pending", createdAt: new Date(Date.now() - 2 * 3_600_000) });
-  await createCode(member, "adtsunami");
+  await createCode(member, sessionId, "adtsunami");
   await db.update(connectionCode).set({ expiresAt: new Date(Date.now() - 2 * 3_600_000) });
   await purgePairing();
   expect([await db.select().from(appConnection), await db.select().from(connectionCode)]).toEqual([[], []]);
