@@ -96,6 +96,8 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
   // From this answer on the other app counts us as connected: tell it, before anything else can fail, when we end up not being.
   const undo = async (error: string): Promise<Result> => {
     await ask({ id, baseUrl, secret: reply.data.secret }, "connection.closed").catch(() => {});
+    // Opened here after all, and only the word of it was lost.
+    await close(id, null);
     return failed(error);
   };
   if (reply.data.app !== app) return undo("wrong_app");
