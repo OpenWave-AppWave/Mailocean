@@ -1,10 +1,11 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { accountEvent, contact, oauthAccessToken, oauthConsent, oauthGrant, oauthRefreshToken, oceanProposal, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { mcp } from "@/lib/connect/mcp";
 import { propose } from "@/lib/connect/proposals";
+import { deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { approveProposal, listDecisions } from "@/lib/decisions";
 import { authRoute, OAUTH_ROUTES, SIGN_IN_ROUTES, wellKnown } from "@/lib/oauth";
@@ -504,5 +505,56 @@ describe("at the same moment", () => {
     const done = await together(sql`select 1 from ocean_proposal where id = ${made.id} for update`, () => approveProposal(memberId, made.id, row.updatedAt.toISOString()), reset);
     expect(done).toMatchObject([{ ok: true }, { ok: true }]);
     await db.delete(contact).where(eq(contact.id, row.id));
+  });
+
+  // Proposals of keys are not closed here, only left out when they are read (`decisions.ts`), so two assistants stand for both.
+  it("a reset link and erasing the contact two assistants made proposals about both work", async () => {
+    const principals = [await who(await connect()), await who(await connect("mcp write offline_access", undefined, WEB, WEB_BACK))];
+    const [row] = await db.insert(contact).values({ email: `lucja.${randomBytes(4).toString("hex")}@example.com`, firstName: "Łucja", lastName: "Wrońska", leadStatus: "new", createdById: memberId }).returning();
+    // The later one gets the lower id: the order they were made in is not the order they are locked in.
+    const [low, high] = [randomUUID(), randomUUID()].sort();
+    for (const [principal, id] of [[principals[0], high], [principals[1], low]] as const) {
+      if (!principal) throw new Error("no principal");
+      const made = await propose(principal, "note", { contactId: row.id, text: "Oddzwonić" });
+      if (!made.ok) throw new Error(made.code);
+      await db.update(oceanProposal).set({ id }).where(eq(oceanProposal.id, made.id));
+    }
+    const reset = await setPassword();
+    const done = await together(sql`select 1 from ocean_proposal where id = ${low} for update`, () => deleteContacts(adminId, [row.id], false), reset);
+    expect(done).toMatchObject([1, { ok: true }]);
+    expect(await db.$count(oceanProposal, and(eq(oceanProposal.subjectId, row.id), eq(oceanProposal.state, "pending")))).toBe(0);
+  });
+
+  it.each(["the refresh first", "the reset first"])("a reset link and refreshing a token: %s, the reset goes through and nothing works after it", async (order) => {
+    const t = await connect();
+    const reset = await setPassword();
+    const [a, b] = order === "the refresh first" ? [() => refresh(t), reset] : [reset, () => refresh(t)];
+    const done = await together(sql`select 1 from oauth_refresh_token for update`, a, b);
+    const [refreshed, ended] = (order === "the refresh first" ? done : done.toReversed()) as [Tokens, { ok: boolean }];
+    expect(ended).toMatchObject({ ok: true });
+    for (const tokens of [t, refreshed]) if (tokens.access_token) expect(await who(tokens)).toBeNull();
+    if (refreshed.refresh_token) expect(await who(await refresh(refreshed))).toBeNull();
+  });
+
+  it("a code being given out while a reset ends the session is worth nothing", async () => {
+    await db.execute(sql.raw("create function hold_code() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock(7340022); return new; end $$; create trigger hold_code before insert on verification for each row execute function hold_code()"));
+    try {
+      const page = await authorize("mcp");
+      const reset = await setPassword();
+      let answer: ReturnType<typeof post> | undefined;
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(7340022)`);
+        answer = post("/oauth2/consent", { accept: true, scope: "mcp", oauth_query: page.search.slice(1) }, { cookie });
+        await vi.waitFor(async () => expect((await db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows.length).toBe(1), { timeout: 10_000 });
+        expect(await reset()).toMatchObject({ ok: true });
+      });
+      const url = (await answer)?.json?.url as string | undefined;
+      const code = url && new URL(url, origin()).searchParams.get("code");
+      expect(code).toBeTruthy();
+      expect((await redeem(code as string)).status).toBe(400);
+      expect(await db.select().from(oauthGrant)).toEqual([]);
+    } finally {
+      await db.execute(sql.raw("drop trigger hold_code on verification; drop function hold_code"));
+    }
   });
 });
