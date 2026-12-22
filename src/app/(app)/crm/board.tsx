@@ -37,6 +37,8 @@ export type BoardLead = {
   nextDue: string | null;
   /** When the lead entered the pipeline (ISO): an Undo of a removal restores it. */
   leadAt: string | null;
+  /** In Hydrophone, which decides the stage: the card does not move. */
+  managed: boolean;
 };
 
 /**
@@ -170,7 +172,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                   return (
                     <li
                       key={lead.id}
-                      draggable
+                      draggable={!lead.managed}
                       onDragStart={(e) => {
                         if (touchDrag.current) return e.preventDefault();
                         e.dataTransfer.setData("text/plain", lead.id);
@@ -179,7 +181,8 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                       }}
                       onDragEnd={endDrag}
                       className={cn(
-                        "surface-panel grid cursor-grab gap-2 p-3 transition-[background-color,opacity] duration-150 hover:bg-accent active:cursor-grabbing",
+                        "surface-panel grid gap-2 p-3 transition-[background-color,opacity] duration-150 hover:bg-accent",
+                        !lead.managed && "cursor-grab active:cursor-grabbing",
                         dragging === lead.id && "opacity-50",
                                       )}
                     >
@@ -192,17 +195,20 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                           {lead.company && <span className="truncate text-xs text-text-secondary">{lead.company}</span>}
                         </div>
                         {/* Touch and pen drag from the grip (the card itself keeps scrolling); the stage select is the accessible path. */}
-                        <span
-                          aria-hidden="true"
-                          {...grip(lead)}
-                          className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          <GripVertical className="size-4" />
-                        </span>
+                        {!lead.managed && (
+                          <span
+                            aria-hidden="true"
+                            {...grip(lead)}
+                            className="-my-1 -mr-1 ml-auto grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-xs text-muted-foreground transition-colors hover:text-foreground"
+                          >
+                            <GripVertical className="size-4" />
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
                         {lead.value !== null && <span className="font-medium text-foreground tabular-nums">{money(lead.value)}</span>}
                         {lead.owner && <span>{lead.owner}</span>}
+                        {lead.managed && <span>{t("card.managed")}</span>}
                         {lead.nextDue && (
                           <span className={cn("tabular-nums", overdue && "font-medium text-destructive")}>
                             {t(overdue ? "card.overdue" : "card.due", { date: format.dateTime(new Date(`${lead.nextDue}T12:00:00Z`), { day: "numeric", month: "short" }) })}
@@ -213,6 +219,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
                         contactId={lead.id}
                         stage={lead.stage}
                         label={t("card.stageFor", { name: lead.name })}
+                        disabled={lead.managed}
                         onMove={(next) => move(lead, next)}
                         className="h-7 justify-self-start border-transparent bg-transparent px-2 text-xs text-text-secondary shadow-none hover:border-input focus-visible:border-ring"
                       />

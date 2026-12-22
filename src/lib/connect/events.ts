@@ -33,5 +33,5 @@ export async function handleEvent(request: Request): Promise<Response> {
   const effect = type === "record.status" && row.app === "hydrophone" ? (tx: Tx) => applyStatus(tx, row, event.data as EventData<"record.status">) : null;
   if (!effect) return refuse(422, "unsupported", isQuery(type) ? "This question is not answered here" : "This event is not accepted here");
   const outcome = await once<object>(row.id, event.id, type, null, effect);
-  return outcome.ok ? reply(outcome.repeated ? "duplicate" : "applied", outcome.value) : refuse(outcome.status, outcome.code, outcome.message);
+  return outcome.ok ? reply(outcome.repeated ? "duplicate" : "applied", outcome.value) : refuse(outcome.code === "closed" ? 410 : outcome.status, outcome.code, outcome.message);
 }

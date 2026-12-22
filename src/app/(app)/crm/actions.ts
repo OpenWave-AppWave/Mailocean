@@ -38,7 +38,8 @@ export async function setStageAction(contactId: string, stage: string, expected?
 
 const details = z.object({
   ownerId: memberId.or(z.literal("")),
-  value: z.literal("").or(z.coerce.number().int().min(0).max(MAX_LEAD_VALUE)),
+  /** Left out: stays as it is. */
+  value: z.literal("").or(z.coerce.number().int().min(0).max(MAX_LEAD_VALUE)).optional(),
 });
 
 export async function setLeadDetailsAction(contactId: string, input: z.input<typeof details>) {
