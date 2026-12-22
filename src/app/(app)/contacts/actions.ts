@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseContactFilter } from "@/lib/contact-filter";
-import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
+import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseEmail, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
 import {
   addSuppressions,
   addToList,
@@ -81,7 +81,7 @@ export async function saveContactAction(contactId: string | null, input: Contact
   const parsed = contactInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_contact" } as const;
   const { custom, listIds, ...fields } = parsed.data;
-  if (!isValidEmail(fields.email.toLowerCase())) return { ok: false, error: "invalid_email" } as const;
+  if (!isValidEmail(normaliseEmail(fields.email))) return { ok: false, error: "invalid_email" } as const;
   const customFields: Record<string, string> = {};
   for (const { key, value } of custom) {
     const k = normaliseKey(key);

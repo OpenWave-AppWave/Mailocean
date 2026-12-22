@@ -2,7 +2,7 @@ import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
-import { isValidEmail, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import";
+import { isValidEmail, MAX_VALUE_LENGTH, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
 import { db } from "@/lib/db";
@@ -33,7 +33,7 @@ export type AddSummary = { added: number; existing: number; noEmail: number; blo
 
 /** Saves one found person or business as a contact on the list (or adds the existing contact to it). */
 async function save(actorId: string, listId: string, email: string, fields: Omit<Parameters<typeof createContact>[1], "email">, summary: AddSummary) {
-  const address = email.trim().toLowerCase();
+  const address = normaliseEmail(email);
   // Apollo's stand-in for a locked address is well-formed but belongs to nobody.
   if (!isValidEmail(address) || address.startsWith("email_not_unlocked")) return void summary.noEmail++;
   if ((await blockedAddresses([address])).size > 0) return void summary.blocked++;
@@ -215,7 +215,7 @@ export function compactPlaces(items: unknown[]): MapsPlace[] {
       website: webUrl(typeof item.website === "string" ? item.website : ""),
       phone: text(typeof item.phone === "string" ? item.phone : "", 50),
       url: webUrl(typeof item.url === "string" ? item.url : ""),
-      emails: [...new Set(strings(item.emails).map((e) => e.trim().toLowerCase()).filter(isValidEmail))].slice(0, 5),
+      emails: [...new Set(strings(item.emails).map(normaliseEmail).filter(isValidEmail))].slice(0, 5),
       linkedin: webUrl(strings(item.linkedIns)[0]),
     });
     if (places.length >= MAX_MAPS_PLACES) break;

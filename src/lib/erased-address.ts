@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { inArray, sql } from "drizzle-orm";
 import { erasedAddress } from "@/db/schema";
+import { normaliseEmail } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
 import { derivedKeys } from "@/lib/secrets";
 
@@ -8,7 +9,7 @@ import { derivedKeys } from "@/lib/secrets";
 // have must go on working. Their address is not kept for that, only a keyed hash of it.
 
 /** The newest key's first; rows made with an older key of ENCRYPTION_KEYS are still found. */
-const hashes = (email: string) => derivedKeys("erased-address").map((key) => createHmac("sha256", key).update(email.trim().toLowerCase()).digest("base64url"));
+const hashes = (email: string) => derivedKeys("erased-address").map((key) => createHmac("sha256", key).update(normaliseEmail(email)).digest("base64url"));
 export const addressHash = (email: string) => hashes(email)[0];
 
 /** Those of `emails` that belong to somebody who was erased and must not be added or written to. */

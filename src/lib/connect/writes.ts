@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { contact, LEAD_STATUSES } from "@/db/schema";
-import { isValidEmail, MAX_CUSTOM_FIELDS, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import";
+import { isValidEmail, MAX_CUSTOM_FIELDS, MAX_VALUE_LENGTH, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { addOrFillContact, addSuppressions } from "@/lib/contacts";
 import { addNote, addTask, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
 import { checkDomains } from "@/lib/email-check";
@@ -22,7 +22,7 @@ const text = (max: number) => z.string().max(max).transform((s) => toStorable(s)
 // Contact fields go into the subject and text of mails: one line, no control characters.
 const line = text(MAX_VALUE_LENGTH).transform((s) => s.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim());
 const optional = line.transform((s) => s || undefined).optional();
-const address = z.string().max(254).transform((s) => toStorable(s).trim().toLowerCase()).refine(isValidEmail);
+const address = z.string().max(254).transform((s) => normaliseEmail(toStorable(s))).refine(isValidEmail);
 
 const NOT_FOUND: Failure = { ok: false, status: 404, code: "not_found", message: "No such record" };
 const REFUSED: Record<string, string> = {

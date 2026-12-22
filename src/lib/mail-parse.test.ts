@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readMailboxRows } from "./mailbox-import";
-import { parseMail } from "./mail-parse";
+import { readHead } from "./imap-session";
+import { parseMail, senderOf } from "./mail-parse";
 import { bounceStatus, messageIds, returnDate, textForAi } from "./reply-parse";
 
 const MB = 1024 * 1024;
@@ -35,5 +36,39 @@ describe("mail from strangers", () => {
 
   it("an address hides whole behind [email], also after a long word", () => {
     expect(textForAi(`Pisz na jan.kowalski@firma.pl, ${"x".repeat(1000)} i ${"y".repeat(300)}@firma.pl`)).toBe(`Pisz na [email], ${"x".repeat(1000)} i [email]`);
+  });
+});
+
+describe("domains in addresses", () => {
+  const FIELDS = ["From", "To", "Cc", "Bcc", "Reply-To", "Sender", "Return-Path", "Delivered-To", "Disposition-Notification-To"];
+  const long = (size: number) => `x@xn--${"a".repeat(size / 2)}-${"a".repeat(size / 2)}.pl`;
+  const folded = (text: string) => (text.match(/.{1,900}/g) ?? []).join("\r\n ");
+  const encoded = (text: string) => (text.match(/.{1,700}/g) ?? []).map((piece) => `=?utf-8?B?${Buffer.from(piece).toString("base64")}?=`).join("\r\n ");
+  const wrapped = (type: string, inner: string) => `From: mailer-daemon@b.pl\r\nSubject: x\r\nContent-Type: multipart/report; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhej\r\n--b\r\nContent-Type: ${type}\r\n\r\n${inner}\r\n--b--\r\n`;
+
+  // The largest mail we take. Before: half a minute for 512 KB in one address, with the worker standing.
+  it.each(FIELDS)("a domain of any length in %s takes under a second", async (field) => {
+    for (const size of [250 * 1024, 2 * MB]) {
+      for (const write of [long(size), `<${folded(long(size))}>`, encoded(long(size)), `=?utf-8?Q?a?=@xn--${"a".repeat(size)}`, `g: ${long(size)}, ${long(1000)};`, Array.from({ length: size / 260 }, () => long(230)).join(", ")]) {
+        const header = `${field}: ${write}\r\nSubject: x\r\n\r\nhej`;
+        for (const source of [header, `Subject: x\r\n${wrapped("message/rfc822", header)}`, wrapped("message/delivery-status", `Final-Recipient: rfc822; ${long(size)}\r\n${header}`), wrapped("text/rfc822-headers", header), wrapped(`text/plain\r\n${field}: ${write}`, "hej")]) {
+          expect(await took(() => parseMail(Buffer.from(source)).catch(() => {}))).toBeLessThan(1000);
+        }
+        expect(await took(() => readHead(Buffer.from(header).subarray(0, 256 * 1024)))).toBeLessThan(1000);
+      }
+    }
+  }, 120_000);
+
+  it("a sender is written like the contact, however the mail writes the domain", async () => {
+    for (const domain of ["xn--w-uga1v8h.pl", "XN--W-uga1v8h.PL", "żółw.pl", "ŻÓŁW.pl"]) {
+      const source = Buffer.from(`From: =?utf-8?Q?=C5=81ucja?= <Lucja@${domain}>\r\nSubject: x\r\n\r\nWypisz mnie`);
+      expect(senderOf(await parseMail(source)), domain).toEqual({ address: "lucja@xn--w-uga1v8h.pl", name: "Łucja" });
+      expect((await readHead(source)).from, domain).toBe("lucja@xn--w-uga1v8h.pl");
+    }
+  });
+
+  it("an encoded word is no address, and names in groups are decoded", async () => {
+    expect(senderOf(await parseMail(Buffer.from("From: =?utf-8?B?amFuQGZpcm1hLnBs?=@zla.pl\r\n\r\nx"))).address).not.toContain("firma.pl");
+    expect(senderOf(await parseMail(Buffer.from("From: Biuro: =?utf-8?Q?=C5=81ucja?= <l@b.pl>;\r\n\r\nx")))).toEqual({ address: "l@b.pl", name: "Łucja" });
   });
 });

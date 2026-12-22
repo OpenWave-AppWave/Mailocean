@@ -27,7 +27,10 @@ beforeAll(async () => {
       rest = lines.pop() ?? "";
       for (const line of lines) {
         if (body && line !== ".") continue;
-        if (body) ((body = false), say(".", "250 queued"));
+        if (body) {
+          body = false;
+          say(".", "250 queued");
+        }
         else if (/^MAIL/i.test(line)) say("MAIL", "250 ok");
         else if (/^RCPT/i.test(line)) say("RCPT", "250 ok");
         else if (line === "DATA") {

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contact, contactImport, suppression } from "@/db/schema";
+import { parseSuppressionLine } from "@/lib/contact-import";
 import { db } from "@/lib/db";
 import type { ImportRow } from "@/lib/contact-import";
 import {
@@ -104,6 +105,24 @@ describe("importChunk", () => {
       fakeCheck,
     );
     expect(result).toMatchObject({ created: 1, skipped: [{ line: 2, reason: "blocked" }, { line: 3, reason: "blocked" }] });
+  });
+
+  it("a blocked address or domain stays blocked in every way of writing it", async () => {
+    const t = tag();
+    const [ascii, polish] = [new URL(`http://żółw-${t}.pl`).hostname, `żółw-${t}.pl`];
+    for (const line of [`jan@${polish}`, `jan@${ascii}`, `@${polish}`, ascii]) {
+      const entry = parseSuppressionLine(line);
+      if (!entry) throw new Error(line);
+      await addSuppressions(actor, [entry]);
+      const emails = [`jan@${ascii}`, `Jan@${polish}`, `jan@${polish.toUpperCase()}`];
+      for (const email of emails) expect(await createContact(actor, { email, listIds: [] }, fakeCheck), `${line} ${email}`).toMatchObject({ ok: false, error: "blocked" });
+      const { importId } = await newImport();
+      expect(await importChunk(importId, [{ line: 2, email: `Jan@${polish}` }], actor, fakeCheck)).toMatchObject({ created: 0, skipped: [{ line: 2, reason: "blocked" }] });
+      await db.delete(suppression).where(eq(suppression.value, entry.value));
+    }
+    // One person, however they are written.
+    expect(await createContact(actor, { email: `jan@${polish}`, listIds: [] }, fakeCheck)).toMatchObject({ ok: true });
+    expect(await createContact(actor, { email: `jan@${ascii}`, listIds: [] }, fakeCheck)).toMatchObject({ ok: false, error: "already_exists" });
   });
 
   it("refuses chunks that would take an import past 50,000 rows", async () => {

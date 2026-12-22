@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { campaign, CAMPAIGN_STATUSES, campaignMailbox, campaignStep, contact, contactList, contactListMember, LEAD_STATUSES, product, REPLY_CATEGORIES, reply, user } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
+import { normaliseEmail } from "@/lib/contact-import";
 import { db } from "@/lib/db";
 import { normalized } from "@/lib/ocean/normalized";
 
@@ -44,7 +45,7 @@ const phoneDigits = (value: string) => value.replace(/\D/g, "").replace(/^(?:00)
 /** Whole values only: with parts of them an assistant could spell out what its tokens hide (contract K7). */
 function findsPerson({ name, email, phone }: Find) {
   return and(
-    email === undefined ? undefined : eq(contact.email, email.trim().toLowerCase()),
+    email === undefined ? undefined : eq(contact.email, normaliseEmail(email)),
     phone === undefined ? undefined : phoneDigits(phone).length < 6 ? sql`false` : sql`regexp_replace(regexp_replace(${contact.phone}, '\\D', '', 'g'), '^(00)?48([0-9]{9})$', '\\2') = ${phoneDigits(phone)}`,
     name === undefined ? undefined : sql`lower(regexp_replace(trim(concat_ws(' ', ${contact.firstName}, ${contact.lastName})), '\\s+', ' ', 'g')) = lower(${normalized(name).trim().replace(/\s+/g, " ")}) and ${name.trim()} <> ''`,
   );

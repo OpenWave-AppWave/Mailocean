@@ -289,6 +289,20 @@ describe("forged From", () => {
   });
 });
 
+it("a person with Polish letters in their domain can unsubscribe by mail", async () => {
+  const domain = `żółw-${tag()}.pl`;
+  const ascii = new URL(`http://${domain}`).hostname;
+  const { boxId, sent, campaignId } = await sentCampaign([`jan@${domain}`]);
+  // As the reader hears it: without quoting our message.
+  const source = await raw({ from: `jan@${domain}`, to: "x@y", subject: "Re: Pytanie", text: "Wypisz mnie" });
+  expect(await pollMailbox(boxId, fakeInbox([{ from: (await readHead(source)).from, source }]).fetcher)).toBe(1);
+  expect(await enrolmentOf(campaignId, `jan@${ascii}`)).toEqual({ status: "stopped", reason: "replied" });
+  const [stored] = await db.select().from(reply).where(eq(reply.contactId, sent[0].contactId));
+  expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
+  expect(await createContact(actor, { email: `jan@${domain}`, listIds: [] }, valid)).toMatchObject({ ok: false });
+  expect(await db.select().from(suppression).where(eq(suppression.value, `jan@${ascii}`))).toHaveLength(1);
+});
+
 describe("classification", () => {
   it("applies AI and member categories: leads and unsubscribes", async () => {
     const d = `lead-${tag()}.example`;
