@@ -677,6 +677,11 @@
       "mailboxHelp": "The mailbox's domain shows up here with its SPF, DKIM and DMARC results."
     }
   },
+  "origin": {
+    "api_key": "API key “{name}”",
+    "connection": "{name} connection",
+    "mcp": "MCP “{name}”"
+  },
   "contacts": {
     "title": "Contacts",
     "empty": "No contacts yet.",
@@ -694,6 +699,7 @@
     "openBlocklist": "Open the blocklist",
     "blockedBy": {
       "member": "{kind, select, domain {The whole domain {value} is} other {The address {value} is}} on the blocklist, so the contact was not added. {name} blocked it ({date}).",
+      "origin": "{kind, select, domain {The whole domain {value} is} other {The address {value} is}} on the blocklist, so the contact was not added. Blocked by: {name} ({date}).",
       "reply": "The address {value} is on the blocklist, so the contact was not added. This person asked in a reply to be removed ({date}).",
       "unsubscribed": "The address {value} is on the blocklist, so the contact was not added. This person unsubscribed ({date})."
     },

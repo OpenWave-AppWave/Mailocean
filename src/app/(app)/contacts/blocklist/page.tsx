@@ -15,7 +15,7 @@ export default async function BlocklistPage({ searchParams }: PageProps<"/contac
   await requireMember();
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) || undefined;
-  const [entries, t, format] = await Promise.all([listSuppressions(query), getTranslations("contacts.blocklist"), getFormatter()]);
+  const [entries, t, tOrigin, format] = await Promise.all([listSuppressions(query), getTranslations("contacts.blocklist"), getTranslations("origin"), getFormatter()]);
   return (
     <div className="grid max-w-work gap-10">
       <section aria-labelledby="blocklist-add" className="surface-panel grid gap-3 p-5">
@@ -44,7 +44,7 @@ export default async function BlocklistPage({ searchParams }: PageProps<"/contac
           <p className="text-sm text-text-secondary">{t("empty")}</p>
         ) : (
           <BlocklistTable
-            entries={entries.map((e) => ({ id: e.id, kind: e.kind, value: e.value, createdBy: e.createdBy ?? "", created: format.dateTime(e.createdAt, { dateStyle: "short" }) }))}
+            entries={entries.map((e) => ({ id: e.id, kind: e.kind, value: e.value, createdBy: e.createdBy ?? (e.originKind ? tOrigin(e.originKind, { name: e.originName ?? "" }) : ""), created: format.dateTime(e.createdAt, { dateStyle: "short" }) }))}
           />
         )}
         {entries.length === 500 && <p className="text-xs text-muted-foreground">{t("limited")}</p>}

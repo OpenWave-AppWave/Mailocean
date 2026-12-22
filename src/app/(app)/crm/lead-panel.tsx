@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { useFormatter, useTranslations } from "next-intl";
+import type { ShownOrigin } from "@/lib/origin";
 import { useErrorText } from "@/lib/error-text";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
@@ -21,7 +22,7 @@ import { TaskCheckbox } from "./task-checkbox";
 
 type Member = { id: string; name: string };
 type Task = { id: string; title: string; dueOn: string; doneAt: Date | null; assignee: string | null };
-type Note = { id: string; body: string; at: Date; author: string | null };
+type Note = { id: string; body: string; at: Date; author: string | null; origin: ShownOrigin | null };
 
 /** Stage, owner, value, tasks and notes of a lead, on the contact page. */
 export function LeadPanel(props: {
@@ -36,6 +37,7 @@ export function LeadPanel(props: {
   notes: Note[];
 }) {
   const t = useTranslations("crm");
+  const tOrigin = useTranslations("origin");
   const format = useFormatter();
   const router = useRouter();
   const [details, setDetails] = useState({ ownerId: props.ownerId, value: props.value === null ? "" : String(props.value) });
@@ -177,7 +179,7 @@ export function LeadPanel(props: {
               at: n.at.toISOString(),
               time: format.dateTime(n.at, { dateStyle: "medium", timeStyle: "short" }),
               marker: "note" as const,
-              title: n.author ?? "—",
+              title: n.author ?? (n.origin ? tOrigin(n.origin.kind, { name: n.origin.name }) : "—"),
               comment: n.body,
             }))}
           />

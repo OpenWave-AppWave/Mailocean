@@ -6,6 +6,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { contactHistory } from "@/lib/sending";
 import Link from "next/link";
 import { activeMembers, leadDetails, todayIn } from "@/lib/crm";
+import { shownOrigin } from "@/lib/origin";
 import { requireMember } from "@/lib/session";
 import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
@@ -32,7 +33,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   const { user } = await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [contact, lists, history, lead, members, t, tCrm, format] = await Promise.all([
+  const [contact, lists, history, lead, members, t, tCrm, tOrigin, format] = await Promise.all([
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
@@ -40,9 +41,11 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
     activeMembers(),
     getTranslations("contacts"),
     getTranslations("crm"),
+    getTranslations("origin"),
     getFormatter(),
   ]);
   if (!contact || !lead) notFound();
+  const origin = shownOrigin(contact);
   const zone = contactTimeZone(contact.customFields);
   const when = (at: Date) => format.dateTime(at, { dateStyle: "medium", timeStyle: "short" });
   return (
@@ -63,7 +66,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               label: t("facts.added"),
               value: t(contact.importFile ? "addedFromImport" : "addedBy", {
                 date: format.dateTime(contact.createdAt, { dateStyle: "medium" }),
-                name: contact.createdBy,
+                name: contact.createdBy ?? (origin ? tOrigin(origin.kind, { name: origin.name }) : ""),
                 file: contact.importFile ?? "",
               }),
             },
@@ -134,6 +137,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               <span className="block text-xs text-muted-foreground">
                 {tCrm(`activity.kinds.${entry.kind}`)}
                 {entry.actor && `, ${entry.actor}`}
+                {entry.origin && `, ${tOrigin(entry.origin.kind, { name: entry.origin.name })}`}
               </span>
             );
             const note = entry.kind === "note";

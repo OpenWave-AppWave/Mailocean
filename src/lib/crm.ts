@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { campaign, contact, contactNote, LEAD_STATUSES, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
+import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import type { Result } from "@/lib/team";
 
 export type LeadStage = (typeof LEAD_STATUSES)[number];
@@ -42,7 +43,7 @@ async function isActiveMember(id: string, on: Executor) {
 export async function setLeadStage(
   contactId: string,
   stage: LeadStage | null,
-  actorId: string | null,
+  actor: Actor | null,
   expected?: { stage: LeadStage | null; leadAt?: Date | null },
   on: Executor = db,
 ): Promise<Result> {
@@ -57,7 +58,7 @@ export async function setLeadStage(
       .update(contact)
       .set({ leadStatus: stage, leadAt: stage ? sql`coalesce(${contact.leadAt}, ${since})` : null, updatedAt: new Date() })
       .where(eq(contact.id, contactId));
-    await tx.insert(leadEvent).values({ contactId, actorId, fromStage: current.stage, toStage: stage });
+    await tx.insert(leadEvent).values({ contactId, actorId: memberOf(actor), ...originOf(actor), fromStage: current.stage, toStage: stage });
     return { ok: true };
   });
 }
@@ -67,7 +68,7 @@ export async function setLeadStage(
  * lead yet): AI categories make new leads, a first answer moves "new" on. A member's own choice always wins.
  * Says whether it moved the lead.
  */
-export async function advanceLead(contactId: string, from: LeadStage | null, to: LeadStage, actorId: string | null, on: Executor = db) {
+export async function advanceLead(contactId: string, from: LeadStage | null, to: LeadStage, actor: Actor | null, on: Executor = db) {
   // A member whose latest decision took the contact out of the pipeline said it is not a lead: automation leaves it alone.
   const removedByMember = sql`coalesce((select e.to_stage is null from ${leadEvent} e where e.contact_id = "contact"."id" and e.actor_id is not null order by e.created_at desc limit 1), false)`;
   return on.transaction(async (tx) => {
@@ -76,7 +77,7 @@ export async function advanceLead(contactId: string, from: LeadStage | null, to:
       .set({ leadStatus: to, leadAt: sql`coalesce(${contact.leadAt}, now())`, updatedAt: new Date() })
       .where(and(eq(contact.id, contactId), from ? eq(contact.leadStatus, from) : and(isNull(contact.leadStatus), sql`not ${removedByMember}`)))
       .returning({ id: contact.id });
-    if (moved) await tx.insert(leadEvent).values({ contactId, actorId, fromStage: from, toStage: to });
+    if (moved) await tx.insert(leadEvent).values({ contactId, actorId: memberOf(actor), ...originOf(actor), fromStage: from, toStage: to });
     return Boolean(moved);
   });
 }
@@ -100,23 +101,23 @@ export async function setLeadDetails(contactId: string, details: { ownerId?: str
   });
 }
 
-export async function addNote(contactId: string, authorId: string, body: string, on: Executor = db): Promise<Result> {
+export async function addNote(contactId: string, author: Actor, body: string, on: Executor = db): Promise<Result> {
   const text = toStorable(body).trim();
   if (!text || text.length > MAX_NOTE) return { ok: false, error: "invalid_note" };
   const [person] = await on.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
   if (!person) return { ok: false, error: "not_found" };
-  await on.insert(contactNote).values({ contactId, authorId, body: text });
+  await on.insert(contactNote).values({ contactId, authorId: memberOf(author), ...originOf(author), body: text });
   return { ok: true };
 }
 
-export async function addTask(contactId: string, createdById: string, input: { title: string; dueOn: string; assigneeId: string }, on: Executor = db): Promise<Result> {
+export async function addTask(contactId: string, creator: Actor, input: { title: string; dueOn: string; assigneeId: string }, on: Executor = db): Promise<Result> {
   const title = toStorable(input.title).trim();
   if (!title || title.length > MAX_TASK_TITLE) return { ok: false, error: "invalid_task" };
   if (!validDueDay(input.dueOn)) return { ok: false, error: "invalid_task" };
   if (!(await isActiveMember(input.assigneeId, on))) return { ok: false, error: "not_found" };
   const [person] = await on.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
   if (!person) return { ok: false, error: "not_found" };
-  await on.insert(leadTask).values({ contactId, createdById, assigneeId: input.assigneeId, title, dueOn: input.dueOn });
+  await on.insert(leadTask).values({ contactId, createdById: memberOf(creator), ...originOf(creator), assigneeId: input.assigneeId, title, dueOn: input.dueOn });
   return { ok: true };
 }
 
@@ -195,6 +196,8 @@ export type TimelineEntry = {
   title: string;
   detail: string | null;
   actor: string | null;
+  /** Set when the change came from outside the panel. */
+  origin?: ShownOrigin | null;
 };
 
 /** The lead's owner, value, notes, tasks and everything that happened with the contact, newest first. */
@@ -207,14 +210,14 @@ export async function leadDetails(contactId: string) {
       .from(contact)
       .where(eq(contact.id, contactId)),
     db
-      .select({ id: contactNote.id, body: contactNote.body, at: contactNote.createdAt, author: author.name })
+      .select({ id: contactNote.id, body: contactNote.body, at: contactNote.createdAt, author: author.name, originKind: contactNote.originKind, originName: contactNote.originName })
       .from(contactNote)
       .leftJoin(author, eq(author.id, contactNote.authorId))
       .where(eq(contactNote.contactId, contactId))
       .orderBy(desc(contactNote.createdAt))
       .limit(100),
     db
-      .select({ id: leadTask.id, title: leadTask.title, dueOn: leadTask.dueOn, doneAt: leadTask.doneAt, at: leadTask.createdAt, assignee: assignee.name })
+      .select({ id: leadTask.id, title: leadTask.title, dueOn: leadTask.dueOn, doneAt: leadTask.doneAt, at: leadTask.createdAt, assignee: assignee.name, originKind: leadTask.originKind, originName: leadTask.originName })
       .from(leadTask)
       .leftJoin(assignee, eq(assignee.id, leadTask.assigneeId))
       .where(eq(leadTask.contactId, contactId))
@@ -241,7 +244,7 @@ export async function leadDetails(contactId: string) {
       .orderBy(desc(reply.receivedAt))
       .limit(50),
     db
-      .select({ id: leadEvent.id, at: leadEvent.createdAt, from: leadEvent.fromStage, to: leadEvent.toStage, actor: author.name })
+      .select({ id: leadEvent.id, at: leadEvent.createdAt, from: leadEvent.fromStage, to: leadEvent.toStage, actor: author.name, originKind: leadEvent.originKind, originName: leadEvent.originName })
       .from(leadEvent)
       .leftJoin(author, eq(author.id, leadEvent.actorId))
       .where(eq(leadEvent.contactId, contactId))
@@ -252,14 +255,14 @@ export async function leadDetails(contactId: string) {
     ...sent.map((m) => ({ id: m.id, at: m.at, kind: "sent" as const, title: m.subject, detail: m.campaign, actor: null })),
     ...answers.map((m) => ({ id: m.id, at: m.at, kind: "answer" as const, title: m.subject, detail: null, actor: m.actor })),
     ...replies.map((r) => ({ id: r.id, at: r.at, kind: r.kind, title: r.subject, detail: r.summary, actor: null })),
-    ...notes.map((n) => ({ id: n.id, at: n.at, kind: "note" as const, title: n.body, detail: null, actor: n.author })),
-    ...tasks.map((t) => ({ id: t.id, at: t.at, kind: "task" as const, title: t.title, detail: t.dueOn, actor: t.assignee })),
+    ...notes.map((n) => ({ id: n.id, at: n.at, kind: "note" as const, title: n.body, detail: null, actor: n.author, origin: shownOrigin(n) })),
+    ...tasks.map((t) => ({ id: t.id, at: t.at, kind: "task" as const, title: t.title, detail: t.dueOn, actor: t.assignee, origin: shownOrigin(t) })),
     ...tasks.flatMap((t) => (t.doneAt ? [{ id: `${t.id}-done`, at: t.doneAt, kind: "task_done" as const, title: t.title, detail: null, actor: t.assignee }] : [])),
-    ...events.map((e) => ({ id: e.id, at: e.at, kind: "stage" as const, title: e.to ?? "", detail: e.from, actor: e.actor })),
+    ...events.map((e) => ({ id: e.id, at: e.at, kind: "stage" as const, title: e.to ?? "", detail: e.from, actor: e.actor, origin: shownOrigin(e) })),
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 100);
-  return lead ? { ...lead, notes, tasks, timeline } : null;
+  return lead ? { ...lead, notes: notes.map((n) => ({ ...n, origin: shownOrigin(n) })), tasks, timeline } : null;
 }
 
 export const BOARD_LIMIT = 1000;
