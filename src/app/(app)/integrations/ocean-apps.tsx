@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { ConnectionSettings } from "@/db/schema";
 import type { ConnectionRow } from "@/lib/connect/connections";
@@ -31,7 +32,7 @@ import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
 import { saveHydrophoneAction } from "../crm/actions";
 import { TargetFields } from "../crm/handover";
-import { createConnectionCodeAction } from "./actions";
+import { acceptPeopleAction, createConnectionCodeAction } from "./actions";
 
 type OpenStage = NonNullable<ConnectionSettings["stages"]>[string];
 const OPEN: OpenStage[] = ["new", "in_progress", "meeting", "proposal"];
@@ -75,6 +76,7 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
         {c.lastError && c.lastErrorAt && <p className="text-destructive">{t("lastError", { date: time(c.lastErrorAt), error: errorText(c.lastError) })}</p>}
       </div>
       {c.app === "hydrophone" && <HydrophoneSettings connectionId={c.id} />}
+      {c.app === "adtsunami" && <AcceptPeople connectionId={c.id} accepts={c.acceptPeople} />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -121,6 +123,37 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
         </AlertDialog>
       </div>
     </>
+  );
+}
+
+/** Off until a member turns it on: only then may somebody in ADTsunami put a person into a campaign here. */
+function AcceptPeople({ connectionId, accepts }: { connectionId: string; accepts: boolean }) {
+  const t = useTranslations("integrations.ocean");
+  const errorText = useErrorText("integrations.ocean");
+  const toast = useToast();
+  const [checked, setChecked] = useOptimistic(accepts);
+  const [, start] = useTransition();
+  return (
+    <div className="grid">
+      <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
+        <Checkbox
+          checked={checked}
+          aria-describedby="accept-people"
+          onChange={(e) => {
+            const next = e.target.checked;
+            start(async () => {
+              setChecked(next);
+              const result = await acceptPeopleAction(connectionId, next);
+              if (!result.ok) toast({ title: errorText(result.error), variant: "error" });
+            });
+          }}
+        />
+        {t("accept")}
+      </label>
+      <p id="accept-people" className="max-w-prose pl-6 text-xs text-muted-foreground">
+        {t("acceptBody")}
+      </p>
+    </div>
   );
 }
 

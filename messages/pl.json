@@ -982,8 +982,10 @@
     "facts": {
       "added": "Dodany",
       "timeZone": "Strefa czasowa",
-      "verification": "Weryfikacja adresu"
-    }
+      "verification": "Weryfikacja adresu",
+      "basis": "Podstawa wysyłki"
+    },
+    "basis": "{by} w {app}, {date}, kampania „{campaign}”"
   },
   "campaigns": {
     "title": "Kampanie",
@@ -1349,7 +1351,8 @@
         "no_data": "Nic nie znaleziono o tym kontakcie: pójdzie wartość zastępcza.",
         "ai_not_configured": "Brak klucza OpenAI na serwerze.",
         "ai_failed": "AI nie odpowiedziało. Wygeneruj ponownie albo wpisz zdanie.",
-        "rejected": "Zdanie AI złamało zasady (link, adres lub za długie). Wygeneruj ponownie albo wpisz je."
+        "rejected": "Zdanie AI złamało zasady (link, adres lub za długie). Wygeneruj ponownie albo wpisz je.",
+        "not_generated": "Osoba dodana z ADTsunami: linijki nie zamówiono, idzie tekst zastępczy."
       },
       "edit": "Popraw",
       "editFor": "Popraw zdanie dla: {name}",
@@ -1960,6 +1963,8 @@
       "stages": "Etapy z Hydrophone",
       "stagesBody": "Gdy szansa wejdzie w etap po lewej, lead dostaje tu etap po prawej. Wygrana i przegrana przechodzą same.",
       "stageKept": "tylko pokaż nazwę",
+      "accept": "Przyjmuj osoby do kampanii",
+      "acceptBody": "Członek zespołu ADTsunami doda wtedy osobę z leada do wybranej kampanii, po potwierdzeniu, że wolno do niej pisać. Do aktywnej kampanii maile zaczną wychodzić od razu. Zablokowani i nieprawidłowe adresy zawsze odpadają.",
       "addressHint": "Potrzebny w obu przypadkach: kod działa tylko z tym adresem."
     }
   },

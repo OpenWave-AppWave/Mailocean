@@ -309,6 +309,13 @@
       "when": 1797941002736,
       "tag": "0043_ocean_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797941049526,
+      "tag": "0044_campaign_enroll",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { and, asc, count, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import {
   campaign,
+  campaignContact,
   campaignList,
   campaignMailbox,
   campaignStep,
@@ -17,7 +18,7 @@ import {
 } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
-import { db } from "@/lib/db";
+import { db, type Executor } from "@/lib/db";
 import { imageAlts, mediaExists } from "@/lib/media";
 import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
 import { isUniqueViolation, type Result } from "@/lib/team";
@@ -211,17 +212,17 @@ export async function saveSequence(id: string, steps: SequenceInput): Promise<Re
   });
 }
 
-export async function getSequence(id: string) {
-  return (await getSequences([id])).get(id) ?? [];
+export async function getSequence(id: string, on: Executor = db) {
+  return (await getSequences([id], on)).get(id) ?? [];
 }
 
 type Sequence = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] }[];
 
 /** Steps with their variants for several campaigns in one query. */
-export async function getSequences(ids: string[]) {
+export async function getSequences(ids: string[], on: Executor = db) {
   const sequences = new Map<string, Sequence>();
   if (ids.length === 0) return sequences;
-  const rows = await db
+  const rows = await on
     .select({
       campaignId: campaignStep.campaignId,
       stepId: campaignStep.id,
@@ -356,10 +357,13 @@ export async function getCampaign(id: string) {
 
 // ---- Audience
 
-/** Contacts on the campaign's lists that can be emailed: valid address, not blocked, counted once. */
+/** Everyone a campaign writes to, blocked or not: its lists, and people a connected app put in it, who are on no list. */
+const membersSql = sql`(select cl.campaign_id, m.contact_id from ${campaignList} cl join ${contactListMember} m on m.list_id = cl.list_id union select cc.campaign_id, cc.contact_id from ${campaignContact} cc where cc.origin_kind = 'connection')`;
+
+/** Those of them that can be emailed: valid address, not blocked, counted once. */
 export function audienceWhere(campaignId: string) {
   return and(
-    sql`exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = "contact"."id" and cl.campaign_id = ${campaignId})`,
+    sql`"contact"."id" in (select a.contact_id from ${membersSql} a where a.campaign_id = ${campaignId}::uuid)`,
     eq(contact.emailStatus, "valid"),
     sql`not ${blockedSql}`,
     sql`not ${inTalksSql}`,
@@ -584,12 +588,11 @@ export async function listCampaigns() {
       .leftJoin(product, eq(product.id, campaign.productId))
       .orderBy(asc(sql`lower(${campaign.name})`)),
     db
-      .select({ campaignId: campaignList.campaignId, total: sql<number>`count(distinct "contact"."id")::int` })
+      .select({ campaignId: sql<string>`a.campaign_id`, total: count() })
       .from(contact)
-      .innerJoin(contactListMember, eq(contactListMember.contactId, contact.id))
-      .innerJoin(campaignList, eq(campaignList.listId, contactListMember.listId))
+      .innerJoin(sql`${membersSql} a`, sql`a.contact_id = "contact"."id"`)
       .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`))
-      .groupBy(campaignList.campaignId),
+      .groupBy(sql`a.campaign_id`),
   ]);
   const audience = new Map(sizes.map((r) => [r.campaignId, r.total]));
   const ready = await draftsReady(

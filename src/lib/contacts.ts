@@ -36,10 +36,10 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 export const blockedSql = sql<boolean>`("contact"."email" in (select s.value from ${suppression} s where s.kind = 'email') or split_part("contact"."email", '@', 2) in (select s.value from ${suppression} s where s.kind = 'domain'))`;
 
 /** The addresses from `emails` that the blocklist covers (by address or by domain). */
-export async function blockedAddresses(emails: string[]) {
+export async function blockedAddresses(emails: string[], on: Executor = db) {
   if (emails.length === 0) return new Set<string>();
   const domains = [...new Set(emails.map(domainOf))];
-  const rows = await db
+  const rows = await on
     .select({ kind: suppression.kind, value: suppression.value })
     .from(suppression)
     .where(
@@ -457,7 +457,8 @@ const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"]
  */
 export async function addOrFillContact(actor: Actor, input: ContactFields, mailable: boolean, on: Executor = db): Promise<Result<{ id: string; created: boolean }>> {
   return on.transaction(async (tx) => {
-    const find = () => tx.select().from(contact).where(eq(contact.email, normaliseEmail(input.email))).for("update");
+    // Not `update`: that would hold up an enrolment of this contact, which waits for us in turn.
+    const find = () => tx.select().from(contact).where(eq(contact.email, normaliseEmail(input.email))).for("no key update");
     let [saved] = await find();
     if (!saved) {
       const created = await createContact(actor, input, async (domains) => new Map([...domains].map((d) => [d, mailable])), tx);

@@ -982,8 +982,10 @@
     "facts": {
       "added": "Added",
       "timeZone": "Time zone",
-      "verification": "Address check"
-    }
+      "verification": "Address check",
+      "basis": "Basis for mailing"
+    },
+    "basis": "{by} in {app}, {date}, campaign “{campaign}”"
   },
   "campaigns": {
     "title": "Campaigns",
@@ -1349,7 +1351,8 @@
         "no_data": "Nothing found about this contact: the fallback is used.",
         "ai_not_configured": "No OpenAI key on the server.",
         "ai_failed": "The AI did not answer. Regenerate or write the line.",
-        "rejected": "The AI line broke the rules (link, address or too long). Regenerate or write it."
+        "rejected": "The AI line broke the rules (link, address or too long). Regenerate or write it.",
+        "not_generated": "Added from ADTsunami: no line was asked for, the fallback text goes out."
       },
       "edit": "Edit",
       "editFor": "Edit the line for {name}",
@@ -1960,6 +1963,8 @@
       "stages": "Stages of Hydrophone",
       "stagesBody": "When a deal enters the stage on the left, the lead gets the stage on the right here. Won and lost carry over by themselves.",
       "stageKept": "only show its name",
+      "accept": "Accept people into campaigns",
+      "acceptBody": "A member in ADTsunami can then add the person of a lead to a campaign they choose, after confirming that the person may be written to. In an active campaign mail starts at once. Blocked people and invalid addresses are always refused.",
       "addressHint": "Needed either way: a code works only with this address."
     }
   },

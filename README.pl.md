@@ -218,6 +218,8 @@ MailOcean działa sam, a w **Integracje → Aplikacje Ocean** możesz go połąc
 
 Gdy Hydrophone jest połączony, lead ma przycisk **Wyślij do Hydrophone**, a z tablicy CRM wyślesz do 25 leadów jednym potwierdzeniem. Okno pokazuje dokładnie, co wyjdzie (osoba, szansa i odpowiedź) i gdzie trafi. Nic nie wychodzi samo. Nieudaną wysyłkę aplikacja ponawia przez około 3 dni, potem czeka na **Spróbuj ponownie**. Od tej chwili o etapie i wartości tego leada decyduje Hydrophone: wygrana i przegrana wracają same razem z kwotą, a otwarte etapy według tabeli na karcie połączenia. Cold maile do tej osoby stają i nie ruszą, dopóki szansa jest otwarta albo wygrana.
 
+Gdy połączony jest ADTsunami, przełącznik na jego karcie pozwala tamtemu zespołowi dodać osobę z leada do kampanii tutaj, po potwierdzeniu, że wolno do niej pisać. Dopóki go nie włączysz, jest wyłączony; zablokowani, nieprawidłowe adresy i osoby, z którymi rozmawia już sprzedaż, odpadają.
+
 ## Bezpieczeństwo
 
 - **Zapisane sekrety** (hasła skrzynek, tokeny OAuth, klucze DKIM, klucze API) są szyfrowane AES-256-GCM kluczami z `ENCRYPTION_KEYS`, a zapytania odczytu nigdy ich nie zwracają.

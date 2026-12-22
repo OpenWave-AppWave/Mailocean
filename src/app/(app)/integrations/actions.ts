@@ -5,7 +5,7 @@ import { z } from "zod";
 import { PEER_APPS } from "@/db/schema";
 import { aiModel, clearSecret, KEY_SHAPE, MODEL_ID, SECRET_NAMES, setAiModel, setSecret } from "@/lib/app-secrets";
 import { checkModel, listModels } from "@/lib/openai";
-import { connect, createCode, disconnect, isPeerApp, testConnection } from "@/lib/connect/connections";
+import { connect, createCode, disconnect, isPeerApp, saveSettings, testConnection } from "@/lib/connect/connections";
 import { createKey, type KeyInput, revokeKey } from "@/lib/connect/keys";
 import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
@@ -46,6 +46,15 @@ export async function testConnectionAction(id: string) {
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "invalid" } as const;
   return withoutQueryValues(testConnection(id));
+}
+
+/** Whether ADTsunami may add people to campaigns here. */
+export async function acceptPeopleAction(id: string, accept: boolean) {
+  const { user } = await requireMember();
+  if (!z.uuid().safeParse(id).success || typeof accept !== "boolean") return { ok: false, error: "invalid" } as const;
+  const result = await withoutQueryValues(saveSettings(user.id, id, { acceptPeople: accept }));
+  revalidatePath("/integrations");
+  return result;
 }
 
 export async function disconnectAppAction(id: string) {

@@ -218,6 +218,8 @@ MailOcean works on its own and can be connected with ADTsunami and Hydrophone un
 
 With Hydrophone connected, a lead has the button **Send to Hydrophone**; the CRM board sends up to 25 leads under one confirmation. A window shows exactly what leaves (the person, the deal and the reply) and where it lands. Nothing goes there by itself. A failed delivery is tried again for about 3 days, then waits for **Try again**. From then on Hydrophone decides the stage and value of that lead: won and lost come back by themselves with the amount, open stages follow the table on the connection's card. Cold mail to the person stops, and stays off while the deal is open or won.
 
+With ADTsunami connected, a switch on its card lets its team add the person of an ad lead to a campaign here, after confirming that the person may be written to. It is off until you turn it on; blocked people, invalid addresses and people sales already talks to are refused.
+
 ## Security
 
 - **Stored secrets** (mailbox passwords, OAuth tokens, DKIM keys, API keys) are encrypted with AES-256-GCM under `ENCRYPTION_KEYS`, and read queries never return them.
