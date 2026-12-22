@@ -1,6 +1,6 @@
-import { inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { contact, piiToken, piiTokenRef } from "@/db/schema";
+import { contact, mailbox, piiToken, piiTokenRef, user } from "@/db/schema";
 import { db, type Tx, withoutQueryValues } from "@/lib/db";
 import { findTokens, newToken, piiHmac, type PiiStore, type PiiValue } from "@/lib/ocean/pii";
 import { decryptSecret, derivedKeys, encryptSecret } from "@/lib/secrets";
@@ -79,4 +79,17 @@ export async function decodeTokens(text: string): Promise<{ text: string; unknow
   const found = findTokens(text);
   const values = await tokens.store.reveal(found);
   return { text: found.reduce((all, token) => all.replaceAll(token, () => values.get(token) ?? token), text), unknown: found.length - values.size };
+}
+
+/** Whether each token is this contact's, or the name of someone in the team or on a mailbox (K22). */
+export async function tokensInPlace(list: string[], contactId: string): Promise<boolean> {
+  if (!list.length) return true;
+  const linked = await db.select({ token: piiTokenRef.token }).from(piiTokenRef).where(and(eq(piiTokenRef.subject, contactId), inArray(piiTokenRef.token, list)));
+  const own = new Set(linked.map((r) => r.token));
+  const rest = list.filter((token) => !own.has(token));
+  if (!rest.length) return true;
+  const team = await db.select({ name: user.name }).from(user).union(db.select({ name: mailbox.displayName }).from(mailbox));
+  const names = team.flatMap(({ name }) => derivedKeys("pii_token").map((key) => piiHmac(key, "OSOBA", name)));
+  const known = await db.select({ token: piiToken.token }).from(piiToken).where(and(inArray(piiToken.token, rest), sql`${piiToken.valueHmac} = any(${sql.param(names)})`));
+  return known.length === rest.length;
 }

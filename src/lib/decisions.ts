@@ -1,11 +1,11 @@
-import { and, asc, count, eq, gt, lt, ne } from "drizzle-orm";
-import { contact, type LEAD_STATUSES, oceanProposal } from "@/db/schema";
-import { type ProposalInput, PROPOSALS, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
+import { and, asc, count, eq, exists, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { apiKey, contact, type LEAD_STATUSES, oceanProposal, piiToken } from "@/db/schema";
+import { foreignTokens, type ProposalInput, PROPOSALS, type ProposalKind, proposalSubjects } from "@/lib/connect/proposals";
 import { peopleByIds } from "@/lib/connect/reads";
 import { tokens } from "@/lib/connect/tokens";
-import { activeMembers, addNote, addTask, setLeadDetails, setLeadStage } from "@/lib/crm";
+import { activeMembers, addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
 import { db } from "@/lib/db";
-import { unmask, unmaskFor } from "@/lib/ocean/pii";
+import { findTokens, unmask, unmaskFor } from "@/lib/ocean/pii";
 import type { Origin } from "@/lib/origin";
 import type { Result } from "@/lib/team";
 
@@ -13,10 +13,13 @@ import type { Result } from "@/lib/team";
 
 type Row = typeof oceanProposal.$inferSelect;
 type Wish = { [K in ProposalKind]: { kind: K; input: ProposalInput[K] } }[ProposalKind];
-const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()));
+/** A proposal made with a key that was revoked since then waits for nobody: the key may have been stolen. */
+const keyWorks = () => or(ne(oceanProposal.source, "mcp"), exists(db.select({ id: apiKey.id }).from(apiKey).where(and(sql`${apiKey.id}::text = ${oceanProposal.sourceId}`, isNull(apiKey.revokedAt)))));
+const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()), keyWorks());
 
 /** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */
 async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<Wish | null> {
+  if (await foreignTokens(row.params, row.subjectId)) return null;
   const plain = await unmask(row.params, tokens.store);
   if (!plain.ok) return null;
   const subjects = await proposalSubjects(row.subjectId, plain.value as Record<string, unknown>);
@@ -83,13 +86,19 @@ export async function approveProposal(memberId: string, id: string, version: str
     const [person] = await tx.select({ updatedAt: contact.updatedAt, stage: contact.leadStatus }).from(contact).where(eq(contact.id, row.subjectId)).for("update");
     const [still] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.id, id), waiting())).for("update");
     if (!person || !still) return { ok: false, error: "already_decided" };
+    // As the member saw it, also for a note: a new name could make the old one in the text visible.
+    if (person.updatedAt.toISOString() !== version) return { ok: false, error: "proposal_changed" };
+    // Whoever the text mentions may have been erased since it was read.
+    const used = findTokens(JSON.stringify(row.params));
+    const alive = used.length ? await tx.select({ token: piiToken.token }).from(piiToken).where(inArray(piiToken.token, used)).orderBy(piiToken.token).for("key share") : [];
+    if (alive.length !== used.length) return { ok: false, error: "proposal_outdated" };
     const by: Origin = { kind: row.source, id: row.sourceId, name: row.sourceName, approvedBy: memberId };
     let done: Result = { ok: true };
     if (wish.kind === "note") done = await addNote(row.subjectId, by, wish.input.text, tx);
-    else if (wish.kind === "task") done = await addTask(row.subjectId, by, wish.input, tx);
+    else if (wish.kind === "task") done = wish.input.dueOn < todayIn() ? { ok: false, error: "invalid_task" } : await addTask(row.subjectId, by, wish.input, tx);
     else {
       const { stage, valueMinor, ownerId } = wish.input;
-      if (person.updatedAt.toISOString() !== version || (!person.stage && !stage)) return { ok: false, error: "proposal_changed" };
+      if (!person.stage && !stage) return { ok: false, error: "proposal_changed" };
       // First what can be refused: a member who left meanwhile.
       if (valueMinor !== undefined || ownerId !== undefined) done = await setLeadDetails(row.subjectId, { value: valueMinor === undefined ? undefined : valueMinor / 100, ownerId }, by, tx);
       if (done.ok && stage) done = await setLeadStage(row.subjectId, stage, by, undefined, tx);
@@ -111,6 +120,8 @@ export async function rejectProposal(memberId: string, id: string): Promise<Resu
 
 /** Daily: what nobody decided in time ends, and decided proposals are kept 90 days. */
 export async function purgeProposals() {
-  await db.update(oceanProposal).set({ state: "expired" }).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date())));
+  // Skipping rows an erasure holds: it ends them itself.
+  const late = db.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date()))).for("update", { skipLocked: true });
+  await db.update(oceanProposal).set({ state: "expired" }).where(inArray(oceanProposal.id, late));
   await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date(Date.now() - 90 * 86_400_000))));
 }

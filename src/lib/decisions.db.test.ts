@@ -116,11 +116,45 @@ describe("a proposal", () => {
     const [id, other] = [await person(), await person("Zenobia", "Kruk")];
     const foreign = (await call("get_contact", { id: other })).value.name;
     expect((await call("propose_note", { contactId: id, text: `Poleca ${foreign}` })).value).toEqual({ error: { code: "foreign_token" } });
+    // Hidden inside something that looks like an address, or next to the guess of a name (K22).
+    const surname = "krukowska";
+    for (const text of [`ul. ${foreign} 5`, `ul. ${foreign} zenobia 5, ${foreign}@a`, `ul. ${foreign} ${surname} 5, ${foreign}`]) expect((await call("propose_note", { contactId: id, text })).value).toEqual({ error: { code: "foreign_token" } });
     const { value } = await call("propose_note", { contactId: other, text: `Notatka o ${foreign}` });
     await deleteContacts(member, [other], false);
     expect(await stored(value.proposalId)).toMatchObject({ state: "expired", errorCode: "erased", params: {} });
     expect(await approveProposal(member, value.proposalId, new Date().toISOString())).toEqual({ ok: false, error: "already_decided" });
     expect((await call("propose_note", { contactId: other, text: "x" })).value).toEqual({ error: { code: "not_found" } });
+  });
+
+  it("may name the team, but not measure a number or flood the page with tokens", async () => {
+    const id = await person();
+    const colleague = (await call("list_members", {})).value.items.find((m: { id: string }) => m.id === member).name;
+    expect((await call("propose_note", { contactId: id, text: `Zapytać: ${colleague}` })).value.status).toBe("pending");
+    await db.update(contact).set({ phone: "600100200" }).where(eq(contact.id, id));
+    const phone = (await call("get_contact", { id })).value.phone;
+    const code = async (text: string) => (await call("propose_note", { contactId: id, text })).value.error?.code;
+    expect(await code(`Dzwonić ${phone} do 15.01.2027`)).toBeUndefined();
+    for (const text of [`12${phone}`, `PL12 1234 1234 1234 ${phone} 123`, `${phone}@a`]) expect([text, await code(text)]).toEqual([text, "foreign_token"]);
+    const tokens = await Promise.all(Array.from({ length: 21 }, () => person().then(async (other) => (await call("get_contact", { id: other })).value.email)));
+    expect(await code(tokens.join(" "))).toBe("foreign_token");
+  });
+
+  it("shows everything it holds: nothing invisible, one line for a task", async () => {
+    const id = await person();
+    const code = async (name: string, args: object) => (await call(name, { contactId: id, ...args })).value.error?.code;
+    for (const text of ["Rabat \u202e%01\u202c", "ok\u{e0049}\u{e0047}", "zero\u0000bajt", "ab\u200bcd"]) expect(await code("propose_note", { text })).toBe("invalid_input");
+    expect(await code("propose_note", { text: "Dwie\nlinie 👩\u200d💻" })).toBeUndefined();
+    expect(await code("propose_task", { title: "a\nTermin: jutro", dueOn: todayIn(), assigneeId: member })).toBe("invalid_input");
+  });
+
+  it("does not wait any more once its key is revoked", async () => {
+    const id = await person();
+    const { value } = await call("propose_note", { contactId: id, text: "Z klucza" });
+    await db.update(apiKey).set({ revokedAt: new Date() }).where(eq(apiKey.last4, key.slice(-4)));
+    expect(await seen(value.proposalId)).toBeUndefined();
+    expect(await approveProposal(member, value.proposalId, await version(id))).toEqual({ ok: false, error: "already_decided" });
+    await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.last4, key.slice(-4)));
+    expect(await seen(value.proposalId)).toBeDefined();
   });
 
   it("can only be rejected once the name in it is another one", async () => {
@@ -141,7 +175,6 @@ describe("a proposal", () => {
     expect(await code("propose_task", { contactId: id, title: "x", dueOn: "2020-01-01", assigneeId: member })).toBe("invalid_due_day");
     expect(await code("propose_task", { contactId: id, title: "x", dueOn: todayIn(), assigneeId: "nobody" })).toBe("member_not_active");
     expect(await code("propose_note", { contactId: id, text: "x" }, reader)).toBe("unknown_tool");
-    expect((await call("propose_note", { contactId: id, text: "zero\u0000bajt" })).value.status).toBe("pending");
   });
 
   it("ends after two weeks, and is not kept for ever", async () => {
