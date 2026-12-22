@@ -691,6 +691,12 @@
     "deleteBody": "The contact's data and list memberships are deleted permanently.",
     "alsoBlock": "Also add the address to the blocklist so a later import skips it",
     "openExisting": "Open the existing contact",
+    "openBlocklist": "Open the blocklist",
+    "blockedBy": {
+      "member": "{kind, select, domain {The whole domain {value} is} other {The address {value} is}} on the blocklist, so the contact was not added. {name} blocked it ({date}).",
+      "reply": "The address {value} is on the blocklist, so the contact was not added. This person asked in a reply to be removed ({date}).",
+      "unsubscribed": "The address {value} is on the blocklist, so the contact was not added. This person unsubscribed ({date})."
+    },
     "customFields": "Custom fields",
     "customFieldsHelp": "Extra data such as city or industry. They become variables in campaign content.",
     "customKey": "Field name {n}",

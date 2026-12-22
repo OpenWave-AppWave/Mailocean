@@ -112,6 +112,15 @@ test("contacts are added by hand, kept unique, moved between lists and erased wi
   await expect(page).toHaveURL(/\/contacts$/);
   await page.goto(`/contacts/blocklist?q=${encodeURIComponent(email)}`);
   await expect(page.getByRole("cell", { name: email, exact: true })).toBeVisible();
+
+  // Adding the blocked address again is refused, with who blocked it and a way to the entry.
+  await page.goto("/contacts/new");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(formAlert(page)).toContainText(`The address ${email} is on the blocklist, so the contact was not added.`);
+  await expect(formAlert(page)).toContainText(/ blocked it \(/);
+  await page.getByRole("link", { name: "Open the blocklist" }).click();
+  await expect(page.getByRole("cell", { name: email, exact: true })).toBeVisible();
 });
 
 test("export downloads semicolon CSV with neutralised formulas", async ({ page }) => {
