@@ -43,7 +43,7 @@ function contactFacts(p: PersonRow, others: Subject[]) {
 type ReplyRow = Awaited<ReturnType<typeof repliesAfter>>[number];
 /** Who a reply's texts are about: the contact and whoever wrote it, who may be someone else in the company. */
 const replySubjects = (r: Pick<ReplyRow, "contactId" | "fromName" | "fromEmail">, person: PersonRow | undefined): Subject[] => [...(person ? contactSubjects(person) : []), { id: r.contactId, name: r.fromName, email: r.fromEmail }];
-function replyFacts(r: Parameters<typeof replyView>[0], person: PersonRow | undefined, others: Subject[]) {
+function replyFacts(r: Omit<ReplyRow, "position">, person: PersonRow | undefined, others: Subject[]) {
   const { fromEmail, fromName, subject, summary, ...rest } = replyView(r);
   const subjects = replySubjects(r, person);
   const { id, contactId, campaign, category, categorySetBy, handled, verified, receivedAt } = rest;
