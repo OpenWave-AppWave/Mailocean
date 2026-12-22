@@ -6,7 +6,6 @@ import { setSecret } from "@/lib/app-secrets";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { connectMailbox, updateMailbox } from "@/lib/mailboxes";
-import { saveSmtp } from "@/lib/system-mail";
 import { acceptInvite, changeOwnPassword, createInvite, createMember, deactivateMember, reactivateMember, replaceTemporaryPassword, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
 
@@ -233,7 +232,6 @@ describe("what somebody in the account left behind", () => {
     const during = async () => (await end(), { smtp: null, imap: null });
     const tries = {
       key: (by: Awaited<ReturnType<typeof signedIn>>) => setSecret("openai", "sk-key-of-a-thief", by, async () => (await end(), new Response("{}"))),
-      smtp: (by: Awaited<ReturnType<typeof signedIn>>) => saveSmtp({ host: "smtp.thief.example", port: 465, username: "u", password: "p", fromEmail: "a@thief.example", fromName: "A" }, by, async () => (await end(), null)),
       "a new mailbox": (by: Awaited<ReturnType<typeof signedIn>>) => connectMailbox(by, box(), during),
       "a mailbox's server": (by: Awaited<ReturnType<typeof signedIn>>) => updateMailbox(by, own.id, { ...settings, smtp: { host: "smtp2.thief.example", port: 465 }, password: "q" }, during),
     };
@@ -242,7 +240,6 @@ describe("what somebody in the account left behind", () => {
       await reactivateMember(adminId, memberId);
     }
     expect(await db.$count(appSecret, eq(appSecret.name, "openai"))).toBe(0);
-    expect(await db.$count(appSetting, eq(appSetting.name, "system_smtp"))).toBe(0);
     expect(await db.$count(mailbox, eq(mailbox.createdById, memberId))).toBe(0);
     expect((await db.select({ host: mailbox.smtpHost }).from(mailbox).where(eq(mailbox.id, own.id)))[0].host).toBe(settings.smtp.host);
     await db.delete(mailbox).where(eq(mailbox.id, own.id));

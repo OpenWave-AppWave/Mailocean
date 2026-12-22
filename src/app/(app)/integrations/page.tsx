@@ -17,7 +17,7 @@ import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { OceanApp } from "./ocean-apps";
 import { McpSection } from "./mcp-section";
-import { SmtpForm } from "./smtp-form";
+import { SmtpConfirm, SmtpForm } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
 import { verifierError } from "@/lib/verification";
 import type { SecretName } from "@/lib/app-secrets";
@@ -134,12 +134,17 @@ export default async function IntegrationsPage() {
         title={t("smtp.title")}
         intro={t("smtp.intro")}
         status={
-          <Badge variant={smtp ? "success" : "neutral"}>{smtp ? t("smtp.on") : t("smtp.off")}</Badge>
+          <Badge variant={!smtp ? "neutral" : smtp.trusted ? "success" : "warning"}>{!smtp ? t("smtp.off") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}</Badge>
         }
       >
         {smtp?.updatedAt && <p className="text-xs text-muted-foreground">{dated(smtp.updatedBy, smtp.updatedAt)}</p>}
+        {smtp && !smtp.trusted && (
+          <div className="surface-panel p-4">
+            <SmtpConfirm host={smtp.host} seen={smtp.updatedAt.toISOString()} />
+          </div>
+        )}
         <div className="surface-panel p-4">
-          <SmtpForm saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+          <SmtpForm trusted={smtp?.trusted === true} saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
         </div>
       </Group>
 

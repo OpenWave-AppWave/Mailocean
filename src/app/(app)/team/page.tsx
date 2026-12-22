@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireMember } from "@/lib/session";
 import { smtpConfigured } from "@/lib/system-mail";
-import { getTeam } from "@/lib/team";
+import { getTeam, TEMPORARY_HOURS } from "@/lib/team";
 import { revokeInviteAction } from "./actions";
 import { InviteForm } from "./invite-form";
 import { MemberActions } from "./member-actions";
@@ -60,6 +60,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     {member.id === user.id && <span className="ml-2 text-xs text-muted-foreground">({t("common.you")})</span>}
                   </div>
                   <div className="truncate text-xs text-muted-foreground">{member.email}</div>
+                  {member.needsPassword && !member.deactivatedAt && <div className="text-xs text-wrap text-warning">{t("team.members.needsPassword")}</div>}
                 </div>
               </div>
             </TableCell>
@@ -67,7 +68,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               {member.deactivatedAt ? <Badge variant="neutral">{t("team.members.deactivated")}</Badge> : <Badge variant="success">{t("team.members.active")}</Badge>}
             </TableCell>
             <TableCell className="hidden text-sm text-text-secondary tabular-nums @lg:table-cell">{member.lastSignInAt ? when(member.lastSignInAt) : t("common.never")}</TableCell>
-            <TableCell>{member.id !== user.id && <MemberActions id={member.id} name={member.name} deactivated={Boolean(member.deactivatedAt)} />}</TableCell>
+            <TableCell>{member.id !== user.id && <MemberActions id={member.id} name={member.name} deactivated={Boolean(member.deactivatedAt)} hours={TEMPORARY_HOURS} />}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -176,7 +177,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     <div className="min-w-32 wrap-anywhere">
                       {event.target ?? event.email ?? event.detail}
                       {event.targetEmail && <div className="text-xs text-muted-foreground">{event.targetEmail}</div>}
-                      {event.type === "integrations_to_check" && <div>{event.detail}</div>}
+                      {(event.type === "integrations_to_check" || event.type === "accounts_to_check") && <div>{event.detail}</div>}
                     </div>
                   </TableCell>
                   <TableCell className="text-text-secondary tabular-nums">{when(event.createdAt)}</TableCell>
