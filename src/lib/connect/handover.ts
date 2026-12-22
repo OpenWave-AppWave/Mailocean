@@ -6,6 +6,7 @@ import { cut, type EventData, type EventResult, sameOrigin, toMinor } from "@/li
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { isUniqueViolation, type Result } from "@/lib/team";
 import { ask, noteOutcome, openConnection, peerOf } from "./connections";
+import { askToErase } from "./erased";
 import { erasedThere } from "./links";
 import type { Sender } from "./outbox";
 import { client } from "./peer";
@@ -74,8 +75,11 @@ export const recordSend: Sender<"record.send"> = {
   keep: ({ person, deal, created }) => ({ person: person.id, deal: deal.id, created }),
   async delivered(tx, row, baseUrl, result: EventResult<"record.send">) {
     // The contact first, like an erasure does; erased while this was on its way, it leaves only the ids.
-    const [still] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, row.subjectId)).for("no key update");
+    const [still] = await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, row.subjectId)).for("no key update");
     let erasedAt = still ? null : new Date();
+    // A trace of this contact's own erasure there, or of one that came before this answer (K37). The same person added
+    // here anew is another contact: their link is live again.
+    const trace = sql`case when ${externalRef.localId} in (excluded.local_id, '') then ${externalRef.erasedAt} end`;
     for (const type of ["person", "deal"] as const) {
       const { id, url } = result[type];
       const link = { localType: "contact", localId: row.subjectId, url: !erasedAt && leadsThere(url, baseUrl) ? url : null, erasedAt };
@@ -84,11 +88,12 @@ export const recordSend: Sender<"record.send"> = {
         .values({ connectionId: row.connectionId, remoteType: type, remoteId: id, ...link })
         .onConflictDoUpdate({
           target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId],
-          set: { localId: link.localId, url: sql`case when ${externalRef.erasedAt} is null then excluded.url end`, erasedAt: sql`coalesce(${externalRef.erasedAt}, excluded.erased_at)` },
+          set: { localId: link.localId, url: sql`case when ${trace} is null then excluded.url end`, erasedAt: sql`coalesce(${trace}, excluded.erased_at)` },
         })
         .returning({ erasedAt: externalRef.erasedAt });
       // The person was deleted there since, and the deal with them: the answer to a repeated event is still the first one.
       erasedAt = kept.erasedAt;
+      if (type === "person" && erasedAt && still) await askToErase(tx, { id: row.connectionId, app: "hydrophone" }, row.subjectId, still.updatedAt);
     }
     // From here on Hydrophone decides its stage, value and owner (K23), and cold mail stops.
     await tx.update(oceanProposal).set({ state: "rejected", errorCode: "managed_elsewhere", decidedAt: new Date() }).where(and(eq(oceanProposal.subjectId, row.subjectId), eq(oceanProposal.kind, "lead"), eq(oceanProposal.state, "pending")));

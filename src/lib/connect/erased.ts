@@ -60,6 +60,13 @@ export async function retryAllErasures() {
   for (const connection of await db.select().from(appConnection).where(eq(appConnection.state, "active"))) await retryErasures(db, connection);
 }
 
+/** One decision per app for a member: delete the contact here too, or keep it. The caller holds the contact. */
+export async function askToErase(tx: Tx, connection: { id: string; app: PeerApp }, contactId: string, version: Date) {
+  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), eq(oceanProposal.state, "pending")));
+  if (waiting) return;
+  await tx.insert(oceanProposal).values({ source: "connection", sourceId: connection.id, sourceName: connection.app === "adtsunami" ? "ADTsunami" : "Hydrophone", kind: "erasure", subjectType: "contact", subjectId: contactId, subjectVersion: version.toISOString(), params: {}, expiresAt: new Date(Date.now() + WAIT_MS) });
+}
+
 /**
  * A deal deleted there gives the lead's stage back to the team. A person deleted there stays here until a member decides
  * (Do potwierdzenia). Either way their id is remembered, so that nothing links it again.
@@ -90,8 +97,6 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
   const cleared = connection.app === "hydrophone" ? await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt))).returning({ id: externalRef.remoteId }) : [];
   // Told before: a member has decided, or will.
   if (!fresh && !cleared.length) return done;
-  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), eq(oceanProposal.state, "pending")));
-  if (!waiting)
-    await tx.insert(oceanProposal).values({ source: "connection", sourceId: connection.id, sourceName: connection.app === "adtsunami" ? "ADTsunami" : "Hydrophone", kind: "erasure", subjectType: "contact", subjectId: contactId, subjectVersion: person.updatedAt.toISOString(), params: {}, expiresAt: new Date(Date.now() + WAIT_MS) });
+  await askToErase(tx, connection, contactId, person.updatedAt);
   return done;
 }

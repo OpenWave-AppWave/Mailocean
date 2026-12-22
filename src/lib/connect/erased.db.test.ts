@@ -223,6 +223,21 @@ it("an erasure that comes first is remembered until the answer about that person
   expect(await db.select().from(externalRef)).toMatchObject([1, 2].map(() => ({ localId: id, url: null, erasedAt: expect.any(Date) })));
   expect(await setLeadStage(id, "meeting", member)).toEqual({ ok: true });
   expect(await recordSend.content(row)).toEqual({ ok: false, code: "erased_here" });
+  expect((await waiting(id)).map((d) => d.from)).toEqual(["Hydrophone"]);
+});
+
+it("somebody deleted here and added anew is sent, followed and announced like anyone else", async () => {
+  const first = await sent();
+  await deleteContacts(member, [first], false);
+  const id = await lead();
+  const [row] = await db.insert(oceanOutbox).values({ connectionId: hydrophone, type: "record.send", subjectType: "contact", subjectId: id, origin: "mailocean", occurredAt: new Date(), nextAttemptAt: new Date(), attempts: 1 }).returning();
+  // Hydrophone kept the person and knows them by the address.
+  const place = (name: string) => ({ id: name, url: "https://hydrophone.example.com/1" });
+  await db.transaction(async (tx) => recordSend.delivered?.(tx, row, "https://hydrophone.example.com", { person: place(`person-${first}`), deal: place("d-new"), created: { person: false, deal: true } }));
+  expect((await handoverStates([id]))?.get(id)).toMatchObject({ managed: true, gone: false, url: "https://hydrophone.example.com/1" });
+  expect(await waiting(id)).toEqual([]);
+  await deleteContacts(member, [id], false);
+  expect((await notices(id)).map((r) => r.params)).toEqual([{ peer: { type: "person", id: `person-${first}` } }]);
 });
 
 it("a lead deleted in ADTsunami asks about the contact it became", async () => {
