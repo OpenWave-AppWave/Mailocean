@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type AiOptions, respond } from "@/lib/openai";
+import { trimEnd } from "@/lib/trim-end";
 
 export const TONES = ["direct", "formal", "casual"] as const;
 export type Tone = (typeof TONES)[number];
@@ -169,8 +170,8 @@ export async function draftSequence(input: DraftInput, options: AiOptions = {}):
  * prompt, and an injected "reply at http://…" must not end up in a campaign.
  */
 export function withoutForeignLinks(body: string, productUrl: string | null) {
-  const own = productUrl ? productUrl.replace(/\/+$/, "") : null;
-  return body.replace(/\bhttps?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+/gi, (link) => (own && link.replace(/[.,;:!?]+$/, "").replace(/\/+$/, "") === own ? link : "")).replace(/[ \t]{2,}/g, " ");
+  const own = productUrl ? trimEnd(productUrl, "/") : null;
+  return body.replace(/\bhttps?:\/\/[^\s<>()]+|\bwww\.[^\s<>()]+/gi, (link) => (own && trimEnd(trimEnd(link, ".,;:!?"), "/") === own ? link : "")).replace(/[ \t]{2,}/g, " ");
 }
 
 const REWRITE_INSTRUCTIONS = `You improve one email of a B2B cold outreach sequence written with Alex Hormozi's "$100M Leads" method: personal opener, big fast free value, simple words, one easy yes/no question.

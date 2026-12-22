@@ -3,6 +3,7 @@ import { mailbox, reply, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { company, type Marked, pii, type Subject, text } from "@/lib/ocean/pii";
 import { isFreeMailDomain } from "@/lib/reply-parse";
+import { trimEnd } from "@/lib/trim-end";
 import type { PersonRow } from "./reads";
 
 // Whose data may stand in a text an AI assistant sees: the contact, whoever wrote from another address, the team and the
@@ -27,7 +28,7 @@ const SHARED_SITE = /(?:^|\.)((?:linkedin|facebook|fb|instagram|x|twitter|tiktok
  */
 function addresses(value: string): string[] {
   const saved = value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "");
-  const bare = saved.split(/[?#]/)[0].replace(/\/+$/, "");
+  const bare = trimEnd(saved.split(/[?#]/)[0], "/");
   const [host, ...path] = bare.split("/").filter(Boolean);
   if (!host || !/^[^\s@]+\.\p{L}{2,}$/u.test(host)) return [value.trim()];
   const site = SHARED_SITE.exec(host)?.[1];

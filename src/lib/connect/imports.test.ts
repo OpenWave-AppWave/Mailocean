@@ -18,6 +18,7 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/secrets": ["decryptSecret", "derivedKeys", "encryptSecret"],
   "@/lib/sending": ["campaignStats"],
   "@/lib/stats": ["campaignTable", "statsRange"],
+  "@/lib/trim-end": ["trimEnd"],
 };
 // Only a signed event of ADTsunami, with the member's consent on the card, puts a person into a campaign.
 const ONLY: Record<string, Record<string, string[]>> = {
