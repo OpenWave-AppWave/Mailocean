@@ -21,6 +21,16 @@ import { user } from "./auth-schema";
 
 export * from "./auth-schema";
 
+/** Changes that did not come from the panel or our own automation name their source (ocean-connect). */
+export const ORIGIN_KINDS = ["api_key", "connection", "mcp"] as const;
+const originColumns = () => ({
+  originKind: text("origin_kind", { enum: ORIGIN_KINDS }),
+  originId: uuid("origin_id"),
+  originName: text("origin_name"),
+});
+const originCheck = (name: string, t: { originKind: AnyPgColumn; originId: AnyPgColumn; originName: AnyPgColumn }) =>
+  check(name, sql`num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 3 or (num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 0 and ${t.originKind} in ('api_key', 'connection', 'mcp'))`);
+
 export const invite = pgTable(
   "invite",
   {
@@ -249,13 +259,15 @@ export const contact = pgTable(
     verification: text("verification", { enum: VERIFICATIONS }),
     verifiedAt: timestamp("verified_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
-    createdById: text("created_by_id")
-      .notNull()
-      .references(() => user.id),
+    // Null only for a contact an outside caller added (see the check).
+    createdById: text("created_by_id").references(() => user.id),
+    ...originColumns(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
+    originCheck("contact_origin_check", table),
+    check("contact_author_check", sql`${table.createdById} is not null or ${table.originKind} is not null`),
     check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
     check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
     check("contact_verification_check", sql`${table.verification} is null or ${table.verification} in ('ok', 'catch_all', 'unknown', 'invalid', 'disposable')`),
@@ -295,11 +307,13 @@ export const suppression = pgTable(
     value: text("value").notNull(),
     // Null when added by the system (unsubscribe, feature 005).
     createdById: text("created_by_id").references(() => user.id),
+    ...originColumns(),
     // Set when an "unsubscribe" reply category added it, so reclassifying the reply can lift it again.
     replyId: uuid("reply_id").references((): AnyPgColumn => reply.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
+    originCheck("suppression_origin_check", table),
     uniqueIndex("suppression_kind_value_idx").on(table.kind, table.value),
     check("suppression_kind_check", sql`${table.kind} in ('email', 'domain')`),
   ],
@@ -684,10 +698,11 @@ export const contactNote = pgTable(
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    ...originColumns(),
     body: text("body").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (table) => [index("contact_note_contact_idx").on(table.contactId, table.createdAt)],
+  (table) => [originCheck("contact_note_origin_check", table), index("contact_note_contact_idx").on(table.contactId, table.createdAt)],
 );
 
 /** A follow-up task on a lead with a due day (feature 010). */
@@ -700,6 +715,7 @@ export const leadTask = pgTable(
       .references(() => contact.id, { onDelete: "cascade" }),
     assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...originColumns(),
     title: text("title").notNull(),
     // A calendar day (YYYY-MM-DD), not an instant: "due on Friday" means Friday in Warsaw.
     dueOn: text("due_on").notNull(),
@@ -707,13 +723,14 @@ export const leadTask = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
+    originCheck("lead_task_origin_check", table),
     check("lead_task_due_on_check", sql`${table.dueOn} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
     index("lead_task_open_idx").on(table.assigneeId, table.dueOn).where(sql`${table.doneAt} is null`),
     index("lead_task_contact_idx").on(table.contactId),
   ],
 );
 
-/** Pipeline history: every stage change of a lead, by a member or automatically (actor null). */
+/** Pipeline history: every stage change of a lead, by a member, automatically (actor null) or from outside (origin). */
 export const leadEvent = pgTable(
   "lead_event",
   {
@@ -722,11 +739,13 @@ export const leadEvent = pgTable(
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    ...originColumns(),
     fromStage: text("from_stage", { enum: LEAD_STATUSES }),
     toStage: text("to_stage", { enum: LEAD_STATUSES }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
+    originCheck("lead_event_origin_check", table),
     index("lead_event_contact_idx").on(table.contactId, table.createdAt),
     check("lead_event_stage_check", sql`coalesce(${table.fromStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost') and coalesce(${table.toStage}, 'new') in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
   ],

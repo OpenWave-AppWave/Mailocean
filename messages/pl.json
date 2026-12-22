@@ -677,6 +677,11 @@
       "mailboxHelp": "Domena skrzynki trafi tutaj razem z wynikami SPF, DKIM i DMARC."
     }
   },
+  "origin": {
+    "api_key": "klucz API „{name}”",
+    "connection": "połączenie {name}",
+    "mcp": "MCP „{name}”"
+  },
   "contacts": {
     "title": "Kontakty",
     "empty": "Nie ma jeszcze kontaktów.",
@@ -694,6 +699,7 @@
     "openBlocklist": "Otwórz listę blokad",
     "blockedBy": {
       "member": "{kind, select, domain {Cała domena {value} jest} other {Adres {value} jest}} na liście blokad, więc kontakt nie został dodany. Blokadę dodał(a) {name} ({date}).",
+      "origin": "{kind, select, domain {Cała domena {value} jest} other {Adres {value} jest}} na liście blokad, więc kontakt nie został dodany. Źródło blokady: {name} ({date}).",
       "reply": "Adres {value} jest na liście blokad, więc kontakt nie został dodany. Ta osoba poprosiła w odpowiedzi o wypisanie ({date}).",
       "unsubscribed": "Adres {value} jest na liście blokad, więc kontakt nie został dodany. Ta osoba wypisała się z wiadomości ({date})."
     },

@@ -1,10 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contact, contactNote, leadEvent, leadTask } from "@/db/schema";
-import { createContact } from "@/lib/contacts";
+import { createContact, getContact } from "@/lib/contacts";
 import { addNote, addTask, advanceLead, dueTaskCount, leadBoard, leadDetails, setLeadDetails, setLeadStage, setTaskDone, stageTotals, todayIn, validDueDay } from "@/lib/crm";
 import { db } from "@/lib/db";
+import type { Origin } from "@/lib/origin";
 import { createMember, deactivateMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -126,6 +127,44 @@ describe("tasks and notes", () => {
     await setLeadStage(id, "new", actor);
     await db.delete(contact).where(eq(contact.id, id));
     for (const table of [contactNote, leadTask, leadEvent]) expect(await db.select().from(table).where(eq(table.contactId, id))).toEqual([]);
+  });
+});
+
+describe("changes from outside the panel", () => {
+  const zapier: Origin = { kind: "api_key", id: randomUUID(), name: "Zapier" };
+
+  it("names the source instead of a member and does not count as a member's decision", async () => {
+    const created = await createContact(zapier, { email: `api.${tag()}@firma-${tag()}.example` }, valid);
+    if (!created.ok) throw new Error("setup");
+    const id = created.id;
+    expect(await getContact(id)).toMatchObject({ createdBy: null, originKind: "api_key", originName: "Zapier" });
+
+    expect(await setLeadStage(id, "new", zapier)).toEqual({ ok: true });
+    await addNote(id, zapier, "Z formularza");
+    await addTask(id, zapier, { title: "Zadzwonić", dueOn: todayIn(), assigneeId: other });
+    const lead = await leadDetails(id);
+    const origin = { kind: "api_key", name: "Zapier" };
+    expect(lead?.notes).toMatchObject([{ author: null, origin }]);
+    for (const kind of ["stage", "note", "task"]) expect(lead?.timeline.find((e) => e.kind === kind)).toMatchObject({ origin });
+    expect(lead?.timeline.find((e) => e.kind === "stage")).toMatchObject({ actor: null });
+
+    // Taken out from outside: automation may bring the lead back, unlike after a member's removal.
+    await setLeadStage(id, null, zapier);
+    expect(await advanceLead(id, null, "new", null)).toBe(true);
+    expect(await advanceLead(id, null, "new", null)).toBe(false);
+  });
+
+  it("joins the caller's transaction and leaves nothing behind when that fails", async () => {
+    const id = await person();
+    await expect(
+      db.transaction(async (tx) => {
+        await setLeadStage(id, "new", zapier, undefined, tx);
+        await setLeadDetails(id, { value: 500 }, tx);
+        await addNote(id, zapier, "Cofnięta", tx);
+        throw new Error("later step failed");
+      }),
+    ).rejects.toThrow("later step failed");
+    expect(await leadDetails(id)).toMatchObject({ stage: null, value: null, notes: [], timeline: [] });
   });
 });
 

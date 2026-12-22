@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contact, contactImport, suppression } from "@/db/schema";
@@ -173,6 +173,8 @@ describe("contacts", () => {
     await db.insert(suppression).values({ kind: "email", value: `jan@${d}` });
     expect(await add(`jan@${d}`)).toMatchObject({ error: "blocked", block: { kind: "email", value: `jan@${d}`, reason: "unsubscribed", by: null } });
     expect(await add(`jan@sub.${d}`)).toMatchObject({ ok: true });
+    await addSuppressions({ kind: "connection", id: randomUUID(), name: "ADTsunami" }, [{ kind: "email", value: `ola@sub.${d}` }]);
+    expect(await add(`ola@sub.${d}`)).toMatchObject({ error: "blocked", block: { reason: "origin", by: null, origin: { kind: "connection", name: "ADTsunami" } } });
   });
 
   it("forgets the verification of an address that was changed, and only then", async () => {

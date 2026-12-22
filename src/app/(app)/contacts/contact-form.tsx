@@ -48,9 +48,9 @@ export function ContactForm({ contactId, initial, lists, timeZones }: { contactI
     const result = await runLong("saveContact", contactId, values);
     setPending(false);
     if (!result.ok && "block" in result) {
-      const { kind, value, by, reason, at } = result.block;
+      const { kind, value, by, origin, reason, at } = result.block;
       const date = format.dateTime(new Date(at), { dateStyle: "medium" });
-      return setMessage({ error: t(`contacts.blockedBy.${reason}`, { kind, value, name: by ?? "", date }), blockedBy: value });
+      return setMessage({ error: t(`contacts.blockedBy.${reason}`, { kind, value, name: by ?? (origin ? t(`origin.${origin.kind}`, { name: origin.name }) : ""), date }), blockedBy: value });
     }
     if (!result.ok) {
       return setMessage({ error: errorText(result.error), existingId: "existingId" in result ? String(result.existingId) : undefined });

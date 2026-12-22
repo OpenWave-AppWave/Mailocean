@@ -6,6 +6,7 @@ import { type ImportRow, isValidEmail, MAX_IMPORT_ROWS, mergeRows, normaliseEmai
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { checkDomains } from "@/lib/email-check";
 import { startOfDay } from "@/lib/time";
+import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import { isUniqueViolation, type Result } from "@/lib/team";
 
 export const PAGE_SIZE = 50;
@@ -364,10 +365,12 @@ export async function getContact(id: string) {
       blocked: blockedSql,
       createdAt: contact.createdAt,
       createdBy: user.name,
+      originKind: contact.originKind,
+      originName: contact.originName,
       importFile: contactImport.fileName,
     })
     .from(contact)
-    .innerJoin(user, eq(user.id, contact.createdById))
+    .leftJoin(user, eq(user.id, contact.createdById))
     .leftJoin(contactImport, eq(contactImport.id, contact.importId))
     .where(eq(contact.id, id));
   if (!row) return null;
@@ -386,20 +389,21 @@ const columns = (input: ContactFields) => ({
   customFields: input.custom ?? {},
 });
 
-export type Block = { kind: "email" | "domain"; value: string; at: Date; by: string | null; reason: "member" | "reply" | "unsubscribed" };
+export type Block = { kind: "email" | "domain"; value: string; at: Date; by: string | null; origin: ShownOrigin | null; reason: "member" | "origin" | "reply" | "unsubscribed" };
 
 /** The blocklist entry that covers an address, with who or what added it; the address's own entry before its domain's. */
 async function blockOf(email: string, on: Executor): Promise<Block | undefined> {
   const [row] = await on
-    .select({ kind: suppression.kind, value: suppression.value, at: suppression.createdAt, by: user.name, replyId: suppression.replyId })
+    .select({ kind: suppression.kind, value: suppression.value, at: suppression.createdAt, by: user.name, replyId: suppression.replyId, originKind: suppression.originKind, originName: suppression.originName })
     .from(suppression)
     .leftJoin(user, eq(user.id, suppression.createdById))
     .where(or(and(eq(suppression.kind, "email"), eq(suppression.value, email)), and(eq(suppression.kind, "domain"), eq(suppression.value, domainOf(email)))))
     .orderBy(desc(suppression.kind))
     .limit(1);
   if (!row) return undefined;
-  const { replyId, ...block } = row;
-  return { ...block, reason: block.by ? "member" : replyId ? "reply" : "unsubscribed" };
+  const { kind, value, at, by } = row;
+  const origin = shownOrigin(row);
+  return { kind, value, at, by, origin, reason: by ? "member" : origin ? "origin" : row.replyId ? "reply" : "unsubscribed" };
 }
 
 async function statusFor(email: string, check: DomainCheck) {
@@ -414,7 +418,7 @@ async function existingId(email: string, on: Executor = db) {
 
 /** Adds one contact; refused for an address that is already saved or on the blocklist. */
 export async function createContact(
-  actorId: string,
+  actor: Actor,
   input: ContactFields & { listIds?: string[] },
   check: DomainCheck = checkDomains,
   on: Executor = db,
@@ -430,7 +434,7 @@ export async function createContact(
     const id = await on.transaction(async (tx) => {
       const [row] = await tx
         .insert(contact)
-        .values({ ...values, emailStatus, createdById: actorId })
+        .values({ ...values, emailStatus, createdById: memberOf(actor), ...originOf(actor) })
         .returning({ id: contact.id });
       if (input.listIds?.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: row.id })));
       return row.id;
@@ -519,12 +523,13 @@ export async function removeFromList(listId: string, ids: string[]) {
 
 // ---- Blocklist
 
-export async function addSuppressions(actorId: string, entries: { kind: "email" | "domain"; value: string }[], on: Executor = db) {
+export async function addSuppressions(actor: Actor, entries: { kind: "email" | "domain"; value: string }[], on: Executor = db) {
   if (entries.length === 0) return 0;
+  const author = { createdById: memberOf(actor), ...originOf(actor) };
   const added = await on
     .insert(suppression)
-    .values(entries.map((e) => ({ ...e, createdById: actorId })))
-    .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: actorId }, setWhere: isNotNull(suppression.replyId) })
+    .values(entries.map((e) => ({ ...e, ...author })))
+    .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, ...author }, setWhere: isNotNull(suppression.replyId) })
     .returning({ id: suppression.id });
   return added.length;
 }
@@ -532,7 +537,7 @@ export async function addSuppressions(actorId: string, entries: { kind: "email" 
 export function listSuppressions(q?: string) {
   const pattern = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
   return db
-    .select({ id: suppression.id, kind: suppression.kind, value: suppression.value, createdAt: suppression.createdAt, createdBy: user.name })
+    .select({ id: suppression.id, kind: suppression.kind, value: suppression.value, createdAt: suppression.createdAt, createdBy: user.name, originKind: suppression.originKind, originName: suppression.originName })
     .from(suppression)
     .leftJoin(user, eq(user.id, suppression.createdById))
     .where(pattern ? ilike(suppression.value, pattern) : undefined)
