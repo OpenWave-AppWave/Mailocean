@@ -214,7 +214,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 
 ## Connecting Ocean apps
 
-MailOcean works on its own and can be connected with ADTsunami and Hydrophone under **Integrations → Ocean apps**. Make a code in one app and paste it, with the address, in the other; the code works once, for 15 minutes. Both apps need a public HTTPS address and call each other at `/api/v1/connections/*`; every request is signed with a secret of that connection. Either side can disconnect at any time.
+MailOcean works on its own and can be connected with ADTsunami and Hydrophone under **Integrations → Ocean apps**. Make a code in one app for the address of the other, and paste it there together with this app's address; the code works once, for 15 minutes, and only for that address. Both apps need a public HTTPS address and call each other at `/api/v1/connections/*`; every request is signed with a secret of that connection. Either side can disconnect at any time.
 
 With Hydrophone connected, a lead has the button **Send to Hydrophone**; the CRM board sends up to 25 leads under one confirmation. A window shows exactly what leaves (the person, the deal and the reply) and where it lands. Nothing goes there by itself. A failed delivery is tried again for about 3 days, then waits for **Try again**. From then on Hydrophone decides the stage and value of that lead: won and lost come back by themselves with the amount, open stages follow the table on the connection's card. Cold mail to the person stops, and stays off while the deal is open or won.
 

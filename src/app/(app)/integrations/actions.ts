@@ -25,11 +25,11 @@ export async function createApiKeyAction(input: KeyInput) {
 }
 
 /** A code the other app needs, with our address, within 15 minutes; this answer is the only place it appears. */
-export async function createConnectionCodeAction(app: string) {
+export async function createConnectionCodeAction(app: string, address: string) {
   const { user, session } = await requireMember();
-  if (!isPeerApp(app)) return { ok: false, error: "invalid" } as const;
+  if (!isPeerApp(app) || typeof address !== "string" || address.length > 300) return { ok: false, error: "invalid" } as const;
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  return withoutQueryValues(createCode(user.id, session.id, app));
+  return withoutQueryValues(createCode(user.id, session.id, app, address));
 }
 
 const pasted = z.object({ app: z.enum(PEER_APPS), address: z.string().max(300), code: z.string().trim().min(1).max(200) });
