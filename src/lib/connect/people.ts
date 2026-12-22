@@ -15,6 +15,8 @@ export const nameOf = (p: Pick<Person, "firstName" | "lastName">) => [p.firstNam
 // Fields whose content says nothing about who the person is. Every other custom field is a token: members name them freely.
 const PLACE_FIELD = /^(?:city|miasto|miejscowosc|town|country|kraj|state|region|wojewodztwo|industry|branza|timezone|source)$/;
 const NUMBER_FIELD = /^(?:source_date|company_size|employees|size|rating|reviews)$/;
+/** Fields that hold a person's name, which texts inflect. Any other field is hidden where it stands as written. */
+const NAME_FIELD = /imi|imie|nazwisk|name|person|osob|contact|kontakt|owner|wlasciciel|prezes|ceo|dyrektor|manager|asystent|zona|maz(?:$|_)|partner/;
 /** A place, an industry or a number. A street with a number or a profile in such a field is personal all the same. */
 const isPlain = (key: string, value: string) => (PLACE_FIELD.test(key) && !/[\d/@]/.test(value)) || (NUMBER_FIELD.test(key) && /^[\d\s.,+<>–-]{1,30}$/.test(value));
 
@@ -56,8 +58,9 @@ export function contactSubjects(p: Person): Subject[] {
     { id: p.id, name: nameOf(p) ?? nameInAddress(p.email), email: p.email, phone: p.phone, company: p.company },
     // The matcher hides an address where it stands as written: a web page, a profile, a member's own field.
     ...[...places].filter((place) => place.length >= 4).map((address) => ({ id: p.id, address })),
-    // A word or two may be a name ("Zenobia"), which a text inflects.
-    ...own.filter((value) => /^\p{L}{2,30}(?:[ -]\p{L}{2,30}){0,2}$/u.test(value)).map((name) => ({ id: p.id, name })),
+    ...Object.entries(p.customFields)
+      .filter(([key, value]) => NAME_FIELD.test(key) && /^\p{L}{2,30}(?:[ -]\p{L}{2,30}){0,2}$/u.test(value.trim()))
+      .map(([, name]) => ({ id: p.id, name: name.trim() })),
   ];
 }
 
@@ -74,7 +77,7 @@ export async function teamSubjects(): Promise<Subject[]> {
 }
 
 /** More people than this under one contact is somebody flooding it: its texts are then left out, not searched for each. */
-const MAX_WRITERS = 40;
+const MAX_WRITERS = 20;
 /** Everyone who answered for these contacts, by contact; null for one with too many. */
 export async function writersOf(contactIds: string[]): Promise<Map<string, Subject[] | null>> {
   const rows = contactIds.length
@@ -91,17 +94,23 @@ export async function writersOf(contactIds: string[]): Promise<Map<string, Subje
 /** Letters without marks and invisible characters, so that a name compares like in the library. */
 const plain = (value: string) => value.normalize("NFD").replace(/[\p{M}\p{Cf}]/gu, "").replaceAll("ł", "l").replaceAll("Ł", "L").toLowerCase();
 /**
- * Those of the team a text may mention: a word starts with the first letter of a part of the name (all that case endings
- * leave: "Olka" is Olek, "Idze" is Iga), or a longer part stands inside a word. A pattern for everyone would take seconds.
+ * Those of `people` a text may mention: a word starts with the first letter of a part of the name (all that case endings
+ * leave: "Olka" is Olek, "Idze" is Iga), or a longer part stands inside a word. Looking for one name takes a millisecond,
+ * and a page of answers has thousands. Emails need no names here: the library finds every one by its look.
  */
-function near(value: string, team: Subject[]): Subject[] {
+function near(value: string, people: Subject[]): Subject[] {
   const folded = plain(value);
-  if (/[^\x00-\x7f]/.test(folded.replace(/[^\p{L}]/gu, ""))) return team;
+  if (/[^\x00-\x7f]/.test(folded.replace(/[^\p{L}]/gu, ""))) return people;
   const starts = new Set([...folded.matchAll(/(?<!\p{L})\p{L}/gu)].map((m) => m[0]));
-  return team.filter(({ name }) => plain(name ?? "").split(/[^\p{L}]+/u).some((part) => part && (starts.has(part[0]) || (part.length >= 5 && folded.includes(part)))));
+  return people.filter(({ name }) => plain(name ?? "").split(/[^\p{L}]+/u).some((part) => part && (starts.has(part[0]) || (part.length >= 5 && folded.includes(part)))));
 }
-/** A text for an assistant, with everyone it may be about. */
-export const written = (value: string | null | undefined, subjects: Subject[], team: Subject[], max?: number): Marked | null => (value ? text(value, [...subjects, ...near(value, team)], max) : null);
+/** Everyone a text may be about; a contact itself and its addresses always. */
+const about = (value: string, subjects: Subject[], team: Subject[]) => {
+  const always = subjects.filter((s) => s.address || s.company !== undefined);
+  return [...always, ...near(value, [...subjects.filter((s) => !always.includes(s)), ...team])];
+};
+/** A text for an assistant. */
+export const written = (value: string | null | undefined, subjects: Subject[], team: Subject[], max?: number): Marked | null => (value ? text(value, about(value, subjects, team), max) : null);
 
 export const memberName = (name: string | null) => pii("OSOBA", name, null);
 
@@ -111,7 +120,7 @@ export function personFacts(p: Person & { title: string | null }, subjects: Subj
     name: pii("OSOBA", nameOf(p), p.id),
     email: pii("EMAIL", p.email, p.id),
     phone: pii("TELEFON", p.phone, p.id),
-    company: subjects ? company(p.company, [...subjects, ...near(p.company ?? "", team)]) : pii("FIRMA", p.company, p.id),
+    company: subjects ? company(p.company, about(p.company ?? "", subjects, team)) : pii("FIRMA", p.company, p.id),
     jobTitle: subjects && written(p.title, subjects, team, 500),
     website: pii("ID", p.website, p.id),
   };

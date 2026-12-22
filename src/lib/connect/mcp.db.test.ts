@@ -6,12 +6,13 @@ import { createCampaign } from "@/lib/campaigns";
 import { api } from "@/lib/connect/api";
 import { createKey } from "@/lib/connect/keys";
 import { mcp, readTools } from "@/lib/connect/mcp";
+import { contactSubjects, personFacts, writerSubjects, written } from "@/lib/connect/people";
 import { decodeTokens, tokens } from "@/lib/connect/tokens";
 import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { connectMailbox, deleteMailbox } from "@/lib/mailboxes";
-import { piiHmac } from "@/lib/ocean/pii";
+import { mask, piiHmac } from "@/lib/ocean/pii";
 import { createMember } from "@/lib/team";
 
 const tag = randomBytes(4).toString("hex");
@@ -164,13 +165,24 @@ describe("tools", () => {
     }
   });
 
+  it("mask a page of new people in Polish without holding up the process (K21)", () => {
+    const word = () => randomBytes(5).toString("hex").replace(/\d/g, (d) => "ąćęłńóśźżo"[Number(d)]);
+    const team = Array.from({ length: 50 }, () => ({ id: "team", name: `${word()} ${word()}` }));
+    const items = Array.from({ length: 25 }, (_, i) => {
+      const person = { id: randomUUID(), email: `${word()}@x${i}.example`, firstName: word(), lastName: word(), company: `${word()} Sp. z o.o.`, phone: `+48 6${String(10_000_000 + i * 7919)}`, title: `${word()} ${word()}`, website: null, customFields: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [`pole_${k}`, `${word()} ${word()}`])) };
+      const subjects = [...contactSubjects(person), ...writerSubjects({ contactId: person.id, fromName: `${word()} ${word()}`, fromEmail: `a@y${i}.example` })];
+      return { ...personFacts(person, subjects, team), summary: written(`Łatwo zażółcić ${word()} jaźń. `.repeat(10), subjects, team) };
+    });
+    return mask(items, { hmacKey: Buffer.alloc(32), store: { issue: async (v) => new Map(v.map((x) => [x.hmac, "[ID_000000]"])), reveal: async () => new Map() } }).then(() => undefined);
+  }, 2_000);
+
   it("answer a full page of contacts with many fields without holding up the process", async () => {
     const custom = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`pole_${i}`, `https://strona${i}-${tag}.example/a/b`]));
     const since = new Date().toISOString();
-    for (let i = 0; i < 50; i++) await lead({ custom });
+    for (let i = 0; i < 25; i++) await lead({ custom });
     const started = performance.now();
-    const { value } = await call("find_contacts", { updatedSince: since, limit: 50 });
-    expect(value.items).toHaveLength(50);
+    const { value } = await call("find_contacts", { updatedSince: since });
+    expect(value.items).toHaveLength(25);
     expect(value.items[0]).not.toHaveProperty("fields");
     expect(performance.now() - started).toBeLessThan(8_000);
   }, 60_000);

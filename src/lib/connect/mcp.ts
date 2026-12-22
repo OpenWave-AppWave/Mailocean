@@ -90,7 +90,7 @@ function fromRoute(path: "/campaigns" | "/campaigns/{id}/stats" | "/stats", tool
 
 const uuid = z.uuid();
 const cursor = z.string().max(500).optional();
-const limit = z.number().int().min(1).max(50).default(25);
+const limit = z.number().int().min(1).max(25).default(25);
 const whole = personal(z.string().max(500)).optional();
 const time = z.iso.datetime().refine((value) => value >= "2000");
 const MORE = "Continue with cursor = nextCursor.";
