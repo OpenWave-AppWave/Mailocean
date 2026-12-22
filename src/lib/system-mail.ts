@@ -6,7 +6,7 @@ import { createSmtpTransport, mapConnectionError, testSmtp, type ConnectionError
 import { MAIL_LOGO_CID, MAIL_LOGO_PNG } from "@/lib/mail-logo";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { type SystemMailContent, systemMailHtml } from "@/lib/system-mail-html";
-import { endMailedLinks, provePassword, type Result, type SignedIn, stillProven } from "@/lib/team";
+import { actorIsActive, type Allowed, endMailedLinks, lockAccess, provePassword, type Result, type SignedIn, stillProven } from "@/lib/team";
 import en from "../../messages/en.json";
 import pl from "../../messages/pl.json";
 
@@ -67,6 +67,7 @@ export async function saveSmtp(input: SmtpSettings & { password: string }, by: S
   const { host, port, username, fromEmail, fromName } = input;
   const value = JSON.stringify({ host, port, username, fromEmail, fromName, password: encryptSecret(password, AAD), trusted: true } satisfies Stored);
   const saved = await db.transaction(async (tx) => {
+    await lockAccess(tx);
     if (!(await stillProven(tx, by, proof.hash))) return "unauthorized";
     const [found] = await tx.select({ value: appSetting.value, since: appSetting.updatedAt }).from(appSetting).where(eq(appSetting.name, NAME)).for("update");
     const before = found ? (JSON.parse(found.value) as Stored) : null;
@@ -89,6 +90,7 @@ export async function confirmSmtp(by: SignedIn, ownPassword: string, seen: strin
   const proof = await provePassword(by.id, ownPassword);
   if (!proof.ok) return proof;
   return db.transaction(async (tx): Promise<Result> => {
+    await lockAccess(tx);
     if (!(await stillProven(tx, by, proof.hash))) return { ok: false, error: "unauthorized" };
     const [row] = await tx.select({ value: appSetting.value, updatedAt: appSetting.updatedAt }).from(appSetting).where(eq(appSetting.name, NAME)).for("update");
     if (row?.updatedAt.toISOString() !== seen) return { ok: false, error: "smtp_changed" };
@@ -99,8 +101,10 @@ export async function confirmSmtp(by: SignedIn, ownPassword: string, seen: strin
   });
 }
 
-export async function clearSmtp(memberId: string): Promise<Result> {
+export async function clearSmtp(memberId: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   const removed = await db.transaction(async (tx) => {
+    await lockAccess(tx);
+    if (!(await allowed(tx))) return "unauthorized" as const;
     const [row] = await tx.delete(appSetting).where(eq(appSetting.name, NAME)).returning({ value: appSetting.value, since: appSetting.updatedAt });
     if (!row) return null;
     await endMailedLinks(tx, row.since, memberId);
@@ -108,6 +112,7 @@ export async function clearSmtp(memberId: string): Promise<Result> {
     await tx.insert(accountEvent).values({ type: "smtp_removed", actorId: memberId, detail: `${server.host}:${server.port}` });
     return server;
   });
+  if (removed === "unauthorized") return { ok: false, error: removed };
   if (!removed) return { ok: false, error: "not_found" };
   await tellTeam(removed, memberId, null);
   return { ok: true };

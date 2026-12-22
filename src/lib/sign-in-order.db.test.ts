@@ -6,7 +6,7 @@ import { setSecret } from "@/lib/app-secrets";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { connectMailbox, updateMailbox } from "@/lib/mailboxes";
-import { acceptInvite, changeOwnPassword, createInvite, createMember, deactivateMember, reactivateMember, replaceTemporaryPassword, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
+import { acceptInvite, changeOwnPassword, createInvite, createMember, deactivateMember, reactivateMember, replaceTemporaryPassword, requestPasswordReset, resetPassword, setTemporaryPassword, stillSignedIn } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
 
 // Runs once, right after a password was found to be the right one.
@@ -192,6 +192,49 @@ it("a reset link used while somebody sets a temporary password: neither waits fo
   if (!temporary?.ok) throw new Error("the temporary password was refused");
   expect(used).toEqual({ ok: false, error: "reset_invalid" });
   password = temporary.password;
+  expect((await signIn(password)).status).toBe(200);
+});
+
+/** Starts the steps one after another while the test holds the member's row, so that all of them are under way at once. */
+async function together(...steps: (() => Promise<unknown>)[]) {
+  const started: Promise<unknown>[] = [];
+  await db.transaction(async (tx) => {
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, memberId)).for("update");
+    for (const step of steps) {
+      started.push(step());
+      started.at(-1)?.catch(() => {});
+      await vi.waitFor(async () => expect(await waiting()).toBe(started.length), { timeout: 10_000 });
+    }
+  });
+  return Promise.all(started);
+}
+
+it("an invite asked for while a reset is under way is refused", async () => {
+  const by = await signedIn(memberId);
+  const link = await requestPasswordReset(address);
+  if (!link) throw new Error("no link");
+  password = fresh();
+  const [used, invited] = await together(
+    () => resetPassword(link.token, password),
+    () => createInvite(memberId, `late.${address}`, (tx) => stillSignedIn(tx, by.id, by.sessionId)),
+  );
+  expect(used).toMatchObject({ ok: true });
+  expect(invited).toEqual({ ok: false, error: "unauthorized" });
+});
+
+it("a temporary password replaced while its setter's access ends: the member's own password stays", async () => {
+  const made = await setTemporaryPassword(adminId, memberId);
+  if (!made.ok) throw new Error(made.error);
+  expect((await signIn(made.password)).status).toBe(200);
+  const [{ token }] = await db.select({ token: session.token }).from(session).where(eq(session.userId, memberId));
+  const link = await requestPasswordReset(`admin.${address}`);
+  if (!link) throw new Error("no link");
+  password = fresh();
+  const [replaced, used] = await together(
+    () => replaceTemporaryPassword(memberId, token, password),
+    () => resetPassword(link.token, fresh()),
+  );
+  expect([replaced, used]).toMatchObject([{ ok: true }, { ok: true }]);
   expect((await signIn(password)).status).toBe(200);
 });
 
