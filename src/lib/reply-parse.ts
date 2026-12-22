@@ -46,13 +46,15 @@ function year(text: string | undefined) {
   return text.length === 2 ? 2000 + value : value;
 }
 const DAY_MS = 86_400_000;
+/** More than anybody writes above a quote; a stranger's mail can be megabytes. */
+const MAX_NEW_TEXT = 20_000;
 
 /**
  * When an out-of-office reply says its sender is back: the business day after the latest date in its new text that
  * lies within 120 days of arrival, capped at 30 days after arrival. Null without such a date. Dates are UTC midnights.
  */
 export function returnDate(text: string, receivedAt: Date): Date | null {
-  const body = stripQuoted(text).slice(0, 4000);
+  const body = stripQuoted(text.slice(0, MAX_NEW_TEXT)).slice(0, 4000);
   const today = Date.UTC(receivedAt.getUTCFullYear(), receivedAt.getUTCMonth(), receivedAt.getUTCDate());
   let latest: number | null = null;
   for (const [pattern, read] of DATE_PATTERNS) {
@@ -135,7 +137,8 @@ export function textForAi(body: string) {
     .filter((line) => !line.trimStart().startsWith(">"))
     .join("\n")
     .trim()
-    .replace(/[^\s@<>,;:()]+@[a-z0-9.-]*[a-z0-9]/gi, "[email]")
+    // Bounded: from each letter of a long word without an @ it would otherwise read to the end.
+    .replace(/[^\s@<>,;:()]{1,320}@[a-z0-9.-]*[a-z0-9]/gi, "[email]")
     .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, "[link]")
     .replace(/\+?\d[\d\s().-]{7,}\d/g, "[phone]")
     .slice(0, 4000);

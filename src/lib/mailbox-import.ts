@@ -107,7 +107,7 @@ export function readMailboxRows(data: string[][]): { rows: MailboxRow[]; missing
       const differentLogins = (smtpPassword && imapPassword && smtpPassword !== imapPassword) || (smtpUsername && imapUsername && smtpUsername !== imapUsername);
       row.issue = !email
         ? "missing_email"
-        : !EMAIL.test(email)
+        : email.length > 320 || !EMAIL.test(email)
           ? "invalid_email"
           : seen.has(email)
             ? "duplicate"

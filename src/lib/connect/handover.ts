@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, oceanProposal, reply, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { stopSequences } from "@/lib/deals";

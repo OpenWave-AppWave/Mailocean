@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
-import { type ParsedMail, simpleParser } from "mailparser";
+import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
@@ -8,6 +8,7 @@ import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
+import { parseMail } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
 import { isReportMailbox, isReportSubject, parseAggregate, storeReport, unpackReport } from "@/lib/dmarc";
 import { guardAfterBounce } from "@/lib/send-guard";
@@ -120,7 +121,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher)
         message: async (m) => {
           let parsed: ParsedMail;
           try {
-            parsed = await simpleParser(m.source, { skipHtmlToText: false, skipTextToHtml: true, skipImageLinks: true });
+            parsed = await parseMail(m.source);
           } catch {
             // An unparsable message is skipped; database errors below stop the poll so the message is retried.
             console.error(`reply-poll: message ${m.uid} of mailbox ${boxId} could not be parsed`);
