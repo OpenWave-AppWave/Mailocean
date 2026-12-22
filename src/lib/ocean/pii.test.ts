@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/pii.json";
-import { company, findTokens, isLegalEntity, mask, newToken, pii, piiHmac, type PiiStore, type PiiValue, safe, type Subject, text, unmask } from "./pii";
+import { company, findTokens, isLegalEntity, mask, newToken, pii, piiHmac, type PiiStore, type PiiValue, safe, type Subject, text, unmask, unmaskFor } from "./pii";
 
 const hmacKey = Buffer.alloc(32, 7);
 function memoryStore() {
@@ -49,7 +49,7 @@ describe("masking text", () => {
 
   it("knows the person's own phone in any spelling", async () => {
     for (const stored of ["+48600100200", "600 100 200", "0048 600-100-200"]) {
-      for (const written of ["600100200", "tel:600100200", "600/100/200", "6 0 0 1 0 0 2 0 0", "(+48) 600 100 200", "48600100200", "600\u00a0100\u00a0200", "600\u200b100200"]) {
+      for (const written of ["600100200", "tel:600100200", "600/100/200", "6 0 0 1 0 0 2 0 0", "(+48) 600 100 200", "48600100200", "600\u00a0100\u00a0200", "600\u200b100200", "\u202a600\u200d100\u200c200\u202c", "\u2066600 100\u200e 200\u2069"]) {
         const out = await mask(text(`x ${written} y`, { id: "1", phone: stored }), { store: memoryStore().store, hmacKey });
         expect([stored, written, /\d/.test(String(out).replace(/\[TELEFON_\w{6}\]/g, ""))]).toEqual([stored, written, false]);
       }
@@ -127,6 +127,31 @@ describe("masking a result", () => {
 
   it("depends on the key", () => {
     expect(piiHmac(hmacKey, "EMAIL", "a@b.example")).not.toBe(piiHmac(Buffer.alloc(32, 8), "EMAIL", "a@b.example"));
+  });
+});
+
+describe("a text about several people", () => {
+  const anna = { id: "a", name: "Anna Nowak", email: "anna@klient.example" };
+  const other = { id: "b", name: "Anna Kowalska", phone: "+48 600 100 200" };
+
+  it("hides each of them under their own token, linked to the right person", async () => {
+    const { store, calls } = memoryStore();
+    const [note, first, second] = (await mask([text("Anna Kowalska i Nowak, 600100200, obcy@klient.example", [anna, other]), pii("OSOBA", anna.name, "a"), pii("OSOBA", other.name, "b")], { store, hmacKey })) as string[];
+    expect(note).toMatch(/^\[OSOBA_\w+\] i \[OSOBA_\w+\], \[TELEFON_\w+\], \[EMAIL_\w+\]$/);
+    expect(note.startsWith(`${second} i ${first}, `)).toBe(true);
+    const owners = (kind: string) => calls[0].filter((v) => v.kind === kind).map((v) => v.subject).sort();
+    // A stranger's email goes when either of them is erased.
+    expect(owners("EMAIL")).toEqual(["a", "b"]);
+    expect(kindsOnly(await mask(text("Anna Kowalska i Nowak", anna), { store, hmacKey }))).toBe("[OSOBA] Kowalska i [OSOBA]");
+  });
+
+  it("lets a proposal name any of them and no one else", async () => {
+    const { store } = memoryStore();
+    const [a, b, c] = (await mask([pii("OSOBA", anna.name, "a"), pii("OSOBA", other.name, "b"), pii("OSOBA", "Celina Wrońska", "c")], { store, hmacKey })) as string[];
+    expect(await unmaskFor(`${a} i ${b}`, [anna, other], store)).toEqual({ ok: true, value: "Anna Nowak i Anna Kowalska" });
+    expect(await unmaskFor(`${a} i ${b}`, anna, store)).toEqual({ ok: false, error: "foreign_token" });
+    expect(await unmaskFor(`${a} i ${c}`, [anna, other], store)).toEqual({ ok: false, error: "foreign_token" });
+    expect(await unmaskFor(c, [], store)).toEqual({ ok: false, error: "foreign_token" });
   });
 });
 
