@@ -94,7 +94,7 @@ it("a notice about a paused mailbox waits for the server to be confirmed and arr
   await save(thief, "smtp.team.example");
   await deactivateMember(admin.id, thief.id);
   const paused = async (at: Date) => {
-    const made = await connectMailbox(await signedIn(victim.id), { email: `${randomBytes(4).toString("hex")}@${randomBytes(4).toString("hex")}.example`, provider: "generic", password: "p", displayName: "A", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 10, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));
+    const made = await connectMailbox(await signedIn(victim.id), { email: `${randomBytes(4).toString("hex")}@${randomBytes(4).toString("hex")}.example`, provider: "generic", password: "p", displayName: "Alerts", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 10, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));
     if (!made.ok) throw new Error(made.error);
     await db.update(mailbox).set({ paused: true, autoPause: { at: at.toISOString(), reason: "streak", sent: 3, bounced: 3, unsent: true } }).where(eq(mailbox.id, made.id));
     return made.id;
