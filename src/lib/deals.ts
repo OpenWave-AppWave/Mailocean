@@ -12,7 +12,8 @@ export const managedSql = sql<boolean>`"contact"."id"::text in (${connected})`;
  * That deal is open or won: no cold mail goes to the person. One nobody told us about yet is open. Disconnecting does not
  * change it, or everyone sales talks to would get mail at once; a member ends it then by marking the lead lost.
  */
-export const inTalksSql = sql<boolean>`("contact"."id"::text in (${deals} and coalesce(r.status->>'state', 'open') <> 'lost') and "contact"."lead_status" is distinct from 'lost')`;
+const talking = sql`coalesce(r.status->>'state', 'open') <> 'lost'`;
+export const inTalksSql = sql<boolean>`("contact"."id"::text in (${connected} and ${talking}) or ("contact"."lead_status" is distinct from 'lost' and "contact"."id"::text in (${deals} and ${talking})))`;
 
 /** Asked with the contact's row locked: storing the link waits for that lock too. */
 export async function isManaged(tx: Tx, contactId: string): Promise<boolean> {

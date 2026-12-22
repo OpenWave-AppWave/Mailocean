@@ -6,6 +6,7 @@ import { audienceOptions, audienceSize, createCampaign, saveAudience } from "@/l
 import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { advanceLead, setLeadDetails, setLeadStage } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { inTalksSql } from "@/lib/deals";
 import { buildEvent, CONNECTION_HEADER, type EventData } from "@/lib/ocean/contract";
 import { newSecret, signedHeaders } from "@/lib/ocean/signature";
 import { encryptSecret } from "@/lib/secrets";
@@ -74,6 +75,15 @@ beforeEach(async () => {
 afterAll(async () => {
   await clear();
   await db.$client.end();
+});
+
+it("a lead that was lost here before it was sent gets no cold mail while Hydrophone has said nothing", async () => {
+  const id = await sent();
+  await db.update(contact).set({ leadStatus: "lost" }).where(eq(contact.id, id));
+  const talks = async () => (await db.select({ yes: inTalksSql }).from(contact).where(eq(contact.id, id)))[0].yes;
+  expect(await talks()).toBe(true);
+  await tell(id, { state: "lost" });
+  expect(await talks()).toBe(false);
 });
 
 describe("a status from Hydrophone", () => {
