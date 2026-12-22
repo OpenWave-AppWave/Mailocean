@@ -126,15 +126,15 @@ describe("a proposal", () => {
     expect((await call("propose_note", { contactId: other, text: "x" })).value).toEqual({ error: { code: "not_found" } });
   });
 
-  it("may name the team, but not measure a number or flood the page with tokens", async () => {
+  it("carries only tokens of its contact, and cannot measure a number or flood the page (K24)", async () => {
     const id = await person();
     const colleague = (await call("list_members", {})).value.items.find((m: { id: string }) => m.id === member).name;
-    expect((await call("propose_note", { contactId: id, text: `Zapytać: ${colleague}` })).value.status).toBe("pending");
     await db.update(contact).set({ phone: "600100200" }).where(eq(contact.id, id));
     const phone = (await call("get_contact", { id })).value.phone;
     const code = async (text: string) => (await call("propose_note", { contactId: id, text })).value.error?.code;
     expect(await code(`Dzwonić ${phone} do 15.01.2027`)).toBeUndefined();
     for (const text of [`12${phone}`, `PL12 1234 1234 1234 ${phone} 123`, `${phone}@a`]) expect([text, await code(text)]).toEqual([text, "foreign_token"]);
+    for (const token of [colleague, (await call("get_contact", { id: await person() })).value.email]) expect(await code(`Zapytać: ${token}`)).toBe("foreign_token");
     const tokens = await Promise.all(Array.from({ length: 21 }, () => person().then(async (other) => (await call("get_contact", { id: other })).value.email)));
     expect(await code(tokens.join(" "))).toBe("foreign_token");
   });

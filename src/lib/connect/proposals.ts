@@ -9,7 +9,7 @@ import { findTokens, type Subject } from "@/lib/ocean/pii";
 import type { Principal } from "@/lib/ocean/rest";
 import { about, contactSubjects, teamSubjects, writersOf } from "./people";
 import { peopleByIds } from "./reads";
-import { tokensInPlace } from "./tokens";
+import { linkedTo } from "./tokens";
 
 // What an AI assistant may ask for. This file only stores the wish; `src/lib/decisions.ts` shows it to a member and, once
 // approved, does it. Nothing under `connect/` may import that file.
@@ -51,9 +51,9 @@ const TOKEN = "\\[[A-Z]+_[0-9A-Z]{6}\\]";
 const GLUED = new RegExp(`[\\p{L}\\p{N}@]${TOKEN}|${TOKEN}[\\p{L}\\p{N}@]`, "u");
 const AMONG_DIGITS = new RegExp(`[\\d\\s./-]*(?:${TOKEN}[\\d\\s./-]*)+`, "g");
 /**
- * Whether a text carries a token it may not: a name, company, address or id that is neither this contact's nor the
- * team's, more tokens than can be checked quickly, or one glued to letters or standing among digits. Those could make up
- * an account number, and whether its check digits fit would tell about the value.
+ * Whether a text carries a token it may not: one that is not linked to this contact, whatever its kind (K24), more of them
+ * than can be checked quickly, or one glued to letters or standing among digits. Those could make up an account number,
+ * and whether its check digits fit would tell about the value.
  */
 export async function foreignTokens(raw: Record<string, unknown>, id: string): Promise<boolean> {
   const text = Object.values(raw).filter((v) => typeof v === "string").join("\n");
@@ -61,7 +61,7 @@ export async function foreignTokens(raw: Record<string, unknown>, id: string): P
   if (!found.length) return false;
   if (found.length > MAX_TOKENS || GLUED.test(text)) return true;
   if ((text.match(AMONG_DIGITS) ?? []).some((run) => run.replace(new RegExp(TOKEN, "g"), "").replace(/\D/g, "").length >= 11)) return true;
-  return !(await tokensInPlace(found.filter((token) => /^\[(?:OSOBA|FIRMA|ADRES|ID)_/.test(token)), id));
+  return !(await linkedTo(found, id));
 }
 
 /** `raw` is what the assistant sent, tokens and all. The same wish twice is one proposal. */

@@ -1,6 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { contact, mailbox, piiToken, piiTokenRef, user } from "@/db/schema";
+import { contact, piiToken, piiTokenRef } from "@/db/schema";
 import { db, type Tx, withoutQueryValues } from "@/lib/db";
 import { findTokens, newToken, piiHmac, type PiiStore, type PiiValue } from "@/lib/ocean/pii";
 import { decryptSecret, derivedKeys, encryptSecret } from "@/lib/secrets";
@@ -32,7 +32,8 @@ async function issue(values: PiiValue[]): Promise<Map<string, string>> {
       for (const row of found) tokens.set(row.hmac, row.token);
     }
     // Only contacts: a link is for deleting a person's data. In pieces, because a query takes 65,535 parameters.
-    const refs = values.flatMap((v) => (v.subject && people.includes(v.subject) ? [{ token: tokens.get(v.hmac) as string, subject: v.subject }] : []));
+    const links = new Map(values.flatMap(({ subject, hmac }) => (subject && people.includes(subject) ? [[`${subject} ${hmac}`, { token: tokens.get(hmac) as string, subject }] as const] : [])));
+    const refs = [...links.values()];
     refs.sort((a, b) => a.token.localeCompare(b.token) || a.subject.localeCompare(b.subject));
     for (let from = 0; from < refs.length; from += 5000) await tx.insert(piiTokenRef).values(refs.slice(from, from + 5000)).onConflictDoNothing();
     return tokens;
@@ -81,15 +82,8 @@ export async function decodeTokens(text: string): Promise<{ text: string; unknow
   return { text: found.reduce((all, token) => all.replaceAll(token, () => values.get(token) ?? token), text), unknown: found.length - values.size };
 }
 
-/** Whether each token is this contact's, or the name of someone in the team or on a mailbox (K22). */
-export async function tokensInPlace(list: string[], contactId: string): Promise<boolean> {
-  if (!list.length) return true;
+/** Whether every token is linked to this contact (K24): one of somebody else and one that never was look the same. */
+export async function linkedTo(list: string[], contactId: string): Promise<boolean> {
   const linked = await db.select({ token: piiTokenRef.token }).from(piiTokenRef).where(and(eq(piiTokenRef.subject, contactId), inArray(piiTokenRef.token, list)));
-  const own = new Set(linked.map((r) => r.token));
-  const rest = list.filter((token) => !own.has(token));
-  if (!rest.length) return true;
-  const team = await db.select({ name: user.name }).from(user).union(db.select({ name: mailbox.displayName }).from(mailbox));
-  const names = team.flatMap(({ name }) => derivedKeys("pii_token").map((key) => piiHmac(key, "OSOBA", name)));
-  const known = await db.select({ token: piiToken.token }).from(piiToken).where(and(inArray(piiToken.token, rest), sql`${piiToken.valueHmac} = any(${sql.param(names)})`));
-  return known.length === rest.length;
+  return new Set(linked.map((r) => r.token)).size === new Set(list).size;
 }

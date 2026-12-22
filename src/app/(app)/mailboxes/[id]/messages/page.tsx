@@ -132,7 +132,7 @@ export default async function MailboxMessagesPage({ params, searchParams }: Page
 
   return (
     <div className="group/live grid min-w-0 gap-5">
-      <PageHeader title={box.email} />
+      <PageHeader title={<span className="[overflow-wrap:anywhere]">{box.email}</span>} />
       <MailboxTabs id={id} />
       <LiveFilterForm className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap" aria-label={t("filters.label")}>
         <FilterSelect id="messages-direction" name="direction" label={t("filters.direction")} value={filter.direction} options={[["", t("filters.all")], ...MESSAGE_DIRECTIONS.map((d): [string, string] => [d, t(`filters.directions.${d}`)])]} />

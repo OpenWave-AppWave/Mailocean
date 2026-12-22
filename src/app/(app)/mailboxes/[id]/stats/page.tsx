@@ -32,7 +32,7 @@ export default async function MailboxStatsPage({ params, searchParams }: PagePro
     <div className="group/live grid gap-5">
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <PageHeader title={box.email} />
+          <PageHeader title={<span className="[overflow-wrap:anywhere]">{box.email}</span>} />
         </div>
         <StatsRangeForm {...rangeFormProps(range)} />
       </div>
