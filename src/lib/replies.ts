@@ -4,7 +4,7 @@ import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
 import { campaign, campaignContact, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
@@ -358,13 +358,27 @@ export async function classifyPending(classifier: Classifier = classifyReply, op
       continue;
     }
     // A member may have set a category meanwhile: theirs wins.
-    const [updated] = await db
-      .update(reply)
-      .set({ category: result.value.category, summary: result.value.summary, categorySetBy: "ai", classifiedAt: new Date() })
-      .where(and(eq(reply.id, r.id), isNull(reply.category)))
-      .returning({ id: reply.id });
-    if (updated) {
-      await applyCategory(r, result.value.category, opener);
+    const { category, summary } = result.value;
+    let saved: boolean;
+    try {
+      saved = await db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(reply)
+          .set({ category, summary, categorySetBy: "ai", classifiedAt: new Date() })
+          .where(and(eq(reply.id, r.id), isNull(reply.category)))
+          .returning({ id: reply.id });
+        if (updated) await applyCategory(tx, r, category);
+        return Boolean(updated);
+      });
+    } catch (error) {
+      if (databaseUnavailable(error)) throw error;
+      // Counted like a failed classification, so one reply cannot cost an AI call at every run or hold up the rest.
+      console.error(`replies: category of ${r.id} not saved (${errorCode(error) || "unknown"})`);
+      await db.update(reply).set({ classifyAttempts: sql`${reply.classifyAttempts} + 1` }).where(eq(reply.id, r.id));
+      continue;
+    }
+    if (saved) {
+      if (VALUE_CATEGORIES.includes(category)) await offerValue(r.id, opener);
       done++;
     }
   }
@@ -373,39 +387,43 @@ export async function classifyPending(classifier: Classifier = classifyReply, op
 
 /**
  * Unsubscribe → blocklist (only for authenticated senders; the entry remembers the reply, so changing the
- * category lifts it); interested, meeting, question → lead "new" (an existing lead keeps its status).
+ * category lifts it); interested, meeting, question → lead "new" (an existing lead keeps its status). Runs in the
+ * transaction that saves the category; the caller offers the value message afterwards, because that asks the AI.
  */
-async function applyCategory(r: { id: string; contactId: string; verified: boolean }, category: ReplyCategory, opener?: ValueOpener) {
+async function applyCategory(tx: Tx, r: { id: string; contactId: string; verified: boolean }, category: ReplyCategory) {
   if (category === "unsubscribe" && r.verified) {
-    const [person] = await db.select({ email: contact.email }).from(contact).where(eq(contact.id, r.contactId));
+    const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, r.contactId));
     // Only the contact's own address: a forged From must not block a third party.
-    if (person) await db.insert(suppression).values({ kind: "email", value: person.email, replyId: r.id }).onConflictDoNothing();
+    if (person) await tx.insert(suppression).values({ kind: "email", value: person.email, replyId: r.id }).onConflictDoNothing();
   } else {
-    await db.delete(suppression).where(eq(suppression.replyId, r.id));
+    await tx.delete(suppression).where(eq(suppression.replyId, r.id));
     // Another verified or member-set unsubscribe from the same contact keeps them blocked.
-    const [other] = await db
+    const [other] = await tx
       .select({ id: reply.id })
       .from(reply)
       .where(and(eq(reply.contactId, r.contactId), eq(reply.category, "unsubscribe"), ne(reply.id, r.id), or(eq(reply.verified, true), eq(reply.categorySetBy, "member"))))
       .limit(1);
-    if (other) await applyCategory({ ...other, contactId: r.contactId, verified: true }, "unsubscribe");
+    if (other) await applyCategory(tx, { ...other, contactId: r.contactId, verified: true }, "unsubscribe");
   }
   if (LEAD_CATEGORIES.includes(category)) {
-    await advanceLead(r.contactId, null, "new", null);
+    await advanceLead(r.contactId, null, "new", null, tx);
   }
-  if (VALUE_CATEGORIES.includes(category)) await offerValue(r.id, opener);
-  else await withdrawValue(r.id);
+  if (!VALUE_CATEGORIES.includes(category)) await withdrawValue(r.id, tx);
 }
 
 /** A member's category; a member's unsubscribe blocks even an unverified sender (they read the message). */
 export async function setReplyCategory(id: string, category: ReplyCategory, opener?: ValueOpener): Promise<Result> {
-  const [row] = await db
-    .update(reply)
-    .set({ category, categorySetBy: "member", classifiedAt: new Date() })
-    .where(and(eq(reply.id, id), eq(reply.kind, "reply")))
-    .returning({ id: reply.id, contactId: reply.contactId });
-  if (!row) return { ok: false, error: "not_found" };
-  await applyCategory({ ...row, verified: true }, category, opener);
+  const saved = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(reply)
+      .set({ category, categorySetBy: "member", classifiedAt: new Date() })
+      .where(and(eq(reply.id, id), eq(reply.kind, "reply")))
+      .returning({ id: reply.id, contactId: reply.contactId });
+    if (row) await applyCategory(tx, { ...row, verified: true }, category);
+    return Boolean(row);
+  });
+  if (!saved) return { ok: false, error: "not_found" };
+  if (VALUE_CATEGORIES.includes(category)) await offerValue(id, opener);
   return { ok: true };
 }
 

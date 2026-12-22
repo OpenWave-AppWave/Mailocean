@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { campaign, contact, contactNote, LEAD_STATUSES, leadEvent, leadTask, memberMessage, reply, sentMessage, user } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
-import { db } from "@/lib/db";
+import { db, type Executor } from "@/lib/db";
 import type { Result } from "@/lib/team";
 
 export type LeadStage = (typeof LEAD_STATUSES)[number];
@@ -29,8 +29,8 @@ export function activeMembers() {
   return db.select({ id: user.id, name: user.name }).from(user).where(isNull(user.deactivatedAt)).orderBy(asc(user.name));
 }
 
-async function isActiveMember(id: string) {
-  const [row] = await db.select({ id: user.id }).from(user).where(and(eq(user.id, id), isNull(user.deactivatedAt)));
+async function isActiveMember(id: string, on: Executor) {
+  const [row] = await on.select({ id: user.id }).from(user).where(and(eq(user.id, id), isNull(user.deactivatedAt)));
   return Boolean(row);
 }
 
@@ -44,8 +44,9 @@ export async function setLeadStage(
   stage: LeadStage | null,
   actorId: string | null,
   expected?: { stage: LeadStage | null; leadAt?: Date | null },
+  on: Executor = db,
 ): Promise<Result> {
-  return db.transaction(async (tx) => {
+  return on.transaction(async (tx) => {
     const [current] = await tx.select({ stage: contact.leadStatus }).from(contact).where(eq(contact.id, contactId)).for("update");
     if (!current) return { ok: false, error: "not_found" };
     if (expected && current.stage !== expected.stage) return { ok: false, error: "changed" };
@@ -64,27 +65,29 @@ export async function setLeadStage(
 /**
  * An automatic move that only applies while the lead is still where the caller expects (`from`; null = not a
  * lead yet): AI categories make new leads, a first answer moves "new" on. A member's own choice always wins.
+ * Says whether it moved the lead.
  */
-export async function advanceLead(contactId: string, from: LeadStage | null, to: LeadStage, actorId: string | null) {
+export async function advanceLead(contactId: string, from: LeadStage | null, to: LeadStage, actorId: string | null, on: Executor = db) {
   // A member whose latest decision took the contact out of the pipeline said it is not a lead: automation leaves it alone.
   const removedByMember = sql`coalesce((select e.to_stage is null from ${leadEvent} e where e.contact_id = "contact"."id" and e.actor_id is not null order by e.created_at desc limit 1), false)`;
-  await db.transaction(async (tx) => {
+  return on.transaction(async (tx) => {
     const [moved] = await tx
       .update(contact)
       .set({ leadStatus: to, leadAt: sql`coalesce(${contact.leadAt}, now())`, updatedAt: new Date() })
       .where(and(eq(contact.id, contactId), from ? eq(contact.leadStatus, from) : and(isNull(contact.leadStatus), sql`not ${removedByMember}`)))
       .returning({ id: contact.id });
     if (moved) await tx.insert(leadEvent).values({ contactId, actorId, fromStage: from, toStage: to });
+    return Boolean(moved);
   });
 }
 
 /** Owner and value of a lead; `undefined` leaves a field as it is. */
-export async function setLeadDetails(contactId: string, details: { ownerId?: string | null; value?: number | null }): Promise<Result> {
-  return db.transaction(async (tx) => {
+export async function setLeadDetails(contactId: string, details: { ownerId?: string | null; value?: number | null }, on: Executor = db): Promise<Result> {
+  return on.transaction(async (tx) => {
     const [current] = await tx.select({ ownerId: contact.leadOwnerId }).from(contact).where(eq(contact.id, contactId)).for("update");
     if (!current) return { ok: false, error: "not_found" };
     // Only a new owner must be active: a lead kept by a since-deactivated member stays editable.
-    if (details.ownerId && details.ownerId !== current.ownerId && !(await isActiveMember(details.ownerId))) return { ok: false, error: "not_found" };
+    if (details.ownerId && details.ownerId !== current.ownerId && !(await isActiveMember(details.ownerId, tx))) return { ok: false, error: "not_found" };
     await tx
       .update(contact)
       .set({
@@ -97,28 +100,28 @@ export async function setLeadDetails(contactId: string, details: { ownerId?: str
   });
 }
 
-export async function addNote(contactId: string, authorId: string, body: string): Promise<Result> {
+export async function addNote(contactId: string, authorId: string, body: string, on: Executor = db): Promise<Result> {
   const text = toStorable(body).trim();
   if (!text || text.length > MAX_NOTE) return { ok: false, error: "invalid_note" };
-  const [person] = await db.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
+  const [person] = await on.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
   if (!person) return { ok: false, error: "not_found" };
-  await db.insert(contactNote).values({ contactId, authorId, body: text });
+  await on.insert(contactNote).values({ contactId, authorId, body: text });
   return { ok: true };
 }
 
-export async function addTask(contactId: string, createdById: string, input: { title: string; dueOn: string; assigneeId: string }): Promise<Result> {
+export async function addTask(contactId: string, createdById: string, input: { title: string; dueOn: string; assigneeId: string }, on: Executor = db): Promise<Result> {
   const title = toStorable(input.title).trim();
   if (!title || title.length > MAX_TASK_TITLE) return { ok: false, error: "invalid_task" };
   if (!validDueDay(input.dueOn)) return { ok: false, error: "invalid_task" };
-  if (!(await isActiveMember(input.assigneeId))) return { ok: false, error: "not_found" };
-  const [person] = await db.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
+  if (!(await isActiveMember(input.assigneeId, on))) return { ok: false, error: "not_found" };
+  const [person] = await on.select({ id: contact.id }).from(contact).where(eq(contact.id, contactId));
   if (!person) return { ok: false, error: "not_found" };
-  await db.insert(leadTask).values({ contactId, createdById, assigneeId: input.assigneeId, title, dueOn: input.dueOn });
+  await on.insert(leadTask).values({ contactId, createdById, assigneeId: input.assigneeId, title, dueOn: input.dueOn });
   return { ok: true };
 }
 
-export async function setTaskDone(taskId: string, done: boolean): Promise<Result> {
-  const [row] = await db
+export async function setTaskDone(taskId: string, done: boolean, on: Executor = db): Promise<Result> {
+  const [row] = await on
     .update(leadTask)
     .set({ doneAt: done ? new Date() : null })
     .where(eq(leadTask.id, taskId))

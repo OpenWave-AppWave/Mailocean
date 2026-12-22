@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { contact, contactImport, contactList, contactListMember, suppression, user } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, type Executor } from "@/lib/db";
 import { type ImportRow, isValidEmail, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { checkDomains } from "@/lib/email-check";
@@ -391,8 +391,8 @@ async function statusFor(email: string, check: DomainCheck) {
   return valid === false ? ("invalid" as const) : ("valid" as const);
 }
 
-async function existingId(email: string) {
-  const [row] = await db.select({ id: contact.id }).from(contact).where(eq(contact.email, normaliseEmail(email)));
+async function existingId(email: string, on: Executor = db) {
+  const [row] = await on.select({ id: contact.id }).from(contact).where(eq(contact.email, normaliseEmail(email)));
   return row?.id;
 }
 
@@ -400,15 +400,18 @@ export async function createContact(
   actorId: string,
   input: ContactFields & { listIds?: string[] },
   check: DomainCheck = checkDomains,
+  on: Executor = db,
 ): Promise<Result<{ id: string }> | { ok: false; error: "already_exists"; existingId: string }> {
-  const duplicate = await existingId(input.email);
+  const duplicate = await existingId(input.email, on);
   if (duplicate) return { ok: false, error: "already_exists", existingId: duplicate };
   const values = columns(input);
+  // Looked up first: a transaction must not wait for DNS.
+  const emailStatus = await statusFor(values.email, check);
   try {
-    const id = await db.transaction(async (tx) => {
+    const id = await on.transaction(async (tx) => {
       const [row] = await tx
         .insert(contact)
-        .values({ ...values, emailStatus: await statusFor(values.email, check), createdById: actorId })
+        .values({ ...values, emailStatus, createdById: actorId })
         .returning({ id: contact.id });
       if (input.listIds?.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: row.id })));
       return row.id;
@@ -416,7 +419,7 @@ export async function createContact(
     return { ok: true, id };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
-    return { ok: false, error: "already_exists", existingId: (await existingId(input.email)) ?? "" };
+    return { ok: false, error: "already_exists", existingId: (await existingId(input.email, on)) ?? "" };
   }
 }
 
@@ -428,11 +431,12 @@ export async function updateContact(
   const values = columns(input);
   const duplicate = await existingId(values.email);
   if (duplicate && duplicate !== id) return { ok: false, error: "already_exists", existingId: duplicate };
+  const emailStatus = await statusFor(values.email, check);
   try {
     const found = await db.transaction(async (tx) => {
       const [row] = await tx
         .update(contact)
-        .set({ ...values, emailStatus: await statusFor(values.email, check), updatedAt: new Date() })
+        .set({ ...values, emailStatus, updatedAt: new Date() })
         .where(eq(contact.id, id))
         .returning({ id: contact.id });
       if (!row) return false;
@@ -448,9 +452,9 @@ export async function updateContact(
 }
 
 /** Permanent erasure; `block` also adds the addresses to the blocklist so a later import skips them. */
-export async function deleteContacts(actorId: string, ids: string[], block: boolean) {
+export async function deleteContacts(actorId: string, ids: string[], block: boolean, on: Executor = db) {
   if (ids.length === 0) return 0;
-  return db.transaction(async (tx) => {
+  return on.transaction(async (tx) => {
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ email: contact.email });
     if (block && deleted.length) {
       await tx
@@ -489,9 +493,9 @@ export async function removeFromList(listId: string, ids: string[]) {
 
 // ---- Blocklist
 
-export async function addSuppressions(actorId: string, entries: { kind: "email" | "domain"; value: string }[]) {
+export async function addSuppressions(actorId: string, entries: { kind: "email" | "domain"; value: string }[], on: Executor = db) {
   if (entries.length === 0) return 0;
-  const added = await db
+  const added = await on
     .insert(suppression)
     .values(entries.map((e) => ({ ...e, createdById: actorId })))
     .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: actorId }, setWhere: isNotNull(suppression.replyId) })

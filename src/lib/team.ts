@@ -4,7 +4,7 @@ import { and, desc, eq, gt, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { account, accountEvent, invite, passwordReset, session, user } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/lib/tokens";
 
@@ -13,7 +13,6 @@ const RESET_TTL_MS = 60 * 60 * 1000;
 // Serialises member status changes so two members cannot deactivate each other at the same moment.
 const MEMBER_STATUS_LOCK = 7_310_001;
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();

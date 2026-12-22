@@ -6,6 +6,10 @@ export const db = drizzle({
   connection: { connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000 },
 });
 
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The pool or an open transaction: a function that takes one can join its caller's transaction. */
+export type Executor = Pick<typeof db, "select" | "insert" | "update" | "delete" | "execute" | "transaction">;
+
 /**
  * Drizzle errors carry every bound value in their message, and Next.js logs errors that escape an action.
  * Awaits `work` and rethrows query failures as a plain error with only the Postgres code.

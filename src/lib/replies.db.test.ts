@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gzipSync } from "node:zlib";
@@ -321,6 +321,34 @@ describe("classification", () => {
     await classifyPending(async () => ({ ok: true, value: { category: "interested", summary: "x" } }));
     const [after] = await db.select().from(reply).where(eq(reply.id, coldReply.id));
     expect(after).toMatchObject({ category: "other", categorySetBy: "member" });
+  });
+
+  it("saves a category only together with its lead, for the AI and for a member", async () => {
+    const email = `atomic@${tag()}.example`;
+    const { boxId, sent } = await sentCampaign([email]);
+    const text = `Zadzwońmy ${tag()}`;
+    await pollMailbox(boxId, fakeInbox([{ from: email, ids: [sent[0].messageId], source: await raw({ from: email, to: "x@y", subject: "Re", inReplyTo: sent[0].messageId, text }) }]).fetcher);
+    const stored = async () => (await db.select().from(reply).where(eq(reply.fromEmail, email)))[0];
+    const { id, contactId } = await stored();
+    const stage = async () => (await db.select({ stage: contact.leadStatus }).from(contact).where(eq(contact.id, contactId)))[0].stage;
+    const classifier: Classifier = async (input) => (input.replyText.includes(text) ? { ok: true, value: { category: "meeting", summary: "x" } } : { ok: false, error: "ai_failed" });
+
+    // The lead's history refuses the write, after the category and the stage were already changed.
+    const name = `refuse_${tag()}`;
+    await db.execute(sql.raw(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`));
+    await db.execute(sql.raw(`create trigger ${name} before insert on lead_event for each row when (new.contact_id = '${contactId}') execute function ${name}()`));
+    try {
+      await classifyPending(classifier);
+      expect(await stored()).toMatchObject({ category: null, classifyAttempts: 1 });
+      await expect(setReplyCategory(id, "interested")).rejects.toThrow();
+      expect(await stored()).toMatchObject({ category: null, categorySetBy: null });
+      expect(await stage()).toBeNull();
+    } finally {
+      await db.execute(sql.raw(`drop function ${name}() cascade`));
+    }
+    await classifyPending(classifier);
+    expect(await stored()).toMatchObject({ category: "meeting", categorySetBy: "ai" });
+    expect(await stage()).toBe("new");
   });
 });
 
