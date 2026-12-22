@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { LEAD_STATUSES } from "@/db/schema";
-import { setTarget } from "@/lib/connect/connections";
+import { saveSettings } from "@/lib/connect/connections";
 import { deliverEvents } from "@/lib/connect/deliver";
 import { handoverWindow, MAX_LEADS, retryHandover, sendLeads } from "@/lib/connect/handover";
 import { addNote, addTask, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, setLeadDetails, setLeadStage, setTaskDone } from "@/lib/crm";
@@ -120,11 +120,12 @@ function started(result: Awaited<ReturnType<typeof sendLeads>>) {
   return { ok: true, count: result.ids.length } as const;
 }
 
-export async function saveTargetAction(connectionId: string, to: z.input<typeof target>) {
+const settings = z.object({ target, stages: z.record(remoteId, z.enum(LEAD_STATUSES).exclude(["won", "lost"])).refine((s) => Object.keys(s).length <= 200) });
+export async function saveHydrophoneAction(connectionId: string, input: z.input<typeof settings>) {
   const { user } = await requireMember();
-  const place = target.safeParse(to);
-  if (!id.safeParse(connectionId).success || !place.success) return { ok: false, error: "invalid" } as const;
-  const result = await withoutQueryValues(setTarget(user.id, connectionId, place.data));
+  const parsed = settings.safeParse(input);
+  if (!id.safeParse(connectionId).success || !parsed.success) return { ok: false, error: "invalid" } as const;
+  const result = await withoutQueryValues(saveSettings(user.id, connectionId, parsed.data));
   refresh();
   return result;
 }

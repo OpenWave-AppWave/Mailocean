@@ -64,7 +64,7 @@ export function LeadPanel(props: {
 
   const saveDetails = (e: FormEvent) => {
     e.preventDefault();
-    run("details", () => setLeadDetailsAction(props.contactId, details), () => {});
+    run("details", () => setLeadDetailsAction(props.contactId, props.handover?.managed ? { ...details, value: props.value === null ? "" : String(props.value) } : details), () => {});
   };
   const saveTask = (e: FormEvent) => {
     e.preventDefault();
@@ -94,7 +94,7 @@ export function LeadPanel(props: {
       <form onSubmit={saveDetails} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <div className="grid gap-1.5">
           <Label htmlFor="lead-stage">{t("stage")}</Label>
-          <LeadStageSelect id="lead-stage" contactId={props.contactId} stage={props.stage} />
+          <LeadStageSelect id="lead-stage" contactId={props.contactId} stage={props.stage} disabled={props.handover?.managed} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="lead-owner">{t("owner")}</Label>
@@ -115,7 +115,8 @@ export function LeadPanel(props: {
           inputMode="numeric"
           min={0}
           step={1}
-          value={details.value}
+          disabled={props.handover?.managed}
+          value={props.handover?.managed ? (props.value ?? "") : details.value}
           onChange={(e) => setDetails({ ...details, value: e.target.value })}
         />
         <Button type="submit" variant="secondary" pending={pending && message === null}>

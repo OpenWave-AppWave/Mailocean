@@ -34,6 +34,7 @@ const REFUSED: Record<string, string> = {
   invalid_task: `A task needs a title and a due day (YYYY-MM-DD) from today to five years ahead`,
   member_not_active: "This member does not exist or is not active",
   value_invalid: "Send valueMinor and currency together: whole zlotys in PLN, or both null",
+  managed_elsewhere: "This lead was sent to Hydrophone, which decides its stage, value and owner",
   not_a_lead: "This contact is not in the pipeline: send a stage to add it",
 };
 function refused(error: string): Failure {
@@ -105,7 +106,7 @@ export const writeRoutes = [
         }
         if (value !== undefined || ownerId !== undefined) {
           const set = await setLeadDetails(params.id, { value, ownerId }, origin(principal), tx);
-          if (!set.ok) return refused("member_not_active");
+          if (!set.ok) return refused(set.error === "managed_elsewhere" ? set.error : "member_not_active");
         }
         const [after] = await read();
         return { ok: true, value: { id: params.id, version: after.updatedAt.toISOString() } };

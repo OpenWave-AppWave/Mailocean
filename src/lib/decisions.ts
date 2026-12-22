@@ -107,7 +107,7 @@ export async function approveProposal(memberId: string, id: string, version: str
       if (valueMinor !== undefined || ownerId !== undefined) done = await setLeadDetails(row.subjectId, { value: valueMinor === undefined ? undefined : valueMinor / 100, ownerId }, by, tx);
       if (done.ok && stage) done = await setLeadStage(row.subjectId, stage, by, undefined, tx);
     }
-    if (!done.ok) return { ok: false, error: done.error === "invalid_task" ? "proposal_day_passed" : "proposal_outdated" };
+    if (!done.ok) return { ok: false, error: done.error === "invalid_task" ? "proposal_day_passed" : done.error === "managed_elsewhere" ? done.error : "proposal_outdated" };
     await tx.update(oceanProposal).set({ state: "approved", decidedById: memberId, decidedAt: new Date() }).where(eq(oceanProposal.id, id));
     return { ok: true };
   });

@@ -16,6 +16,7 @@ import {
   user,
 } from "@/db/schema";
 import { blockedSql } from "@/lib/contacts";
+import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { imageAlts, mediaExists } from "@/lib/media";
 import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
@@ -361,6 +362,7 @@ export function audienceWhere(campaignId: string) {
     sql`exists (select 1 from ${contactListMember} m join ${campaignList} cl on cl.list_id = m.list_id where m.contact_id = "contact"."id" and cl.campaign_id = ${campaignId})`,
     eq(contact.emailStatus, "valid"),
     sql`not ${blockedSql}`,
+    sql`not ${inTalksSql}`,
   );
 }
 

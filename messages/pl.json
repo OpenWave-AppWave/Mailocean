@@ -1288,7 +1288,8 @@
           "blocked": "Zablokowani",
           "invalid": "Nieprawidłowe adresy",
           "failed": "Błędy wysyłki",
-          "replied": "Odpowiedzieli"
+          "replied": "Odpowiedzieli",
+          "crm": "W rozmowie sprzedażowej"
         }
       },
       "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów."
@@ -1674,7 +1675,8 @@
       "invalid_value": "Wartość musi być liczbą całkowitą od 0.",
       "invalid_task": "Podaj tytuł (do 200 znaków) i datę.",
       "invalid_note": "Notatka nie może być pusta (do 5000 znaków).",
-      "not_found": "Nie znaleziono kontaktu lub osoby z zespołu."
+      "not_found": "Nie znaleziono kontaktu lub osoby z zespołu.",
+      "managed_elsewhere": "Ten lead jest w Hydrophone. Zmień jego etap i wartość tam."
     },
     "moveFailed": "Nie udało się zmienić etapu.",
     "changedMeanwhile": "Nie cofnięto: ktoś w międzyczasie zmienił etap tego leada.",
@@ -1949,11 +1951,14 @@
         "wrong_address": "Tamta aplikacja ma inny adres niż ten, który tu wpisano. Skopiuj adres razem z kodem jeszcze raz."
       },
       "makeAgainNamed": "Utwórz nowy kod dla {name}",
-      "place": "Domyślne miejsce leada",
-      "placeBody": "Lejek, etap i opiekun, które okno wysyłki podpowiada na początku.",
-      "placeChoose": "Wybierz miejsce",
-      "placeSave": "Zapisz miejsce",
-      "placeSaved": "Domyślne miejsce zapisane."
+      "place": "Domyślne miejsce i etapy",
+      "placeBody": "Gdzie trafia wysłany lead i co etapy z Hydrophone znaczą w MailOcean.",
+      "placeChoose": "Ustaw",
+      "placeSave": "Zapisz ustawienia",
+      "placeSaved": "Ustawienia zapisane.",
+      "stages": "Etapy z Hydrophone",
+      "stagesBody": "Gdy szansa wejdzie w etap po lewej, lead dostaje tu etap po prawej. Wygrana i przegrana przechodzą same.",
+      "stageKept": "tylko pokaż nazwę"
     }
   },
   "prospects": {
@@ -2439,7 +2444,8 @@
       "already_decided": "Ta propozycja już nie czeka: ktoś o niej zdecydował albo wygasła.",
       "proposal_changed": "Kontakt zmienił się w międzyczasie. Sprawdź propozycję jeszcze raz.",
       "proposal_outdated": "Tej propozycji nie da się już zastosować. Odrzuć ją.",
-      "proposal_day_passed": "Termin tego zadania już minął. Odrzuć propozycję i dodaj zadanie ręcznie."
+      "proposal_day_passed": "Termin tego zadania już minął. Odrzuć propozycję i dodaj zadanie ręcznie.",
+      "managed_elsewhere": "Ten lead jest już w Hydrophone, który decyduje o jego etapie, wartości i opiekunie. Odrzuć propozycję."
     }
   },
   "handover": {
@@ -2500,6 +2506,8 @@
       "rate_limited": "Za dużo prób naraz. Poczekaj minutę.",
       "blocked_since": "Ta osoba trafiła na listę blokad, zanim lead wyszedł. Jeśli mimo to ma trafić do CRM, wyślij ją przez okno."
     },
-    "blocked": "Ta osoba jest na liście blokad MailOcean."
+    "blocked": "Ta osoba jest na liście blokad MailOcean.",
+    "deal": "{state, select, won {Wygrana w Hydrophone} lost {Przegrana w Hydrophone} other {W Hydrophone: {stage}}}.",
+    "managed": "Etap i wartość zmienia Hydrophone. Po rozłączeniu znów zmienisz je tutaj."
   }
 }

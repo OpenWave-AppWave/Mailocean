@@ -27,11 +27,11 @@ export function ReplyControls(props: {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const run = (action: () => Promise<{ ok: boolean }>) =>
+  const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
     startTransition(async () => {
       setError(undefined);
       const result = await action();
-      if (!result.ok) return setError(t("error"));
+      if (!result.ok) return setError(result.error === "managed_elsewhere" ? tCrm("errors.managed_elsewhere") : t("error"));
       router.refresh();
     });
   // Handled flips at once and rolls back when the server refuses; its own transition keeps the selects usable.

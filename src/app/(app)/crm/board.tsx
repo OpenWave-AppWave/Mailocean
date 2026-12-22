@@ -71,7 +71,7 @@ export function Board({ leads, today, totals }: { leads: BoardLead[]; today: str
     startTransition(async () => {
       moveOptimistic({ id: lead.id, stage });
       const result = await setStageAction(lead.id, stage ?? "", undo ? { stage: undoOf ?? "", leadAt: lead.leadAt } : undefined);
-      if (!result.ok) toast({ variant: "error", title: t(result.error === "changed" ? "changedMeanwhile" : "moveFailed") });
+      if (!result.ok) toast({ variant: "error", title: t(result.error === "changed" ? "changedMeanwhile" : result.error === "managed_elsewhere" ? "errors.managed_elsewhere" : "moveFailed") });
       else
         toast({
           title: stage ? t("moved", { name: lead.name, stage: t(`stages.${stage}`) }) : t("removed", { name: lead.name }),

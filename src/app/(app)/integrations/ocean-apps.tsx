@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -20,16 +21,19 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import type { ConnectionRow } from "@/lib/connect/connections";
 import type { HandoverWindow, Target } from "@/lib/connect/handover";
 import type { PeerApp } from "@/lib/connect/peer";
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
-import { saveTargetAction } from "../crm/actions";
+import { saveHydrophoneAction } from "../crm/actions";
 import { TargetFields } from "../crm/handover";
 import { createConnectionCodeAction } from "./actions";
 
+const OPEN = ["new", "in_progress", "meeting", "proposal"] as const;
+type OpenStage = (typeof OPEN)[number];
 const NAMES: Record<PeerApp, string> = { adtsunami: "ADTsunami", hydrophone: "Hydrophone" };
 
 /** One Ocean app: connected (test, disconnect), or the two ways to connect it. */
@@ -69,7 +73,7 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
         </p>
         {c.lastError && c.lastErrorAt && <p className="text-destructive">{t("lastError", { date: time(c.lastErrorAt), error: errorText(c.lastError) })}</p>}
       </div>
-      {c.app === "hydrophone" && <DefaultTarget connectionId={c.id} />}
+      {c.app === "hydrophone" && <HydrophoneSettings connectionId={c.id} />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -119,13 +123,15 @@ function Connected({ name, connection: c }: { name: string; connection: Connecti
   );
 }
 
-/** Where a lead lands in Hydrophone unless the member chooses otherwise; the choices are asked of Hydrophone. */
-function DefaultTarget({ connectionId }: { connectionId: string }) {
+/** Where a lead lands in Hydrophone, and which of our stages its open stages stand for; the lists are asked of Hydrophone. */
+function HydrophoneSettings({ connectionId }: { connectionId: string }) {
   const t = useTranslations("integrations.ocean");
+  const tCrm = useTranslations("crm");
   const errorText = useErrorText("handover");
   const toast = useToast();
   const [data, setData] = useState<HandoverWindow | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
+  const [stages, setStages] = useState<HandoverWindow["stages"]>({});
   const [error, setError] = useState<string>();
   const [loading, load] = useLongTask();
   const [saving, save] = useTransition();
@@ -142,7 +148,7 @@ function DefaultTarget({ connectionId }: { connectionId: string }) {
             e.preventDefault();
             save(async () => {
               setError(undefined);
-              const result = await saveTargetAction(connectionId, target);
+              const result = await saveHydrophoneAction(connectionId, { target, stages });
               if (!result.ok) return setError(errorText(result.error));
               toast({ title: t("placeSaved") });
               setData(null);
@@ -150,6 +156,36 @@ function DefaultTarget({ connectionId }: { connectionId: string }) {
           }}
         >
           <TargetFields id="default" pipelines={data.pipelines} members={data.members} value={target} onChange={setTarget} />
+          <fieldset className="grid gap-3">
+            <legend className="mb-1 text-sm font-medium">{t("stages")}</legend>
+            <p className="max-w-prose text-sm text-text-secondary">{t("stagesBody")}</p>
+            {data.pipelines.map((p) => (
+              <ul key={p.id} aria-label={p.name} className="grid gap-2">
+                {p.stages.map((st) => (
+                  <li key={st.id} className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+                    <Label htmlFor={`stage-${st.id}`} className="[overflow-wrap:anywhere]">
+                      {data.pipelines.length > 1 ? `${p.name}: ${st.name}` : st.name}
+                    </Label>
+                    <NativeSelect
+                      id={`stage-${st.id}`}
+                      value={stages[st.id] ?? ""}
+                      onChange={(e) => {
+                        const { [st.id]: _, ...rest } = stages;
+                        setStages(e.target.value ? { ...rest, [st.id]: e.target.value as OpenStage } : rest);
+                      }}
+                    >
+                      <option value="">{t("stageKept")}</option>
+                      {OPEN.map((s) => (
+                        <option key={s} value={s}>
+                          {tCrm(`stages.${s}`)}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </fieldset>
           <div>
             <Button type="submit" size="sm" variant="secondary" pending={saving}>
               {t("placeSave")}
@@ -171,6 +207,7 @@ function DefaultTarget({ connectionId }: { connectionId: string }) {
                 if (!result.target) return setError(errorText("target_missing"));
                 setData(result);
                 setTarget(result.target);
+                setStages(result.stages);
               })
             }
           >

@@ -6,7 +6,7 @@ import { derivedKeys } from "@/lib/secrets";
 import { answers } from "./turns";
 
 export type Failure = { ok: false; status: 400 | 404 | 409 | 422; code: string; message: string };
-export type Outcome<T> = { ok: true; value: T; status?: 200 | 201 } | Failure;
+export type Outcome<T> = { ok: true; value: T; status?: 200 | 201; /** Done before: this is the first answer again. */ repeated?: true } | Failure;
 
 class Undo extends Error {
   constructor(readonly failure: Failure) {
@@ -32,7 +32,8 @@ export async function atomically<T>(source: string, work: (tx: Tx) => Promise<Ou
 
 /**
  * Applies a request once per `source` and `id`: the same one again gets the first answer, another one under the same id
- * is refused. A failure leaves nothing behind, so it can be sent again. `work`'s value is stored: no personal data in it.
+ * is refused, unless `request` is null: an event of another app goes by its id alone, because its content is put together
+ * anew on every attempt (K29). A failure leaves nothing behind, so it can be sent again. `work`'s value is stored: no personal data in it.
  * The id and the request are kept only as fingerprints under a key: a short note, or an email
  * used as an id, could be guessed from a plain hash.
  */
@@ -52,8 +53,8 @@ export async function once<T>(source: string, id: string, type: string, request:
       return outcome;
     }
     if (fresh) await tx.delete(oceanInbox).where(own);
-    if (!prints.some((p) => p.requestHash === seen?.requestHash)) return { ok: false, status: 422, code: "idempotency_key_reused", message: "This Idempotency-Key was used for another request" };
-    return { ok: true, value: seen.result as T, status: seen.status as 200 | 201 };
+    if (request !== null && !prints.some((p) => p.requestHash === seen?.requestHash)) return { ok: false, status: 422, code: "idempotency_key_reused", message: "This Idempotency-Key was used for another request" };
+    return { ok: true, value: seen.result as T, status: seen.status as 200 | 201, repeated: true };
   });
 }
 

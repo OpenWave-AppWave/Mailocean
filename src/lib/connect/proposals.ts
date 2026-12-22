@@ -3,6 +3,7 @@ import { z } from "zod";
 import { contact, LEAD_STATUSES, oceanProposal, type PROPOSAL_KINDS } from "@/db/schema";
 import { activeMembers, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, todayIn, validDueDay } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { isManaged } from "@/lib/deals";
 import { personal } from "@/lib/ocean/mcp";
 import type { Subject } from "@/lib/ocean/pii";
 import type { Principal } from "@/lib/ocean/rest";
@@ -58,6 +59,7 @@ export async function propose<K extends ProposalKind>(principal: Principal, kind
     // Held until the end: erasing the contact waits and then ends this proposal too.
     const [person] = await tx.select({ updatedAt: contact.updatedAt, stage: contact.leadStatus }).from(contact).where(eq(contact.id, input.contactId)).for("share");
     if (!person) return { ok: false, code: "not_found" };
+    if (kind === "lead" && (await isManaged(tx, input.contactId))) return { ok: false, code: "managed_elsewhere" };
     if (kind === "lead" && !person.stage && !wish.stage) return { ok: false, code: "not_a_lead" };
     // One at a time per key, so that the count and the search for the same wish hold.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`proposal:${principal.id}`}))`);

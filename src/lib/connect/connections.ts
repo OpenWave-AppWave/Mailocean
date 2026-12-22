@@ -4,9 +4,9 @@ import { accountEvent, type AccountEventType, appConnection, connectionCode, typ
 import { db, type Tx } from "@/lib/db";
 import { createPairingCode, hashPairingCode } from "@/lib/ocean/api-key";
 import { parseBaseUrl, type Peer, postEvent, postJson } from "@/lib/ocean/client";
-import { buildEvent, CONNECTION_HEADER, CONTRACT_VERSION, errorBody, errorReply, type EventData, type EventReply, type EventType, isQuery, PAIR_PATH, pairReply, pairRequest, parseEvent, REJECTIONS } from "@/lib/ocean/contract";
+import { buildEvent, CONTRACT_VERSION, errorBody, errorReply, type EventData, type EventType, PAIR_PATH, pairReply, pairRequest, REJECTIONS } from "@/lib/ocean/contract";
 import { classify, type Outcome } from "@/lib/ocean/delivery";
-import { deliveryFrom, newSecret, readBody, verify } from "@/lib/ocean/signature";
+import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, isUniqueViolation, type Result } from "@/lib/team";
 import { stillSignedIn } from "./keys";
@@ -178,7 +178,7 @@ export async function testConnection(id: string): Promise<Result> {
 }
 
 /** Ends a connection and forgets its secrets. Gives back whom to say goodbye to, when it was active. */
-async function close(id: string, actorId: string | null): Promise<{ closed: boolean; peer: Peer | null }> {
+export async function close(id: string, actorId: string | null): Promise<{ closed: boolean; peer: Peer | null }> {
   return db.transaction(async (tx) => {
     // Not `update`: that would hold up a link being stored for a delivered lead, which waits for us in turn.
     const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"))).for("no key update");
@@ -205,12 +205,12 @@ export async function disconnect(memberId: string, id: string): Promise<Result<{
   return { ok: true, told: outcome.kind === "delivered" || outcome.kind === "closed" };
 }
 
-/** Where leads land in Hydrophone unless a member says otherwise. */
-export async function setTarget(memberId: string, id: string, target: ConnectionSettings["target"]): Promise<Result> {
+/** Where leads land in Hydrophone unless a member says otherwise, and what its stages stand for here. */
+export async function saveSettings(memberId: string, id: string, settings: ConnectionSettings): Promise<Result> {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"), eq(appConnection.app, "hydrophone"))).for("update");
     if (!row) return { ok: false, error: "not_found" };
-    await tx.update(appConnection).set({ settings: { ...row.settings, target } }).where(eq(appConnection.id, id));
+    await tx.update(appConnection).set({ settings: { ...row.settings, ...settings } }).where(eq(appConnection.id, id));
     await audit(tx, "connection_changed", memberId, row.app, row.baseUrl);
     return { ok: true };
   });
@@ -225,8 +225,8 @@ export async function purgePairing() {
 
 // ---- For the other app
 
-const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const refuse = (status: number, code: string, message: string) => json(status, errorBody(code, message));
+export const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+export const refuse = (status: number, code: string, message: string) => json(status, errorBody(code, message));
 
 /** `POST /api/v1/connections/pair`: the app a member pasted our code into. The caller limits the attempts. */
 export async function handlePair(request: Request): Promise<Response> {
@@ -286,35 +286,13 @@ export async function handlePair(request: Request): Promise<Response> {
   return json(200, { app: "mailocean", secret: ours, contractVersion: CONTRACT_VERSION });
 }
 
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const reply = (status: EventReply["status"], result: unknown = {}) => json(200, { status, result } satisfies EventReply);
-
-/** `POST /api/v1/connections/events`: signed with the secret of the connection it names. */
-export async function handleEvent(request: Request): Promise<Response> {
-  const bytes = await readBody(request);
-  if (!bytes) return refuse(413, "too_large", "The event is too large");
-  const id = request.headers.get(CONNECTION_HEADER) ?? "";
-  const [row] = UUID.test(id) ? await db.select().from(appConnection).where(eq(appConnection.id, id)) : [];
-  // A pairing that broke off has nothing more to ask.
-  const late = row?.state === "pending" && row.createdAt.getTime() < Date.now() - PENDING_MS;
-  if (row?.state === "closed") return refuse(410, "closed", "This connection was closed");
-  const delivery = deliveryFrom(request.headers, bytes);
-  if (!row?.secretIn || late || !verify(delivery, decryptSecret(row.secretIn, aad(row.id, "secret_in")))) return refuse(401, "unauthorized", "The signature does not match");
-  const parsed = parseEvent(parseJson(bytes));
-  if (!parsed.ok) return parsed.error === "unknown_type" && row.state === "active" ? reply("ignored") : refuse(400, "invalid", "The event does not fit the contract");
-  const { type, event } = parsed;
-  if (event.id !== delivery.id || event.origin !== row.app) return refuse(400, "invalid", "The event does not fit its signature");
-  if (type === "connection.verify") return reply("applied", { app: "mailocean", contractVersion: CONTRACT_VERSION, baseUrl: row.baseUrl });
-  // Until the pairing is done the other app may only check that we are who it was told.
-  if (row.state !== "active") return refuse(401, "unauthorized", "This connection is not open yet");
-  if (type === "connection.closed") {
-    await close(row.id, null);
-    return reply("applied");
-  }
-  return refuse(422, "unsupported", isQuery(type) ? "This question is not answered here" : "This event is not accepted here");
+/** Whether a request is signed with this connection's secret; never for one whose pairing broke off. */
+export function signedBy(row: Row, delivery: Delivery): boolean {
+  if (!row.secretIn || (row.state === "pending" && row.createdAt.getTime() < Date.now() - PENDING_MS)) return false;
+  return verify(delivery, decryptSecret(row.secretIn, aad(row.id, "secret_in")));
 }
 
-function parseJson(bytes: Uint8Array): unknown {
+export function parseJson(bytes: Uint8Array): unknown {
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {

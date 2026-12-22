@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { HandoverState, HandoverWindow, Target } from "@/lib/connect/handover";
+import { fromMinor } from "@/lib/ocean/contract";
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { retryHandoverAction, sendLeadsAction } from "./actions";
@@ -22,7 +23,9 @@ export function Handover({ contactId, name, replyId, handover }: { contactId: st
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const { state, url, error } = handover;
+  const { state, url, error, managed, deal } = handover;
+  const format = useFormatter();
+  const money = (minor: number, currency: string) => format.number(Number(fromMinor(minor, currency) ?? 0), { style: "currency", currency });
 
   // It takes a second or two: look a few times, then the page tells on the next visit.
   useEffect(() => {
@@ -46,7 +49,8 @@ export function Handover({ contactId, name, replyId, handover }: { contactId: st
         {state === "sending" && <p className="text-text-secondary">{t("sending")}</p>}
         {state === "sent" && (
           <p>
-            {t("sent")} {link}
+            {deal ? t("deal", { stage: deal.stage.name, state: deal.state }) : t("sent")}
+            {deal?.amountMinor != null && deal.currency && ` ${money(deal.amountMinor, deal.currency)}.`} {link}
           </p>
         )}
         {state === "failed" && (
@@ -55,6 +59,7 @@ export function Handover({ contactId, name, replyId, handover }: { contactId: st
           </p>
         )}
       </div>
+      {managed && <p className="text-text-secondary">{t("managed")}</p>}
       <div className="flex flex-wrap gap-2">
         {state === "failed" && (
           <Button
