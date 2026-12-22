@@ -9,7 +9,7 @@ import { decideAction } from "./actions";
 
 export function Decide({ id, version, name, possible }: { id: string; version: string; name: string; possible: boolean }) {
   const t = useTranslations("decisions");
-  const errorText = useErrorText("decisions.errors");
+  const errorText = useErrorText("decisions");
   const toast = useToast();
   const [pending, start] = useTransition();
   const decide = (approve: boolean) =>
