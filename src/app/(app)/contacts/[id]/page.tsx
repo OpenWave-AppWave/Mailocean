@@ -6,6 +6,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { contactHistory } from "@/lib/sending";
 import Link from "next/link";
 import { activeMembers, leadDetails, todayIn } from "@/lib/crm";
+import { handoverStates } from "@/lib/connect/handover";
 import { shownOrigin } from "@/lib/origin";
 import { requireMember } from "@/lib/session";
 import { LeadPanel } from "../../crm/lead-panel";
@@ -33,11 +34,12 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   const { user } = await requireMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [contact, lists, history, lead, members, t, tCrm, tOrigin, format] = await Promise.all([
+  const [contact, lists, history, lead, handovers, members, t, tCrm, tOrigin, format] = await Promise.all([
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
     withoutQueryValues(leadDetails(id)),
+    handoverStates([id]),
     activeMembers(),
     getTranslations("contacts"),
     getTranslations("crm"),
@@ -115,6 +117,8 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
         today={todayIn()}
         tasks={lead.tasks}
         notes={lead.notes}
+        handover={handovers?.get(id) ?? null}
+        name={[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email}
       />
     </section>
     {lead.timeline.length > 0 && (

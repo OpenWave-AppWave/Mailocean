@@ -1948,7 +1948,12 @@
         "internal": "Something went wrong in the other app. Try again in a moment.",
         "wrong_address": "That app has a different address from the one entered here. Copy the address together with the code again."
       },
-      "makeAgainNamed": "Make a new code for {name}"
+      "makeAgainNamed": "Make a new code for {name}",
+      "place": "Default place of a lead",
+      "placeBody": "The pipeline, stage and owner the sending window suggests first.",
+      "placeChoose": "Choose a place",
+      "placeSave": "Save the place",
+      "placeSaved": "Default place saved."
     }
   },
   "prospects": {
@@ -2435,6 +2440,64 @@
       "proposal_changed": "The contact changed meanwhile. Look at the proposal again.",
       "proposal_outdated": "This proposal can no longer be applied. Reject it.",
       "proposal_day_passed": "The due day of this task has passed. Reject the proposal and add the task yourself."
+    }
+  },
+  "handover": {
+    "send": "Send to Hydrophone",
+    "sendReply": "Send this reply to Hydrophone",
+    "sendMany": "Send leads to Hydrophone",
+    "title": "Send to Hydrophone: {name}",
+    "titleMany": "Send leads to Hydrophone",
+    "intro": "This is exactly what goes to Hydrophone. Nothing leaves before you confirm.",
+    "pick": "Choose up to {max} leads that are not there yet.",
+    "next": "{count, plural, =0 {Choose leads} one {Next: # lead} other {Next: # leads}}",
+    "loading": "Asking Hydrophone for its pipelines…",
+    "noPipeline": "Hydrophone has no pipeline with stages. Create one there and open this window again.",
+    "withReply": "Include the text of the reply",
+    "gone": "{count, plural, one {# chosen contact is no longer a lead.} other {# chosen contacts are no longer leads.}}",
+    "confirm": "{count, plural, one {Send # lead} other {Send # leads}}",
+    "queued": "{count, plural, one {The lead is on its way to Hydrophone.} other {# leads are on their way to Hydrophone.}}",
+    "sending": "Sending to Hydrophone…",
+    "sent": "In Hydrophone.",
+    "open": "Open the deal",
+    "failed": "Not sent to Hydrophone: {error}",
+    "retry": "Try again",
+    "fields": {
+      "name": "Person",
+      "email": "Email",
+      "phone": "Phone",
+      "company": "Company",
+      "jobTitle": "Job title",
+      "deal": "Deal",
+      "amount": "Value"
+    },
+    "reply": "Reply from {from}, {at}",
+    "unverified": "The sender could not be confirmed.",
+    "truncated": "The reply was very long, its end was cut.",
+    "pipeline": "Pipeline",
+    "stage": "Stage",
+    "owner": "Owner in Hydrophone",
+    "noOwner": "no owner",
+    "errors": {
+      "not_connected": "Hydrophone is not connected.",
+      "already_sending": "This lead is on its way already.",
+      "lead_gone": "This contact is no longer a lead, or the reply is gone.",
+      "erased_here": "This person's data was erased in Hydrophone. Nothing was created there.",
+      "target_missing": "Hydrophone no longer has this pipeline, stage or owner. Choose another place.",
+      "unsupported": "This version of Hydrophone does not accept leads. Update it.",
+      "invalid": "Hydrophone did not accept this data.",
+      "closed": "The connection was closed.",
+      "closed_there": "Hydrophone closed this connection.",
+      "connection_failed": "Hydrophone does not answer.",
+      "timeout": "Hydrophone did not answer in time.",
+      "tls_error": "The certificate of Hydrophone's site is not valid.",
+      "host_not_found": "There is no such address of Hydrophone.",
+      "bad_reply": "Hydrophone gave an answer nobody understands.",
+      "unauthorized": "Hydrophone did not recognise the signature. Disconnect and connect again in Integrations.",
+      "internal": "Something went wrong. We will try again by ourselves.",
+      "not_found": "There is nothing to try again.",
+      "too_large": "This lead cannot be sent: there is too much data.",
+      "rate_limited": "Too many attempts at once. Wait a minute."
     }
   }
 }

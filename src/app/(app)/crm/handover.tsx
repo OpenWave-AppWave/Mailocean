@@ -13,7 +13,6 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import type { HandoverState, HandoverWindow, Target } from "@/lib/connect/handover";
 import { useErrorText } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
-import { useLongTask } from "@/lib/use-long-task";
 import { retryHandoverAction, sendLeadsAction } from "./actions";
 
 /** Where a lead stands with Hydrophone, and the way to send it there. Shown only while Hydrophone is connected. */

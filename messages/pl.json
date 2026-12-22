@@ -1948,7 +1948,12 @@
         "internal": "W drugiej aplikacji wystąpił błąd. Spróbuj ponownie za chwilę.",
         "wrong_address": "Tamta aplikacja ma inny adres niż ten, który tu wpisano. Skopiuj adres razem z kodem jeszcze raz."
       },
-      "makeAgainNamed": "Utwórz nowy kod dla {name}"
+      "makeAgainNamed": "Utwórz nowy kod dla {name}",
+      "place": "Domyślne miejsce leada",
+      "placeBody": "Lejek, etap i opiekun, które okno wysyłki podpowiada na początku.",
+      "placeChoose": "Wybierz miejsce",
+      "placeSave": "Zapisz miejsce",
+      "placeSaved": "Domyślne miejsce zapisane."
     }
   },
   "prospects": {
@@ -2435,6 +2440,64 @@
       "proposal_changed": "Kontakt zmienił się w międzyczasie. Sprawdź propozycję jeszcze raz.",
       "proposal_outdated": "Tej propozycji nie da się już zastosować. Odrzuć ją.",
       "proposal_day_passed": "Termin tego zadania już minął. Odrzuć propozycję i dodaj zadanie ręcznie."
+    }
+  },
+  "handover": {
+    "send": "Wyślij do Hydrophone",
+    "sendReply": "Wyślij tę odpowiedź do Hydrophone",
+    "sendMany": "Wyślij leady do Hydrophone",
+    "title": "Wyślij do Hydrophone: {name}",
+    "titleMany": "Wyślij leady do Hydrophone",
+    "intro": "To dokładnie to, co trafi do Hydrophone. Nic nie wyjdzie, dopóki nie potwierdzisz.",
+    "pick": "Wybierz najwyżej {max} leadów, których jeszcze tam nie ma.",
+    "next": "{count, plural, =0 {Wybierz leady} one {Dalej: # lead} few {Dalej: # leady} many {Dalej: # leadów} other {Dalej: # leada}}",
+    "loading": "Pytam Hydrophone o lejki…",
+    "noPipeline": "W Hydrophone nie ma lejka z etapami. Utwórz go tam i otwórz to okno ponownie.",
+    "withReply": "Dołącz treść odpowiedzi",
+    "gone": "{count, plural, one {# wybrany kontakt nie jest już leadem.} few {# wybrane kontakty nie są już leadami.} many {# wybranych kontaktów nie jest już leadami.} other {# wybranego kontaktu nie jest już leadem.}}",
+    "confirm": "{count, plural, one {Wyślij # lead} few {Wyślij # leady} many {Wyślij # leadów} other {Wyślij # leada}}",
+    "queued": "{count, plural, one {Lead jest w drodze do Hydrophone.} few {# leady są w drodze do Hydrophone.} many {# leadów jest w drodze do Hydrophone.} other {# leada jest w drodze do Hydrophone.}}",
+    "sending": "Wysyłanie do Hydrophone…",
+    "sent": "W Hydrophone.",
+    "open": "Otwórz szansę",
+    "failed": "Nie wysłano do Hydrophone: {error}",
+    "retry": "Spróbuj ponownie",
+    "fields": {
+      "name": "Osoba",
+      "email": "E-mail",
+      "phone": "Telefon",
+      "company": "Firma",
+      "jobTitle": "Stanowisko",
+      "deal": "Szansa",
+      "amount": "Wartość"
+    },
+    "reply": "Odpowiedź od {from}, {at}",
+    "unverified": "Nadawcy nie udało się potwierdzić.",
+    "truncated": "Odpowiedź była bardzo długa, jej koniec został ucięty.",
+    "pipeline": "Lejek",
+    "stage": "Etap",
+    "owner": "Opiekun w Hydrophone",
+    "noOwner": "bez opiekuna",
+    "errors": {
+      "not_connected": "Hydrophone nie jest połączony.",
+      "already_sending": "Ten lead jest już w drodze.",
+      "lead_gone": "Ten kontakt nie jest już leadem albo nie ma już tej odpowiedzi.",
+      "erased_here": "Dane tej osoby usunięto w Hydrophone. Nic tam nie utworzono.",
+      "target_missing": "W Hydrophone nie ma już tego lejka, etapu albo opiekuna. Wybierz inne miejsce.",
+      "unsupported": "Ta wersja Hydrophone nie przyjmuje leadów. Zaktualizuj ją.",
+      "invalid": "Hydrophone nie przyjął tych danych.",
+      "closed": "Połączenie zostało rozłączone.",
+      "closed_there": "Hydrophone rozłączył to połączenie.",
+      "connection_failed": "Hydrophone nie odpowiada.",
+      "timeout": "Hydrophone nie odpowiedział na czas.",
+      "tls_error": "Certyfikat strony Hydrophone jest nieprawidłowy.",
+      "host_not_found": "Nie ma takiego adresu Hydrophone.",
+      "bad_reply": "Hydrophone odpowiedział niezrozumiale.",
+      "unauthorized": "Hydrophone nie rozpoznał podpisu. Rozłącz i połącz ponownie w Integracjach.",
+      "internal": "Coś poszło nie tak. Spróbujemy ponownie sami.",
+      "not_found": "Nie ma czego ponowić.",
+      "too_large": "Tego leada nie da się wysłać: danych jest za dużo.",
+      "rate_limited": "Za dużo prób naraz. Poczekaj minutę."
     }
   }
 }

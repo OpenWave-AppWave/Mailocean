@@ -4,10 +4,12 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedControl } from "@/components/segmented-control";
 import { buttonVariants } from "@/components/ui/button";
+import { handoverStates, MAX_LEADS } from "@/lib/connect/handover";
 import { BOARD_LIMIT, leadBoard, stageTotals, todayIn } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { Board } from "./board";
+import { HandoverMany } from "./handover";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("crm"))("tabs.board") };
@@ -17,6 +19,9 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
   const [{ user }, query, t, te, format] = await Promise.all([requireMember(), searchParams, getTranslations("crm"), getTranslations("emptyStates"), getFormatter()]);
   const mine = query.owner === "me";
   const [leads, totals] = await Promise.all([withoutQueryValues(leadBoard(mine ? user.id : undefined)), stageTotals(mine ? user.id : undefined)]);
+  // Leads that are not in Hydrophone yet, while it is connected.
+  const handovers = await handoverStates(leads.map((l) => l.id));
+  const unsent = leads.filter((l) => handovers?.get(l.id)?.state === "none");
   const all = totals.reduce((sum, s) => sum + s.count, 0);
   const open = totals.filter((s) => s.stage !== "won" && s.stage !== "lost");
   const pipeline = open.reduce((sum, s) => sum + s.value, 0);
@@ -37,6 +42,9 @@ export default async function CrmBoardPage({ searchParams }: PageProps<"/crm">) 
           <p className="text-sm text-text-secondary">
             {t("summary", { open: open.reduce((sum, s) => sum + s.count, 0), pipeline: money(pipeline), won: money(won) })}
           </p>
+          {unsent.length > 0 && (
+            <HandoverMany max={MAX_LEADS} leads={unsent.map((l) => ({ id: l.id, name: [l.firstName, l.lastName].filter(Boolean).join(" ") || l.email, company: l.company }))} />
+          )}
           <Link href={mine ? "/contacts?stage=any&owner=me" : "/contacts?stage=any"} className="text-sm font-medium underline-offset-2 hover:underline">
             {t("asList")}
           </Link>
