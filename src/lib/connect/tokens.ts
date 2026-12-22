@@ -1,4 +1,4 @@
-import { inArray, or, sql } from "drizzle-orm";
+import { and, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contact, piiToken, piiTokenRef } from "@/db/schema";
 import { db, type Tx, withoutQueryValues } from "@/lib/db";
@@ -45,6 +45,13 @@ async function reveal(tokens: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.token, decryptSecret(r.value, aad(r.token))]));
 }
 
+/** Which of these tokens belong to one of these contacts (K24). */
+async function linked(list: string[], contactIds: string[]): Promise<Set<string>> {
+  if (!list.length || !contactIds.length) return new Set();
+  const rows = await db.selectDistinct({ token: piiTokenRef.token }).from(piiTokenRef).where(and(inArray(piiTokenRef.token, list), inArray(piiTokenRef.subject, contactIds)));
+  return new Set(rows.map((r) => r.token));
+}
+
 /** Again once when a contact with the same company was deleted at that very moment: its token is made anew. */
 const issueSafely = (values: PiiValue[]) =>
   issue(values).catch((error: unknown) => {
@@ -68,7 +75,7 @@ export async function deleteTokensOf(tx: Tx, people: { id: string; email: string
 }
 
 export const tokens: { store: PiiStore; readonly hmacKey: Buffer } = {
-  store: { issue: (values) => withoutQueryValues(issueSafely(values)), reveal: (list) => withoutQueryValues(reveal(list)) },
+  store: { issue: (values) => withoutQueryValues(issueSafely(values)), reveal: (list) => withoutQueryValues(reveal(list)), linked: (list, contactIds) => withoutQueryValues(linked(list, contactIds)) },
   get hmacKey() {
     return derivedKeys("pii_token")[0];
   },
