@@ -1818,7 +1818,8 @@
         "5": "Certificates & secrets → New client secret; copy its Value (shown once) into the card below.",
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. For your own organisation you can “Grant admin consent” right away."
       },
-      "redirect": "Redirect URI"
+      "redirect": "Redirect URI",
+      "how": "How to register the app at Microsoft"
     },
     "smtp": {
       "title": "System mail (SMTP)",

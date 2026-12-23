@@ -179,6 +179,11 @@ test("a Microsoft 365 address connects through Microsoft sign-in, with clear err
   await card("Microsoft app secret").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app secret").getByRole("button", { name: "Save and verify" }).click();
   await expect(card("Microsoft app secret").getByText("Saved in the panel: ••••alue")).toBeVisible();
+  // Both saved: the steps are folded away, still there for the next time.
+  const redirect = page.getByRole("region", { name: "Microsoft 365 setup" }).getByLabel("Redirect URI");
+  await expect(redirect).toBeHidden();
+  await page.getByText("How to register the app at Microsoft").click();
+  await expect(redirect).toBeVisible();
 
   try {
     await page.goto("/mailboxes/new");

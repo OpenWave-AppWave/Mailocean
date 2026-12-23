@@ -1818,7 +1818,8 @@
         "5": "Certificates & secrets → New client secret; skopiuj jego Value (widoczne tylko raz) do karty poniżej.",
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. Dla własnej organizacji możesz od razu kliknąć „Grant admin consent”."
       },
-      "redirect": "Redirect URI"
+      "redirect": "Redirect URI",
+      "how": "Jak zarejestrować aplikację w Microsoft"
     },
     "smtp": {
       "title": "Poczta systemowa (SMTP)",

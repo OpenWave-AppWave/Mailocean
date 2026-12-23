@@ -1,3 +1,4 @@
+import { ChevronRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PEER_APPS } from "@/db/schema";
@@ -66,6 +67,19 @@ export default async function IntegrationsPage() {
     );
   };
 
+  // Needed again only when the app is registered anew: folded away once both are saved.
+  const microsoftSet = keys.every((k) => k.set || !k.name.startsWith("microsoft_"));
+  const microsoftSteps = (
+    <>
+      <ol className="grid max-w-[68ch] list-decimal gap-1.5 pl-5 text-sm">
+        {["1", "2", "3", "4", "5", "6"].map((step) => (
+          <li key={step}>{t(`microsoft.steps.${step}`)}</li>
+        ))}
+      </ol>
+      <CopyField label={t("microsoft.redirect")} value={redirectUri()} />
+    </>
+  );
+
   return (
     <div className="grid max-w-work gap-10">
       <div className="grid gap-4">
@@ -119,12 +133,17 @@ export default async function IntegrationsPage() {
       </Group>
 
       <Group id="microsoft" title={t("microsoft.title")} intro={t("microsoft.intro")}>
-        <ol className="grid max-w-[68ch] list-decimal gap-1.5 pl-5 text-sm">
-          {["1", "2", "3", "4", "5", "6"].map((step) => (
-            <li key={step}>{t(`microsoft.steps.${step}`)}</li>
-          ))}
-        </ol>
-        <CopyField label={t("microsoft.redirect")} value={redirectUri()} />
+        {microsoftSet ? (
+          <details className="group/steps">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-text-secondary select-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open/steps:rotate-90" />
+              {t("microsoft.how")}
+            </summary>
+            <div className="grid gap-3 pt-3">{microsoftSteps}</div>
+          </details>
+        ) : (
+          microsoftSteps
+        )}
         <ul className="grid gap-3">
           {card("microsoft_client_id")}
           {card("microsoft_client_secret")}
