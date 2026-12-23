@@ -93,8 +93,13 @@ export async function connectMailbox(
       });
       // Removed before and connected again: what it sent, and the answers it had, are its own.
       for (const table of OWNED) await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)));
-      // An answer without a Message-ID is known by the mailbox and its number there.
-      await tx.update(reply).set({ messageId: sql`regexp_replace(${reply.messageId}, '@imap\\.[0-9a-f-]{36}>$', ${`@imap.${id}>`})` }).where(and(eq(reply.mailboxId, id), like(reply.messageId, "%@imap.%")));
+      // An answer without a Message-ID is known by the mailbox and its number there. A made-up one that would clash is no reason to refuse the mailbox.
+      const renamed = sql`regexp_replace(${reply.messageId}, '@imap\\.[0-9a-f-]{36}>$', ${`@imap.${id}>`})`;
+      await tx
+        .transaction((inner) => inner.update(reply).set({ messageId: renamed }).where(and(eq(reply.mailboxId, id), like(reply.messageId, "%@imap.%"))))
+        .catch((error: unknown) => {
+          if (!isUniqueViolation(error)) throw error;
+        });
       await audit(tx, "mailbox_added", by.id, email);
       return true;
     });

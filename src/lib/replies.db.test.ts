@@ -386,6 +386,11 @@ describe("a wish to be left alone", () => {
     const [stored] = await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId));
     // One without a Message-ID is known by the mailbox and its number there.
     await db.update(reply).set({ messageId: `<1.7@imap.${boxId}>` }).where(eq(reply.contactId, sent[0].contactId));
+    const other = await sentCampaign([`podrobione.${tag()}@example.com`]);
+    for (const uuid of [randomUUID(), randomUUID()]) await db.insert(reply).values({ mailboxId: other.boxId, contactId: other.sent[0].contactId, messageId: `<1.7@imap.${uuid}>`, fromEmail: "x@example.com", subject: "", body: "", kind: "reply", receivedAt: new Date() });
+    const [made] = await db.select().from(mailbox).where(eq(mailbox.id, other.boxId));
+    await deleteMailbox(actor, made.id);
+    expect(await connectMailbox(await signedIn(actor), { email: made.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }))).toMatchObject({ ok: true });
     const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
     expect(await deleteMailbox(actor, boxId)).toEqual({ ok: true });
     const again = await connectMailbox(await signedIn(actor), { email: box.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));

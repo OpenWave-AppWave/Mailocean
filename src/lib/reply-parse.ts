@@ -109,6 +109,8 @@ function quotes(lines: string[], i: number) {
   for (const last of [i, i + 1]) {
     const header = lines.slice(i, last + 1).join(" ");
     if (header.length > 400 || !/\d{1,2}[:.]\d{2}/.test(lines[i]) || !WROTE.test(lines[last] ?? "")) continue;
+    // A header of its own, under a line somebody wrote.
+    if (last > i && /\d{1,2}[:.]\d{2}/.test(lines[last])) continue;
     if (/<[^<>\s]{1,200}@[^<>\s]{1,200}>/.test(header) || lines.slice(last + 1, last + 4).find((line) => line.trim())?.startsWith(">")) return true;
   }
   return false;

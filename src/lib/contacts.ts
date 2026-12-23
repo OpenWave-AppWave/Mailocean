@@ -584,7 +584,7 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
       await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(theirs).orderBy(oceanProposal.id).for("update");
       // Somebody asked for this in another way than the one the member took: the wish counts all the same.
-      const asked = await tx.select({ id: oceanProposal.subjectId }).from(oceanProposal).where(and(theirs, eq(oceanProposal.state, "pending"), eq(oceanProposal.kind, "erasure")));
+      const asked = await tx.select({ id: oceanProposal.subjectId }).from(oceanProposal).where(and(theirs, inArray(oceanProposal.state, ["pending", "expired"]), eq(oceanProposal.kind, "erasure")));
       const wished = new Set(asked.map((row) => row.id));
       away.push(...deleted.filter((d) => keepOut || wished.has(d.id)));
       await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));

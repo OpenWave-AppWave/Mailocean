@@ -21,15 +21,15 @@ const ME = one(
 /** "This mail" may be one sent by mistake; on a list it is an address. */
 const THIS_MAIL = one("ten e ?mail", "ten mail", "tego e ?maila", "tego maila");
 const TAKE_OUT = one("wypisz", "wypiszcie", "wypisac", "wypisanie", "wypisania", "usun", "usuncie", "usunac", "usuniecie", "usuniecia", "wykresl", "wykreslcie", "wykreslic", "wykreslenie", "wykreslenia", "skresl", "skreslcie", "skreslic", "skreslenie", "skreslenia");
-const WRITE = one(
-  "pisz", "piszcie", "pisac", "pisanie", "wysylaj", "wysylajcie", "wysylac", "wysylanie", "przysylaj", "przysylajcie", "przysylac", "przysylanie", "przesylaj", "przesylajcie", "przesylac", "przesylanie",
-  "kontaktuj sie", "kontaktujcie sie", "kontaktowac sie", "kontaktowanie sie",
-);
+const TALK = one("pisz", "piszcie", "pisac", "pisanie", "kontaktuj sie", "kontaktujcie sie", "kontaktowac sie", "kontaktowanie sie");
+/** "Do not send me that" may be about one file; about all of them it says letters, or more, or nothing. */
+const SEND = one("wysylaj", "wysylajcie", "wysylac", "wysylanie", "przysylaj", "przysylajcie", "przysylac", "przysylanie", "przesylaj", "przesylajcie", "przesylac", "przesylanie");
+const WRITE = one(TALK, SEND);
 const LETTERS = one("maili", "maile", "e ?maili", "e ?maile", "wiadomosci", "ofert(?: handlowych)?", "newslettera", "newsletterow", "korespondencji", "spamu", "reklam", "informacji handlowych", "materialow marketingowych");
 const KIND = ["wiecej", "juz", "takich", "takiej", "tych", "tego", "zadnych", "kolejnych", "dalszych", "dalszej", "waszych", "panstwa", "nic", "od was", "od panstwa", "od ciebie", "z panstwa strony"];
-/** "Do not send that" is about one thing; with one of these it is about all of them. */
 const TO_ME = ["do mnie", "do nas", "mi", "nam", "ze mna", "z nami", "mnie"];
-const ALL = one(...TO_ME, "wiecej", "nic", LETTERS);
+const ANY = some(...KIND, ...TO_ME, LETTERS);
+const EVERYTHING = one("wiecej", "nic", LETTERS);
 const WANT_NOT = one("nie chce", "nie chcemy", "nie zycze sobie", "nie zyczymy sobie", "nie wyrazam zgody na", "nie wyrazamy zgody na", "nie zgadzam sie na");
 const MY_DATA = "(?:(?:moich|naszych) )?danych(?: osobowych)?";
 
@@ -49,8 +49,9 @@ const REQUESTS = one(
   `${PLEASE} (?:o )?${one("wypisac", "wypisanie")}`,
   `${one("zadam", "zadamy", "domagam sie", "wnioskuje o")} ${one("usuniecia", "usuniecie", "wypisania", "wypisanie")}(?: ${ME})?(?: ${OUR_LIST})?`,
   `wypisuje sie(?: ${OUR_LIST})?`,
-  `${PLEASE}(?: o)?${some(...KIND, ...TO_ME)} nie ?${WRITE}(?:${some(...KIND)} ${ALL}${some(...KIND, ...TO_ME, LETTERS)})?`,
-  `(?:${one("juz", "do mnie", "do nas")} )?nie ${WRITE}${some(...KIND)} ${ALL}${some(...KIND, ...TO_ME, LETTERS)}`,
+  `${PLEASE}(?: o)?${some(...KIND, ...TO_ME)} nie ?${one(`${TALK}(?:${some(...KIND)} ${one(...TO_ME, EVERYTHING)}${ANY})?`, `${SEND}${ANY} ${EVERYTHING}${ANY}`)}`,
+  `${PLEASE}(?: o)?${some(...KIND, ...TO_ME)} wiecej${some(...KIND, ...TO_ME)} nie ?${SEND}${ANY}`,
+  `(?:${one("juz", "do mnie", "do nas")} )?nie ${one(`${TALK}${some(...KIND)} ${one(...TO_ME, EVERYTHING)}${ANY}`, `${SEND}${ANY} ${EVERYTHING}${ANY}`)}`,
   `${one("wiecej", "juz")}${some(...KIND, ...TO_ME)} nie ${WRITE}${some(...KIND, ...TO_ME, LETTERS)}`,
   `(?:${PLEASE} )?(?:o )?${one("przestan", "przestancie", "przestac", "zaprzestanie", "zaprzestac")}${some(...TO_ME)} ${one(WRITE, "wysylania", "przesylania", "pisania", "przysylania", "kontaktu", "korespondencji")}${some(...KIND, ...TO_ME, LETTERS)}`,
   `rezygnuj${one("e", "emy")} z${some(...KIND, "otrzymywania")} ${one("subskrypcji", "kontaktu", "mailingu", LETTERS)}`,
@@ -97,7 +98,9 @@ function thenName(part: string, pattern: RegExp) {
 const NAME = new RegExp(`^${CAPITALISED}(?: ${CAPITALISED}){1,3}$`, "u");
 const SENT_FROM = /^(?:wyslan[eoy] |sent from |get outlook|pobierz |--)/;
 /** Below the signature: something is still asked for. */
-const STILL_ASKS = /(?<![a-z])(?:ps|p\.s\.|call|write|prosze|czekam|pisz\w*|pisac|napisz\w*|dzwon\w*|zadzwon\w*|oddzwon\w*)(?![a-z])/;
+const STILL_ASKS = new RegExp(
+  `(?<![a-z])${one("ps", "p\\.s\\.", "prosze", "czekam", "wole", "jednak", `${one("pisz", "pisac", "napisz", "dzwon", "zadzwon", "oddzwon", "umow", "spotka", "zobacz", "zainteresowan", "telefoniczn", "przejel", "zapraszam")}\\w*`, "call", "write", "meet", "meeting", "talk", "interested", "actually", "but", "phone is", "right person")}(?![a-z])`,
+);
 
 /**
  * Whether somebody asks, and nothing else, not to be written to. `text`: only what they wrote, without quotes and with
