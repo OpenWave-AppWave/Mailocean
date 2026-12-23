@@ -42,7 +42,7 @@ const upTo = (lines: string[], stop: (line: string) => boolean) => {
 };
 /** What follows the headers of the first part whose type is one of `types`. */
 function part(lines: string[], ...types: string[]): string[] | null {
-  const at = lines.findIndex((line) => /^content-type:/i.test(line) && types.some((type) => line.slice(13, 100).trim().toLowerCase().startsWith(type)));
+  const at = lines.findIndex((line) => /^content-type:/i.test(line) && types.includes(line.slice(13, 100).split(";")[0].trim().toLowerCase()));
   if (at === -1) return null;
   const rest = lines.slice(at);
   return rest.slice(upTo(rest, (line) => line === "").length + 1);
@@ -55,7 +55,7 @@ export function readReport(raw: string): Report | null {
   const head = upTo(lines, (line) => line === "");
   const body = lines.slice(head.length + 1);
   const type = field(head, "content-type").toLowerCase();
-  const returned = part(body, "message/rfc822", "text/rfc822-headers", "message/global");
+  const returned = part(body, "message/rfc822", "text/rfc822-headers", "message/global", "message/global-headers");
   // Only the headers of the message that came back: its text and other mail quoted in it say nothing.
   const original = returned ? upTo(returned, (line) => line === "") : body;
   // No control characters: Postgres refuses NUL.

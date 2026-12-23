@@ -10,7 +10,8 @@
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
     "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz.",
     "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz.",
-    "mailLog": "Maile transakcyjne z ostatnich 90 dni: kiedy, jaki szablon i czy doszły do serwera odbiorcy."
+    "mailLog": "Maile transakcyjne z ostatnich 90 dni: kiedy, jaki szablon i czy doszły do serwera odbiorcy.",
+    "subscribers": "Osoby, które zgodziły się na newslettery, z dowodem zgody i formularzem zapisu."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -91,7 +92,8 @@
     },
     "decisions": "Do potwierdzenia",
     "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}",
-    "mailLog": "Dziennik wysyłki"
+    "mailLog": "Dziennik wysyłki",
+    "subscribers": "Subskrybenci"
   },
   "palette": {
     "open": "Szukaj…",
@@ -272,7 +274,8 @@
         "brand_sender_saved": "Zapisano nadawcę marki",
         "brand_sender_removed": "Usunięto nadawcę marki",
         "brand_domains_changed": "Dodano domeny dla linków marki",
-        "brand_returns_changed": "Zmieniono skrzynkę na zwroty marki"
+        "brand_returns_changed": "Zmieniono skrzynkę na zwroty marki",
+        "mailing_list_removed": "Usunięto listę newslettera"
       },
       "system": "System"
     },
@@ -1026,7 +1029,8 @@
       "verification": "Weryfikacja adresu",
       "basis": "Podstawa wysyłki"
     },
-    "basis": "{by} w {app}, {date}, kampania „{campaign}”"
+    "basis": "{by} w {app}, {date}, kampania „{campaign}”",
+    "signedUp": "zapis przez formularz"
   },
   "campaigns": {
     "title": "Kampanie",
@@ -1522,11 +1526,12 @@
   },
   "unsubscribe": {
     "title": "Wypisanie z wiadomości",
-    "confirm": "Czy wypisać adres {email} z kolejnych wiadomości?",
-    "confirmErased": "Czy wypisać Twój adres z kolejnych wiadomości?",
+    "confirm": "Czy wypisać adres {email}?",
+    "confirmErased": "Czy wypisać Twój adres?",
     "button": "Wypisz mnie",
-    "done": "Gotowe. Nie wyślemy już wiadomości na ten adres.",
-    "invalid": "Ten link jest nieprawidłowy lub nieaktualny."
+    "done": "Gotowe. Nie wyślemy już newsletterów ani propozycji handlowych na ten adres.",
+    "invalid": "Ten link jest nieprawidłowy lub nieaktualny.",
+    "covers": "Skończą się newslettery wszystkich naszych marek i propozycje handlowe. Wiadomości o Twoich zamówieniach i kontach będą dalej przychodzić."
   },
   "inbox": {
     "title": "Odpowiedzi",
@@ -2748,7 +2753,7 @@
       "nextStep": "Następny krok: dodaj wyżej nadawcę, żeby ta marka mogła wysyłać.",
       "delete": "Usuń markę",
       "deleteTitle": "Usunąć markę {name}?",
-      "deleteBody": "Znikną jej wygląd, stopka i obaj nadawcy razem z hasłami do serwerów. Nie da się tego cofnąć.",
+      "deleteBody": "Znikną jej wygląd, stopka, szablony, obaj nadawcy razem z hasłami, klucze do wysyłki oraz listy subskrybentów z zapisanymi zgodami. Nie da się tego cofnąć.",
       "deleteConfirm": "Usuń markę",
       "deleted": "Usunięto markę {name}.",
       "domainsProof": "Kto ma klucz tej marki, będzie mógł kierować ludzi pod nowe adresy, więc potwierdź to swoim hasłem."
@@ -2989,7 +2994,18 @@
       "variable_not_link": "Link albo przycisk prowadzi pod wartość, która nie jest linkiem. Ustaw jej rodzaj „Link” albo wpisz adres wprost.",
       "too_many_variables": "W treści jest ponad 300 zmiennych. Usuń część.",
       "value_reserved": "Tej nazwy używa MailOcean. Wybierz inną.",
-      "link_domain_unknown": "Ten link przekazuje wartość stronie, której nie ma wśród domen marki. Dodaj domenę na stronie marki albo usuń zmienną z linku."
+      "link_domain_unknown": "Ten link przekazuje wartość stronie, której nie ma wśród domen marki. Dodaj domenę na stronie marki albo usuń zmienną z linku.",
+      "too_many_lists": "Ta marka ma już 50 list. Najpierw usuń którąś.",
+      "list_exists": "Ta marka ma już listę o tej nazwie.",
+      "list_name_invalid": "Wpisz nazwę listy, do 80 znaków.",
+      "list_invalid": "Skróć teksty formularza.",
+      "form_needs_consent": "Wpisz treść zgody, zanim formularz będzie publiczny.",
+      "form_needs_privacy": "Dodaj na stronie marki adres polityki prywatności, zanim formularz będzie publiczny.",
+      "form_needs_sender": "Dodaj na stronie marki nadawcę maili transakcyjnych: wysyła prośbę o potwierdzenie zapisu.",
+      "consent_day_invalid": "Podaj dzień zgody, nie późniejszy niż dziś.",
+      "consent_text_needed": "Wpisz, na co i gdzie te osoby się zgodziły.",
+      "consent_not_stated": "Potwierdź, że masz te zgody.",
+      "people_invalid": "Sprawdź adresy i spróbuj ponownie."
     },
     "log": {
       "title": "Dziennik wysyłki",
@@ -3037,7 +3053,131 @@
       "complained": "Odbiorca oznaczył ją jako spam.",
       "allowAgain": "Wysyłaj znowu",
       "allowAgainFor": "Wysyłaj znowu na {address}",
-      "allowed": "Kolejne wiadomości na ten adres wyjdą."
+      "allowed": "Kolejne wiadomości na ten adres wyjdą.",
+      "confirmation": "Potwierdzenie zapisu"
+    },
+    "subscribers": {
+      "title": "Subskrybenci",
+      "list": "Lista",
+      "brand": "Marka",
+      "active": "Aktywni",
+      "form": "Formularz",
+      "formOn": "Publiczny",
+      "formOff": "Wyłączony",
+      "noBrand": "Najpierw dodaj markę",
+      "noBrandHelp": "Lista należy do marki: jej wygląd ma formularz zapisu, a jej nadawca prosi o potwierdzenie.",
+      "addBrand": "Dodaj markę",
+      "firstList": "Dodaj pierwszą listę",
+      "newList": "Dodaj listę",
+      "newListHelp": "Osobna lista ma sens, gdy ludzie zgadzają się na co innego, np. nowości i oferty.",
+      "listName": "Nazwa listy",
+      "listExample": "np. Nowości",
+      "create": "Dodaj listę",
+      "ofBrand": "Lista marki {brand}",
+      "people": "Osoby",
+      "export": "Pobierz CSV",
+      "filters": "Filtry osób",
+      "search": "Szukaj adresu",
+      "status": "Stan",
+      "all": "Wszystkie",
+      "clear": "Wyczyść filtry",
+      "statuses": {
+        "active": "Dostaje",
+        "stopped": "Nie dostaje: blokada albo zły adres",
+        "unsubscribed": "Wypisana"
+      },
+      "empty": "Nikogo tu jeszcze nie ma. Włącz formularz albo dodaj osoby, które już się zgodziły.",
+      "emptyFiltered": "Nikt nie pasuje do tych filtrów.",
+      "count": "{count, plural, one {# osoba} few {# osoby} many {# osób} other {# osoby}}",
+      "person": "Osoba",
+      "consent": "Zgoda",
+      "actions": "Akcje",
+      "sources": {
+        "form": "Formularz, potwierdzona mailem",
+        "import": "Z pliku ({name})",
+        "api": "Strona przez API ({name})",
+        "member": "Dodana ręcznie ({name})"
+      },
+      "pages": "Strony listy",
+      "previous": "Poprzednia",
+      "next": "Następna",
+      "page": "Strona {page} z {pages}",
+      "delete": "Usuń listę",
+      "deleteTitle": "Usunąć listę {name}?",
+      "deleteBody": "Zniknie lista, jej formularz i zapisane zgody. Osoby zostaną w kontaktach. Nie da się tego cofnąć.",
+      "deleted": "Usunięto listę {name}.",
+      "remove": "Wypisz",
+      "removeFor": "Wypisz {email}",
+      "removed": "Wypisano {email}.",
+      "columns": {
+        "email": "E-mail",
+        "firstName": "Imię",
+        "lastName": "Nazwisko",
+        "status": "Stan",
+        "source": "Źródło",
+        "consentAt": "Data zgody",
+        "consent": "Treść zgody",
+        "confirmedAt": "Potwierdzona",
+        "unsubscribedAt": "Wypisana"
+      },
+      "add": {
+        "title": "Dodaj osoby",
+        "help": "Tylko te, które zgodziły się na newsletter tej marki. Kto się wypisał albo jest na liście blokad, wróci tylko przez własny zapis.",
+        "how": "Jak dodać",
+        "member": "Jedna osoba",
+        "import": "Plik CSV",
+        "email": "Adres e-mail",
+        "firstName": "Imię",
+        "file": "Plik CSV",
+        "fileHelp": "Z kolumną e-mail; imię i nazwisko są nieobowiązkowe. Do 50 000 osób.",
+        "fileTooLarge": "Plik jest za duży: do 10 MB i 50 000 osób.",
+        "fileWithoutEmails": "W tym pliku nie ma kolumny z adresami e-mail.",
+        "noFile": "Wybierz plik.",
+        "inFile": "{count, plural, one {# osoba w pliku} few {# osoby w pliku} many {# osób w pliku} other {# osoby w pliku}}",
+        "consentOn": "Dzień zgody",
+        "consentOnMany": "Gdy zgody są z różnych dni, podaj najpóźniejszy.",
+        "consentText": "Na co i gdzie się zgodzili",
+        "consentHelp": "Treść zgody i miejsce, np. „Chcę dostawać nowości ze sklepu X, formularz przy zamówieniu”. To Twój dowód, gdy ktoś zapyta.",
+        "stated": "Mam te zgody i mogę je pokazać.",
+        "submit": "Dodaj",
+        "done": "{count, plural, one {Dodano # osobę.} few {Dodano # osoby.} many {Dodano # osób.} other {Dodano # osoby.}}",
+        "sum": "Dodane: {added}. Już na liście: {already}. Pominięte, bo wypisane albo zablokowane: {stopped}. Złe adresy: {invalid}."
+      },
+      "formSettings": {
+        "title": "Formularz zapisu",
+        "help": "Strona w wyglądzie marki i kod na inne strony. Każdy zapis potwierdza przycisk w mailu.",
+        "heading": "Nagłówek",
+        "headingHelp": "Puste: nazwa listy.",
+        "text": "Tekst pod nagłówkiem",
+        "consent": "Treść zgody",
+        "consentHelp": "Co ludzie zaznaczają. Napisz, kto i co będzie wysyłać. Pokaż ją prawnikowi, zanim włączysz formularz.",
+        "enabled": "Formularz jest publiczny",
+        "needs": "Potrzebuje polityki prywatności i nadawcy maili transakcyjnych na <link>stronie marki</link>.",
+        "save": "Zapisz",
+        "saved": "Zapisano listę.",
+        "id": "Id listy dla API",
+        "address": "Adres formularza",
+        "code": "Kod na Twoją stronę",
+        "codeHelp": "Po zmianie treści zgody wklej go jeszcze raz."
+      }
     }
+  },
+  "signup": {
+    "email": "Adres e-mail",
+    "firstName": "Imię (nieobowiązkowe)",
+    "join": "Zapisz mnie",
+    "needsEmail": "Wpisz poprawny adres e-mail.",
+    "needsConsent": "Zaznacz zgodę, żeby się zapisać.",
+    "busy": "Za dużo prób. Spróbuj ponownie za kilka minut.",
+    "anyTime": "Wypiszesz się jednym kliknięciem z każdej wiadomości.",
+    "privacy": "Polityka prywatności",
+    "sentTitle": "Sprawdź skrzynkę",
+    "sent": "Wysłaliśmy wiadomość z przyciskiem. Zapis zadziała, gdy go klikniesz. Jeśli jej nie widać, zajrzyj do spamu.",
+    "confirmTitle": "Potwierdź zapis",
+    "confirm": "Zapisujesz się na: {list}.",
+    "confirmButton": "Potwierdzam zapis",
+    "done": "Gotowe. Jesteś na liście.",
+    "invalidTitle": "Ten link już nie działa",
+    "invalid": "Link działa przez 48 godzin i tylko raz. Zapisz się jeszcze raz, żeby dostać nowy."
   }
 }

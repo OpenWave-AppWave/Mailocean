@@ -10,7 +10,8 @@
     "team": "Who can sign in, open invites and a log of account changes.",
     "brands": "The look, footer and mail servers of each brand you send for.",
     "templates": "Ready designs in your brand's look, and the ones you made from them.",
-    "mailLog": "Transactional mail of the last 90 days: when, which template, and whether the receiving server took it."
+    "mailLog": "Transactional mail of the last 90 days: when, which template, and whether the receiving server took it.",
+    "subscribers": "People who agreed to newsletters, with the proof of their consent and the sign-up form."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -91,7 +92,8 @@
     },
     "decisions": "To approve",
     "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}",
-    "mailLog": "Sending log"
+    "mailLog": "Sending log",
+    "subscribers": "Subscribers"
   },
   "palette": {
     "open": "Search…",
@@ -272,7 +274,8 @@
         "brand_sender_saved": "Brand sender saved",
         "brand_sender_removed": "Brand sender removed",
         "brand_domains_changed": "Link domains added to a brand",
-        "brand_returns_changed": "Mailbox for a brand's returns changed"
+        "brand_returns_changed": "Mailbox for a brand's returns changed",
+        "mailing_list_removed": "Newsletter list deleted"
       },
       "system": "System"
     },
@@ -1026,7 +1029,8 @@
       "verification": "Address check",
       "basis": "Basis for mailing"
     },
-    "basis": "{by} in {app}, {date}, campaign “{campaign}”"
+    "basis": "{by} in {app}, {date}, campaign “{campaign}”",
+    "signedUp": "their own sign-up"
   },
   "campaigns": {
     "title": "Campaigns",
@@ -1522,11 +1526,12 @@
   },
   "unsubscribe": {
     "title": "Unsubscribe",
-    "confirm": "Stop further messages to {email}?",
-    "confirmErased": "Stop further messages to your address?",
+    "confirm": "Unsubscribe {email}?",
+    "confirmErased": "Unsubscribe your address?",
     "button": "Unsubscribe me",
-    "done": "Done. We will not send any more messages to this address.",
-    "invalid": "This link is invalid or no longer valid."
+    "done": "Done. We will send no more newsletters or sales messages to this address.",
+    "invalid": "This link is invalid or no longer valid.",
+    "covers": "Newsletters of all our brands and sales messages will stop. Messages about your orders and accounts will still arrive."
   },
   "inbox": {
     "title": "Replies",
@@ -2748,7 +2753,7 @@
       "nextStep": "Next: add a sender above, so that this brand can send.",
       "delete": "Delete brand",
       "deleteTitle": "Delete {name}?",
-      "deleteBody": "Its look, footer and both senders with their server passwords are deleted. This cannot be undone.",
+      "deleteBody": "Its look, footer, templates, both senders with their passwords, sending keys and subscriber lists with the recorded consents go. This cannot be undone.",
       "deleteConfirm": "Delete brand",
       "deleted": "{name} deleted.",
       "domainsProof": "Whoever has a key of this brand will be able to send people to the new addresses, so confirm it with your password."
@@ -2989,7 +2994,18 @@
       "variable_not_link": "A link or button is made of a value that is not a link. Set the type of that value to \"Link\", or write the address out.",
       "too_many_variables": "The message uses more than 300 variables. Remove some.",
       "value_reserved": "This name is taken by MailOcean. Choose another one.",
-      "link_domain_unknown": "This link passes a value to a site that is not among the brand's domains. Add the domain on the brand's page, or take the variable out of the link."
+      "link_domain_unknown": "This link passes a value to a site that is not among the brand's domains. Add the domain on the brand's page, or take the variable out of the link.",
+      "too_many_lists": "This brand has 50 lists already. Delete one first.",
+      "list_exists": "This brand already has a list with this name.",
+      "list_name_invalid": "Enter the list's name, up to 80 characters.",
+      "list_invalid": "Shorten the texts of the form.",
+      "form_needs_consent": "Enter the words of the consent before the form becomes public.",
+      "form_needs_privacy": "Add the address of a privacy policy on the brand's page before the form becomes public.",
+      "form_needs_sender": "Add a sender for transactional mail on the brand's page: it asks people to confirm their sign-up.",
+      "consent_day_invalid": "Enter the day of the consent, today at the latest.",
+      "consent_text_needed": "Enter what these people agreed to, and where.",
+      "consent_not_stated": "Confirm that you have these consents.",
+      "people_invalid": "Check the addresses and try again."
     },
     "log": {
       "title": "Sending log",
@@ -3037,7 +3053,131 @@
       "complained": "The recipient marked it as spam.",
       "allowAgain": "Send again",
       "allowAgainFor": "Send to {address} again",
-      "allowed": "The next messages to this address will go out."
+      "allowed": "The next messages to this address will go out.",
+      "confirmation": "Sign-up confirmation"
+    },
+    "subscribers": {
+      "title": "Subscribers",
+      "list": "List",
+      "brand": "Brand",
+      "active": "Active",
+      "form": "Form",
+      "formOn": "Public",
+      "formOff": "Off",
+      "noBrand": "Add a brand first",
+      "noBrandHelp": "A list belongs to a brand: its form has the brand's look, and the brand's sender asks for the confirmation.",
+      "addBrand": "Add brand",
+      "firstList": "Add the first list",
+      "newList": "Add a list",
+      "newListHelp": "Another list makes sense when people agree to something else, such as news and offers.",
+      "listName": "List name",
+      "listExample": "e.g. News",
+      "create": "Add list",
+      "ofBrand": "List of {brand}",
+      "people": "People",
+      "export": "Download CSV",
+      "filters": "People filters",
+      "search": "Search address",
+      "status": "Status",
+      "all": "All",
+      "clear": "Clear filters",
+      "statuses": {
+        "active": "Gets newsletters",
+        "stopped": "Gets nothing: blocked or bad address",
+        "unsubscribed": "Unsubscribed"
+      },
+      "empty": "Nobody is here yet. Turn on the form, or add people who have already agreed.",
+      "emptyFiltered": "Nobody matches these filters.",
+      "count": "{count, plural, one {# person} other {# people}}",
+      "person": "Person",
+      "consent": "Consent",
+      "actions": "Actions",
+      "sources": {
+        "form": "Form, confirmed by email",
+        "import": "From a file ({name})",
+        "api": "Site through the API ({name})",
+        "member": "Added by hand ({name})"
+      },
+      "pages": "List pages",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}",
+      "delete": "Delete list",
+      "deleteTitle": "Delete the list {name}?",
+      "deleteBody": "The list, its form and the recorded consents go. The people stay in Contacts. This cannot be undone.",
+      "deleted": "Deleted the list {name}.",
+      "remove": "Unsubscribe",
+      "removeFor": "Unsubscribe {email}",
+      "removed": "{email} unsubscribed.",
+      "columns": {
+        "email": "Email",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "status": "Status",
+        "source": "Source",
+        "consentAt": "Consent date",
+        "consent": "Consent text",
+        "confirmedAt": "Confirmed",
+        "unsubscribedAt": "Unsubscribed"
+      },
+      "add": {
+        "title": "Add people",
+        "help": "Only those who agreed to this brand's newsletter. Whoever unsubscribed or is on the blocklist comes back only by signing up themselves.",
+        "how": "How to add",
+        "member": "One person",
+        "import": "CSV file",
+        "email": "Email address",
+        "firstName": "First name",
+        "file": "CSV file",
+        "fileHelp": "With an email column; first and last names are optional. Up to 50,000 people.",
+        "fileTooLarge": "The file is too large: up to 10 MB and 50,000 people.",
+        "fileWithoutEmails": "This file has no column with email addresses.",
+        "noFile": "Choose a file.",
+        "inFile": "{count, plural, one {# person in the file} other {# people in the file}}",
+        "consentOn": "Day of the consent",
+        "consentOnMany": "When the consents are from different days, enter the latest.",
+        "consentText": "What they agreed to, and where",
+        "consentHelp": "The words of the consent and the place, e.g. \"I want news from shop X, form at checkout\". This is your proof when somebody asks.",
+        "stated": "I have these consents and can show them.",
+        "submit": "Add",
+        "done": "{count, plural, one {# person added.} other {# people added.}}",
+        "sum": "Added: {added}. Already on the list: {already}. Left out as unsubscribed or blocked: {stopped}. Bad addresses: {invalid}."
+      },
+      "formSettings": {
+        "title": "Sign-up form",
+        "help": "A page in the brand's look, and code for other sites. A button in a mail confirms every sign-up.",
+        "heading": "Heading",
+        "headingHelp": "Empty: the list's name.",
+        "text": "Text under the heading",
+        "consent": "Words of the consent",
+        "consentHelp": "What people tick. Say who will send what. Show it to a lawyer before you turn the form on.",
+        "enabled": "The form is public",
+        "needs": "Needs a privacy policy and a sender for transactional mail on the <link>brand's page</link>.",
+        "save": "Save",
+        "saved": "List saved.",
+        "id": "List id for the API",
+        "address": "Address of the form",
+        "code": "Code for your site",
+        "codeHelp": "Paste it again after you change the words of the consent."
+      }
     }
+  },
+  "signup": {
+    "email": "Email address",
+    "firstName": "First name (optional)",
+    "join": "Sign me up",
+    "needsEmail": "Enter a valid email address.",
+    "needsConsent": "Tick the consent to sign up.",
+    "busy": "Too many attempts. Try again in a few minutes.",
+    "anyTime": "You can unsubscribe with one click in every message.",
+    "privacy": "Privacy policy",
+    "sentTitle": "Check your mailbox",
+    "sent": "We sent a message with a button. Your sign-up works once you press it. If you cannot see it, look in spam.",
+    "confirmTitle": "Confirm your sign-up",
+    "confirm": "You are signing up for: {list}.",
+    "confirmButton": "Confirm my sign-up",
+    "done": "Done. You are on the list.",
+    "invalidTitle": "This link no longer works",
+    "invalid": "A link works for 48 hours and only once. Sign up again to get a new one."
   }
 }

@@ -1,9 +1,10 @@
 name: pr-title
 
-# pull_request_target runs this file from the base branch, so a pull request cannot weaken its own check.
+# GitHub blocks pull_request_target in public repositories by default. With pull_request a change to this file takes effect
+# in its own pull request, so look at such a change by hand.
 # Keep it a single `uses:` step: no checkout, no `run:`, never pass the title to a shell.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:

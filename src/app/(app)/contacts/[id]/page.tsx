@@ -70,7 +70,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               label: t("facts.added"),
               value: t(contact.importFile ? "addedFromImport" : "addedBy", {
                 date: format.dateTime(contact.createdAt, { dateStyle: "medium" }),
-                name: contact.createdBy ?? (origin ? tOrigin(origin.kind, { name: origin.name }) : ""),
+                name: contact.createdBy ?? (origin ? tOrigin(origin.kind, { name: origin.name }) : t("signedUp")),
                 file: contact.importFile ?? "",
               }),
             },

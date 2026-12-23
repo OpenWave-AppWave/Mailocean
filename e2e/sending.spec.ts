@@ -68,9 +68,9 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   const visitor = await page.context().browser()?.newPage();
   if (!visitor || !link) throw new Error("no link");
   await visitor.goto(link);
-  await expect(visitor.getByText(/Stop further messages to o\*+@gmail\.com\?/)).toBeVisible();
+  await expect(visitor.getByText(/Unsubscribe o\*+@gmail\.com\?/)).toBeVisible();
   await visitor.getByRole("button", { name: "Unsubscribe me" }).click();
-  await expect(visitor.getByText("Done. We will not send any more messages to this address.")).toBeVisible();
+  await expect(visitor.getByText("Done. We will send no more newsletters or sales messages to this address.")).toBeVisible();
   const oneClick = header(first.source, "List-Unsubscribe")?.slice(1, -1) ?? "";
   expect((await visitor.request.post(oneClick, { form: { "List-Unsubscribe": "One-Click" } })).status()).toBe(200);
   expect((await visitor.request.post(`${oneClick}x`)).status()).toBe(404);

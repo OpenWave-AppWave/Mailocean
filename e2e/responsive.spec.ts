@@ -44,6 +44,8 @@ function pages() {
     "/crm",
     "/crm/tasks",
     "/decisions",
+    "/marketing/subscribers",
+    ...detail("/marketing/subscribers/:id", one("select id from mailing_list order by created_at desc limit 1")),
     "/marketing/templates",
     "/marketing/log",
     ...detail("/marketing/templates/:id", one("select id from mail_template order by created_at desc limit 1")),

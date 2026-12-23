@@ -40,8 +40,11 @@ afterAll(async () => {
 
 const raw = (options: ConstructorParameters<typeof MailComposer>[0]) => new MailComposer(options).compile().build();
 
+/** After the sends, some of which these tests date a little ahead. */
+const later = () => new Date(Date.now() + 60 * 60_000);
+
 /** Serves the given messages after the cursor, honouring the filter the way the IMAP fetcher does. */
-function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[]) {
+function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[], receivedAt = later()) {
   const asked: InboxHeaders[] = [];
   const fetcher: Fetcher = async (_box, cursor, filter, handlers) => {
     for (const [i, m] of messages.entries()) {
@@ -50,7 +53,7 @@ function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; sub
       const headers = { from: m.from, subject: m.subject ?? "", contentType: "", messageIds: m.ids ?? [] };
       asked.push(headers);
       const limit = filter(headers);
-      if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt: new Date(Date.now() + 60 * 60_000), truncated: false });
+      if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt, truncated: false });
       await handlers.progress("1", uid);
     }
   };
@@ -119,7 +122,7 @@ describe("pollMailbox", () => {
       {
         from: olaEmail,
         ids: [toOla.messageId],
-        source: await raw({ from: olaEmail, to: "x@y", subject: "Re: Pytanie", date: new Date(Date.now() + 60 * 60_000), inReplyTo: toOla.messageId, references: toOla.messageId, text: "Tak, chętnie porozmawiam.\n\nW dniu 11.12 Sales pisze:\n> Dzień dobry" }),
+        source: await raw({ from: olaEmail, to: "x@y", subject: "Re: Pytanie", date: later(), inReplyTo: toOla.messageId, references: toOla.messageId, text: "Tak, chętnie porozmawiam.\n\nW dniu 11.12 Sales pisze:\n> Dzień dobry" }),
       },
       { from: other, source: await raw({ from: other, to: "x@y", subject: "Automatyczna odpowiedź: Pytanie", headers: { "Auto-Submitted": "auto-replied" }, text: "Jestem na urlopie" }) },
     ]);
@@ -152,7 +155,7 @@ describe("pollMailbox", () => {
       .innerJoin(contact, eq(contact.id, campaignContact.contactId))
       .where(and(eq(campaignContact.campaignId, campaignId), eq(contact.email, email)));
     // The campaign's zone is UTC: midnight of the first business day after the return date.
-    expect(row.nextSendAt).toEqual(returnDate(text, new Date(Date.now() + 60 * 60_000)));
+    expect(row.nextSendAt).toEqual(returnDate(text, later()));
     expect(row.nextSendAt.getTime()).toBeGreaterThan(back.getTime());
   });
 
@@ -243,7 +246,8 @@ describe("pollMailbox", () => {
         const text = `Action: failed\nStatus: 5.1.1\n\nMessage-ID: ${s.messageId}`;
         reports.push({ from: "mailer-daemon@mx.example", source: await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text }) });
       }
-      expect(await pollMailbox(boxId, fakeInbox(reports).fetcher)).toBe(3);
+      // Now, not an hour ahead: from 23:00 on that would be tomorrow, which today's statistics leave out.
+      expect(await pollMailbox(boxId, fakeInbox(reports, new Date()).fetcher)).toBe(3);
       const [box] = await db.select({ paused: mailbox.paused }).from(mailbox).where(eq(mailbox.id, boxId));
       const bodies = await db.select({ body: reply.body }).from(reply).where(eq(reply.mailboxId, boxId));
       // A late report still stops that enrolment.

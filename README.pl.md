@@ -54,6 +54,7 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
 - **Email marketing** (w budowie; wysyłka newsletterów będzie następna)
   - Marki z logo, kolorami, stopką i nadawcami SMTP, oddzielone od skrzynek do cold maili.
   - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
+  - Subskrybenci z dowodem zgody: formularz zapisu potwierdzany mailem, plik albo Twoja strona przez API.
   - Maile transakcyjne Twoich stron przez API: szablony z wartościami, wysyłka w kilka sekund, dziennik.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
@@ -232,11 +233,18 @@ curl https://mail.example.com/api/v1/mail \
 - Dzięki `Idempotency-Key`, np. z numerem zamówienia, zapytanie można bezpiecznie powtórzyć: mail wyjdzie raz.
 - Limity: 120 wiadomości na minutę i 5000 dziennie na klucz, 20 na godzinę do jednej osoby oraz dzienny limit nadawcy marki. Pytanie o stan: 60 razy na minutę.
 - Gdy serwer marki nie odpowiada, MailOcean próbuje przez dobę. Treść jest zapisana zaszyfrowana i znika po wysłaniu.
+- `POST /api/v1/subscribers` zapisuje osobę na listę marki: `{ "list": "<id ze strony listy>", "email": "anna@example.com", "firstName": "Anna", "consent": { "at": "2026-12-23T10:00:00.000Z", "text": "Chcę dostawać newsletter", "source": "zamówienie" } }`. Z `consent` od razu (`active`); bez niej albo dla kogoś, kto się kiedyś wypisał, dopiero po kliknięciu przycisku w mailu (`pending`).
 - `bounce: "hard"` w stanie wiadomości znaczy, że takiego adresu nie ma: kolejne zapytanie marki na niego dostanie `address_refused`, przez 30 dni albo dopóki ktoś z zespołu nie pozwoli na to w **Marketing → Dziennik wysyłki**. Późniejsze odbicia i zgłoszenia spamu widać tylko wtedy, gdy nadawca ma skrzynkę na zwroty (na stronie marki).
 - Nadawca sam się wstrzymuje, gdy za dużo wiadomości się odbija albo trafia do spamu (newslettery: ponad 5% z dowolnych 100–500 kolejnych; transakcyjne: ponad 10% z dowolnych 100–200; o zgłoszeniach spamu dowiaduje się tylko osoba, która ustawiła nadawcę). Zapytania dostają wtedy `sender_not_ready`, dopóki ktoś go nie wznowi.
 - Taki mail dostają też osoby wypisane z newsletterów i cold maili, więc wysyłaj tak tylko to, co ktoś sam wywołał albo musi wiedzieć.
 - Adres strony albo samo `nazwa.pl` w wartości typu tekst nie stanie się linkiem: pierwsze jest odrzucane, w drugim po kropkach pojawia się spacja.
 - Odwołany klucz przestaje działać od razu, razem z wiadomościami, które ma jeszcze w kolejce. Przepada też z kontem osoby, która go utworzyła: zanim dezaktywujesz konto, wymień jej klucze. `Idempotency-Key` liczy się w ramach klucza, więc zapytanie powtórzone innym kluczem wyśle mail drugi raz.
+
+## Co zatrzymuje wypisanie
+
+Jedno kliknięcie w link wypisania, w dowolnej wiadomości, kończy newslettery i serie wszystkich marek oraz wszystkie cold maile do tej osoby. Wiadomości o jej własnych zamówieniach i kontach (maile transakcyjne) dalej przychodzą. Nikt jej nie przywróci: ani członek zespołu, ani import, ani API. Wróci tylko przez własny zapis w formularzu, gdy potwierdzi go z maila, i tylko do newsletterów.
+
+Formularz trzyma niepotwierdzony adres przez 48 godzin. Zgoda (treść, data i źródło) zostaje przy subskrybencie i można ją pobrać w CSV. Pokaż treść zgody prawnikowi, zanim włączysz formularz.
 
 ## Asystenci AI (MCP)
 

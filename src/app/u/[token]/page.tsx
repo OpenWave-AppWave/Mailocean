@@ -21,6 +21,7 @@ export default async function UnsubscribePage({ params }: PageProps<"/u/[token]"
         {target ? (
           <>
             <p className="text-sm text-text-secondary">{target.email ? t("confirm", { email: target.email }) : t("confirmErased")}</p>
+            <p className="text-sm text-text-secondary">{t("covers")}</p>
             <UnsubscribeButton token={token} />
           </>
         ) : (

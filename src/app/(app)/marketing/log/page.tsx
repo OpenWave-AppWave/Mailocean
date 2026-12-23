@@ -95,7 +95,9 @@ export default async function MailLogPage({ searchParams }: PageProps<"/marketin
                   </TableCell>
                   <TableCell className="text-sm">
                     <div className="max-w-60 truncate">
-                      {row.templateId ? (
+                      {row.kind === "confirmation" ? (
+                        t("confirmation")
+                      ) : row.templateId ? (
                         <Link href={`/marketing/templates/${row.templateId}`} className="underline-offset-2 hover:underline">
                           {row.template}
                         </Link>

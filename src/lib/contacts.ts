@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, mapsSearch, memberMessage, oceanProposal, sentMessage, suppression, unsubscribeLink, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, mapsSearch, memberMessage, oceanProposal, sentMessage, signupRequest, suppression, unsubscribeLink, user } from "@/db/schema";
 import { announceErasure } from "@/lib/connect/erased";
 import { db, type Executor } from "@/lib/db";
 import { addressHash, erasedAmong, keepAway, readmit } from "@/lib/erased-address";
@@ -10,6 +10,7 @@ import { deleteTokensOf } from "@/lib/connect/tokens";
 import { checkDomains } from "@/lib/email-check";
 import { cityOf, targetsOf } from "@/lib/enrichment";
 import { forgetRecipients } from "@/lib/mailing/queue";
+import { endSubscriptions } from "@/lib/mailing/subscriptions";
 import { startOfDay } from "@/lib/time";
 import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import { isUniqueViolation, type Result } from "@/lib/team";
@@ -288,7 +289,7 @@ function filterWhere(filter: ContactFilter, memberId: string) {
   }
   if (filter.source === "apollo" || filter.source === "maps") conditions.push(sql`${field("source")} = ${SOURCE_LABEL[filter.source]}`);
   else if (filter.source === "import") conditions.push(isNotNull(contact.importId));
-  else if (filter.source === "manual") conditions.push(sql`${contact.importId} is null and ${field("source")} is null`);
+  else if (filter.source === "manual") conditions.push(sql`${contact.importId} is null and ${field("source")} is null and not exists (select 1 from subscription n where n.contact_id = ${contact.id} and n.created_at = ${contact.createdAt})`);
   if (filter.engagement === "new") conditions.push(sql`not ${sentToContact}`);
   else if (filter.engagement === "contacted") conditions.push(sentToContact);
   else if (filter.engagement === "replied") conditions.push(replyOfKind("reply"));
@@ -473,7 +474,9 @@ export async function createContact(
 }
 
 async function comeBack(tx: Executor, email: string, memberId: string | null) {
-  if (await readmit(email, tx)) await tx.insert(suppression).values({ kind: "email", value: email, createdById: memberId }).onConflictDoNothing();
+  if (!(await readmit(email, tx))) return;
+  await tx.insert(suppression).values({ kind: "email", value: email, createdById: memberId }).onConflictDoNothing();
+  await tx.update(contact).set({ declinedAt: new Date() }).where(eq(contact.email, email));
 }
 
 const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"] as const;
@@ -532,6 +535,7 @@ export async function updateContact(
   const emailStatus = await statusFor(values.email, check);
   try {
     const found = await db.transaction(async (tx) => {
+      const [old] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, id)).for("no key update");
       const [row] = await tx
         .update(contact)
         .set({
@@ -545,6 +549,8 @@ export async function updateContact(
         .where(eq(contact.id, id))
         .returning({ id: contact.id });
       if (!row) return false;
+      // They agreed with another address.
+      if (old?.email !== values.email) await endSubscriptions(tx, { contactIds: [id] });
       if (returning) await comeBack(tx, values.email, null);
       await tx.delete(contactListMember).where(eq(contactListMember.contactId, id));
       if (input.listIds.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: id })));
@@ -577,12 +583,13 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       ...(await tx.select({ messageId: memberMessage.messageId, email: memberMessage.toEmail, mailboxId: memberMessage.mailboxId, mailboxEmail: memberMessage.mailboxEmail, sentAt: memberMessage.sentAt }).from(memberMessage).where(and(inArray(memberMessage.contactId, ids), or(ne(memberMessage.status, "failed"), sql`${memberMessage.error} like 'uncertain%'`)))),
     ];
     for (let i = 0; i < wrote.length; i += 5000) await tx.insert(goneMessage).values(wrote.slice(i, i + 5000).map(({ email, ...message }) => ({ ...message, emailHash: addressHash(email) }))).onConflictDoNothing();
-    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });
+    const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName, declinedAt: contact.declinedAt });
     const away: typeof deleted = [];
     // What AI assistants know the person by stands for no one from now on.
     if (deleted.length) {
       await deleteTokensOf(tx, deleted);
       await forgetRecipients(deleted.map((d) => d.email), tx);
+      await tx.delete(signupRequest).where(inArray(signupRequest.email, deleted.map((d) => d.email)));
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
       await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(theirs).orderBy(oceanProposal.id).for("update");
       // Somebody asked for this in another way than the one the member took: the wish counts all the same.
@@ -598,7 +605,7 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       // In other apps they stay known by their ids alone, so that nothing brings them back.
       await tx.update(externalRef).set({ erasedAt: new Date(), url: null, status: null, statusAt: null }).where(and(eq(externalRef.localType, "contact"), sql`${externalRef.localId} = any(${sql.param(deleted.map((d) => d.id))})`));
     }
-    await keepAway(away.map((d) => ({ hash: addressHash(d.email), unsubscribed: false })), tx);
+    await keepAway([...new Set([...away, ...deleted.filter((d) => d.declinedAt)])].map((d) => ({ hash: addressHash(d.email), unsubscribed: d.declinedAt !== null })), tx);
     if (block && deleted.length) {
       await tx
         .insert(suppression)
@@ -638,6 +645,7 @@ export async function removeFromList(listId: string, ids: string[]) {
 
 export async function addSuppressions(actor: Actor, entries: { kind: "email" | "domain"; value: string }[], on: Executor = db) {
   if (entries.length === 0) return 0;
+  await endSubscriptions(on, { emails: entries.filter((e) => e.kind === "email").map((e) => e.value) });
   const author = { createdById: memberOf(actor), ...originOf(actor) };
   const added = await on
     .insert(suppression)

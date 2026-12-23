@@ -9,7 +9,6 @@ import {
   goneMessage,
   mailbox,
   memberMessage,
-  oceanProposal,
   personalization,
   sendingDomain,
   sentMessage,
@@ -31,6 +30,7 @@ import type { DnsCheck } from "@/lib/domain-auth";
 import { loadImage } from "@/lib/media";
 import { appendToSent, createSmtpTransport, type Credentials, type Dkim, mapConnectionError, withDeadline } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
+import { decline, erasureAsked } from "@/lib/mailing/subscriptions";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 import { aiLineUsage, pickIndex, renderTemplate } from "@/lib/template";
@@ -499,9 +499,6 @@ function lineGate(gates: LineGates) {
   );
 }
 
-/** Another app deleted this person and asks whether we do: until a member decides, nothing goes to them. */
-const erasureAsked = sql`exists (select 1 from ${oceanProposal} p where p.subject_id = "contact"."id"::text and p.kind = 'erasure' and p.state in ('pending', 'expired'))`;
-
 async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: string[], gates: LineGates, at: Date) {
   const openIds = open.map((c) => c.id);
   for (let tries = 0; tries < 3; tries++) {
@@ -667,7 +664,7 @@ export async function describeUnsubscribe(token: string) {
 }
 
 /**
- * Blocks the address that received the mail and stops every running sequence of the contact. Repeating it is harmless, and
+ * Blocks the address that received the mail, stops every running sequence of the contact and ends their newsletters. Repeating it is harmless, and
  * the answer is the same for every link we made, also when the person was erased since.
  */
 export async function unsubscribe(token: string): Promise<Result> {
@@ -678,12 +675,14 @@ export async function unsubscribe(token: string): Promise<Result> {
     const [person] = found?.contactId ? await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, found.contactId)).for("no key update") : [];
     const row = await linkTarget(token, tx, true);
     if (!row) return { ok: false, error: "invalid_link" };
+    // Whoever has this address again by now gets nothing either: every sender asks `erasedAmong` first.
     if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }], tx);
     if (!row.contactId || !row.email || !person) return { ok: true };
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
       .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
+    await decline(tx, { contactIds: [row.contactId], emails: [normaliseEmail(row.email)] });
     // Also the address they have now. Their own wish takes over whatever entry was there: it must outlive a change of a
     // reply's category, and a member lifting a block of their own must see that the person asked for it.
     await tx

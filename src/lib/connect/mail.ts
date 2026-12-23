@@ -2,12 +2,14 @@ import { z } from "zod";
 import { BOUNCES, OUTGOING_ERRORS, OUTGOING_STATUSES } from "@/db/schema";
 import { isValidEmail, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
+import { checkDomains } from "@/lib/email-check";
 import { acceptMail, holdBrandOf, mailStatus, PER_KEY_DAY, PER_RECIPIENT_HOUR, type Refused } from "@/lib/mailing/queue";
+import { plainName, subscribeFromSite } from "@/lib/mailing/subscribers";
 import { createApi, defineRoute, type Route } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
 import { once } from "./inbox";
 import { authenticateKey, keyStillWorks, MAIL_SCOPE } from "./keys";
-import { answers } from "./turns";
+import { answers, lookups } from "./turns";
 
 // `/api/v1/mail`: a site of ours sends one of its brand's templates to one person. Only templates and values come in:
 // no HTML, subject or sender. The one part of the API that sends anything, with a kind of key that opens nothing else.
@@ -21,11 +23,13 @@ const REFUSED: Record<Refused["error"], { status: 404 | 409 | 422; message: (nam
   missing_value: { status: 422, message: (name) => `The value ${name} is missing` },
   link_not_allowed: { status: 422, message: (name) => `${name}: links start with https:// and lead to the brand's own domains, set on the brand's page. A value of type text cannot hold a link` },
   message_too_large: { status: 422, message: () => "The values make the message too large" },
-  address_refused: { status: 422, message: () => "This address refused mail for good. When the person says it works again, a member allows it in the sending log" },
+  address_refused: { status: 422, message: () => "This address refused mail for good, or its domain takes no mail. When the person says it works again, a member allows it in the sending log" },
   sender_not_ready: { status: 409, message: () => "The brand has no working sender for transactional mail, or it was stopped because of bounces or complaints" },
   daily_limit: { status: 422, message: () => `Today's limit of the brand's sender, or of ${PER_KEY_DAY} messages a day for one key, is reached` },
   too_many_for_recipient: { status: 422, message: () => `This person got ${PER_RECIPIENT_HOUR} messages of this brand within an hour` },
 };
+
+const KEY_REVOKED = { ok: false, status: 409, code: "key_revoked", message: "This API key was revoked" } as const;
 
 const sendMail = defineRoute({
   method: "POST",
@@ -46,12 +50,54 @@ const sendMail = defineRoute({
     once(principal.id, idempotencyKey as string, "mail.send", body, async (tx) => {
       await holdBrandOf(tx, principal.id);
       // The turn of a request may come when its key is revoked already.
-      if (!(await keyStillWorks(tx, principal.id))) return { ok: false, status: 409, code: "key_revoked", message: "This API key was revoked" };
+      if (!(await keyStillWorks(tx, principal.id))) return KEY_REVOKED;
       const accepted = await acceptMail(tx, principal.id, { template: body.template, to: body.to, values: new Map(Object.entries(body.values)) });
       if (accepted.ok) return { ok: true, status: 201, value: { id: accepted.id, status: "queued" as const } };
       const { status, message } = REFUSED[accepted.error];
       return { ok: false, status, code: accepted.error, message: message(accepted.name ?? "") };
     }),
+});
+
+const line = (max: number) => z.string().max(max).transform((s) => toStorable(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim());
+const address = z.string().max(254).transform((s) => normaliseEmail(toStorable(s))).refine(isValidEmail);
+
+const addSubscriber = defineRoute({
+  method: "POST",
+  path: "/subscribers",
+  scope: MAIL_SCOPE,
+  summary: "Sign somebody up to one of the brand's lists. With consent (what they agreed to on your site, and when) at once; without it, or for somebody who once unsubscribed, they get a mail with a button first",
+  body: z.strictObject({
+    /** The id shown in the list's settings. */
+    list: z.uuid().toLowerCase(),
+    email: address,
+    firstName: line(100).default(""),
+    consent: z
+      .strictObject({
+        at: z.iso.datetime().refine((value) => value >= "2000" && Date.parse(value) <= Date.now() + 5 * 60_000),
+        /** The words they agreed to. */
+        text: line(800).pipe(z.string().min(1)),
+        /** Where: "checkout", "account settings". */
+        source: line(100).pipe(z.string().min(1)),
+      })
+      .optional(),
+  }),
+  response: z.object({ status: z.enum(["active", "pending"]) }),
+  run: async ({ principal, body, idempotencyKey }) => {
+    const domain = body.email.slice(body.email.lastIndexOf("@") + 1);
+    if (lookups.full(principal.id)) return { ok: false, status: 409, code: "busy", message: "Too many addresses are being checked: try again in a few seconds" };
+    // Before the transaction: it must not wait for DNS.
+    if ((await lookups.run(principal.id, () => checkDomains([domain]))).get(domain) === false) return { ok: false, status: 422, code: "address_refused", message: REFUSED.address_refused.message("") };
+    return once(principal.id, idempotencyKey as string, "subscriber.add", body, async (tx) => {
+      const [held] = await holdBrandOf(tx, principal.id);
+      if (!held || !(await keyStillWorks(tx, principal.id))) return KEY_REVOKED;
+      const consent = body.consent ? { at: new Date(body.consent.at), text: `${body.consent.text} (${body.consent.source})` } : null;
+      const added = await subscribeFromSite(tx, { id: principal.id, name: principal.name }, held.id, body.list, { email: body.email, firstName: plainName(body.firstName) }, consent);
+      if (added.ok) return { ok: true, status: 201, value: { status: added.status } };
+      if (added.error === "list_not_found") return { ok: false, status: 404, code: added.error, message: "This brand has no such list, or the list has no consent text for the confirmation" };
+      const { status, message } = REFUSED[added.error];
+      return { ok: false, status, code: added.error, message: message("") };
+    });
+  },
 });
 
 const readStatus = defineRoute({
@@ -68,7 +114,7 @@ const readStatus = defineRoute({
 });
 
 /** For the description of the whole API. */
-export const mailRoutes = [sendMail, readStatus];
+export const mailRoutes = [sendMail, readStatus, addSubscriber];
 
 /**
  * The shared handler takes only keys that may `read`, which one for sending may not. Here nothing can be read, so the
@@ -92,3 +138,4 @@ const own = (kind: string, route: Route, perMinute: number) =>
   });
 export const sendApi = own("mail-send", sendMail, SENDS_PER_MINUTE);
 export const statusApi = own("mail-status", readStatus, READS_PER_MINUTE);
+export const subscriberApi = own("mail-subscribe", addSubscriber, SENDS_PER_MINUTE);
