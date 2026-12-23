@@ -1,6 +1,6 @@
-import { and, eq, isNotNull, isNull, min, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, min, ne, sql } from "drizzle-orm";
 import { type AbstractIntlMessages, createTranslator } from "next-intl";
-import { type AutoPause, campaign, mailbox, sentMessage, user } from "@/db/schema";
+import { type AutoPause, campaign, mailbox, sentMessage, UNCONFIRMED, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { sendSystemMail, smtpWaits } from "@/lib/system-mail";
 import { startOfDay } from "@/lib/time";
@@ -71,6 +71,29 @@ export async function guardAfterBounce(target: { mailboxId: string | null; campa
   }
 }
 
+/** Messages in a row that a server took without a word before the mailbox stops: each of them uses up a recipient. */
+const SILENT_STREAK = 3;
+
+/** Runs after every send that got no answer: a mailbox whose newest sends all went like that is paused until a member looks. */
+export async function guardAfterSilence(mailboxId: string) {
+  const newest = await db
+    .select({ error: sentMessage.error })
+    .from(sentMessage)
+    .innerJoin(mailbox, eq(mailbox.id, sentMessage.mailboxId))
+    .where(and(eq(sentMessage.mailboxId, mailboxId), ne(sentMessage.status, "sending"), sql`${sentMessage.sentAt} > coalesce(${mailbox.guardSince}, '-infinity')`))
+    .orderBy(desc(sentMessage.sentAt))
+    .limit(SILENT_STREAK);
+  if (newest.length < SILENT_STREAK || newest.some((sent) => sent.error !== UNCONFIRMED)) return;
+  const now = new Date();
+  const pause: AutoPause = { at: now.toISOString(), reason: "silent", sent: newest.length, bounced: 0 };
+  const [paused] = await db
+    .update(mailbox)
+    .set({ paused: true, autoPause: pause, updatedAt: now })
+    .where(and(eq(mailbox.id, mailboxId), eq(mailbox.paused, false)))
+    .returning({ id: mailbox.id, label: mailbox.email, ownerId: mailbox.createdById });
+  if (paused) await notify("mailbox", paused, pause);
+}
+
 const WAIT_MS = 24 * 3_600_000;
 
 /** Runs with every send tick: notices that waited for the system mail server to be confirmed go out. After a day they are no news. */
@@ -96,12 +119,14 @@ async function notify(kind: "mailbox" | "campaign", target: { id: string; label:
     const t = (key: string, values?: Record<string, string | number>) => translate(`guard.mail.${key}` as never, values as never);
     const url = new URL(`/${kind === "mailbox" ? "mailboxes" : "campaigns"}/${target.id}`, process.env.BETTER_AUTH_URL).href;
     const values = { name: target.label, sent: pause.sent, bounced: pause.bounced };
-    const why = t(pause.reason === "streak" ? "streak" : "rate", values);
+    const why = t(pause.reason, values);
+    const text = pause.reason === "silent" ? "silentMailbox" : kind;
+    const next = t(pause.reason === "silent" ? "silentNext" : "next");
     const failure = await sendSystemMail({
       to: owner.email,
-      subject: t(`${kind}.subject`, values),
-      text: `${t(`${kind}.body`, values)}\n\n${why}\n\n${t("next")}\n${url}`,
-      html: { preheader: why, heading: t(`${kind}.subject`, values), paragraphs: [t(`${kind}.body`, values), why, t("next")], button: { label: t("open"), url }, footer: t("footer") },
+      subject: t(`${text}.subject`, values),
+      text: `${t(`${text}.body`, values)}\n\n${why}\n\n${next}\n${url}`,
+      html: { preheader: why, heading: t(`${text}.subject`, values), paragraphs: [t(`${text}.body`, values), why, next], button: { label: t("open"), url }, footer: t("footer") },
     });
     if (failure === "not_configured") return;
     if (failure === "unconfirmed") {

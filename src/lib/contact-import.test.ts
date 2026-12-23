@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ImportRow, csvCell, importRow, decodeCsv, guessField, mergeRows, normaliseKey, parseSuppressionLine, toCsv } from "./contact-import";
+import { type ImportRow, csvCell, importRow, decodeCsv, guessField, isValidEmail, mergeRows, normaliseEmail, normaliseKey, parseSuppressionLine, toCsv } from "./contact-import";
 
 describe("guessField", () => {
   it.each([
@@ -56,6 +56,18 @@ describe("parseSuppressionLine", () => {
     ["", null],
     ["@", null],
   ])("%s", (line, expected) => expect(parseSuppressionLine(line)).toEqual(expected));
+});
+
+describe("addresses and domains in one form", () => {
+  it("writes a domain as DNS does, and leaves what is no domain to be refused", () => {
+    for (const written of ["Jan@żółw.pl", " jan@ŻÓŁW.PL ", "jan@xn--w-uga1v8h.pl", "jan@XN--W-UGA1V8H.pl", "jan@z\u0307o\u0301łw.pl"]) expect(normaliseEmail(written), written).toBe("jan@xn--w-uga1v8h.pl");
+    expect(normaliseEmail("Jan@Firma.pl")).toBe("jan@firma.pl");
+    for (const written of ["jan", "jan@", "jan@żółw.pl/x", "jan@żółw.pl:25", "jan@ż ółw.pl", `jan@${"ż".repeat(300)}.pl`]) expect(isValidEmail(normaliseEmail(written)), written).toBe(false);
+  });
+  it("blocklist lines too", () => {
+    expect(parseSuppressionLine("jan@żółw.pl")).toEqual({ kind: "email", value: "jan@xn--w-uga1v8h.pl" });
+    for (const written of ["@żółw.pl", "Żółw.pl", "xn--w-uga1v8h.pl"]) expect(parseSuppressionLine(written)).toEqual({ kind: "domain", value: "xn--w-uga1v8h.pl" });
+  });
 });
 
 describe("csv export", () => {

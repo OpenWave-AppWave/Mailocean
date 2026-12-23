@@ -728,6 +728,7 @@
     "deleteBody": "Dane kontaktu i jego przypisania do list zostaną trwale usunięte.",
     "alsoBlock": "Dodaj też adres do listy blokad, aby kolejny import go pominął",
     "openExisting": "Otwórz istniejący kontakt",
+    "addAnyway": "Dodaj mimo to",
     "openBlocklist": "Otwórz listę blokad",
     "blockedBy": {
       "member": "{kind, select, domain {Cała domena {value} jest} other {Adres {value} jest}} na liście blokad, więc kontakt nie został dodany. Blokadę dodał(a) {name} ({date}).",
@@ -867,6 +868,7 @@
       "invalid_contact": "Sprawdź pola formularza.",
       "invalid_email": "Podaj poprawny adres e-mail.",
       "already_exists": "Kontakt z tym adresem już istnieje.",
+      "erased_before": "Dane tej osoby usunięto na jej prośbę albo wypisała się z wiadomości. Dodaj ją tylko, jeśli sama się zgodziła na ponowny kontakt.",
       "invalid_selection": "Zaznacz od 1 do 500 kontaktów.",
       "too_many_lines": "Za dużo wierszy naraz.",
       "generic": "Coś poszło nie tak. Spróbuj ponownie.",
@@ -905,7 +907,7 @@
       "reasons": {
         "missing_email": "brak adresu e-mail",
         "invalid_email": "niepoprawny adres e-mail",
-        "blocked": "adres lub domena na liście blokad"
+        "blocked": "adres lub domena na liście blokad albo osoba usunięta na prośbę"
       },
       "moreSkipped": "…i {count} więcej.",
       "openList": "Pokaż kontakty z listy",
@@ -1498,6 +1500,7 @@
   "unsubscribe": {
     "title": "Wypisanie z wiadomości",
     "confirm": "Czy wypisać adres {email} z kolejnych wiadomości?",
+    "confirmErased": "Czy wypisać Twój adres z kolejnych wiadomości?",
     "button": "Wypisz mnie",
     "done": "Gotowe. Nie wyślemy już wiadomości na ten adres.",
     "invalid": "Ten link jest nieprawidłowy lub nieaktualny."
@@ -1680,6 +1683,7 @@
     "activity": {
       "title": "Aktywność",
       "noSubject": "(bez tematu)",
+      "unconfirmed": "nie wiadomo, czy dotarło",
       "stage": "Etap: {to}",
       "task": "{title} (termin {date})",
       "kinds": {
@@ -2373,24 +2377,31 @@
         "subject": "Skrzynka {name} wstrzymana: za dużo odbić",
         "body": "MailOcean przestał wysyłać z {name}, żeby chronić jej reputację."
       },
+      "silentMailbox": {
+        "subject": "Skrzynka {name} wstrzymana: serwer nie potwierdza wysyłki",
+        "body": "MailOcean przestał wysyłać z {name}: nie wiadomo, czy ostatnie wiadomości wyszły."
+      },
       "campaign": {
         "subject": "Kampania {name} wstrzymana: za dużo odbić",
         "body": "MailOcean zatrzymał kampanię {name}: na jej liście jest chyba dużo nieistniejących adresów."
       },
       "rate": "Odbiło się {bounced} z ostatnich {sent} wiadomości (limit to 5%).",
       "streak": "Odbiło się {bounced, plural, one {# ostatnia wiadomość} few {# ostatnie wiadomości} other {# ostatnich wiadomości}} z rzędu.",
+      "silent": "Serwer {sent} razy z rzędu przyjął wiadomość i nie odpowiedział.",
+      "silentNext": "Sprawdź w Wysłanych albo u dostawcy skrzynki, czy maile wyszły, potem wznów wysyłkę w MailOcean. Tych wiadomości MailOcean nie wyśle drugi raz.",
       "next": "Sprawdź adresy (pomoże weryfikacja w Integracjach), potem wznów wysyłkę w MailOcean.",
       "open": "Otwórz w MailOcean",
       "footer": "Dostajesz tę wiadomość, bo to Ty dodałeś to w MailOcean."
     },
     "banner": {
       "title": "Wstrzymane automatycznie",
-      "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
+      "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} silent {serwer nie potwierdza wysyłki} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
       "campaign": "kampania: odbiło się {bounced} z ostatnich {sent} wiadomości. Wyczyść listę i wznów."
     },
     "mailbox": {
       "rate": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wznowienie zaczyna liczenie od nowa.",
-      "streak": "Wstrzymana automatycznie: {bounced} wiadomości z rzędu się odbiły. Wznowienie zaczyna liczenie od nowa."
+      "streak": "Wstrzymana automatycznie: {bounced} wiadomości z rzędu się odbiły. Wznowienie zaczyna liczenie od nowa.",
+      "silent": "Wstrzymana automatycznie: serwer nie potwierdza wysyłki. Sprawdź w Wysłanych albo u dostawcy skrzynki, czy maile wyszły, i wznów."
     },
     "ramp": {
       "ramping": "Dziś wysłano {used} z {limit}: dzień {day} rozkręcania, limit rośnie o 5 dziennie do {max}.",
@@ -2514,7 +2525,7 @@
     "erase": "Usuń też tutaj",
     "eraseNamed": "Usuń też tutaj: {name}",
     "eraseTitle": "Usunąć kontakt {name}?",
-    "eraseBody": "Zniknie kontakt z odpowiedziami, notatkami i historią wysyłki. Tego nie da się cofnąć.",
+    "eraseBody": "Zniknie kontakt z odpowiedziami, notatkami i historią wysyłki. Zostanie tylko skrót adresu, żeby import ani inna aplikacja nie dodały tej osoby ponownie. Tego nie da się cofnąć.",
     "keep": "Zostaw",
     "keepNamed": "Zostaw: {name}",
     "erased": "Kontakt usunięty.",

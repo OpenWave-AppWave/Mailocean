@@ -16,6 +16,7 @@ import {
   type TemplateStep,
   user,
 } from "@/db/schema";
+import { addressQuery } from "@/lib/contact-import";
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db, type Executor } from "@/lib/db";
@@ -376,11 +377,12 @@ export async function audienceSize(campaignId: string) {
 }
 
 export async function searchAudience(campaignId: string, q: string) {
-  const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  const pattern = like(q);
   return db
     .select({ id: contact.id, email: contact.email, firstName: contact.firstName, lastName: contact.lastName, company: contact.company })
     .from(contact)
-    .where(and(audienceWhere(campaignId), q ? or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern)) : undefined))
+    .where(and(audienceWhere(campaignId), q ? or(ilike(contact.email, like(addressQuery(q))), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern)) : undefined))
     .orderBy(asc(contact.email))
     .limit(20);
 }

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import { type AbstractIntlMessages, createTranslator } from "next-intl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSetting, campaign, campaignContact, contact, mailbox, sentMessage } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
@@ -11,6 +12,8 @@ import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { type Verifier, verifierError, verifyBeforeSend, verifyPending } from "@/lib/verification";
 import { signedIn } from "@/test/signed-in";
+import en from "../../messages/en.json";
+import pl from "../../messages/pl.json";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -116,6 +119,40 @@ describe("sending guard", () => {
     expect(await launchCampaign(id, "pl")).toEqual({ ok: true });
     expect((await db.select({ autoPause: campaign.autoPause }).from(campaign).where(eq(campaign.id, id)))[0].autoPause).toBeNull();
   });
+});
+
+it("pauses a mailbox whose server took three messages in a row without an answer; an answer starts the count again", async () => {
+  const emails = [0, 1, 2, 3, 4, 5, 6].map((i) => `cisza${i}@${tag()}.example`);
+  const { box } = await campaignFor(emails.map((email) => ({ email })));
+  let answers = [false, false, true, false, false, false];
+  const quiet: Sender = async (mail) => (!emails.includes(mail.to.address) || answers.shift() ? { ok: true } : { ok: false, kind: "uncertain", code: "timeout" });
+  let at = Date.now();
+  const tick = async () => {
+    await runSendTick(quiet, new Date((at += 31 * MIN)));
+    return (await db.select({ paused: mailbox.paused, autoPause: mailbox.autoPause }).from(mailbox).where(eq(mailbox.id, box)))[0];
+  };
+  for (let i = 0; i < 5; i++) expect((await tick()).paused, `after ${i + 1}`).toBe(false);
+  expect(await tick()).toMatchObject({ paused: true, autoPause: { reason: "silent", sent: 3, bounced: 0 } });
+  await tick();
+  expect(await db.$count(sentMessage, eq(sentMessage.mailboxId, box))).toBe(6);
+  // Resumed by a member: the old ones no longer count.
+  await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 60 * MIN) }).where(eq(sentMessage.mailboxId, box));
+  await setMailboxPaused(box, false);
+  answers = [false];
+  await db.update(mailbox).set({ nextSendAt: null }).where(eq(mailbox.id, box));
+  expect((await tick()).paused).toBe(false);
+});
+
+it.each([["pl", pl], ["en", en]] as const)("every notice about a pause has its words (%s)", (locale, messages) => {
+  const missing: string[] = [];
+  const t = createTranslator({ locale, messages: messages as AbstractIntlMessages, onError: (error) => void missing.push(error.message) });
+  const values = { name: "a@b.pl", sent: 3, bounced: 1 };
+  for (const reason of ["rate", "streak", "silent"]) {
+    for (const key of [`guard.mail.${reason}`, `guard.mailbox.${reason}`]) t(key as never, values as never);
+    t("guard.banner.mailbox" as never, { ...values, reason } as never);
+  }
+  for (const key of ["mailbox.subject", "mailbox.body", "silentMailbox.subject", "silentMailbox.body", "campaign.subject", "campaign.body", "next", "silentNext"]) t(`guard.mail.${key}` as never, values as never);
+  expect(missing).toEqual([]);
 });
 
 describe("ramp", () => {

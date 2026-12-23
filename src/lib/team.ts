@@ -13,8 +13,6 @@ import { createInviteToken, createTemporaryPassword, hashInviteToken } from "@/l
 
 const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
-// Serialises member status changes so two members cannot deactivate each other at the same moment.
-const MEMBER_STATUS_LOCK = 7_310_001;
 
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -44,6 +42,14 @@ export async function actorIsActive(tx: Tx, actorId: string) {
   const [actor] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, actorId)).for("share");
   return Boolean(actor && !actor.deactivatedAt);
 }
+
+const ACCESS_LOCK = 7_310_001;
+/**
+ * Taken first by everything that ends or gives access, or changes the mail server: such a step reaches other members'
+ * passwords, links and invites, and row locks alone would let two of them wait for each other. `making` a link only waits
+ * for those steps, not for other links.
+ */
+export const lockAccess = (tx: Tx, making = false) => tx.execute(making ? sql`select pg_advisory_xact_lock_shared(${ACCESS_LOCK})` : sql`select pg_advisory_xact_lock(${ACCESS_LOCK})`);
 
 /** Locks the member and checks their session once more: one that a password reset just ended must leave nothing behind. */
 export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string): Promise<boolean> {
@@ -87,10 +93,11 @@ export async function createMember(email: string, name: string, password: string
   }
 }
 
-export async function createInvite(actorId: string, email: string): Promise<Result<{ token: string; expiresAt: Date }>> {
+export async function createInvite(actorId: string, email: string, allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<Result<{ token: string; expiresAt: Date }>> {
   const normalized = normalizeEmail(email);
   return db.transaction(async (tx) => {
-    if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
+    await lockAccess(tx, true);
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const [member] = await tx.select({ id: user.id }).from(user).where(eq(user.email, normalized));
     if (member) return { ok: false, error: "already_member" };
     const now = new Date();
@@ -189,6 +196,7 @@ async function setCredentialPassword(tx: Tx, userId: string, hash: string) {
 export async function requestPasswordReset(email: string, ip = "cli"): Promise<{ token: string; email: string } | null> {
   const normalized = normalizeEmail(email);
   return db.transaction(async (tx) => {
+    await lockAccess(tx, true);
     // Locked so two requests at once still leave one open link.
     const [member] = await tx.select({ id: user.id, deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.email, normalized)).for("update");
     if (!member || member.deactivatedAt) return null;
@@ -334,6 +342,7 @@ export async function resetPassword(token: string, password: string, ip = "cli")
     // The member first, like everything else that ends their links; the delete then decides who used this one.
     const [asked] = await tx.select({ userId: passwordReset.userId }).from(passwordReset).where(open);
     if (!asked) return { ok: false, error: "reset_invalid" };
+    await lockAccess(tx);
     const [member] = await tx.select({ email: user.email, deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, asked.userId)).for("no key update");
     const [link] = await tx.delete(passwordReset).where(open).returning({ userId: passwordReset.userId });
     if (!link || !member || member.deactivatedAt) return { ok: false, error: "reset_invalid" };
@@ -347,7 +356,7 @@ export async function resetPassword(token: string, password: string, ip = "cli")
 }
 
 /** What the actor needs, asked in the transaction. The actions ask for more: `stillProven`, their own password. */
-type Allowed = (tx: Tx) => Promise<boolean>;
+export type Allowed = (tx: Tx) => Promise<boolean>;
 
 /** How long a temporary password works. */
 export const TEMPORARY_HOURS = 72;
@@ -364,8 +373,7 @@ export async function setTemporaryPassword(actorId: string, targetId: string, al
   const password = createTemporaryPassword();
   const hashed = await hashPassword(password);
   return db.transaction(async (tx) => {
-    // Same lock as (de)activation: two members acting on each other would otherwise deadlock on their row locks.
-    await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
+    await lockAccess(tx);
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const [target] = await tx.select({ deactivatedAt: user.deactivatedAt }).from(user).where(eq(user.id, targetId));
     if (!target) return { ok: false, error: "not_found" };
@@ -382,7 +390,7 @@ export async function setTemporaryPassword(actorId: string, targetId: string, al
 export async function deactivateMember(actorId: string, targetId: string): Promise<Result> {
   if (actorId === targetId) return { ok: false, error: "self" };
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
+    await lockAccess(tx);
     // The actor stays active and is not the target, so at least one active member always remains.
     if (!(await actorIsActive(tx, actorId))) return { ok: false, error: "unauthorized" };
     const [target] = await tx
@@ -402,7 +410,7 @@ export async function deactivateMember(actorId: string, targetId: string): Promi
 
 export async function reactivateMember(actorId: string, targetId: string, allowed: Allowed = (tx) => actorIsActive(tx, actorId)): Promise<Result> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${MEMBER_STATUS_LOCK})`);
+    await lockAccess(tx);
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const [target] = await tx
       .update(user)
@@ -475,6 +483,7 @@ export async function changeOwnPassword(userId: string, sessionToken: string, cu
   if (!proof.ok) return proof;
   const hashed = await hashPassword(next);
   return db.transaction(async (tx): Promise<Result> => {
+    await lockAccess(tx);
     if (!(await stillTheirs(tx, userId, sessionToken, proof.hash))) return { ok: false, error: "unauthorized" };
     await setCredentialPassword(tx, userId, hashed);
     await endSessionsOf(tx, userId);
@@ -490,6 +499,7 @@ export async function replaceTemporaryPassword(userId: string, sessionToken: str
   if (hash && (await verifyPassword({ hash, password: next }))) return { ok: false, error: "same_as_temporary" };
   const hashed = await hashPassword(next);
   return db.transaction(async (tx): Promise<Result> => {
+    await lockAccess(tx);
     if (!(await stillTheirs(tx, userId, sessionToken, hash))) return { ok: false, error: "unauthorized" };
     if (!(await temporaryIsFresh(tx, userId))) return { ok: false, error: "temporary_expired" };
     await setCredentialPassword(tx, userId, hashed);

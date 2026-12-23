@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseContactFilter } from "@/lib/contact-filter";
-import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
+import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseEmail, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
 import {
   addSuppressions,
   addToList,
@@ -76,12 +76,12 @@ export async function finishImportAction(importId: string) {
 type Saved = Awaited<ReturnType<typeof createContact>> | Awaited<ReturnType<typeof updateContact>>;
 
 // Declared, because inference folds the refusals with details (`blocked`, `already_exists`) into a plain error.
-export async function saveContactAction(contactId: string | null, input: ContactInput): Promise<Saved> {
+export async function saveContactAction(contactId: string | null, input: ContactInput, returning = false): Promise<Saved> {
   const { user } = await requireMember();
   const parsed = contactInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_contact" } as const;
   const { custom, listIds, ...fields } = parsed.data;
-  if (!isValidEmail(fields.email.toLowerCase())) return { ok: false, error: "invalid_email" } as const;
+  if (!isValidEmail(normaliseEmail(fields.email))) return { ok: false, error: "invalid_email" } as const;
   const customFields: Record<string, string> = {};
   for (const { key, value } of custom) {
     const k = normaliseKey(key);
@@ -89,13 +89,13 @@ export async function saveContactAction(contactId: string | null, input: Contact
   }
   const data = { ...fields, custom: customFields, listIds };
   if (contactId === null) {
-    const result = await withoutQueryValues(createContact(user.id, data));
+    const result = await withoutQueryValues(createContact(user.id, data, undefined, undefined, returning === true));
     refresh();
     return result;
   }
   const parsedId = id.safeParse(contactId);
   if (!parsedId.success) return { ok: false, error: "not_found" } as const;
-  const result = await withoutQueryValues(updateContact(parsedId.data, data));
+  const result = await withoutQueryValues(updateContact(parsedId.data, data, undefined, returning === true));
   refresh();
   return result;
 }

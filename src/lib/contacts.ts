@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, oceanProposal, suppression, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, oceanProposal, suppression, unsubscribeLink, user } from "@/db/schema";
 import { announceErasure } from "@/lib/connect/erased";
 import { db, type Executor } from "@/lib/db";
-import { type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
+import { addressHash, erasedAmong, keepAway, readmit } from "@/lib/erased-address";
+import { addressQuery, type ImportRow, isValidEmail, MAX_CUSTOM_FIELDS, MAX_IMPORT_ROWS, mergeRows, normaliseEmail } from "@/lib/contact-import";
 import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { deleteTokensOf } from "@/lib/connect/tokens";
 import { checkDomains } from "@/lib/email-check";
@@ -36,22 +37,24 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 // Two IN lists, not one EXISTS with OR: the planner hashes them once instead of two index probes per contact (10x on 60k contacts).
 export const blockedSql = sql<boolean>`("contact"."email" in (select s.value from ${suppression} s where s.kind = 'email') or split_part("contact"."email", '@', 2) in (select s.value from ${suppression} s where s.kind = 'domain'))`;
 
-/** The addresses from `emails` that the blocklist covers (by address or by domain). */
+/** The addresses from `emails` that the blocklist covers (by address or by domain), and those of people who were erased. */
 export async function blockedAddresses(emails: string[], on: Executor = db) {
   if (emails.length === 0) return new Set<string>();
-  const domains = [...new Set(emails.map(domainOf))];
+  const form = new Map(emails.map((email) => [email, normaliseEmail(email)]));
+  const addresses = [...new Set(form.values())];
+  const domains = [...new Set(addresses.map(domainOf))];
   const rows = await on
     .select({ kind: suppression.kind, value: suppression.value })
     .from(suppression)
     .where(
       or(
-        and(eq(suppression.kind, "email"), inArray(suppression.value, emails)),
+        and(eq(suppression.kind, "email"), inArray(suppression.value, addresses)),
         and(eq(suppression.kind, "domain"), inArray(suppression.value, domains)),
       ),
     );
-  const blockedEmails = new Set(rows.filter((r) => r.kind === "email").map((r) => r.value));
+  const blockedEmails = new Set([...rows.filter((r) => r.kind === "email").map((r) => r.value), ...(await erasedAmong(addresses, on))]);
   const blockedDomains = new Set(rows.filter((r) => r.kind === "domain").map((r) => r.value));
-  return new Set(emails.filter((e) => blockedEmails.has(e) || blockedDomains.has(domainOf(e))));
+  return new Set(emails.filter((email) => blockedEmails.has(form.get(email) as string) || blockedDomains.has(domainOf(form.get(email) as string))));
 }
 
 // ---- Lists
@@ -172,10 +175,15 @@ export async function importChunk(
       accepted.length === 0
         ? []
         : await db.transaction(async (tx) => {
+          // Asked again: the look-up of domains took a while, and somebody may have been erased meanwhile.
+          const gone = await erasedAmong(accepted.map((r) => r.email), tx);
+          for (const r of accepted) if (gone.has(r.email)) skipped.push({ line: r.line, email: r.email, reason: "blocked" });
+          const added = accepted.filter((r) => !gone.has(r.email));
+          if (!added.length) return [];
           const upserted = await tx
             .insert(contact)
             .values(
-              accepted.map((r) => ({
+              added.map((r) => ({
                 email: r.email,
                 firstName: r.firstName,
                 lastName: r.lastName,
@@ -260,7 +268,7 @@ function filterWhere(filter: ContactFilter, memberId: string) {
   if (q) {
     const pattern = like(q);
     conditions.push(
-      or(ilike(contact.email, pattern), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern), ilike(contact.title, pattern)) as SQL,
+      or(ilike(contact.email, like(addressQuery(q))), ilike(contact.firstName, pattern), ilike(contact.lastName, pattern), ilike(contact.company, pattern), ilike(contact.title, pattern)) as SQL,
     );
   }
   if (listId) conditions.push(sql`exists (select 1 from ${contactListMember} m where m.contact_id = "contact"."id" and m.list_id = ${listId})`);
@@ -419,34 +427,46 @@ async function existingId(email: string, on: Executor = db) {
   return row?.id;
 }
 
-/** Adds one contact; refused for an address that is already saved or on the blocklist. */
+/**
+ * Adds one contact; refused for an address that is already saved or on the blocklist, and for somebody who was erased
+ * unless a member says so (`returning`). Whoever unsubscribed since goes to the blocklist then.
+ */
 export async function createContact(
   actor: Actor,
   input: ContactFields & { listIds?: string[] },
   check: DomainCheck = checkDomains,
   on: Executor = db,
+  returning = false,
 ): Promise<Result<{ id: string }> | { ok: false; error: "already_exists"; existingId: string } | { ok: false; error: "blocked"; block: Block }> {
   const duplicate = await existingId(input.email, on);
   if (duplicate) return { ok: false, error: "already_exists", existingId: duplicate };
   const values = columns(input);
   const block = await blockOf(values.email, on);
   if (block) return { ok: false, error: "blocked", block };
+  if (!returning && (await erasedAmong([values.email], on)).size) return { ok: false, error: "erased_before" };
   // Looked up first: a transaction must not wait for DNS.
   const emailStatus = await statusFor(values.email, check);
   try {
     const id = await on.transaction(async (tx) => {
+      // Again, after the look-up of the domain.
+      if (!returning && (await erasedAmong([values.email], tx)).size) return null;
       const [row] = await tx
         .insert(contact)
         .values({ ...values, emailStatus, createdById: memberOf(actor), ...originOf(actor) })
         .returning({ id: contact.id });
+      if (returning) await comeBack(tx, values.email, memberOf(actor));
       if (input.listIds?.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: row.id })));
       return row.id;
     });
-    return { ok: true, id };
+    return id ? { ok: true, id } : { ok: false, error: "erased_before" };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     return { ok: false, error: "already_exists", existingId: (await existingId(input.email, on)) ?? "" };
   }
+}
+
+async function comeBack(tx: Executor, email: string, memberId: string | null) {
+  if (await readmit(email, tx)) await tx.insert(suppression).values({ kind: "email", value: email, createdById: memberId }).onConflictDoNothing();
 }
 
 const FILLED = ["firstName", "lastName", "company", "title", "website", "phone"] as const;
@@ -495,10 +515,13 @@ export async function updateContact(
   id: string,
   input: ContactFields & { listIds: string[] },
   check: DomainCheck = checkDomains,
+  returning = false,
 ): Promise<Result | { ok: false; error: "already_exists"; existingId: string }> {
   const values = columns(input);
   const duplicate = await existingId(values.email);
   if (duplicate && duplicate !== id) return { ok: false, error: "already_exists", existingId: duplicate };
+  // Only a new address: the contact's own is not among the erased ones.
+  if (!returning && !duplicate && (await erasedAmong([values.email])).size) return { ok: false, error: "erased_before" };
   const emailStatus = await statusFor(values.email, check);
   try {
     const found = await db.transaction(async (tx) => {
@@ -515,6 +538,7 @@ export async function updateContact(
         .where(eq(contact.id, id))
         .returning({ id: contact.id });
       if (!row) return false;
+      if (returning) await comeBack(tx, values.email, null);
       await tx.delete(contactListMember).where(eq(contactListMember.contactId, id));
       if (input.listIds.length) await tx.insert(contactListMember).values(input.listIds.map((listId) => ({ listId, contactId: id })));
       return true;
@@ -526,22 +550,38 @@ export async function updateContact(
   }
 }
 
-/** Permanent erasure; `block` also adds the addresses to the blocklist so a later import skips them. */
-export async function deleteContacts(actorId: string, ids: string[], block: boolean, on: Executor = db) {
+/**
+ * Permanent erasure. `block` also adds the addresses to the blocklist; `keepOut` leaves only a hash of them, for people who
+ * asked to be erased (also when their request still waits for a decision). Unsubscribe links in delivered mail go on working either way, without the address.
+ */
+export async function deleteContacts(actorId: string, ids: string[], block: boolean, on: Executor = db, keepOut = false) {
   if (ids.length === 0) return 0;
   return on.transaction(async (tx) => {
+    // Locked first, so that no send adds another link meanwhile.
+    await tx.select({ id: contact.id }).from(contact).where(inArray(contact.id, ids)).orderBy(contact.id).for("update");
+    const links = await tx.select({ id: unsubscribeLink.id, email: unsubscribeLink.email }).from(unsubscribeLink).where(inArray(unsubscribeLink.contactId, ids));
+    if (links.length) {
+      const hashed = links.map((link) => addressHash(link.email as string));
+      await tx.execute(sql`update ${unsubscribeLink} l set contact_id = null, email = null, email_hash = v.hash from unnest(${sql.param(links.map((link) => link.id))}::uuid[], ${sql.param(hashed)}::text[]) as v(id, hash) where l.id = v.id`);
+    }
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });
+    const away: typeof deleted = [];
     // What AI assistants know the person by stands for no one from now on.
     if (deleted.length) {
       await deleteTokensOf(tx, deleted);
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
       await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(theirs).orderBy(oceanProposal.id).for("update");
+      // Somebody asked for this in another way than the one the member took: the wish counts all the same.
+      const asked = await tx.select({ id: oceanProposal.subjectId }).from(oceanProposal).where(and(theirs, eq(oceanProposal.state, "pending"), eq(oceanProposal.kind, "erasure")));
+      const wished = new Set(asked.map((row) => row.id));
+      away.push(...deleted.filter((d) => keepOut || wished.has(d.id)));
       await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));
       await tx.update(oceanProposal).set({ params: {} }).where(theirs);
       await announceErasure(tx, actorId, deleted.map((d) => d.id));
       // In other apps they stay known by their ids alone, so that nothing brings them back.
       await tx.update(externalRef).set({ erasedAt: new Date(), url: null, status: null, statusAt: null }).where(and(eq(externalRef.localType, "contact"), sql`${externalRef.localId} = any(${sql.param(deleted.map((d) => d.id))})`));
     }
+    await keepAway(away.map((d) => ({ hash: addressHash(d.email), unsubscribed: false })), tx);
     if (block && deleted.length) {
       await tx
         .insert(suppression)
@@ -591,7 +631,7 @@ export async function addSuppressions(actor: Actor, entries: { kind: "email" | "
 }
 
 export function listSuppressions(q?: string) {
-  const pattern = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+  const pattern = q ? `%${addressQuery(q).replace(/[\\%_]/g, "\\$&")}%` : undefined;
   return db
     .select({ id: suppression.id, kind: suppression.kind, value: suppression.value, createdAt: suppression.createdAt, createdBy: user.name, originKind: suppression.originKind, originName: suppression.originName })
     .from(suppression)

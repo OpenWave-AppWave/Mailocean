@@ -63,7 +63,28 @@ export function decodeCsv(bytes: Uint8Array): string {
   }
 }
 
-export const normaliseEmail = (value: string) => value.trim().toLowerCase();
+/**
+ * A domain as DNS and mail servers write it: "żółw.pl" is "xn--w-uga1v8h.pl". Contacts, the blocklist and senders are all
+ * kept and compared in this one form. What is no domain stays as it is, and is refused later.
+ */
+export function asciiDomain(domain: string): string {
+  if (/^[\x00-\x7f]*$/.test(domain) || domain.length > 253 || /[\s/\\?#@:[\]%]/.test(domain)) return domain;
+  try {
+    return new URL(`http://${domain}`).hostname;
+  } catch {
+    return domain;
+  }
+}
+
+/** An address in the form we store and compare: small letters, the domain as in DNS. */
+export function normaliseEmail(value: string): string {
+  const email = value.trim().toLowerCase();
+  const at = email.lastIndexOf("@") + 1;
+  return at ? email.slice(0, at) + asciiDomain(email.slice(at)) : email;
+}
+/** What a search for (a part of) an address looks for in stored ones. */
+export const addressQuery = (q: string) => (q.includes("@") ? normaliseEmail(q) : asciiDomain(q.trim().toLowerCase()));
+
 /**
  * Postgres rejects NUL in text and jsonb, and jsonb rejects lone UTF-16 surrogates (left when an emoji is cut in
  * half); a failed bulk insert would also put the whole chunk in the error log.
@@ -115,9 +136,12 @@ export function mergeRows<T extends { email: string; custom?: Record<string, str
 export function parseSuppressionLine(line: string): { kind: "email" | "domain"; value: string } | null {
   const v = line.trim().toLowerCase().replace(/^["']|["']$/g, "");
   if (!v) return null;
-  if (v.startsWith("@")) return isDomain(v.slice(1)) ? { kind: "domain", value: v.slice(1) } : null;
-  if (v.includes("@")) return isValidEmail(v) ? { kind: "email", value: v } : null;
-  return isDomain(v) ? { kind: "domain", value: v } : null;
+  if (v.includes("@") && !v.startsWith("@")) {
+    const email = normaliseEmail(v);
+    return isValidEmail(email) ? { kind: "email", value: email } : null;
+  }
+  const domain = asciiDomain(v.replace(/^@/, ""));
+  return isDomain(domain) ? { kind: "domain", value: domain } : null;
 }
 const isDomain = (v: string) => v.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(v);
 

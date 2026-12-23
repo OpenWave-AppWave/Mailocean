@@ -289,6 +289,20 @@ describe("forged From", () => {
   });
 });
 
+it("a person with Polish letters in their domain can unsubscribe by mail", async () => {
+  const domain = `żółw-${tag()}.pl`;
+  const ascii = new URL(`http://${domain}`).hostname;
+  const { boxId, sent, campaignId } = await sentCampaign([`jan@${domain}`]);
+  // As the reader hears it: without quoting our message.
+  const source = await raw({ from: `jan@${domain}`, to: "x@y", subject: "Re: Pytanie", text: "Wypisz mnie" });
+  expect(await pollMailbox(boxId, fakeInbox([{ from: (await readHead(source)).from, source }]).fetcher)).toBe(1);
+  expect(await enrolmentOf(campaignId, `jan@${ascii}`)).toEqual({ status: "stopped", reason: "replied" });
+  const [stored] = await db.select().from(reply).where(eq(reply.contactId, sent[0].contactId));
+  expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
+  expect(await createContact(actor, { email: `jan@${domain}`, listIds: [] }, valid)).toMatchObject({ ok: false });
+  expect(await db.select().from(suppression).where(eq(suppression.value, `jan@${ascii}`))).toHaveLength(1);
+});
+
 describe("classification", () => {
   it("applies AI and member categories: leads and unsubscribes", async () => {
     const d = `lead-${tag()}.example`;
@@ -417,7 +431,7 @@ describe("member replies", () => {
 
     // A timeout may have delivered it: the same draft is never sent again automatically.
     const unclear = randomUUID();
-    const timeout: Sender = async () => ({ ok: false, kind: "transient", code: "timeout" });
+    const timeout: Sender = async () => ({ ok: false, kind: "uncertain", code: "timeout" });
     expect(await sendMemberReply({ id: unclear, replyId: t.stored.id, body: "Druga", memberId: actor }, timeout)).toEqual({ ok: false, error: "send_uncertain" });
     const sentBefore = outbox.length;
     expect(await sendMemberReply({ id: unclear, replyId: t.stored.id, body: "Druga", memberId: actor }, delivered)).toEqual({ ok: false, error: "send_uncertain" });
@@ -568,6 +582,16 @@ describe("memes and value messages (feature 020)", () => {
     expect(await addMedia(actor, { name: "x.svg", alt: "x", bytes: Buffer.from("<svg/>") })).toEqual({ ok: false, error: "unsupported_file" });
     expect(await addMedia(actor, { name: "x.jpg", alt: "  ", bytes: sampleJpeg() })).toEqual({ ok: false, error: "alt_required" });
   });
+});
+
+it("a mail that names tens of thousands of messages is stored like any other", async () => {
+  const email = `watki.${tag()}@example.com`;
+  const { boxId, sent } = await sentCampaign([email]);
+  const references = Array.from({ length: 66_000 }, (_, i) => `<${i.toString(36)}@b>`).join(" ");
+  const source = Buffer.from(`From: ${email}\r\nSubject: Re: Pytanie\r\nMessage-ID: <x.${tag()}@b.pl>\r\nIn-Reply-To: ${sent[0].messageId}\r\nReferences: ${references}\r\n\r\nTak\r\n`);
+  expect(await pollMailbox(boxId, fakeInbox([{ from: email, source }]).fetcher)).toBe(1);
+  expect(await db.select({ verified: reply.verified }).from(reply).where(eq(reply.fromEmail, email))).toEqual([{ verified: true }]);
+  expect(await skippedMessages(boxId)).toBe(0);
 });
 
 describe("a mailbox that cannot be read", () => {

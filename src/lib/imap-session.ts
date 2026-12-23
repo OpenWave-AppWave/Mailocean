@@ -13,6 +13,10 @@ const LINE_BYTES = 4 * 1024;
 const CHUNK = 50;
 /** A server answers a search with one line: asked about this many messages at a time, it stays within what the client takes. */
 const WINDOW = 5_000;
+/** The newest messages a search looks through. */
+const MAX_PLACES = 1_000_000;
+/** What an answer may have around what was asked for: other rows, or a list of folders. */
+const SLACK = 1024 * 1024;
 /** The server asks to come back later: about itself, never about one message. */
 const LATER = new Set(["UNAVAILABLE", "INUSE", "OVERQUOTA", "THROTTLED"]);
 /** Messages with trouble looked at in one run: each costs new connections. The next run goes on after them. */
@@ -50,6 +54,26 @@ export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receive
   };
 }
 
+const allowances = new WeakMap<object, (bytes: number) => void>();
+
+/**
+ * The same client, whose connection ends when the server sends more than was asked for (`allow`, before each command). The
+ * client keeps every row until the command ends, and the command ends when the server says so.
+ */
+export function bounded(client: ImapFlow) {
+  let most = SLACK;
+  const timer = setInterval(() => {
+    if (client.stats().received > most) client.close();
+  }, 50);
+  timer.unref();
+  client.once("close", () => clearInterval(timer));
+  allowances.set(client, (bytes) => void (most = client.stats().received + bytes + SLACK));
+  return client;
+}
+
+/** `bytes`: how much the next command asks for, when it is more than a few rows. */
+export const allow = (client: ImapFlow, bytes = 0) => allowances.get(client)?.(bytes);
+
 export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: number, reason: string) => Promise<void>) {
   let client: ImapFlow | undefined;
   let lock: { release: () => void } | undefined;
@@ -58,8 +82,10 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
   let closed = false;
   let troubles = 0;
 
-  const live = () => {
+  /** The client, for one command (`allow`). */
+  const live = (bytes = 0) => {
     if (!client || closed) throw new Error("the session is closed");
+    allow(client, bytes);
     return client;
   };
   async function enter() {
@@ -92,10 +118,12 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
   async function find(from: number, since?: Date) {
     const found = new Set<number>();
     const box = live().mailbox;
-    for (let end = box ? box.exists : 0; end > 0; end -= WINDOW) {
+    const exists = box ? box.exists : 0;
+    for (let end = exists; end > Math.max(0, exists - MAX_PLACES); end -= WINDOW) {
       const start = Math.max(1, end - WINDOW + 1);
       // A range past the last message also names that one.
       const part = (await search({ seq: `${start}:${end}`, uid: `${from}:*`, ...(since && { since }) })).filter((uid) => uid >= from);
+      if (part.length > WINDOW) throw new Error("more than was asked for");
       for (const uid of part) found.add(uid);
       // UIDs grow with the place: below a window without any there are only older ones. One that is not full says nothing,
       // as messages may have been deleted since they were counted.
@@ -117,7 +145,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
   /** The header, if this row has one: a change of flags sends rows of its own, and an empty answer is no empty header. */
   const headerIn = (m: FetchMessageObject | false, limit: number) => (m && Buffer.isBuffer(m.headers) && m.headers.length ? m.headers.subarray(0, limit) : null);
   const head: Reader<Head> = async (uid) => {
-    const m = await live().fetchOne(String(uid), query(LONG_HEAD_BYTES), { uid: true });
+    const m = await live(LONG_HEAD_BYTES).fetchOne(String(uid), query(LONG_HEAD_BYTES), { uid: true });
     const raw = headerIn(m, LONG_HEAD_BYTES);
     return m && raw ? headOf(m, raw) : gone(uid);
   };
@@ -177,17 +205,25 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     async *heads(uids: number[]): AsyncGenerator<Head> {
       for (let i = 0; i < uids.length; i += CHUNK) {
         const chunk = uids.slice(i, i + CHUNK);
-        const got = new Map<number, FetchMessageObject>();
+        const got = new Map<number, { m: FetchMessageObject; raw: Buffer }>();
+        // What the server sends for this chunk is bounded too: past it the connection ends, and each is asked for by itself.
+        const asked = chunk.length * (HEAD_BYTES + 1024) + 64 * 1024;
+        const reading = live(asked);
+        const most = reading.stats().received + asked;
         try {
-          for await (const m of live().fetch(chunk.join(","), query(HEAD_BYTES), { uid: true })) if (headerIn(m, HEAD_BYTES)) got.set(m.uid, m);
+          for await (const m of reading.fetch(chunk.join(","), query(HEAD_BYTES), { uid: true })) {
+            if (reading.stats().received > most) throw new Error("more than was asked for");
+            const raw = headerIn(m, HEAD_BYTES);
+            // Copied and only for what was asked: a server may send megabytes for each, and rows for any number of others.
+            if (raw && chunk.includes(m.uid)) got.set(m.uid, { m: { uid: m.uid, internalDate: m.internalDate } as FetchMessageObject, raw: Buffer.from(raw) });
+          }
         } catch {
           await renew();
         }
         for (const uid of chunk) {
-          const m = got.get(uid);
-          const raw = m && headerIn(m, HEAD_BYTES);
+          const row = got.get(uid);
           // One that did not come, or came cut, is asked for by itself.
-          const one = m && raw && raw.length < HEAD_BYTES ? await headOf(m, raw) : await readable(uid, head);
+          const one = row && row.raw.length < HEAD_BYTES ? await headOf(row.m, row.raw) : await readable(uid, head);
           if (one && !one.from && one.bytes >= LONG_HEAD_BYTES) await skipped(uid, "header_too_long");
           else if (one) yield one;
         }
@@ -196,7 +232,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     /** The message, cut at `limit`: the server's own claims about its size are not trusted. */
     source: (uid: number, limit: number) =>
       readable(uid, async (id) => {
-        const one = await live().fetchOne(String(id), { uid: true, source: { start: 0, maxLength: limit } }, { uid: true });
+        const one = await live(limit).fetchOne(String(id), { uid: true, source: { start: 0, maxLength: limit } }, { uid: true });
         return one && Buffer.isBuffer(one.source) && one.source.length ? one.source.subarray(0, limit) : gone(id);
       }),
     close() {

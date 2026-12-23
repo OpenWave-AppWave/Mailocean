@@ -1,7 +1,7 @@
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { type appConnection, campaign, campaignContact, contact, externalRef, personalization } from "@/db/schema";
 import { getSequence } from "@/lib/campaigns";
-import { isValidEmail } from "@/lib/contact-import";
+import { isValidEmail, normaliseEmail } from "@/lib/contact-import";
 import { addOrFillContact, blockedAddresses } from "@/lib/contacts";
 import { db, type Tx } from "@/lib/db";
 import { inTalksSql } from "@/lib/deals";
@@ -39,7 +39,7 @@ const clean = (value: string | null, max = 200) => cut(value?.replace(/[\p{Cf}\p
 /** Looks up what must not be waited for in a transaction, and gives back the change itself. */
 export async function enroll(connection: Connection, event: Enroll): Promise<(tx: Tx) => Promise<Outcome<EventResult<"campaign.enroll">>>> {
   const { data, actor } = event;
-  const email = data.person.email.trim().toLowerCase();
+  const email = normaliseEmail(data.person.email);
   const valid = isValidEmail(email);
   const domain = email.slice(email.lastIndexOf("@") + 1);
   const mailable = valid && connection.settings.acceptPeople === true && (await lookups.run(connection.id, () => checkDomains([domain]))).get(domain) !== false;

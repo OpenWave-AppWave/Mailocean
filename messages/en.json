@@ -728,6 +728,7 @@
     "deleteBody": "The contact's data and list memberships are deleted permanently.",
     "alsoBlock": "Also add the address to the blocklist so a later import skips it",
     "openExisting": "Open the existing contact",
+    "addAnyway": "Add anyway",
     "openBlocklist": "Open the blocklist",
     "blockedBy": {
       "member": "{kind, select, domain {The whole domain {value} is} other {The address {value} is}} on the blocklist, so the contact was not added. {name} blocked it ({date}).",
@@ -867,6 +868,7 @@
       "invalid_contact": "Check the form fields.",
       "invalid_email": "Enter a valid email address.",
       "already_exists": "A contact with this address already exists.",
+      "erased_before": "This person's data was erased on request, or they unsubscribed. Add them only if they agreed to be contacted again.",
       "invalid_selection": "Select 1 to 500 contacts.",
       "too_many_lines": "Too many lines at once.",
       "generic": "Something went wrong. Try again.",
@@ -905,7 +907,7 @@
       "reasons": {
         "missing_email": "no email address",
         "invalid_email": "not a valid email address",
-        "blocked": "address or domain is blocklisted"
+        "blocked": "address or domain is blocklisted, or the person was erased on request"
       },
       "moreSkipped": "…and {count} more.",
       "openList": "Show the list's contacts",
@@ -1498,6 +1500,7 @@
   "unsubscribe": {
     "title": "Unsubscribe",
     "confirm": "Stop further messages to {email}?",
+    "confirmErased": "Stop further messages to your address?",
     "button": "Unsubscribe me",
     "done": "Done. We will not send any more messages to this address.",
     "invalid": "This link is invalid or no longer valid."
@@ -1680,6 +1683,7 @@
     "activity": {
       "title": "Activity",
       "noSubject": "(no subject)",
+      "unconfirmed": "not known whether it arrived",
       "stage": "Stage: {to}",
       "task": "{title} (due {date})",
       "kinds": {
@@ -2373,24 +2377,31 @@
         "subject": "Mailbox {name} was paused: too many bounces",
         "body": "MailOcean stopped sending from {name} to protect its reputation."
       },
+      "silentMailbox": {
+        "subject": "Mailbox {name} was paused: its server does not confirm sending",
+        "body": "MailOcean stopped sending from {name}: nobody knows whether the last messages went out."
+      },
       "campaign": {
         "subject": "Campaign {name} was paused: too many bounces",
         "body": "MailOcean stopped the campaign {name}: its list seems to contain many addresses that do not exist."
       },
       "rate": "{bounced} of its last {sent} messages bounced (the limit is 5%).",
       "streak": "Its last {bounced, plural, one {# message} other {# messages}} in a row bounced.",
+      "silent": "The server took a message and did not answer, {sent} times in a row.",
+      "silentNext": "Check in Sent or with the mailbox provider whether the messages went out, then resume it in MailOcean. MailOcean will not send these messages again.",
       "next": "Check the addresses (verification in Integrations helps), then resume it in MailOcean.",
       "open": "Open in MailOcean",
       "footer": "You get this because you added it to MailOcean."
     },
     "banner": {
       "title": "Paused automatically",
-      "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
+      "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} silent {its server does not confirm sending} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
       "campaign": "campaign: {bounced} of its last {sent} messages bounced. Clean the list, then resume it."
     },
     "mailbox": {
       "rate": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Resuming starts the count afresh.",
-      "streak": "Paused automatically: {bounced} messages in a row bounced. Resuming starts the count afresh."
+      "streak": "Paused automatically: {bounced} messages in a row bounced. Resuming starts the count afresh.",
+      "silent": "Paused automatically: the server does not confirm sending. Check in Sent or with the mailbox provider whether the messages went out, then resume."
     },
     "ramp": {
       "ramping": "Today {used} of {limit} sent: day {day} of the ramp, which adds 5 a day up to {max}.",
@@ -2514,7 +2525,7 @@
     "erase": "Delete here too",
     "eraseNamed": "Delete here too: {name}",
     "eraseTitle": "Delete the contact {name}?",
-    "eraseBody": "The contact goes with its replies, notes and sending history. This cannot be undone.",
+    "eraseBody": "The contact goes with its replies, notes and sending history. Only a hash of the address stays, so that no import or other app adds this person again. This cannot be undone.",
     "keep": "Keep",
     "keepNamed": "Keep: {name}",
     "erased": "Contact deleted.",

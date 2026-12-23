@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { appConnection, campaign, campaignContact, contact, contactList, contactListMember, externalRef, personalization } from "@/db/schema";
+import { appConnection, campaign, campaignContact, contact, contactList, contactListMember, externalRef, personalization, suppression } from "@/db/schema";
 import { audienceSize, createCampaign, getCampaign, getReadiness, listCampaigns, saveSequence } from "@/lib/campaigns";
 import { addSuppressions, createContact, deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -85,6 +85,15 @@ describe("a person from ADTsunami", () => {
     expect((await db.select().from(campaign).where(eq(campaign.id, campaignId)))[0].status).toBe("draft");
   });
 
+  it("is the same person, and blocked, however the domain is written", async () => {
+    const [polish, ref] = [`żółw-${randomUUID()}.pl`, () => ({ type: "lead" as const, id: randomUUID() })];
+    const ascii = new URL(`http://${polish}`).hostname;
+    expect(await enroll({ ref: ref() }, { email: `jan@${polish}` })).toMatchObject({ status: "applied" });
+    expect(await byEmail(`jan@${ascii}`)).toBeDefined();
+    await db.insert(suppression).values({ kind: "domain", value: ascii });
+    expect(await enroll({ ref: ref() }, { email: `ola@${polish}` })).toMatchObject({ error: { code: "suppressed" } });
+  });
+
   it("told twice under one id is one enrolment", async () => {
     const [eventId, email] = [randomUUID(), address()];
     const both = await Promise.all([enroll({}, { email }, { eventId }), enroll({}, { email }, { eventId })]);
@@ -158,6 +167,12 @@ describe("is refused", () => {
     await enroll({ ref }, { email });
     await deleteContacts(member, [(await byEmail(email)).id], false);
     expect(await code({ ref }, { email })).toBe("erased_here");
+    // Erased on request: the same person as another lead does not come back either.
+    const asked = address();
+    await enroll({}, { email: asked });
+    await deleteContacts(member, [(await byEmail(asked)).id], false, undefined, true);
+    expect(await code({}, { email: asked })).toBe("suppressed");
+    expect(await byEmail(asked)).toBeUndefined();
   });
 
   it("when it is no lead or its date makes no sense, and an erased person stays erased while both happen at once", async () => {

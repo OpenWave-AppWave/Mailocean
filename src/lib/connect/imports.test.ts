@@ -12,7 +12,7 @@ const ALLOWED: Record<string, string[]> = {
   // The assistants members signed in: only whose token it is, never ending or making one.
   "@/lib/oauth-grants": ["authenticateGrant", "oauthPossible", "origin"],
   "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],
-  "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "toStorable"],
+  "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "normaliseEmail", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],
   "@/lib/crm": ["activeMembers", "addNote", "addTask", "leadDetails", "MAX_LEAD_VALUE", "MAX_NOTE", "MAX_TASK_TITLE", "setLeadDetails", "setLeadStage", "todayIn", "validDueDay"],
   "@/lib/deals": ["isManaged", "stopSequences"],

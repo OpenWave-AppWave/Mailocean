@@ -1,12 +1,17 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { contact, contactImport, suppression } from "@/db/schema";
+import { contact, contactImport, oceanProposal, suppression } from "@/db/schema";
+import { parseSuppressionLine } from "@/lib/contact-import";
 import { db } from "@/lib/db";
+import { addressHash, keepAway, readmit } from "@/lib/erased-address";
 import type { ImportRow } from "@/lib/contact-import";
 import {
+  addOrFillContact,
   addSuppressions,
+  listSuppressions,
   addToList,
+  blockedAddresses,
   createContact,
   createList,
   deleteContacts,
@@ -25,6 +30,7 @@ import {
 } from "@/lib/contacts";
 import { createMember } from "@/lib/team";
 
+const DAY = 86_400_000;
 const tag = () => randomBytes(4).toString("hex");
 // Domains starting with "nomx" have no mail server; everything else is valid.
 const fakeCheck = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, !d.startsWith("nomx")]));
@@ -102,6 +108,24 @@ describe("importChunk", () => {
       fakeCheck,
     );
     expect(result).toMatchObject({ created: 1, skipped: [{ line: 2, reason: "blocked" }, { line: 3, reason: "blocked" }] });
+  });
+
+  it("a blocked address or domain stays blocked in every way of writing it", async () => {
+    const t = tag();
+    const [ascii, polish] = [new URL(`http://żółw-${t}.pl`).hostname, `żółw-${t}.pl`];
+    for (const line of [`jan@${polish}`, `jan@${ascii}`, `@${polish}`, ascii]) {
+      const entry = parseSuppressionLine(line);
+      if (!entry) throw new Error(line);
+      await addSuppressions(actor, [entry]);
+      const emails = [`jan@${ascii}`, `Jan@${polish}`, `jan@${polish.toUpperCase()}`];
+      for (const email of emails) expect(await createContact(actor, { email, listIds: [] }, fakeCheck), `${line} ${email}`).toMatchObject({ ok: false, error: "blocked" });
+      const { importId } = await newImport();
+      expect(await importChunk(importId, [{ line: 2, email: `Jan@${polish}` }], actor, fakeCheck)).toMatchObject({ created: 0, skipped: [{ line: 2, reason: "blocked" }] });
+      await db.delete(suppression).where(eq(suppression.value, entry.value));
+    }
+    // One person, however they are written.
+    expect(await createContact(actor, { email: `jan@${polish}`, listIds: [] }, fakeCheck)).toMatchObject({ ok: true });
+    expect(await createContact(actor, { email: `jan@${ascii}`, listIds: [] }, fakeCheck)).toMatchObject({ ok: false, error: "already_exists" });
   });
 
   it("refuses chunks that would take an import past 50,000 rows", async () => {
@@ -199,6 +223,67 @@ describe("contacts", () => {
     expect(await db.select().from(contact).where(inArray(contact.id, [a.id, b.id]))).toEqual([]);
     const blocked = await db.select({ value: suppression.value }).from(suppression).where(inArray(suppression.value, emails));
     expect(blocked).toEqual([{ value: emails[1] }]);
+  });
+
+  it("keeps somebody who was erased on request away, until a member adds them on purpose", async () => {
+    const email = `na-prosbe@${tag()}.example`;
+    const made = await createContact(actor, { email }, fakeCheck);
+    if (!made.ok) throw new Error("setup");
+    await deleteContacts(actor, [made.id], false, undefined, true);
+    const started = await startImport(actor, { fileName: "a.csv", newListName: `Powrót ${tag()}` });
+    if (!started.ok) throw new Error(started.error);
+    expect(await importChunk(started.importId, [{ line: 1, email: email.toUpperCase() }] as ImportRow[], actor, fakeCheck)).toMatchObject({ created: 0, updated: 0, skipped: [{ line: 1, reason: "blocked" }] });
+    // Another app, an API key, the lead finder.
+    expect(await addOrFillContact({ kind: "api_key", id: randomUUID(), name: "k" }, { email }, true)).toEqual({ ok: false, error: "erased_before" });
+    expect(await blockedAddresses([email, `inny@${tag()}.example`])).toEqual(new Set([email]));
+    const other = await createContact(actor, { email: `inna@${tag()}.example` }, fakeCheck);
+    if (!other.ok) throw new Error("setup");
+    expect(await updateContact(other.id, { email, listIds: [] }, fakeCheck)).toEqual({ ok: false, error: "erased_before" });
+    // A key added in front of the one the hash was made with.
+    const keys = process.env.ENCRYPTION_KEYS as string;
+    process.env.ENCRYPTION_KEYS = `rot9:${randomBytes(32).toString("base64")},${keys}`;
+    try {
+      expect(await createContact(actor, { email }, fakeCheck)).toEqual({ ok: false, error: "erased_before" });
+    } finally {
+      process.env.ENCRYPTION_KEYS = keys;
+    }
+    expect(await createContact(actor, { email }, fakeCheck, undefined, true)).toMatchObject({ ok: true });
+    // They did not unsubscribe: written to again, and not remembered any more.
+    expect(await blockedAddresses([email])).toEqual(new Set());
+  });
+
+  it("somebody erased while the domain is looked up is not added after all", async () => {
+    const email = `w-trakcie@${tag()}.example`;
+    const erasing = async (domains: Iterable<string>) => {
+      await keepAway([{ hash: addressHash(email), unsubscribed: false }]);
+      return fakeCheck(domains);
+    };
+    expect(await createContact(actor, { email }, erasing)).toEqual({ ok: false, error: "erased_before" });
+    await readmit(email, db);
+    const { importId } = await newImport();
+    expect(await importChunk(importId, [{ line: 2, email }], actor, erasing)).toMatchObject({ created: 0, skipped: [{ line: 2, reason: "blocked" }] });
+  });
+
+  it("deleting somebody whose erasure waits for a decision keeps them away too", async () => {
+    const [asked, other] = [`prosil@${tag()}.example`, `zwykly@${tag()}.example`];
+    const ids = [];
+    for (const email of [asked, other]) {
+      const made = await createContact(actor, { email }, fakeCheck);
+      if (!made.ok) throw new Error("setup");
+      ids.push(made.id);
+    }
+    await db.insert(oceanProposal).values({ source: "connection", sourceId: randomUUID(), sourceName: "ADTsunami", kind: "erasure", subjectType: "lead", subjectId: ids[0], params: {}, expiresAt: new Date(Date.now() + DAY) });
+    await deleteContacts(actor, ids, false);
+    expect(await blockedAddresses([asked, other])).toEqual(new Set([asked]));
+  });
+
+  it("finds a Polish domain as it is read", async () => {
+    const domain = `żółw-${tag()}.pl`;
+    const made = await createContact(actor, { email: `jan@${domain}` }, fakeCheck);
+    if (!made.ok) throw new Error("setup");
+    for (const q of [domain, `jan@${domain}`, domain.toUpperCase()]) expect((await searchContacts({ q }, actor)).rows.map((r) => r.id), q).toEqual([made.id]);
+    await addSuppressions(actor, [parseSuppressionLine(domain) as { kind: "domain"; value: string }]);
+    expect(await listSuppressions(domain)).toHaveLength(1);
   });
 
   it("exports custom fields as columns with list names and status", async () => {

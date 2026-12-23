@@ -14,6 +14,7 @@ import { revokeGrant } from "@/lib/oauth-grants";
 import { allow } from "@/lib/rate-limit";
 import { clearSmtp, confirmSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
 import { requireMember } from "@/lib/session";
+import { stillSignedIn } from "@/lib/team";
 import { getTranslations } from "next-intl/server";
 
 /** Makes an API key; the answer is the only place the key itself appears. */
@@ -171,8 +172,8 @@ export async function confirmSmtpAction(ownPassword: string, seen: string) {
 
 /** Waits on the network: the team is told through the server that goes. */
 export async function clearSmtpAction() {
-  const { user } = await requireMember();
-  const result = await withoutQueryValues(clearSmtp(user.id));
+  const { user, session } = await requireMember();
+  const result = await withoutQueryValues(clearSmtp(user.id, (tx) => stillSignedIn(tx, user.id, session.id)));
   revalidatePath("/", "layout");
   return result;
 }
