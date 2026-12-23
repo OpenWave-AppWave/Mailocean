@@ -35,11 +35,11 @@ let memberId = "";
 let adminId = "";
 let password = fresh();
 
-const signIn = (pass: string) =>
+const signIn = (pass: string, cookie = "") =>
   auth.handler(
     new Request(new URL("/api/auth/sign-in/email", process.env.BETTER_AUTH_URL), {
       method: "POST",
-      headers: { "content-type": "application/json", origin: new URL(process.env.BETTER_AUTH_URL as string).origin, "x-forwarded-for": `198.51.100.${randomBytes(1)[0]}` },
+      headers: { "content-type": "application/json", cookie, origin: new URL(process.env.BETTER_AUTH_URL as string).origin, "x-forwarded-for": `198.51.100.${randomBytes(1)[0]}` },
       body: JSON.stringify({ email: address, password: pass }),
     }),
   );
@@ -236,6 +236,16 @@ it("a temporary password replaced while its setter's access ends: the member's o
   );
   expect([replaced, used]).toMatchObject([{ ok: true }, { ok: true }]);
   expect((await signIn(password)).status).toBe(200);
+});
+
+it("signing in again in the same browser ends the session it had, and only that one", async () => {
+  const cookieOf = (response: Response) => response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const [here, elsewhere] = [await signIn(password), await signIn(password)];
+  const again = await signIn(password, cookieOf(here));
+  expect([await works(here), await works(elsewhere), await works(again)]).toEqual([false, true, true]);
+  // A wrong password ends nothing.
+  expect((await signIn(fresh(), cookieOf(again))).status).toBe(401);
+  expect(await works(again)).toBe(true);
 });
 
 describe("what somebody in the account left behind", () => {

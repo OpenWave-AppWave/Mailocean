@@ -11,6 +11,7 @@ import { addNote, addTask, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, setLeadDeta
 import { withoutQueryValues } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
+import { stillSignedIn } from "@/lib/team";
 
 const id = z.uuid();
 // better-auth user ids are opaque strings.
@@ -123,10 +124,10 @@ function started(result: Awaited<ReturnType<typeof sendLeads>>) {
 
 const settings = z.object({ target, stages: z.record(remoteId, z.enum(LEAD_STATUSES).exclude(["won", "lost"])).refine((s) => Object.keys(s).length <= 200) });
 export async function saveHydrophoneAction(connectionId: string, input: z.input<typeof settings>) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   const parsed = settings.safeParse(input);
   if (!id.safeParse(connectionId).success || !parsed.success) return { ok: false, error: "invalid" } as const;
-  const result = await withoutQueryValues(saveSettings(user.id, connectionId, parsed.data));
+  const result = await withoutQueryValues(saveSettings(user.id, connectionId, parsed.data, (tx) => stillSignedIn(tx, user.id, session.id)));
   refresh();
   return result;
 }

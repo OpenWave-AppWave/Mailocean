@@ -1,4 +1,5 @@
-import { createMember, expect, newPassword, newUserPage, signIn, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { createMember, expect, newPassword, newUserPage, signIn, test, uniqueEmail } from "./fixtures";
 import { decodedBody, inbox, sql } from "./mail";
 
 // GreenMail (compose.dev.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
@@ -26,6 +27,7 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   const invitee = `invitee.${Date.now()}@example.com`;
   await page.goto("/team");
   await page.getByLabel("Email").fill(invitee);
+  await page.getByLabel("Your MailOcean password").fill(admin.password);
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByText(`Invite emailed to ${invitee}.`)).toBeVisible();
   const inviteMail = async () => (await inbox(invitee).catch(() => [])).find((m) => /invited you to MailOcean$/.test(m.subject));
@@ -115,8 +117,6 @@ test("the mail server stops with the password of whoever set it, until somebody 
   await page.getByLabel("Current password").fill(setter.password);
   await page.getByLabel("New password", { exact: true }).fill(chosen);
   await page.getByLabel("Repeat new password").fill(chosen);
-  // Invites made since the server was saved end with it: not those of specs running next to this one.
-  sql("update app_setting set updated_at = now() where name = 'system_smtp'");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByText("Password changed. Your other sessions and open invites have ended.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Confirm it in Integrations" })).toBeVisible();
@@ -142,4 +142,71 @@ test("the mail server stops with the password of whoever set it, until somebody 
 
   await visitor.goto("/sign-in");
   await expect(visitor.getByRole("link", { name: "Forgot your password?" })).toBeVisible();
+});
+
+// Here, so that they never run next to the tests above: another mail server ends every open invite.
+async function createInvite(page: Page, email: string, password: string) {
+  await page.goto("/team");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Your MailOcean password").fill(password);
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
+  const link = page.getByRole("textbox", { name: `Invite link for ${email}` });
+  await expect(link).toBeVisible();
+  return link.inputValue();
+}
+
+test("an invite creates exactly one account and signs the invitee in", async ({ page, browser }) => {
+  const owner = createMember("inviter");
+  await signIn(page, owner);
+  const email = uniqueEmail("invitee");
+  const link = await createInvite(page, email, owner.password);
+
+  const invitee = await newUserPage(browser);
+  await invitee.goto(link);
+  await expect(invitee.getByLabel("Email")).toHaveValue(email);
+  await invitee.getByLabel("Full name").fill("Jan Invitee");
+  await invitee.getByLabel("Password", { exact: true }).fill(newPassword());
+  await invitee.getByRole("button", { name: "Create account" }).click();
+  await expect(invitee.getByRole("heading", { name: "Hi, Jan Invitee" })).toBeVisible();
+
+  const stranger = await newUserPage(browser);
+  await stranger.goto(link);
+  await expect(stranger.getByRole("heading", { name: "Invite no longer valid" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("cell", { name: "Invite accepted" }).first()).toBeVisible();
+});
+
+test("duplicate and existing-member invites are refused", async ({ page }) => {
+  const owner = createMember("dupinviter");
+  await signIn(page, owner);
+  const email = uniqueEmail("dup");
+  await createInvite(page, email, owner.password);
+  await page.getByLabel("Email").fill(uniqueEmail("wrong"));
+  await page.getByLabel("Your MailOcean password").fill("not-the-right-one");
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
+  await expect(page.getByText("The current password is wrong.")).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Your MailOcean password").fill(owner.password);
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
+  await expect(page.getByText("There is already an open invite for this address.")).toBeVisible();
+
+  await page.getByLabel("Email").fill(owner.email);
+  await page.getByLabel("Your MailOcean password").fill(owner.password);
+  await page.getByRole("button", { name: /^(Create link|Send invite)$/ }).click();
+  await expect(page.getByText("This person already has an account.")).toBeVisible();
+});
+
+test("a revoked invite no longer works", async ({ page, browser }) => {
+  const owner = createMember("revoker");
+  await signIn(page, owner);
+  const email = uniqueEmail("revoked");
+  const link = await createInvite(page, email, owner.password);
+  await page.reload();
+  await page.getByRole("button", { name: `Revoke invite for ${email}` }).click();
+  await expect(page.getByRole("button", { name: `Revoke invite for ${email}` })).toHaveCount(0);
+
+  const invitee = await newUserPage(browser);
+  await invitee.goto(link);
+  await expect(invitee.getByRole("heading", { name: "Invite no longer valid" })).toBeVisible();
 });

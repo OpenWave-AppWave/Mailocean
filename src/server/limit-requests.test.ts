@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
@@ -6,9 +7,12 @@ import { MAX_FORM_BYTES, MAX_PARAMETERS } from "./limit-requests.cjs";
 let server: Server;
 let base = "";
 const seen: (string | undefined)[] = [];
+// The port was somebody else's a moment ago, and their health checks may still arrive: only our own requests count.
+const MINE = randomUUID();
+const fetch = (url: string, init?: RequestInit) => globalThis.fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string>), "x-test": MINE } });
 beforeAll(async () => {
   server = createServer(async (request, response) => {
-    seen.push(request.url);
+    if (request.headers["x-test"] === MINE) seen.push(request.url);
     let size = 0;
     try {
       for await (const chunk of request) size += chunk.length;
@@ -67,14 +71,9 @@ const raw = (head: string) =>
   });
 const upgrade = "Connection: Upgrade\r\nUpgrade: websocket";
 
-it("holds for upgrades and tunnels too, and lets usual ones through", async () => {
+it("refuses every upgrade and tunnel at once: Next.js would keep them open for ever", async () => {
   for (const event of ["upgrade", "connect"]) server.on(event, (request, socket) => (seen.push(`${event} ${request.url}`), socket.end("HTTP/1.1 101 Switching Protocols\r\n\r\n")));
-  const long = "a&".repeat(MAX_PARAMETERS);
-  expect(await raw(`GET /x?${long} HTTP/1.1\r\n${upgrade}`)).toMatch(/^HTTP\/1\.1 414 /);
-  expect(await raw(`CONNECT x:1?${long} HTTP/1.1`)).toMatch(/^HTTP\/1\.1 414 /);
+  for (const head of [`GET / HTTP/1.1\r\n${upgrade}`, `GET /x?${"a&".repeat(MAX_PARAMETERS)} HTTP/1.1\r\n${upgrade}`, "CONNECT x:1 HTTP/1.1"]) expect(await raw(head)).toMatch(/^HTTP\/1\.1 400 /);
   expect(seen).toEqual([]);
-  expect(await raw(`GET /x?a=1&b=2 HTTP/1.1\r\n${upgrade}`)).toMatch(/ 101 /);
-  expect(await raw("CONNECT x:1 HTTP/1.1")).toMatch(/ 101 /);
-  expect(seen).toEqual(["upgrade /x?a=1&b=2", "connect x:1"]);
   server.removeAllListeners("upgrade").removeAllListeners("connect");
 });

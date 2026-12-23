@@ -6,6 +6,7 @@ import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { NativeSelect } from "@/components/native-select";
 import { useToast } from "@/components/toast";
 import {
@@ -264,6 +265,7 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
   const [codeError, setCodeError] = useState<string>();
   const [making, startMaking] = useTransition();
   const [address, setAddress] = useState("");
+  const [own, setOwn] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [pending, start] = useLongTask();
@@ -277,8 +279,10 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
 
   return (
     <div className="grid gap-5 md:grid-cols-2 md:gap-x-8">
-      <div className="md:col-span-2 md:max-w-md">
-          <Field id={`${app}-address`} label={t("address", { name })} help={t("addressHint")} type="url" required maxLength={300} placeholder={`https://${app}.example.com`} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
+      {/* Both ways need these: a code works only for the app at this address, and a session alone connects nothing. */}
+      <div className="grid gap-4 md:col-span-2 md:max-w-md">
+        <Field id={`${app}-address`} label={t("address", { name })} help={t("addressHint")} type="url" required maxLength={300} placeholder={`https://${app}.example.com`} value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" />
+        <OwnPasswordField id={`${app}-own-password`} value={own} onChange={setOwn} required={false} />
       </div>
       <section aria-labelledby={`${app}-make`} className="grid content-start gap-3">
         <h4 id={`${app}-make`} className="text-sm font-medium">
@@ -294,7 +298,8 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
             onClick={() =>
               startMaking(async () => {
                 setCodeError(undefined);
-                const result = await createConnectionCodeAction(app, address);
+                const result = await createConnectionCodeAction(app, address, own);
+                setOwn("");
                 setMade(result.ok ? result : null);
                 if (!result.ok) setCodeError(errorText(result.error));
               })
@@ -319,7 +324,8 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
           e.preventDefault();
           start(async () => {
             setError(undefined);
-            const result = await runLong("connectApp", { app, address, code });
+            const result = await runLong("connectApp", { app, address, code }, own);
+            setOwn("");
             if (!result.ok) return setError(errorText(result.error));
             toast({ title: t("connected", { name }) });
             router.refresh();

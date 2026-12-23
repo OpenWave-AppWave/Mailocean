@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
   const t = useTranslations("integrations.keys");
   const router = useRouter();
   const [value, setValue] = useState("");
+  const [own, setOwn] = useState("");
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const sharedError = useErrorText("integrations.keys");
   // These two name the provider; every other code goes through the shared fallback.
@@ -35,7 +37,8 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
   const save = () =>
     startSaving(async () => {
       setMessage({});
-      const result = await runLong("saveSecret", { name: status.name, value });
+      const result = await runLong("saveSecret", { name: status.name, value }, own);
+      setOwn("");
       if (!result.ok) return setMessage({ error: errorText(result.error) });
       setValue("");
       setMessage({ success: t("saved") });
@@ -60,7 +63,7 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
       {status.changed && <p className="text-xs text-muted-foreground">{status.changed}</p>}
       {status.warning && <p className="bg-warning/10 px-3 py-2 text-sm text-warning">{status.warning}</p>}
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -70,6 +73,12 @@ export function ApiKeyCard({ status }: { status: KeyStatus }) {
           <Label htmlFor={id}>{t("label", { name: label })}</Label>
           <Input id={id} type="password" autoComplete="off" spellCheck={false} placeholder={t("placeholder")} value={value} onChange={(e) => setValue(e.target.value)} />
         </div>
+        {/* Asked for only when there is a key to save: every card would have one more field otherwise. */}
+        {value.trim() && (
+          <div className="min-w-[min(14rem,100%)] flex-1">
+            <OwnPasswordField id={`${id}-own-password`} value={own} onChange={setOwn} />
+          </div>
+        )}
         <Button type="submit" pending={pending} disabled={!value.trim()}>
           {t("save")}
         </Button>
