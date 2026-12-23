@@ -5,24 +5,16 @@ import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { Replaceable } from "@/components/replaceable";
+import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { confirmSmtpAction, type SmtpInput } from "./actions";
+import { RemoveDialog } from "./remove-dialog";
 
-type Saved = { host: string; port: number; username: string; fromEmail: string; fromName: string } | null;
+type Saved = { host: string; port: number; username: string; fromEmail: string; fromName: string; trusted: boolean; readable: boolean } | null;
 
 /** Shown while nobody answers for the server: the one who did lost access or changed their password. */
 export function SmtpConfirm({ host, seen }: { host: string; seen: string }) {
@@ -56,8 +48,94 @@ export function SmtpConfirm({ host, seen }: { host: string; seen: string }) {
   );
 }
 
-/** The SMTP server MailOcean sends its own mail through (password reset links, invites). */
-export function SmtpForm({ saved, trusted }: { saved: Saved; trusted: boolean }) {
+/** The SMTP server MailOcean sends its own mail through (password reset links, invites): what is saved, or the form. */
+export function SmtpServer({ saved, changed }: { saved: Saved; changed: string | null }) {
+  const t = useTranslations("integrations.smtp");
+  return (
+    <Replaceable
+      name={t("title")}
+      saved={saved !== null}
+      attention={saved?.readable === false}
+      summary={
+        saved && (
+          <div className="grid gap-3">
+            <div className="grid gap-1 text-sm [overflow-wrap:anywhere]">
+              <p className="font-medium">
+                {saved.host}:{saved.port}
+              </p>
+              <p className="text-text-secondary">{t("summary", { login: saved.username, sender: `${saved.fromName} <${saved.fromEmail}>` })}</p>
+              {changed && <p className="text-xs text-muted-foreground">{changed}</p>}
+            </div>
+            {!saved.readable && <p className="bg-warning/10 px-3 py-2 text-sm text-warning">{t("unreadable")}</p>}
+          </div>
+        )
+      }
+      actions={<SmtpActions test={saved?.trusted === true && saved.readable} />}
+    >
+      {({ done, cancel }) => <SmtpForm saved={saved} done={done} cancel={cancel} />}
+    </Replaceable>
+  );
+}
+
+/** A connection problem names its reason; anything else (rate limit, http_500) is a plain error code. */
+function useConnectionText(key: "connection" | "test.failed") {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  return (code: string) => (t.has(`mailboxes.connection.${code}`) ? t(`integrations.smtp.${key}`, { reason: t(`mailboxes.connection.${code}`) }) : errorText(code));
+}
+
+function SmtpActions({ test }: { test: boolean }) {
+  const t = useTranslations("integrations.smtp");
+  const errorText = useErrorText();
+  const testText = useConnectionText("test.failed");
+  const router = useRouter();
+  const toast = useToast();
+  const [error, setError] = useState<string>();
+  const [testing, startTest] = useLongTask();
+  const [removing, startRemove] = useLongTask();
+  return (
+    <>
+      {test && (
+        <Button
+          type="button"
+          variant="secondary"
+          pending={testing}
+          disabled={removing}
+          onClick={() =>
+            startTest(async () => {
+              setError(undefined);
+              const result = await runLong("sendSmtpTest");
+              if (!result.ok) return setError(testText(result.error));
+              toast({ title: t("test.sent", { email: result.to }) });
+            })
+          }
+        >
+          {t("test.send")}
+        </Button>
+      )}
+      <RemoveDialog
+        trigger={t("remove")}
+        triggerLabel={t("removeFor")}
+        title={t("removeTitle")}
+        body={t("removeBody")}
+        confirm={t("removeConfirm")}
+        disabled={testing || removing}
+        onConfirm={() =>
+          startRemove(async () => {
+            setError(undefined);
+            const result = await runLong("clearSmtp");
+            router.refresh();
+            if (!result.ok) return setError(errorText(result.error));
+            toast({ title: t("removed") });
+          })
+        }
+      />
+      <FormMessage className="basis-full" error={error} />
+    </>
+  );
+}
+
+function SmtpForm({ saved, done, cancel }: { saved: Saved; done: () => void; cancel: (disabled?: boolean) => ReactNode }) {
   const t = useTranslations();
   const router = useRouter();
   const [values, setValues] = useState<SmtpInput>({
@@ -69,17 +147,14 @@ export function SmtpForm({ saved, trusted }: { saved: Saved; trusted: boolean })
     fromName: saved?.fromName ?? "MailOcean",
   });
   const [own, setOwn] = useState("");
-  const [message, setMessage] = useState<{ error?: string; success?: string }>({});
+  const [error, setError] = useState<string>();
   const errorText = useErrorText();
-  // A connection problem names its reason; anything else (rate limit, http_500) is a plain error code.
-  const connectionText = (code: string) => (t.has(`mailboxes.connection.${code}`) ? t("integrations.smtp.connection", { reason: t(`mailboxes.connection.${code}`) }) : errorText(code));
-  const [pending, startTransition] = useLongTask();
+  const connectionText = useConnectionText("connection");
+  const toast = useToast();
+  const [pending, start] = useLongTask();
+  // An empty password keeps the saved one, if there is one that can be read.
+  const keeps = saved?.readable === true;
   const set = (key: keyof SmtpInput) => (e: { target: { value: string } }) => setValues({ ...values, [key]: e.target.value });
-  const run = (work: () => Promise<{ error?: string; success?: string }>) =>
-    startTransition(async () => {
-      setMessage({});
-      setMessage(await work());
-    });
 
   return (
     <form
@@ -87,17 +162,19 @@ export function SmtpForm({ saved, trusted }: { saved: Saved; trusted: boolean })
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        run(async () => {
+        start(async () => {
+          setError(undefined);
           const result = await runLong("saveSmtp", values, own);
           setOwn("");
-          if (result.ok) {
-            setValues({ ...values, password: "" });
-            router.refresh();
-            return { success: t("integrations.smtp.saved") };
+          if (!result.ok) {
+            if ("detail" in result) return setError(connectionText(String(result.detail)));
+            if ("field" in result) return setError(t("integrations.smtp.invalid", { field: t(`integrations.smtp.fields.${result.field || "host"}`) }));
+            return setError(errorText(result.error));
           }
-          if ("detail" in result) return { error: connectionText(String(result.detail)) };
-          if ("field" in result) return { error: t("integrations.smtp.invalid", { field: t(`integrations.smtp.fields.${result.field || "host"}`) }) };
-          return { error: errorText(result.error) };
+          setValues({ ...values, password: "" });
+          done();
+          toast({ title: t("integrations.smtp.saved") });
+          router.refresh();
         });
       }}
     >
@@ -111,8 +188,8 @@ export function SmtpForm({ saved, trusted }: { saved: Saved; trusted: boolean })
           id="smtp-password"
           type="password"
           label={t("integrations.smtp.fields.password")}
-          help={saved ? t("integrations.smtp.passwordKeep") : undefined}
-          required={!saved}
+          help={keeps ? t("integrations.smtp.passwordKeep") : undefined}
+          required={!keeps}
           maxLength={500}
           value={values.password}
           onChange={set("password")}
@@ -126,56 +203,9 @@ export function SmtpForm({ saved, trusted }: { saved: Saved; trusted: boolean })
         <Button type="submit" pending={pending}>
           {t("integrations.smtp.save")}
         </Button>
-        {saved && (
-          <>
-            {trusted && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                onClick={() =>
-                  run(async () => {
-                    const result = await runLong("sendSmtpTest");
-                    if (result.ok) return { success: t("integrations.smtp.test.sent", { email: result.to }) };
-                    return { error: connectionText(result.error) };
-                  })
-                }
-              >
-                {t("integrations.smtp.test.send")}
-              </Button>
-            )}
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button type="button" variant="ghost" className="text-destructive" disabled={pending}>
-                  {t("integrations.smtp.remove")}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("integrations.smtp.removeTitle")}</AlertDialogTitle>
-                  <AlertDialogDescription>{t("integrations.smtp.removeBody")}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-                  <AlertDialogAction
-                    variant="destructive"
-                    onClick={() =>
-                      run(async () => {
-                        const result = await runLong("clearSmtp");
-                        router.refresh();
-                        return result.ok ? { success: t("integrations.smtp.removed") } : { error: errorText(result.error) };
-                      })
-                    }
-                  >
-                    {t("integrations.smtp.removeConfirm")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </>
-        )}
+        {cancel(pending)}
       </div>
-      <FormMessage error={message.error} success={message.success} />
+      <FormMessage error={error} />
     </form>
   );
 }

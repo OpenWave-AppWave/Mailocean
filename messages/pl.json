@@ -1748,7 +1748,7 @@
         "apify": "Dane z LinkedIna, Map Google i stron WWW do personalizacji oraz wyszukiwanie firm w Mapach Google.",
         "apollo": "Wyszukiwanie osób w wyszukiwarce leadów (klucz z endpointami People Search i Bulk People Enrichment).",
         "spamhaus": "Opcjonalnie: sprawdzanie czarnych list w kondycji domen.",
-        "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com: „Application (client) ID” aplikacji zarejestrowanej w Microsoft Entra (kroki poniżej).",
+        "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com: „Application (client) ID” aplikacji zarejestrowanej w Microsoft Entra (kroki powyżej).",
         "microsoft_client_secret": "Wartość sekretu klienta tej aplikacji (Certificates & secrets). Sekrety wygasają: podmień go tutaj przed datą widoczną w Entra.",
         "millionverifier": "Opcjonalnie: sprawdza, czy adres istnieje, przed pierwszą wiadomością (nowe kontakty i te, do których zaraz wyjdzie mail; ponownie po 90 dniach)."
       },
@@ -1760,9 +1760,9 @@
       "label": "Nowy klucz {name}",
       "placeholder": "Wklej klucz",
       "save": "Zapisz i sprawdź",
-      "saved": "Zapisano i sprawdzono.",
-      "remove": "Usuń z panelu",
-      "removed": "Usunięto.",
+      "saved": "{name}: zapisano i sprawdzono.",
+      "remove": "Usuń",
+      "removed": "{name}: usunięto.",
       "errors": {
         "key_invalid": "{name} odrzucił ten klucz.",
         "key_unverified": "Nie udało się połączyć z {name}, żeby sprawdzić klucz. Spróbuj za chwilę.",
@@ -1776,6 +1776,19 @@
         "invalid_key": "MillionVerifier odrzucił klucz ({date}): zapisz nowy.",
         "unreachable": "MillionVerifier nie odpowiedział ({date}); weryfikacja zostanie powtórzona.",
         "failed": "MillionVerifier nie zweryfikował adresów ({date}); weryfikacja zostanie powtórzona."
+      },
+      "removeFor": "Usuń: {name}",
+      "removeTitle": "Usunąć zapisany klucz: {name}?",
+      "removeConfirm": "Usuń klucz",
+      "unreadable": "Zapisanego klucza nie da się odczytać, więc nie działa. Zapisz go jeszcze raz.",
+      "removeBody": {
+        "openai": "Odpowiedzi nie dostaną kategorii, szkice AI nie powstaną, a spersonalizowane zdania przestaną być tworzone: wiadomości, które ich wymagają, nie wyjdą.",
+        "apify": "Personalizacja będzie korzystać tylko ze stron WWW firm, a wyszukiwanie w Mapach Google przestanie działać. Wyniki trwających wyszukiwań nie zostaną pobrane.",
+        "apollo": "Wyszukiwanie osób w wyszukiwarce leadów przestanie działać. Zapisane kontakty zostają.",
+        "spamhaus": "Kondycja domen nie sprawdzi już, czy domena jest na czarnej liście Spamhaus.",
+        "microsoft_client_id": "Skrzynki Microsoft 365 i Outlook.com wkrótce przestaną wysyłać i odbierać, a nowych nie da się podłączyć.",
+        "microsoft_client_secret": "Skrzynki Microsoft 365 i Outlook.com wkrótce przestaną wysyłać i odbierać, a nowych nie da się podłączyć.",
+        "millionverifier": "Pierwsze wiadomości będą wychodzić bez sprawdzenia, czy adres istnieje, więc odbić może być więcej."
       }
     },
     "model": {
@@ -1801,8 +1814,8 @@
         "1": "Otwórz entra.microsoft.com → Applications → App registrations → New registration. Nazwa: MailOcean.",
         "2": "Supported account types: „Accounts in any organizational directory and personal Microsoft accounts”.",
         "3": "Redirect URI: platforma „Web”, adres poniżej.",
-        "4": "Po zapisaniu skopiuj „Application (client) ID” do karty powyżej.",
-        "5": "Certificates & secrets → New client secret; skopiuj jego Value (widoczne tylko raz) do karty powyżej.",
+        "4": "Po zapisaniu skopiuj „Application (client) ID” do karty poniżej.",
+        "5": "Certificates & secrets → New client secret; skopiuj jego Value (widoczne tylko raz) do karty poniżej.",
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. Dla własnej organizacji możesz od razu kliknąć „Grant admin consent”."
       },
       "redirect": "Redirect URI"
@@ -1834,7 +1847,8 @@
         "subject": "Wiadomość testowa MailOcean",
         "body": "To test z MailOcean. Poczta systemowa (linki do resetu hasła) wychodzi przez ten serwer.",
         "heading": "Poczta systemowa działa",
-        "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa."
+        "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa.",
+        "failed": "Test nie wyszedł: {reason}."
       },
       "removeTitle": "Usunąć serwer poczty systemowej?",
       "removeBody": "Reset hasła i zaproszenia e-mailem nie będą działać, dopóki znowu nie zapiszesz serwera. Wszystkie otwarte zaproszenia i linki do zmiany hasła wygasną.",
@@ -1853,7 +1867,11 @@
         "check": "Przez ten serwer idą linki do zmiany hasła i zaproszenia. Jeśli zespół nie planował tej zmiany, sprawdź ją teraz i zmień hasła osób, których dotyczy.",
         "button": "Otwórz Integracje",
         "footer": "Wysłane do wszystkich aktywnych osób w zespole przez poprzedni serwer poczty."
-      }
+      },
+      "removeFor": "Usuń serwer poczty systemowej",
+      "summary": "Login: {login}. Nadawca: {sender}",
+      "unreadable": "Zapisanego hasła nie da się odczytać, więc poczta systemowa nie wychodzi. Wpisz je jeszcze raz.",
+      "broken": "Nie działa"
     },
     "groups": {
       "nav": "Grupy integracji",
@@ -2635,5 +2653,10 @@
     "home": "Przejdź do MailOcean",
     "onlyYours": "Połącz tylko wtedy, gdy łączenie zostało przed chwilą rozpoczęte przez Ciebie w {client}. Jeśli ktoś przysłał Ci ten link, anuluj.",
     "untilHour": "Działa przez około godzinę. Nigdy nie wysyła maili i nie rusza kampanii ani ustawień."
+  },
+  "replaceable": {
+    "change": "Zmień",
+    "changeFor": "Zmień: {name}",
+    "cancel": "Anuluj"
   }
 }

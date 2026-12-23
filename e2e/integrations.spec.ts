@@ -24,11 +24,31 @@ test("an API key is checked, saved without being shown, and removed from the pan
   await card.getByLabel("New Spamhaus DQS key").fill(key);
   await card.getByLabel("Your MailOcean password").fill(member.password);
   await card.getByRole("button", { name: "Save and verify" }).click();
-  await expect(card.getByText("Saved and verified.")).toBeVisible();
   await expect(card.getByText("Saved in the panel: ••••wxyz")).toBeVisible();
-  await expect(card.getByLabel("New Spamhaus DQS key")).toHaveValue("");
+  // Saved: no field at all, the member's own password included, until "Change"; the focus follows.
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await expect(card.locator("input")).toHaveCount(0);
   await expect(page.getByText(key)).toHaveCount(0);
+  const change = card.getByRole("button", { name: "Change: Spamhaus DQS" });
+  await expect(change).toBeFocused();
+  await change.press("Enter");
+  const field = card.getByLabel("New Spamhaus DQS key");
+  await expect(field).toBeFocused();
+  await expect(card.getByLabel("Your MailOcean password")).toBeVisible();
+  await field.fill("typed-and-not-saved");
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  await expect(field).toHaveValue("");
+  await card.getByRole("button", { name: "Cancel" }).click();
 
-  await card.getByRole("button", { name: "Remove from the panel" }).click();
+  await card.getByRole("button", { name: "Remove: Spamhaus DQS" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Domain health no longer checks");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByText("Saved in the panel: ••••wxyz")).toBeVisible();
+  await card.getByRole("button", { name: "Remove: Spamhaus DQS" }).click();
+  await question.getByRole("button", { name: "Remove key" }).click();
   await expect(card.getByText("Not set")).toBeVisible();
+  await expect(field).toBeVisible();
 });

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { accountEvent, appSecret, appSetting } from "@/db/schema";
-import { aiModel, clearSecret, DEFAULT_MODEL, importFromEnv, secret, secretStatus, setAiModel, setSecret } from "@/lib/app-secrets";
+import { aiModel, clearSecret, DEFAULT_MODEL, importFromEnv, secret, secretStatus, setAiModel, setSecret, unreadableSecrets } from "@/lib/app-secrets";
 import { db } from "@/lib/db";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
@@ -50,6 +50,11 @@ describe("API keys", () => {
     expect(decryptSecret(row.value, "app_secret:spamhaus:value")).toBe(key);
     // Bound to its name: the ciphertext cannot be moved to another key's row.
     expect(() => decryptSecret(row.value, "app_secret:openai:value")).toThrow();
+    // Saved, yet it does not open any more: the panel says so.
+    expect((await unreadableSecrets()).has("spamhaus")).toBe(false);
+    await db.update(appSecret).set({ value: `${row.value.slice(0, -4)}AAAA` }).where(eq(appSecret.name, "spamhaus"));
+    expect((await unreadableSecrets()).has("spamhaus")).toBe(true);
+    await db.update(appSecret).set({ value: row.value }).where(eq(appSecret.name, "spamhaus"));
 
     // A replacement and the removal are kept in the team history, with the last four characters only.
     expect(await setSecret("spamhaus", "secondpanelkeyabcdefgh1234", await signedIn(member))).toEqual({ ok: true });

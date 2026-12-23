@@ -78,6 +78,21 @@ export async function secretStatus() {
   });
 }
 
+/** Saved keys that no longer open: their own key left `ENCRYPTION_KEYS`. Read now, not from the cache, which may be older than the key. */
+export async function unreadableSecrets(): Promise<Set<SecretName>> {
+  const rows = await db.select({ name: appSecret.name, value: appSecret.value }).from(appSecret);
+  return new Set(
+    rows.flatMap(({ name, value }) => {
+      try {
+        decryptSecret(value, aad(name));
+        return [];
+      } catch {
+        return [name];
+      }
+    }),
+  );
+}
+
 type Check = (value: string, f: typeof fetch) => Promise<"ok" | "invalid" | "unreachable">;
 
 async function answer(f: typeof fetch, url: string, headers: Record<string, string>) {
