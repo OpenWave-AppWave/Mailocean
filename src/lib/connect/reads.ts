@@ -5,6 +5,7 @@ import { blockedSql } from "@/lib/contacts";
 import { normaliseEmail } from "@/lib/contact-import";
 import { db } from "@/lib/db";
 import { normalized } from "@/lib/ocean/normalized";
+import { verifyUnsubscribeToken } from "@/lib/unsubscribe-token";
 
 // Lists for `/api/v1`, newest first, one page after a position. Positions keep the database's microseconds: with a
 // JavaScript date two rows of the same millisecond would be skipped or repeated.
@@ -156,6 +157,7 @@ export async function replyById(id: string) {
     .from(reply)
     .leftJoin(campaign, eq(campaign.id, reply.campaignId))
     .where(and(eq(reply.id, id), eq(reply.kind, "reply")));
-  // The quoted footer holds a link that blocks the person: reading must not be enough for that.
-  return row ? { ...row, body: row.body.replace(/https?:\/\/[^\s<>"]{1,300}(?:\/u|\/api\/unsubscribe)\/[\w-]+\.[\w-]+/g, "[link]") } : null;
+  // The quoted footer holds a link that blocks the person: reading must not be enough for that. Known by its signature, since
+  // mail systems rewrite links (Safe Links: `%2Fu%2F<token>`).
+  return row ? { ...row, body: row.body.replace(/(%(?:25)*2F)?([\w-]{16,}\.[\w-]{16,})/gi, (all, slash: string | undefined, token: string) => (verifyUnsubscribeToken(token) ? `${slash ?? ""}[…]` : all)) } : null;
 }

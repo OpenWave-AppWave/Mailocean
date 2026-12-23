@@ -396,7 +396,7 @@
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
       "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
-      "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later.",
+      "import_hour_limit": "An hour's limit of connection tests is used up. Try again in an hour.",
       "microsoft_signin": "A Microsoft 365 mailbox: connect it with “Connect with Microsoft”.",
       "microsoft_not_configured": "The Microsoft app is not set up yet: add its ID and secret in Integrations → Microsoft 365.",
       "not_microsoft": "This address is not a Microsoft 365 or Outlook.com mailbox.",
@@ -1833,10 +1833,10 @@
         "footer": "Sent from MailOcean › Integrations › System mail."
       },
       "removeTitle": "Remove the system mail server?",
-      "removeBody": "Password reset and invites by email stop until you save a server again. Open invites and reset links made since it was saved end.",
+      "removeBody": "Password reset and invites by email stop until you save a server again. All open invites and reset links end.",
       "removeConfirm": "Remove server",
       "ownPassword": "Your MailOcean password",
-      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you.",
+      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you. Another server or login ends all open invites and links.",
       "confirm": {
         "badge": "To confirm",
         "why": "Nothing is sent through {host} now. The person who saved or confirmed it lost access or changed their password. Is it still your team's server? Confirm it with your password. If you do not know it, save another one below.",

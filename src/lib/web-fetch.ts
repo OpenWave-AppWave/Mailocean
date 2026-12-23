@@ -30,11 +30,17 @@ const HEADERS = {
 // Not the system's lookup: its few threads are shared with everything that sends mail, and a silent name server would hold
 // one long after the page's deadline.
 const resolver = new Resolver({ timeout: 3_000, tries: 1 });
-const addressesOf = async (host: string) => {
-  const found = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
-  return found.flatMap((r) => (r.status === "fulfilled" ? r.value.map((address) => ({ address })) : []));
+const vetted = async (host: string) => {
+  let silent = false;
+  return resolvePublicHost(host, async () => {
+    const found = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
+    silent = found.every((r) => r.status === "rejected") && found.some((r) => r.status === "rejected" && ["ETIMEOUT", "ESERVFAIL"].includes((r.reason as { code?: string }).code ?? ""));
+    return found.flatMap((r) => (r.status === "fulfilled" ? r.value.map((address) => ({ address })) : []));
+  }).catch((error) => {
+    // No answer is not "no such host": a browser may still get there.
+    throw silent ? new Error("silent name server") : error;
+  });
 };
-const vetted = (host: string) => resolvePublicHost(host, addressesOf);
 
 const fail = (error: PageError): Result => ({ ok: false, error });
 

@@ -119,7 +119,7 @@ export async function clearSecretAction(name: string) {
 
 /** Switches the OpenAI model for every AI feature after a test request with the app's own options. */
 export async function saveModelAction(model: string) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   // Listing models and the test request both call OpenAI.
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = z.string().regex(MODEL_ID).safeParse(model);
@@ -130,7 +130,7 @@ export async function saveModelAction(model: string) {
   if (!models) return { ok: false, error: "models_unavailable" } as const;
   if (!models.includes(parsed.data)) return { ok: false, error: "model_unknown" } as const;
   if (!(await checkModel(parsed.data))) return { ok: false, error: "model_unusable" } as const;
-  await withoutQueryValues(setAiModel(parsed.data, user.id));
+  if (!(await withoutQueryValues(setAiModel(parsed.data, user.id, (tx) => stillSignedIn(tx, user.id, session.id))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/", "layout");
   return { ok: true } as const;
 }

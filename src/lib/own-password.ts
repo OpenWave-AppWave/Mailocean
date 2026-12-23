@@ -9,7 +9,7 @@ import { type Allowed, provePassword, type Result, type SignedIn, stillProven } 
  */
 export async function withOwnPassword<T extends object>(ownPassword: unknown, act: (by: SignedIn, allowed: Allowed) => Promise<Result<T>>): Promise<Result<T>> {
   const { user, session } = await requireMember();
-  const own = z.string().max(1024).safeParse(ownPassword);
+  const own = z.string().min(1).max(1024).safeParse(ownPassword);
   if (!own.success) return { ok: false, error: "wrong_password" };
   const by = { id: user.id, sessionId: session.id };
   const proof = await withoutQueryValues(provePassword(by, own.data));

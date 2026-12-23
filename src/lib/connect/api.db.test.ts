@@ -10,6 +10,7 @@ import { addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/c
 import { db } from "@/lib/db";
 import { encodeCursor } from "@/lib/ocean/rest";
 import { createMember, deactivateMember, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
+import { unsubscribeToken } from "@/lib/unsubscribe-token";
 
 const tag = randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -173,9 +174,10 @@ describe("reading", () => {
     expect(JSON.stringify(listed.body)).not.toMatch(/Tajn|Sekretna|secret/);
     expect(await call(keys.pii, `/replies/${row.id}`)).toMatchObject({ status: 403, body: { error: { code: "missing_scope" } } });
     expect((await call(keys.text, `/replies/${row.id}`)).body).toMatchObject({ text: "Tajna treść", subject: "Tajny temat" });
-    // A quoted footer would let a reader block the person.
-    await db.update(reply).set({ body: "Kto to?\nWypis: https://mail.example/u/abc-1.def_2 albo https://acme.pl/u/oferta" }).where(eq(reply.id, row.id));
-    expect((await call(keys.text, `/replies/${row.id}`)).body.text).toBe("Kto to?\nWypis: [link] albo https://acme.pl/u/oferta");
+    // A quoted footer would let a reader block the person, also rewritten by a mail system.
+    const link = unsubscribeToken(randomUUID());
+    await db.update(reply).set({ body: `Kto to? https://mail.example/u/${link} HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F${link}&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna` }).where(eq(reply.id, row.id));
+    expect((await call(keys.text, `/replies/${row.id}`)).body.text).toBe("Kto to? https://mail.example/u/[…] HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F[…]&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna");
   });
 
   it("describes campaigns, their progress and results, and itself without a key", async () => {

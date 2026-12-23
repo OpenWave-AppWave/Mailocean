@@ -116,15 +116,15 @@ export async function importMailboxAction(row: z.input<typeof importRow>, option
   const r = parsed.data;
   // Both servers or neither: a password is only sent where the member can see it will go.
   if (Boolean(r.smtpHost) !== Boolean(r.imapHost)) return { ok: false, error: "servers_pair" } as const;
-  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up). The minute
-  // is checked first, so the retries do not use up the hour.
+  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up).
   if (!allow(`mailbox-import:${user.id}`, 60, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   if (!r.password) {
     // Without a password only Microsoft 365 rows can go on: they wait for "Sign in with Microsoft".
     const discovery = await discoverMailSettings(r.email);
     return { ok: false, error: discovery.kind === "microsoft" ? "microsoft_signin" : "password_required" } as const;
   }
+  // After the minute, so that the retries do not use up the hour, and only what tries a password.
+  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   const result = await withoutQueryValues(
     addMailbox({ id: user.id, sessionId: session.id }, {
       email: r.email,

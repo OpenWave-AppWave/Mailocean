@@ -181,8 +181,9 @@ export async function aiModelStatus() {
 }
 
 /** Saves the model (checked by the caller) and records the change in the team history. */
-export async function setAiModel(model: string, memberId: string | null) {
-  await db.transaction(async (tx) => {
+export async function setAiModel(model: string, memberId: string | null, allowed: Allowed = async () => true): Promise<boolean> {
+  const saved = await db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const [previous] = await tx.select({ value: appSetting.value }).from(appSetting).where(eq(appSetting.name, "openai_model")).for("update");
     const row = { value: model, updatedById: memberId, updatedAt: new Date() };
     await tx
@@ -190,9 +191,11 @@ export async function setAiModel(model: string, memberId: string | null) {
       .values({ name: "openai_model", ...row })
       .onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "ai_model_changed", actorId: memberId, detail: `${model} ← ${previous?.value ?? DEFAULT_MODEL}` });
+    return true;
   });
   modelGeneration++;
   modelCache = undefined;
+  return saved;
 }
 
 // ---- One-time move of server settings into the panel (feature 017)
