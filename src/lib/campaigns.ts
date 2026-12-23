@@ -18,7 +18,7 @@ import {
   user,
 } from "@/db/schema";
 import { addressQuery } from "@/lib/contact-import";
-import { blockedSql } from "@/lib/contacts";
+import { blockedSql, coldSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db, type Executor, type Tx } from "@/lib/db";
 import { imageAlts, mediaExists } from "@/lib/media";
@@ -411,11 +411,18 @@ export function audienceWhere(campaignId: string) {
     eq(contact.emailStatus, "valid"),
     sql`not ${blockedSql}`,
     sql`not ${inTalksSql}`,
+    coldSql,
   );
 }
 
 export async function audienceSize(campaignId: string) {
   const [{ total }] = await db.select({ total: count() }).from(contact).where(audienceWhere(campaignId));
+  return total;
+}
+
+/** People on the campaign's lists it leaves out because they only signed up to a newsletter. */
+export async function subscribersLeftOut(campaignId: string) {
+  const [{ total }] = await db.select({ total: count() }).from(contact).where(and(sql`"contact"."id" in (select a.contact_id from ${membersSql} a where a.campaign_id = ${campaignId}::uuid)`, eq(contact.newsletterOnly, true)));
   return total;
 }
 
@@ -510,14 +517,16 @@ async function lineCounts(campaignId: string) {
 export async function getReadiness(campaignId: string) {
   const data = await getCampaign(campaignId);
   if (!data) return null;
-  const [known, size, boxes] = await Promise.all([
+  const [known, size, leftOut, boxes] = await Promise.all([
     knownVariables(campaignId),
     audienceSize(campaignId),
+    subscribersLeftOut(campaignId),
     data.mailboxIds.length
       ? db.select({ paused: mailbox.paused, status: mailbox.status }).from(mailbox).where(inArray(mailbox.id, data.mailboxIds))
       : Promise.resolve([]),
   ]);
   const { items, withoutFallback, lineUsage } = baseReadiness(data.steps, known, size, boxes, data.productId);
+  if (leftOut > 0) items.push({ key: "newsletterOnly", ok: false, required: false, params: { count: leftOut } });
   if (lineUsage !== "none") {
     // Every audience contact needs a requested line; failed lines block only where no fallback covers them.
     const { missing, failed } = await lineCounts(campaignId);
@@ -527,7 +536,7 @@ export async function getReadiness(campaignId: string) {
   for (const m of await missingValueCounts(campaignId, [...withoutFallback].filter((n) => known.has(n)))) {
     items.push({ key: "missingValues", ok: false, required: false, params: { name: m.name, count: m.missing } });
   }
-  return { ready: items.every((i) => i.ok || !i.required), items, audience: size };
+  return { ready: items.every((i) => i.ok || !i.required), items, audience: size, leftOut };
 }
 
 type ContactRow = typeof contact.$inferSelect;
@@ -636,7 +645,7 @@ export async function listCampaigns() {
       .select({ campaignId: sql<string>`a.campaign_id`, total: count() })
       .from(contact)
       .innerJoin(sql`${membersSql} a`, sql`a.contact_id = "contact"."id"`)
-      .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`))
+      .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`, coldSql))
       .groupBy(sql`a.campaign_id`),
   ]);
   const audience = new Map(sizes.map((r) => [r.campaignId, r.total]));
@@ -691,7 +700,7 @@ export async function audienceOptions() {
     .select({ listId: contactListMember.listId, size: sql<number>`count(*)::int`.as("size") })
     .from(contactListMember)
     .innerJoin(contact, eq(contact.id, contactListMember.contactId))
-    .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`))
+    .where(and(eq(contact.emailStatus, "valid"), sql`not ${blockedSql}`, sql`not ${inTalksSql}`, coldSql))
     .groupBy(contactListMember.listId)
     .as("sizes");
   const [lists, boxes] = await Promise.all([

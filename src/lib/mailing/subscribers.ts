@@ -87,6 +87,8 @@ export async function saveMailingList(id: string, input: ListInput, allowed: All
 export const deleteMailingList = (memberId: string, id: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    const [found] = await tx.select({ brandId: mailingList.brandId }).from(mailingList).where(eq(mailingList.id, id));
+    if (found) await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("update");
     const people = await tx.$count(subscription, eq(subscription.listId, id));
     const [row] = await tx.delete(mailingList).where(eq(mailingList.id, id)).returning({ name: mailingList.name });
     if (!row) return { ok: false, error: "not_found" };
@@ -163,7 +165,7 @@ export async function addSubscribers(actor: Actor, listId: string, source: "impo
     if (welcome.length)
       await tx
         .insert(contact)
-        .values(welcome.map((email) => ({ email, firstName: rows.get(email)?.firstName ?? null, lastName: rows.get(email)?.lastName ?? null, emailStatus: mailable.get(domainOf(email)) === false ? ("invalid" as const) : ("valid" as const), ...author })))
+        .values(welcome.map((email) => ({ email, firstName: rows.get(email)?.firstName ?? null, lastName: rows.get(email)?.lastName ?? null, emailStatus: mailable.get(domainOf(email)) === false ? ("invalid" as const) : ("valid" as const), newsletterOnly: true, ...author })))
         .onConflictDoNothing();
     const known = welcome.length ? await tx.select({ id: contact.id, declinedAt: contact.declinedAt }).from(contact).where(inArray(contact.email, welcome)).orderBy(asc(contact.id)) : [];
     const found = known.filter((c) => !c.declinedAt);
@@ -261,7 +263,7 @@ export function confirmSignup(token: string): Promise<{ ok: boolean }> {
       await tx.insert(suppression).values({ kind: "email", value: email, newsletter: true }).onConflictDoNothing();
     }
     // Of a contact we have, nothing changes that cold mail uses: neither the name nor whether the address works.
-    const [who] = await tx.insert(contact).values({ email, firstName: request.firstName }).onConflictDoUpdate({ target: contact.email, set: { declinedAt: null } }).returning({ id: contact.id });
+    const [who] = await tx.insert(contact).values({ email, firstName: request.firstName, newsletterOnly: true }).onConflictDoUpdate({ target: contact.email, set: { declinedAt: null } }).returning({ id: contact.id });
     const agreed = { status: "active" as const, source: "form" as const, consentAt: request.createdAt, consentText: request.consentText, confirmedAt: new Date(), unsubscribedAt: null, createdById: null, ...originOf(null) };
     await tx.insert(subscription).values({ listId, contactId: who.id, ...agreed }).onConflictDoUpdate({ target: [subscription.listId, subscription.contactId], set: agreed });
     return { ok: true };
@@ -273,13 +275,14 @@ export async function subscribeFromSite(tx: Tx, key: { id: string; name: string 
   const list = await holdList(tx, listId);
   if (list?.brandId !== brandId) return { ok: false, error: "list_not_found" };
   const [known] = await tx.select({ id: contact.id, declinedAt: contact.declinedAt, gets: sql<boolean | null>`case when ${subscription.listId} is not null then ${mayGetSql} end`, status: subscription.status }).from(contact).leftJoin(subscription, and(eq(subscription.contactId, contact.id), eq(subscription.listId, listId))).where(eq(contact.email, who.email));
+  // Without a consent the answer is the same for everybody, so that a key does not show who is on the list.
   // After a click on a link from before an erasure only the hash of their address says "no".
-  if (known?.gets && !(await erasedAmong([who.email], tx)).size) return { ok: true, status: "active" };
+  if (known?.gets && !(await erasedAmong([who.email], tx)).size) return { ok: true, status: consent ? "active" : "pending" };
   if (consent && !known?.status && !known?.declinedAt && !(await blockedAddresses([who.email], tx)).size) {
     const today = await tx.$count(subscription, and(eq(subscription.originId, key.id), gt(subscription.createdAt, new Date(Date.now() - 86_400_000))));
     if (today >= PER_KEY_DAY) return { ok: false, error: "daily_limit" };
     const author = originOf({ kind: "api_key", ...key });
-    await tx.insert(contact).values({ ...who, ...author }).onConflictDoNothing();
+    await tx.insert(contact).values({ ...who, newsletterOnly: true, ...author }).onConflictDoNothing();
     const [{ id }] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.email, who.email));
     await tx.insert(subscription).values({ listId, contactId: id, source: "api", consentAt: consent.at, consentText: consent.text, ...author }).onConflictDoNothing();
     return { ok: true, status: "active" };

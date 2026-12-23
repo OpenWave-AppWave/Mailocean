@@ -39,11 +39,13 @@ const CONFIRMATION_SHARE = 0.2;
 export const DAY_ZONE = "Europe/Warsaw";
 const PAGE = 50;
 
-export type Payload = { to: string; name: string; subject: string; html: string; text: string };
+export type Payload = { to: string; name: string; subject: string; html: string; text: string; headers?: Record<string, string> };
 export const payloadAad = (id: string) => `outgoing_mail:${id}:payload`;
 /** Our own mark in the headers: a returned message is known by it even when a service gave the mail another Message-ID. */
 const signature = (id: string, key: Buffer) => createHmac("sha256", key).update(id).digest("base64url");
 export const mailReference = (id: string) => `${id}.${signature(id, derivedKeys("mail-reference")[0])}`;
+/** The newsletter message a link of it names, from an address bar. */
+export const mailOf = (given: unknown) => z.uuid().safeParse(given).data ?? null;
 /** The message a mark stands for; null for one somebody made up. */
 export function referredMail(mark: string): string | null {
   const [, id, given] = /^([0-9a-f-]{36})\.([\w-]{43})$/.exec(mark) ?? [];
@@ -119,9 +121,9 @@ export async function enqueue(tx: Tx, mail: { kind: "transactional" | "confirmat
   if (!sender || sender.autoPause || sender.status === "auth_failed") return { ok: false, error: "sender_not_ready" };
   const now = new Date();
   const [today, dayAgo] = [startOfDay(DAY_ZONE, now), new Date(now.getTime() - 86_400_000)];
-  // What takes a place in the sender's day: accepted or tried today, or still waiting since yesterday. Not what a revoked
+  // What takes a place in this sender's day: accepted or tried today, or still waiting since yesterday. Not what a revoked
   // key left untried.
-  const ofBrand = await tx.$count(outgoingMail, and(eq(outgoingMail.brandId, mail.brandId), gt(outgoingMail.createdAt, dayAgo), or(gte(outgoingMail.createdAt, today), gte(outgoingMail.attemptedAt, today), eq(outgoingMail.status, "queued")), or(ne(outgoingMail.status, "failed"), isNotNull(outgoingMail.attemptedAt))));
+  const ofBrand = await tx.$count(outgoingMail, and(eq(outgoingMail.senderId, sender.id), gt(outgoingMail.createdAt, dayAgo), or(gte(outgoingMail.createdAt, today), gte(outgoingMail.attemptedAt, today), eq(outgoingMail.status, "queued")), or(ne(outgoingMail.status, "failed"), isNotNull(outgoingMail.attemptedAt))));
   const ofKey = mail.keyId ? await tx.$count(outgoingMail, and(eq(outgoingMail.keyId, mail.keyId), gt(outgoingMail.createdAt, dayAgo))) : 0;
   if (ofBrand >= sender.dailyLimit || ofKey >= PER_KEY_DAY) return { ok: false, error: "daily_limit" };
   if (mail.kind === "confirmation") {
@@ -162,7 +164,8 @@ export type LogFilter = { brandId?: string; status?: (typeof OUTGOING_STATUSES)[
 const masked = sql<string | null>`regexp_replace(${outgoingMail.toEmail}, '^(.)[^@]*', '\\1…')`;
 
 export async function mailLog({ brandId, status, page }: LogFilter) {
-  const where = and(brandId ? eq(outgoingMail.brandId, brandId) : undefined, status && eq(outgoingMail.status, status));
+  // Newsletters have results of their own.
+  const where = and(ne(outgoingMail.kind, "newsletter"), brandId ? eq(outgoingMail.brandId, brandId) : undefined, status && eq(outgoingMail.status, status));
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(outgoingMail).where(where),
     db

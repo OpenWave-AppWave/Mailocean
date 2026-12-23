@@ -386,6 +386,13 @@
       "when": 1798062682475,
       "tag": "0054_subscribers",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798066356385,
+      "tag": "0055_newsletters",
+      "breakpoints": true
     }
   ]
 }

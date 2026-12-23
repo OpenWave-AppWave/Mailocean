@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, mapsSearch, memberMessage, oceanProposal, sentMessage, signupRequest, suppression, unsubscribeLink, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, mapsSearch, memberMessage, oceanProposal, outgoingMail, sentMessage, signupRequest, suppression, unsubscribeLink, user } from "@/db/schema";
 import { announceErasure } from "@/lib/connect/erased";
 import { db, type Executor } from "@/lib/db";
 import { addressHash, erasedAmong, keepAway, readmit } from "@/lib/erased-address";
@@ -38,6 +38,8 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 /** True when the address or its domain is on the blocklist; computed, so removing an entry unblocks at once. */
 // Two IN lists, not one EXISTS with OR: the planner hashes them once instead of two index probes per contact (10x on 60k contacts).
 export const blockedSql = sql<boolean>`("contact"."email" in (select s.value from ${suppression} s where s.kind = 'email') or split_part("contact"."email", '@', 2) in (select s.value from ${suppression} s where s.kind = 'domain'))`;
+/** Cold mail takes no consent to a newsletter for its own: who is known only as a subscriber gets none (`allowColdMail`). */
+export const coldSql = sql<boolean>`not "contact"."newsletter_only"`;
 
 /** The contact's present address refused mail for good, or failed the verification: a look at its domain does not make it valid again. */
 const knownBad = sql`("contact"."verification" in ('invalid', 'disposable') or exists (
@@ -217,6 +219,8 @@ export async function importChunk(
                 // Right side of || wins: keys the contact already has keep their values.
                 customFields: sql`excluded.custom_fields || ${contact.customFields}`,
                 emailStatus: sql`case when ${knownBad} then 'invalid' else excluded.email_status end`,
+                // A member brings them for cold mail, too.
+                newsletterOnly: false,
                 updatedAt: new Date(),
               },
             })
@@ -338,6 +342,7 @@ export async function searchContacts(filter: ContactFilter, memberId: string) {
         country: sql<string | null>`${field("country")}`,
         source: sql<string | null>`${field("source")}`,
         imported: sql<boolean>`${contact.importId} is not null`,
+        newsletterOnly: contact.newsletterOnly,
         leadStatus: contact.leadStatus,
         emailStatus: contact.emailStatus,
         verification: contact.verification,
@@ -386,6 +391,7 @@ export async function getContact(id: string) {
       createdBy: user.name,
       originKind: contact.originKind,
       originName: contact.originName,
+      newsletterOnly: contact.newsletterOnly,
       importFile: contactImport.fileName,
     })
     .from(contact)
@@ -583,6 +589,8 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       ...(await tx.select({ messageId: memberMessage.messageId, email: memberMessage.toEmail, mailboxId: memberMessage.mailboxId, mailboxEmail: memberMessage.mailboxEmail, sentAt: memberMessage.sentAt }).from(memberMessage).where(and(inArray(memberMessage.contactId, ids), or(ne(memberMessage.status, "failed"), sql`${memberMessage.error} like 'uncertain%'`)))),
     ];
     for (let i = 0; i < wrote.length; i += 5000) await tx.insert(goneMessage).values(wrote.slice(i, i + 5000).map(({ email, ...message }) => ({ ...message, emailHash: addressHash(email) }))).onConflictDoNothing();
+    // Also an address they had before; the log looks for the present one below.
+    await tx.update(outgoingMail).set({ toEmail: null }).where(and(inArray(outgoingMail.contactId, ids), isNotNull(outgoingMail.toEmail)));
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName, declinedAt: contact.declinedAt });
     const away: typeof deleted = [];
     // What AI assistants know the person by stands for no one from now on.
@@ -616,6 +624,9 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
     return deleted.length;
   });
 }
+
+/** Somebody we know only as a newsletter's subscriber may get cold mail from now on: one person at a time, a member's decision. */
+export const allowColdMail = async (id: string) => (await db.update(contact).set({ newsletterOnly: false }).where(and(eq(contact.id, id), eq(contact.newsletterOnly, true))).returning({ id: contact.id })).length > 0;
 
 export async function addToList(listId: string, ids: string[]) {
   if (ids.length === 0) return 0;

@@ -14,7 +14,7 @@ import { requireMember } from "@/lib/session";
 import { AllowAgain, EraseAddress } from "./erase-address";
 
 // A dot next to the text, so colour never carries the meaning alone.
-const DOT = { queued: "bg-muted-foreground", sending: "bg-muted-foreground", sent: "bg-success", failed: "bg-destructive" } as const;
+const DOT = { queued: "bg-muted-foreground", sending: "bg-muted-foreground", sent: "bg-success", failed: "bg-destructive", skipped: "bg-muted-foreground" } as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("marketing.log"))("title") };

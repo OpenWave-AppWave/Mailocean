@@ -109,7 +109,7 @@ type Options = {
 };
 
 /** `begun`: by mailbox, the conversations it has started and not finished. `sends`: adding a mailbox takes the own password. */
-export function AudienceForm({ campaignId, options, begun, sends, initial, size }: { campaignId: string; options: Options; begun: Record<string, number>; sends: boolean; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
+export function AudienceForm({ campaignId, options, begun, sends, initial, size, leftOut }: { campaignId: string; options: Options; begun: Record<string, number>; sends: boolean; initial: { listIds: string[]; mailboxIds: string[] }; size: number; leftOut: number }) {
   const t = useTranslations("campaigns.audience");
   const [own, setOwn] = useState("");
   const save = async (value: typeof initial) => {
@@ -137,6 +137,7 @@ export function AudienceForm({ campaignId, options, begun, sends, initial, size 
           </label>
         ))}
         <p className="text-sm font-medium tabular-nums">{t("total", { count: size })}</p>
+        {leftOut > 0 && <p className="max-w-prose text-sm text-text-secondary">{t("leftOut", { count: leftOut })}</p>}
       </fieldset>
       <MailboxPicker mailboxes={options.mailboxes} selected={values.mailboxIds} onChange={(mailboxIds) => setValues({ ...values, mailboxIds })} />
       <p role="status" className="text-sm empty:hidden">

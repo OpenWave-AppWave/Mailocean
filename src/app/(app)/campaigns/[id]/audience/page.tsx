@@ -15,7 +15,7 @@ export default async function CampaignAudiencePage({ params }: PageProps<"/campa
       <h3 id="audience" className="text-base font-medium">
         {t("title")}
       </h3>
-      <AudienceForm campaignId={id} options={options} begun={begun} sends={sends} initial={{ listIds: data.listIds, mailboxIds: data.mailboxIds }} size={readiness?.audience ?? 0} />
+      <AudienceForm campaignId={id} options={options} begun={begun} sends={sends} initial={{ listIds: data.listIds, mailboxIds: data.mailboxIds }} size={readiness?.audience ?? 0} leftOut={readiness?.leftOut ?? 0} />
     </section>
   );
 }

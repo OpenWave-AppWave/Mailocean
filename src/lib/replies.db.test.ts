@@ -44,7 +44,7 @@ const raw = (options: ConstructorParameters<typeof MailComposer>[0]) => new Mail
 const later = () => new Date(Date.now() + 60 * 60_000);
 
 /** Serves the given messages after the cursor, honouring the filter the way the IMAP fetcher does. */
-function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[], receivedAt = later()) {
+function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[]) {
   const asked: InboxHeaders[] = [];
   const fetcher: Fetcher = async (_box, cursor, filter, handlers) => {
     for (const [i, m] of messages.entries()) {
@@ -53,7 +53,7 @@ function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; sub
       const headers = { from: m.from, subject: m.subject ?? "", contentType: "", messageIds: m.ids ?? [] };
       asked.push(headers);
       const limit = filter(headers);
-      if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt, truncated: false });
+      if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt: later(), truncated: false });
       await handlers.progress("1", uid);
     }
   };
@@ -246,13 +246,13 @@ describe("pollMailbox", () => {
         const text = `Action: failed\nStatus: 5.1.1\n\nMessage-ID: ${s.messageId}`;
         reports.push({ from: "mailer-daemon@mx.example", source: await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text }) });
       }
-      // Now, not an hour ahead: from 23:00 on that would be tomorrow, which today's statistics leave out.
-      expect(await pollMailbox(boxId, fakeInbox(reports, new Date()).fetcher)).toBe(3);
+      expect(await pollMailbox(boxId, fakeInbox(reports).fetcher)).toBe(3);
       const [box] = await db.select({ paused: mailbox.paused }).from(mailbox).where(eq(mailbox.id, boxId));
       const bodies = await db.select({ body: reply.body }).from(reply).where(eq(reply.mailboxId, boxId));
       // A late report still stops that enrolment.
       expect(await enrolmentOf(campaignId, emails[0])).toEqual({ status: "stopped", reason: "bounced" });
-      const { totals } = await statsReport({ mailboxId: boxId }, statsRange({ days: "7" }));
+      // Seen from the hour of the reports: late in the evening that is tomorrow already.
+      const { totals } = await statsReport({ mailboxId: boxId }, statsRange({ days: "7" }, later()));
       return { paused: box.paused, bodies: bodies.map((b) => b.body), shown: totals.bouncedHard, alarming: totals.alarming };
     };
     expect(await bounceAll(false)).toMatchObject({ paused: true, shown: 3, alarming: 3 });

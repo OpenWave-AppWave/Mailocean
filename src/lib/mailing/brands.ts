@@ -4,6 +4,7 @@ import { accountEvent, type AccountEventType, brand, type BrandLook, brandSender
 import { db, type Tx } from "@/lib/db";
 import { testImap, testSmtp } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
+import { onItsWay } from "./newsletters";
 import { checkDomainSoon, domainFor } from "@/lib/mailboxes";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -113,9 +114,14 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
 }
 
 /** Deletes a brand with its senders; the servers' passwords go with them. */
+/** A newsletter that starts at this moment holds it as well, so one of the two sees the other. */
+const holdBrand = (tx: Tx, id: string) => tx.select({ id: brand.id }).from(brand).where(eq(brand.id, id)).for("update");
+
 export async function deleteBrand(memberId: string, id: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    await holdBrand(tx, id);
+    if (await onItsWay(tx, id)) return { ok: false, error: "newsletter_on_its_way" };
     const [row] = await tx.delete(brand).where(eq(brand.id, id)).returning({ name: brand.name });
     if (!row) return { ok: false, error: "not_found" };
     await audit(tx, "brand_removed", memberId, row.name);
@@ -199,6 +205,8 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
 export async function deleteSender(memberId: string, brandId: string, stream: MailStream, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    await holdBrand(tx, brandId);
+    if (stream === "marketing" && (await onItsWay(tx, brandId))) return { ok: false, error: "newsletter_on_its_way" };
     const [row] = await tx
       .delete(brandSender)
       .where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream)))

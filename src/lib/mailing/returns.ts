@@ -7,6 +7,7 @@ import { isBounceSender } from "@/lib/reply-parse";
 import { decryptSecret } from "@/lib/secrets";
 import { returnsPasswordAad } from "./brands";
 import { guardSender } from "./guard";
+import { decline } from "./subscriptions";
 import { bounceKind, referredMail } from "./queue";
 
 // Bounces and complaints that come back by mail, read from the mailbox a member set for the sender. Reports only ever
@@ -80,11 +81,14 @@ export function readReport(raw: string): Report | null {
 export async function applyReport(senderId: string, report: Report, at: Date): Promise<boolean> {
   const by = report.id ? eq(outgoingMail.id, report.id) : report.messageId ? eq(outgoingMail.messageId, report.messageId) : null;
   if (!by) return false;
-  const [mail] = await db.select({ id: outgoingMail.id, sentAt: outgoingMail.attemptedAt }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), by));
+  const [mail] = await db.select({ id: outgoingMail.id, contactId: outgoingMail.contactId, sentAt: outgoingMail.attemptedAt }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), by));
   if (!mail?.sentAt) return false;
   const mine = eq(outgoingMail.id, mail.id);
-  if (report.kind === "complaint") await db.update(outgoingMail).set({ complainedAt: at }).where(and(mine, isNull(outgoingMail.complainedAt)));
-  else if (report.kind !== "soft" && at.getTime() - mail.sentAt.getTime() <= IN_TIME_MS)
+  if (report.kind === "complaint") {
+    await db.update(outgoingMail).set({ complainedAt: at }).where(and(mine, isNull(outgoingMail.complainedAt)));
+    // Whoever calls a newsletter spam wants no other.
+    if (mail.contactId) await db.transaction((tx) => decline(tx, { contactIds: [mail.contactId as string] }, at));
+  } else if (report.kind !== "soft" && at.getTime() - mail.sentAt.getTime() <= IN_TIME_MS)
     // Not one from before a member allowed the address again: a mailbox may be read from the start once more.
     await db.update(outgoingMail).set({ bounce: report.kind, bouncedAt: at }).where(and(mine, or(isNull(outgoingMail.bounce), and(eq(outgoingMail.bounce, "soft"), lt(outgoingMail.bouncedAt, at)))));
   else await db.update(outgoingMail).set({ bounce: "soft", bouncedAt: at }).where(and(mine, isNull(outgoingMail.bounce)));

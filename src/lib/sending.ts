@@ -1,25 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gte, inArray, isNull, like, lte, notInArray, or, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
-import {
-  campaign,
-  campaignContact,
-  campaignMailbox,
-  contact,
-  goneMessage,
-  mailbox,
-  memberMessage,
-  personalization,
-  sendingDomain,
-  sentMessage,
-  suppression,
-  UNCONFIRMED,
-  unsubscribeLink,
-  user,
-} from "@/db/schema";
+import { campaign, campaignContact, campaignMailbox, contact, goneMessage, mailbox, memberMessage, outgoingMail, personalization, sendingDomain, sentMessage, suppression, UNCONFIRMED, unsubscribeLink, user } from "@/db/schema";
 import { audienceWhere, getReadiness, getSequence, getSequences, readyLine, valuesFor } from "@/lib/campaigns";
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
-import { blockedSql } from "@/lib/contacts";
+import { blockedSql, coldSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { normaliseEmail } from "@/lib/contact-import";
 import { db, type Executor } from "@/lib/db";
@@ -413,7 +398,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
     .where(
       and(
         eq(sentMessage.id, messageRowId),
-        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql} and not ${erasureAsked})`,
+        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql} and ${coldSql} and not ${erasureAsked})`,
       ),
     )
     .returning({ id: sentMessage.id });
@@ -524,6 +509,7 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
             withBudget.length ? or(sql`${campaignContact.nextStep} > 0`, inArray(campaignContact.campaignId, withBudget)) : sql`${campaignContact.nextStep} > 0`,
             lineGate(gates),
             sql`not ${erasureAsked}`,
+            coldSql,
           ),
         )
         .orderBy(sql`${campaignContact.nextStep} = 0`, asc(campaignContact.nextSendAt))
@@ -665,9 +651,10 @@ export async function describeUnsubscribe(token: string) {
 
 /**
  * Blocks the address that received the mail, stops every running sequence of the contact and ends their newsletters. Repeating it is harmless, and
- * the answer is the same for every link we made, also when the person was erased since.
+ * the answer is the same for every link we made, also when the person was erased since. `mailId`: the newsletter message
+ * whose link it was, for its results.
  */
-export async function unsubscribe(token: string): Promise<Result> {
+export async function unsubscribe(token: string, mailId?: string | null): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
     // The contact first, like everything that changes what follows from its answers; the link is read again then, because an
     // erasure at the same moment takes the address away and leaves its hash.
@@ -683,11 +670,14 @@ export async function unsubscribe(token: string): Promise<Result> {
       .set({ status: "stopped", stopReason: "unsubscribed" })
       .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
     await decline(tx, { contactIds: [row.contactId], emails: [normaliseEmail(row.email)] });
+    const [letter] = mailId
+      ? await tx.update(outgoingMail).set({ unsubscribedAt: sql`coalesce(${outgoingMail.unsubscribedAt}, now())` }).where(and(eq(outgoingMail.id, mailId), eq(outgoingMail.contactId, row.contactId), eq(outgoingMail.kind, "newsletter"))).returning({ id: outgoingMail.id })
+      : [];
     // Also the address they have now. Their own wish takes over whatever entry was there: it must outlive a change of a
     // reply's category, and a member lifting a block of their own must see that the person asked for it.
     await tx
       .insert(suppression)
-      .values([...new Set([normaliseEmail(row.email), person.email])].sort().map((value) => ({ kind: "email" as const, value })))
+      .values([...new Set([normaliseEmail(row.email), person.email])].sort().map((value) => ({ kind: "email" as const, value, newsletter: letter !== undefined })))
       .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: null, originKind: null, originId: null, originName: null, createdAt: sql`case when num_nonnulls(${suppression.replyId}, ${suppression.createdById}, ${suppression.originKind}) = 0 then ${suppression.createdAt} else now() end` } });
     return { ok: true };
   });

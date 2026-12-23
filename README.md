@@ -14,7 +14,7 @@ One Docker image runs the web app and a background worker on PostgreSQL. The int
 
 MailOcean is a tool in the style of Instantly or Lemlist for a team doing B2B outreach from its own domains. It sends a few plain-text messages per mailbox per day, which look like mail written by a person. It spreads the sending across many mailboxes and stops a sequence as soon as the contact answers. Replies count as results: they land in a shared inbox, AI sorts them, and leads move into a simple CRM.
 
-It is not a newsletter tool. It does not do bulk HTML mailings to subscribers who signed up.
+It also sends newsletters and transactional mail of your own brands, through SMTP servers kept apart from the cold mailboxes. Cold mail and newsletters do not share people either: a consent to one is none to the other.
 
 ## Features
 
@@ -51,10 +51,11 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
   - Sending pauses automatically when the bounce rate climbs.
   - The recipient's address is verified before the first step is sent.
   - Every message has an unsubscribe link, and unsubscribes are honoured everywhere. A plain "please remove me" in an answer counts too, without AI.
-- **Email marketing** (in the making; newsletters come next)
+- **Email marketing**
   - Brands with their logo, colours, footer and SMTP senders, kept apart from cold mailboxes.
   - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
   - Subscribers with the proof of their consent: a sign-up form confirmed by mail, a file, or your site through the API.
+  - Newsletters to one or more lists, now or at a chosen time, with a pause, a stop, and results: clicks per link, unsubscribes, bounces and spam reports. Opened messages are not counted.
   - Transactional mail for your own sites through the API: templates with values, sent within seconds, with a log.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
@@ -239,6 +240,19 @@ curl https://mail.example.com/api/v1/mail \
 - It also goes to people who unsubscribed from newsletters or cold mail, so use it only for what the person caused or needs to know.
 - A web address or a bare `name.com` in a value of type text does not become a link: the first is refused, the second gets a space after its dots.
 - A revoked key stops at once, with the messages it still has in the queue. It is also revoked with the account of the member who made it: replace the keys of somebody before you deactivate them. An `Idempotency-Key` counts per key, so a request repeated with another key sends again.
+
+## Sending a newsletter
+
+1. Under **Newsletters**, create a draft from a template of the brand, choose the lists and write.
+2. **Sending** shows what is still missing. SPF, DKIM and DMARC of the sender's domain have to be correct, and the brand needs a company name and address for the footer.
+3. Check the number of people and confirm with your own password. When the number changes before you confirm, you are asked again.
+
+- Everyone gets a newsletter once at most, also on several lists and after a restart. A message handed to the server without an answer counts as sent.
+- A person who unsubscribes, or is blocked or deleted, after the start gets nothing more: each message is checked right before it leaves.
+- Addresses from a file, a member or a site that the brand never wrote to get it in portions of 300 every half an hour, so that a list full of dead addresses stops the sender early. People who confirmed their sign-up do not wait.
+- Links lead through `/c/…` on MailOcean's address, which counts a click without cookies and without keeping an IP address. Clicks that look like a mail scanner are left out.
+- Somebody known only as a subscriber is left out of cold campaigns. A member can allow one person at a time on the contact's page; the team's own import, Lead finder and a connected ADTsunami do so as well.
+- **Stop all sending** on a brand's page holds everything that brand sends, transactional mail included.
 
 ## What an unsubscribe stops
 

@@ -40,7 +40,7 @@ type Row = {
   company: string;
   title: string;
   location: string;
-  source: "apollo" | "maps" | "import" | "manual";
+  source: "apollo" | "maps" | "import" | "newsletter" | "manual";
   stage: (typeof LEAD_STATUSES)[number] | null;
   lists: string[];
   status: "valid" | "invalid" | "blocked";

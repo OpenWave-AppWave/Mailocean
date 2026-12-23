@@ -4,7 +4,7 @@ import { db, type Executor, type Tx } from "@/lib/db";
 import { type Allowed, isUniqueViolation, type Result } from "@/lib/team";
 import { cleanDoc, contentVariables, imagesOf, isLinkAllowed, type MailNode, wholeLink } from "./content";
 import type { TemplateValue } from "./ready-templates";
-import { OWN_LINKS, placesIn, type RenderBrand, renderMail, UNSUBSCRIBE } from "./render";
+import { isOwnLink, placesIn, type RenderBrand, renderMail, UNSUBSCRIBE } from "./render";
 
 /** What we know of a contact and a newsletter may use. */
 export const CONTACT_VARIABLES = ["firstName", "lastName", "company", "title", "email"] as const;
@@ -85,7 +85,7 @@ export async function saveTemplate(memberId: string, target: { id: string } | { 
   const key = kind === "transactional" ? input.key : null;
   if (kind === "transactional" && !key) return { ok: false, error: "key_required" };
   if (new Set(values.map((v) => v.name)).size < values.length) return { ok: false, error: "value_repeated" };
-  const reserved = values.find((v) => OWN_LINKS.includes(v.name));
+  const reserved = values.find((v) => isOwnLink(v.name));
   if (reserved) return { ok: false, error: "value_reserved", name: reserved.name };
   const wrong = values.find((v) => v.type === "link" && v.example && (!isLinkAllowed(v.example) || wholeLink(v.example)));
   if (wrong) return { ok: false, error: "value_example_invalid", name: wrong.name };

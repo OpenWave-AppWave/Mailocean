@@ -10,6 +10,7 @@ import { enrolmentBasis } from "@/lib/connect/enroll";
 import { handoverStates } from "@/lib/connect/handover";
 import { shownOrigin } from "@/lib/origin";
 import { requireMember } from "@/lib/session";
+import { NewsletterOnly } from "./newsletter-only";
 import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
@@ -91,6 +92,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               : []),
           ]}
         />
+        {contact.newsletterOnly && <NewsletterOnly contactId={contact.id} />}
       </div>
       <ContactForm
         contactId={contact.id}

@@ -6,7 +6,7 @@ import { parseContactFilter } from "@/lib/contact-filter";
 import { importRow, isValidEmail, toStorable, MAX_CHUNK_ROWS, MAX_CUSTOM_FIELDS, normaliseEmail, normaliseKey, parseSuppressionLine } from "@/lib/contact-import";
 import {
   addSuppressions,
-  addToList,
+  addToList, allowColdMail,
   createContact,
   createList,
   deleteContacts,
@@ -136,6 +136,15 @@ export async function bulkContactsAction(input: {
     op === "delete" ? await withoutQueryValues(deleteContacts(user.id, ids, block === true)) : op === "add_to_list" ? await withoutQueryValues(addToList(listId as string, ids)) : await withoutQueryValues(removeFromList(listId as string, ids));
   refresh();
   return { ok: true, count } as const;
+}
+
+/** One person at a time: a consent to a newsletter is none to cold mail, so somebody has to decide it for them. */
+export async function allowColdMailAction(contactId: string) {
+  await requireMember();
+  const parsed = id.safeParse(contactId);
+  const done = parsed.success && (await withoutQueryValues(allowColdMail(parsed.data)));
+  refresh();
+  return done ? ({ ok: true } as const) : ({ ok: false, error: "not_found" } as const);
 }
 
 export async function deleteContactAction(contactId: string, block: boolean) {

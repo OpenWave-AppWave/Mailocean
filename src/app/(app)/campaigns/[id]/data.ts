@@ -22,6 +22,7 @@ export const loadReadiness = cache(async (id: string) => {
     personalization: "sequence#personalization",
     personalizationFailed: "sequence#personalization",
     audience: "audience#lists",
+    newsletterOnly: "audience#lists",
     mailboxes: "audience#mailboxes",
     brokenMailboxes: "audience#mailboxes",
     product: "settings#settings-product",

@@ -11,7 +11,8 @@
     "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz.",
     "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz.",
     "mailLog": "Maile transakcyjne z ostatnich 90 dni: kiedy, jaki szablon i czy doszły do serwera odbiorcy.",
-    "subscribers": "Osoby, które zgodziły się na newslettery, z dowodem zgody i formularzem zapisu."
+    "subscribers": "Osoby, które zgodziły się na newslettery, z dowodem zgody i formularzem zapisu.",
+    "newsletters": "Wiadomości do subskrybentów: pisanie, wysyłka i wyniki."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -93,7 +94,8 @@
     "decisions": "Do potwierdzenia",
     "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}",
     "mailLog": "Dziennik wysyłki",
-    "subscribers": "Subskrybenci"
+    "subscribers": "Subskrybenci",
+    "newsletters": "Newslettery"
   },
   "palette": {
     "open": "Szukaj…",
@@ -275,7 +277,11 @@
         "brand_sender_removed": "Usunięto nadawcę marki",
         "brand_domains_changed": "Dodano domeny dla linków marki",
         "brand_returns_changed": "Zmieniono skrzynkę na zwroty marki",
-        "mailing_list_removed": "Usunięto listę newslettera"
+        "mailing_list_removed": "Usunięto listę newslettera",
+        "newsletter_started": "Uruchomiono newsletter",
+        "newsletter_stopped": "Zatrzymano newsletter",
+        "brand_stopped": "Zatrzymano wysyłkę marki",
+        "brand_resumed": "Wznowiono wysyłkę marki"
       },
       "system": "System"
     },
@@ -791,7 +797,8 @@
         "apollo": "Apollo",
         "maps": "Mapy Google",
         "import": "Import CSV",
-        "manual": "Dodany ręcznie"
+        "manual": "Dodany ręcznie",
+        "newsletter": "Zapis na newsletter"
       },
       "engagement": "Dotychczasowy kontakt",
       "anyEngagement": "Dowolny",
@@ -1030,7 +1037,15 @@
       "basis": "Podstawa wysyłki"
     },
     "basis": "{by} w {app}, {date}, kampania „{campaign}”",
-    "signedUp": "zapis przez formularz"
+    "signedUp": "zapis przez formularz",
+    "newsletterOnly": {
+      "note": "Znamy tę osobę tylko z zapisu na newsletter, więc kampanie sprzedażowe ją pomijają.",
+      "allow": "Dopuść do kampanii",
+      "title": "Dopuścić tę osobę do kampanii?",
+      "body": "Zgoda na newsletter nie obejmuje maili sprzedażowych. Dopuść ją tylko wtedy, gdy masz do tego inną podstawę, na przykład rozmowę o ofercie.",
+      "confirm": "Dopuść",
+      "allowed": "Kampanie mogą teraz pisać do tej osoby."
+    }
   },
   "campaigns": {
     "title": "Kampanie",
@@ -1152,7 +1167,8 @@
         "brokenMailboxes": "Wstrzymane lub niedziałające skrzynki: {count}",
         "missingValues": "Brak wartości {name} bez wartości domyślnej: {count, plural, one {# kontakt} few {# kontakty} many {# kontaktów} other {# kontakty}}",
         "personalization": "{count, plural, =0 {Każdy odbiorca ma zlecone zdanie AI} one {# odbiorca nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} few {# odbiorców nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} many {# odbiorców nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji} other {# odbiorcy nie ma jeszcze zdania AI: użyj „Generuj” w Personalizacji}}",
-        "personalizationFailed": "{count, plural, one {# zdanie AI się nie udało} few {# zdania AI się nie udały} many {# zdań AI się nie udało} other {# zdania AI się nie udało}}, a szablon nie ma wartości zastępczej: te kontakty czekają, aż wpiszesz zdanie"
+        "personalizationFailed": "{count, plural, one {# zdanie AI się nie udało} few {# zdania AI się nie udały} many {# zdań AI się nie udało} other {# zdania AI się nie udało}}, a szablon nie ma wartości zastępczej: te kontakty czekają, aż wpiszesz zdanie",
+        "newsletterOnly": "Tylko newsletter, bez maili sprzedażowych: {count, plural, one {# osoba pominięta} few {# osoby pominięte} other {# osób pominiętych}}"
       }
     },
     "sequence": {
@@ -1270,7 +1286,8 @@
       "clearShown": "Odznacz widoczne",
       "selected": "{count, plural, =0 {Nie wybrano skrzynek} one {Wybrano # skrzynkę} few {Wybrano # skrzynki} many {Wybrano # skrzynek} other {Wybrano # skrzynki}}, do {perDay} maili dziennie",
       "wholeDomain": "Cała domena {domain}",
-      "noMatch": "Żadna skrzynka nie pasuje."
+      "noMatch": "Żadna skrzynka nie pasuje.",
+      "leftOut": "{count, plural, one {Pominięto # osobę, która zapisała się tylko na newsletter} few {Pominięto # osoby, które zapisały się tylko na newsletter} other {Pominięto # osób, które zapisały się tylko na newsletter}}: ta zgoda nie obejmuje maili sprzedażowych. Możesz dopuścić każdą z nich osobno na jej karcie."
     },
     "schedule": {
       "title": "Harmonogram",
@@ -2756,7 +2773,12 @@
       "deleteBody": "Znikną jej wygląd, stopka, szablony, obaj nadawcy razem z hasłami, klucze do wysyłki oraz listy subskrybentów z zapisanymi zgodami. Nie da się tego cofnąć.",
       "deleteConfirm": "Usuń markę",
       "deleted": "Usunięto markę {name}.",
-      "domainsProof": "Kto ma klucz tej marki, będzie mógł kierować ludzi pod nowe adresy, więc potwierdź to swoim hasłem."
+      "domainsProof": "Kto ma klucz tej marki, będzie mógł kierować ludzi pod nowe adresy, więc potwierdź to swoim hasłem.",
+      "stopAll": "Zatrzymaj całą wysyłkę",
+      "resumeAll": "Wznów wysyłkę",
+      "stoppedAll": "Zatrzymano wszystko, co wysyła ta marka.",
+      "resumedAll": "Marka znów wysyła.",
+      "stoppedNote": "Cała wysyłka tej marki stoi. Newslettery czekają. Wiadomości transakcyjne czekają najwyżej dobę, potem przepadają."
     },
     "senders": {
       "title": "Nadawcy",
@@ -3005,7 +3027,20 @@
       "consent_day_invalid": "Podaj dzień zgody, nie późniejszy niż dziś.",
       "consent_text_needed": "Wpisz, na co i gdzie te osoby się zgodziły.",
       "consent_not_stated": "Potwierdź, że masz te zgody.",
-      "people_invalid": "Sprawdź adresy i spróbuj ponownie."
+      "people_invalid": "Sprawdź adresy i spróbuj ponownie.",
+      "newsletter_not_draft": "Ten newsletter już wystartował. Odśwież stronę.",
+      "newsletter_not_ready": "Czegoś jeszcze brakuje. Odśwież stronę i sprawdź listę.",
+      "newsletter_not_active": "Ten newsletter już nie wychodzi. Odśwież stronę.",
+      "audience_changed": "Liczba odbiorców właśnie się zmieniła. Sprawdź nową i potwierdź jeszcze raz.",
+      "newsletter_time_invalid": "Podaj godzinę w przyszłości, najwyżej 60 dni naprzód.",
+      "newsletter_name_invalid": "Podaj nazwę newslettera, najwyżej 80 znaków.",
+      "newsletter_subject_invalid": "Podaj temat.",
+      "newsletter_preheader_invalid": "Skróć tekst podglądu.",
+      "newsletter_doc_invalid": "Wiadomość jest za długa. Skróć ją.",
+      "newsletter_listIds_invalid": "Wybierz listy jeszcze raz.",
+      "newsletter_on_its_way": "Ta marka ma newsletter w drodze albo zaplanowany. Najpierw go zatrzymaj.",
+      "too_many_newsletters": "Ta marka ma 200 szkiców. Najpierw usuń któryś.",
+      "newsletter_changed": "Ten newsletter właśnie się zmienił. Odśwież stronę, sprawdź go i potwierdź jeszcze raz."
     },
     "log": {
       "title": "Dziennik wysyłki",
@@ -3026,7 +3061,8 @@
         "queued": "Czeka",
         "sending": "Wychodzi",
         "sent": "Wysłana",
-        "failed": "Nie wyszła"
+        "failed": "Nie wyszła",
+        "skipped": "Pominięta"
       },
       "reasons": {
         "address_refused": "Serwer odrzucił ten adres.",
@@ -3160,6 +3196,103 @@
         "code": "Kod na Twoją stronę",
         "codeHelp": "Po zmianie treści zgody wklej go jeszcze raz."
       }
+    },
+    "newsletters": {
+      "title": "Newslettery",
+      "name": "Nazwa",
+      "nameExample": "Nowości na styczeń",
+      "nameHelp": "Widzi ją tylko zespół.",
+      "brand": "Marka",
+      "status": "Stan",
+      "when": "Start",
+      "sent": "Wysłane",
+      "sentOf": "{sent, number} z {people, number}",
+      "of": "Newsletter marki {brand}",
+      "new": "Nowy newsletter",
+      "newHelp": "Zacznij od szablonu. Zmiany w newsletterze nie zmienią szablonu.",
+      "template": "Szablon",
+      "create": "Utwórz szkic",
+      "noTemplate": "Nie masz jeszcze szablonu newslettera",
+      "noTemplateHelp": "Wybierz gotowy szablon dla swojej marki, a potem napisz na nim newsletter.",
+      "toTemplates": "Przejdź do szablonów",
+      "lists": "Listy odbiorców",
+      "noLists": "Ta marka nie ma jeszcze listy. Dodaj ją w Subskrybentach.",
+      "listPeople": "{count, plural, one {# osoba} few {# osoby} other {# osób}}",
+      "delete": "Usuń szkic",
+      "deleteTitle": "Usunąć szkic {name}?",
+      "deleteBody": "Nie da się tego cofnąć.",
+      "deleted": "Usunięto szkic.",
+      "statuses": {
+        "draft": "Szkic",
+        "scheduled": "Zaplanowany",
+        "active": "Wychodzi",
+        "paused": "Wstrzymany",
+        "stopped": "Zatrzymany",
+        "sent": "Wysłany"
+      },
+      "start": {
+        "title": "Wysyłka",
+        "notReady": "Zanim wyślesz:",
+        "missing": {
+          "lists": "Wybierz listę odbiorców i zapisz szkic.",
+          "people": "Na wybranych listach nie ma nikogo, kto dostaje newslettery.",
+          "sender": "Dodaj nadawcę newsletterów.",
+          "senderStopped": "Nadawca newsletterów stoi. Sprawdź jego serwer lub powód wstrzymania.",
+          "dns": "Domena nadawcy nie ma jeszcze poprawnych wpisów SPF, DKIM i DMARC.",
+          "footer": "Uzupełnij nazwę i adres firmy w stopce.",
+          "brandStopped": "Cała wysyłka tej marki jest zatrzymana. Wznów ją."
+        },
+        "toBrand": "Przejdź do marki",
+        "summary": "Newsletter dostanie <b>{count, plural, one {# osoba} few {# osoby} other {# osób}}</b> od <b>{sender}</b>. Każda najwyżej raz, także gdy jest na kilku listach.",
+        "takesMinutes": "Potrwa to co najmniej {minutes, plural, one {# minutę} few {# minuty} other {# minut}}.",
+        "takesDays": "Nadawca wysyła do {limit, number} wiadomości dziennie, więc potrwa to {days, plural, other {# dni}}.",
+        "portions": "Adresy z importu, do których ta marka jeszcze nie pisała, dostaną go porcjami po 300 co pół godziny.",
+        "noReturns": "Ten nadawca nie ma skrzynki zwrotów, więc części odbić nie zobaczysz.",
+        "when": "Kiedy",
+        "now": "Teraz",
+        "later": "O wybranej godzinie",
+        "at": "Dzień i godzina",
+        "atHelp": "Czas polski. Dostaną go osoby, które są na listach teraz i do tego czasu się nie wypiszą.",
+        "send": "{count, plural, one {Wyślij do # osoby} other {Wyślij do # osób}}",
+        "schedule": "{count, plural, one {Zaplanuj dla # osoby} other {Zaplanuj dla # osób}}",
+        "saveFirst": "Najpierw zapisz zmiany.",
+        "started": "Newsletter wychodzi.",
+        "scheduled": "Newsletter zaplanowany."
+      },
+      "results": "Wyniki",
+      "startsAt": "start {at}",
+      "startedAt": "od {at}",
+      "fromTo": "{from} do {to}",
+      "pause": "Wstrzymaj",
+      "resume": "Wznów",
+      "stop": "Zatrzymaj",
+      "stopTitle": "Zatrzymać na dobre?",
+      "stopBody": "{count, plural, =0 {Nikt już nie czeka.} one {# osoba nie dostanie tego newslettera.} few {# osoby nie dostaną tego newslettera.} other {# osób nie dostanie tego newslettera.}} Tego nie da się wznowić.",
+      "cancel": "Odwołaj wysyłkę",
+      "cancelTitle": "Odwołać zaplanowaną wysyłkę?",
+      "cancelBody": "Newsletter wróci do szkiców i nikt go nie dostanie, dopóki nie uruchomisz go ponownie.",
+      "copy": "Użyj ponownie",
+      "copyOf": "{name} (kopia)",
+      "csv": "Pobierz CSV",
+      "done": {
+        "pause": "Wstrzymano.",
+        "resume": "Wznowiono.",
+        "stop": "Zatrzymano.",
+        "cancel": "Odwołano. Newsletter jest znów szkicem."
+      },
+      "totals": {
+        "people": "Odbiorcy",
+        "sent": "Wysłane",
+        "waiting": "Czekają",
+        "clicked": "Kliknęli",
+        "unsubscribed": "Wypisali się",
+        "bounced": "Odbite",
+        "complained": "Zgłosili spam",
+        "skipped": "Pominięci",
+        "failed": "Nie wyszły"
+      },
+      "clicksHelp": "Każda osoba liczy się raz. Nie liczymy otwarć wiadomości ani kliknięć, które wyglądają na skaner poczty. Pominięci wypisali się, zostali zablokowani lub usunięci przed wysyłką albo wysyłka została zatrzymana.",
+      "link": "Link"
     }
   },
   "signup": {
