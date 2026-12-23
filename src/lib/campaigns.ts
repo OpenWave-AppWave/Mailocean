@@ -20,10 +20,10 @@ import {
 import { addressQuery } from "@/lib/contact-import";
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
-import { db, type Executor } from "@/lib/db";
+import { db, type Executor, type Tx } from "@/lib/db";
 import { imageAlts, mediaExists } from "@/lib/media";
 import { AI_FIELDS, aiLineUsage, CONTACT_FIELDS, checkTemplate, renderTemplate, SENDER_FIELDS, type TemplateIssue, toSubjectLine } from "@/lib/template";
-import { isUniqueViolation, type Result } from "@/lib/team";
+import { type Allowed, isUniqueViolation, type Result } from "@/lib/team";
 
 export type ProductInput = { name: string; description: string; url: string | null; benefits: string | null; leadMagnet: string | null; proof: string | null };
 export type ScheduleInput = {
@@ -119,25 +119,45 @@ export async function saveSchedule(id: string, input: ScheduleInput): Promise<Re
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
-export async function saveAudience(id: string, listIds: string[], mailboxIds: string[]): Promise<Result> {
+/** What a campaign that sends, or has sent and may go on, writes next goes out through every mailbox it lists. */
+const sendsSql = sql<boolean>`("campaign"."status" = 'active' or exists (select 1 from ${sentMessage} s where s.campaign_id = "campaign"."id" and s.status <> 'failed'))`;
+
+/** Another mailbox of such a campaign takes `allowed`: the member's own password. Held until the end, so that no launch comes in between. */
+async function mayAddMailbox(tx: Tx, id: string, allowed?: Allowed): Promise<Result> {
+  const [row] = await tx.select({ sends: sendsSql }).from(campaign).where(eq(campaign.id, id)).for("update");
+  if (!row?.sends) return { ok: true };
+  if (!allowed) return { ok: false, error: "own_password_required" };
+  return (await allowed(tx)) ? { ok: true } : { ok: false, error: "unauthorized" };
+}
+
+export async function saveAudience(id: string, listIds: string[], mailboxIds: string[], allowed?: Allowed): Promise<Result> {
   const [found] = await db.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, id));
   if (!found) return { ok: false, error: "not_found" };
   const lists = listIds.length ? await db.select({ id: contactList.id }).from(contactList).where(inArray(contactList.id, listIds)) : [];
   if (lists.length !== new Set(listIds).size) return { ok: false, error: "invalid_list" };
   const boxes = mailboxIds.length ? await db.select({ id: mailbox.id }).from(mailbox).where(inArray(mailbox.id, mailboxIds)) : [];
   if (boxes.length !== new Set(mailboxIds).size) return { ok: false, error: "invalid_mailbox" };
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<Result> => {
+    const had = new Set((await tx.select({ id: campaignMailbox.mailboxId }).from(campaignMailbox).where(eq(campaignMailbox.campaignId, id))).map((m) => m.id));
+    const may = boxes.some((m) => !had.has(m.id)) ? await mayAddMailbox(tx, id, allowed) : ({ ok: true } as const);
+    if (!may.ok) return may;
     await tx.delete(campaignList).where(eq(campaignList.campaignId, id));
     await tx.delete(campaignMailbox).where(eq(campaignMailbox.campaignId, id));
     if (lists.length) await tx.insert(campaignList).values(lists.map((l) => ({ campaignId: id, listId: l.id })));
     if (boxes.length) await tx.insert(campaignMailbox).values(boxes.map((m) => ({ campaignId: id, mailboxId: m.id })));
     await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, id));
+    return { ok: true };
   });
-  return { ok: true };
 }
 
 /** Conversations a mailbox began and has not finished: taken out of the campaign, it leaves them to another one. */
 const begunSql = (mailboxId: SQL) => sql<number>`(select count(*)::int from ${campaignContact} cc where cc.campaign_id = "campaign"."id" and cc.mailbox_id = ${mailboxId} and cc.status = 'active' and cc.next_step > 0)`;
+
+/** Whether adding a mailbox takes the own password (`mayAddMailbox`), for the form. */
+export async function campaignSends(id: string) {
+  const [row] = await db.select({ sends: sendsSql }).from(campaign).where(eq(campaign.id, id));
+  return row?.sends ?? false;
+}
 
 export async function begunByMailbox(campaignId: string) {
   const rows = await db
@@ -155,6 +175,7 @@ export async function mailboxCampaigns(mailboxId: string) {
       id: campaign.id,
       name: campaign.name,
       status: campaign.status,
+      sends: sendsSql,
       assigned: sql<boolean>`exists (select 1 from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id" and cm.mailbox_id = ${mailboxId})`,
       // What another mailbox of the campaign would take over; none when this is the only one.
       begun: sql<number>`case when exists (select 1 from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id" and cm.mailbox_id <> ${mailboxId}) then ${begunSql(sql`${mailboxId}`)} else 0 end`,
@@ -164,18 +185,20 @@ export async function mailboxCampaigns(mailboxId: string) {
 }
 
 /** Adds a mailbox to a campaign's sending mailboxes or takes it out; same effect as the campaign's checkbox. */
-export async function setCampaignMailbox(campaignId: string, mailboxId: string, assigned: boolean): Promise<Result> {
+export async function setCampaignMailbox(campaignId: string, mailboxId: string, assigned: boolean, allowed?: Allowed): Promise<Result> {
   const [[found], [box]] = await Promise.all([
     db.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, campaignId)),
     db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.id, mailboxId)),
   ]);
   if (!found || !box) return { ok: false, error: "not_found" };
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<Result> => {
+    const may = assigned ? await mayAddMailbox(tx, campaignId, allowed) : ({ ok: true } as const);
+    if (!may.ok) return may;
     if (assigned) await tx.insert(campaignMailbox).values({ campaignId, mailboxId }).onConflictDoNothing();
     else await tx.delete(campaignMailbox).where(and(eq(campaignMailbox.campaignId, campaignId), eq(campaignMailbox.mailboxId, mailboxId)));
     await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, campaignId));
+    return { ok: true };
   });
-  return { ok: true };
 }
 
 /**

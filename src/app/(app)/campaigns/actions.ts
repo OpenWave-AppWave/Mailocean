@@ -29,6 +29,7 @@ import {
 } from "@/lib/campaigns";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { apifyConfigured } from "@/lib/apify";
 import { estimate, listLines, requestLines, saveSettings, setLine } from "@/lib/personalization";
@@ -138,12 +139,14 @@ export async function saveValueMessageAction(campaignId: string, input: z.input<
   return result;
 }
 
-export async function saveAudienceAction(campaignId: string, input: { listIds: string[]; mailboxIds: string[] }) {
+/** `ownPassword`: the member's, needed to add a mailbox to a campaign that sends. */
+export async function saveAudienceAction(campaignId: string, input: { listIds: string[]; mailboxIds: string[] }, ownPassword = "") {
   await requireMember();
   const parsed = z.object({ listIds: z.array(id).max(100), mailboxIds: z.array(id).max(1000) }).safeParse(input);
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_list" } as const;
-  const result = await saveAudience(campaignId, parsed.data.listIds, parsed.data.mailboxIds);
+  const { listIds, mailboxIds } = parsed.data;
+  const result = ownPassword ? await withOwnPassword(ownPassword, (_by, allowed) => saveAudience(campaignId, listIds, mailboxIds, allowed)) : await saveAudience(campaignId, listIds, mailboxIds);
   refresh();
   return result;
 }

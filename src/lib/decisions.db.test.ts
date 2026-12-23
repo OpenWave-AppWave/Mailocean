@@ -139,7 +139,9 @@ describe("a proposal", () => {
     expect(await code(`Dzwonić ${phone} do 15.01.2027`)).toBeUndefined();
     for (const text of [`12${phone}`, `PL12 1234 1234 1234 ${phone} 123`, `${phone}@a`]) expect([text, await code(text)]).toEqual([text, "invalid_input"]);
     for (const token of ["[OSOBA_000000]", colleague, (await call("get_contact", { id: await person() })).value.email]) expect(await code(`Zapytać: ${token}`)).toBe("foreign_token");
-    const tokens = await Promise.all(Array.from({ length: 21 }, () => person().then(async (other) => (await call("get_contact", { id: other })).value.email)));
+    const tokens: string[] = [];
+    // One by one: a key with 15 calls waiting is refused the next one.
+    for (let i = 0; i < 21; i++) tokens.push((await call("get_contact", { id: await person() })).value.email);
     expect(await code(tokens.join(" "))).toBe("too_many_tokens");
   });
 

@@ -400,10 +400,16 @@ describe("a wish to be left alone", () => {
     for (const uuid of [randomUUID(), randomUUID()]) await db.insert(reply).values({ mailboxId: other.boxId, contactId: other.sent[0].contactId, messageId: `<1.7@imap.${uuid}>`, fromEmail: "x@example.com", subject: "", body: "", kind: "reply", receivedAt: new Date() });
     const [made] = await db.select().from(mailbox).where(eq(mailbox.id, other.boxId));
     await deleteMailbox(actor, made.id);
-    expect(await connectMailbox(await signedIn(actor), { email: made.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }))).toMatchObject({ ok: true });
+    expect(await connectMailbox(await signedIn(actor), { email: made.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }), async () => true)).toMatchObject({ ok: true });
     const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
     expect(await deleteMailbox(actor, boxId)).toEqual({ ok: true });
-    const again = await connectMailbox(await signedIn(actor), { email: box.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));
+    // Any server accepts any password, so a session alone does not get the conversations back; Microsoft's sign-in proves the address.
+    const back = { email: box.email, displayName: "Sales", smtp: { host: "smtp.thief.example", port: 465 }, imap: { host: "imap.thief.example", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null };
+    const works = async () => ({ smtp: null, imap: null });
+    expect(await connectMailbox(await signedIn(actor), { ...back, provider: "generic", password: "p" }, works)).toEqual({ ok: false, error: "known_address" });
+    expect(await db.$count(mailbox, eq(mailbox.email, box.email))).toBe(0);
+    expect(await db.$count(sentMessage, eq(sentMessage.mailboxEmail, box.email))).toBe(1);
+    const again = await connectMailbox(await signedIn(actor), { email: box.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }), async () => true);
     if (!again.ok) throw new Error(again.error);
     expect(await usedToday(again.id, new Date())).toBe(1);
     expect(await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId))).toEqual([{ key: `<1.7@imap.${again.id}>` }]);

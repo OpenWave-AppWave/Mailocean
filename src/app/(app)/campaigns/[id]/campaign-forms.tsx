@@ -7,6 +7,7 @@ import { type FormEvent, useState, useTransition } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { NativeSelect } from "@/components/native-select";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { Textarea } from "@/components/textarea";
 import {
   AlertDialog,
@@ -107,10 +108,17 @@ type Options = {
   mailboxes: { id: string; email: string; displayName: string; paused: boolean; status: string; dailyLimit: number }[];
 };
 
-/** `begun`: by mailbox, the conversations it has started and not finished. */
-export function AudienceForm({ campaignId, options, begun, initial, size }: { campaignId: string; options: Options; begun: Record<string, number>; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
+/** `begun`: by mailbox, the conversations it has started and not finished. `sends`: adding a mailbox takes the own password. */
+export function AudienceForm({ campaignId, options, begun, sends, initial, size }: { campaignId: string; options: Options; begun: Record<string, number>; sends: boolean; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
   const t = useTranslations("campaigns.audience");
-  const { value: values, setValue: setValues, error, submit } = useSavedForm({ id: "audience", label: t("title"), initial, save: (value) => saveAudienceAction(campaignId, value), project: sortedIds });
+  const [own, setOwn] = useState("");
+  const save = async (value: typeof initial) => {
+    const result = await saveAudienceAction(campaignId, value, asks ? own : "");
+    setOwn("");
+    return result;
+  };
+  const { value: values, setValue: setValues, error, submit } = useSavedForm({ id: "audience", label: t("title"), initial, save, project: sortedIds });
+  const asks = sends && values.mailboxIds.some((id) => !initial.mailboxIds.includes(id));
   const toggle = (key: "listIds" | "mailboxIds", id: string, on: boolean) =>
     setValues({ ...values, [key]: on ? [...values[key], id] : values[key].filter((x) => x !== id) });
   const left = Object.entries(begun).reduce((sum, [id, n]) => sum + (values.mailboxIds.includes(id) ? 0 : n), 0);
@@ -134,6 +142,12 @@ export function AudienceForm({ campaignId, options, begun, initial, size }: { ca
       <p role="status" className="text-sm empty:hidden">
         {left > 0 && values.mailboxIds.length > 0 && t("takenOver", { count: left })}
       </p>
+      {asks && (
+        <div className="grid max-w-md gap-1.5">
+          <OwnPasswordField id="audience-own-password" value={own} onChange={setOwn} />
+          <p className="text-xs text-muted-foreground">{t("ownPasswordWhy")}</p>
+        </div>
+      )}
       <SectionError code={error} />
     </form>
   );

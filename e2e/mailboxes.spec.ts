@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { createMember, expect, signIn, test } from "./fixtures";
+import { sql } from "./mail";
 
 // GreenMail (compose.dev.yaml): login "jan", implicit TLS on 3465 (SMTP) and 3993 (IMAP), self-signed.
 const GREENMAIL = { username: "jan", password: "greenmail-pass-123", smtpHost: "greenmail", smtpPort: "3465", imapHost: "greenmail", imapPort: "3993" };
@@ -79,10 +80,11 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
 
   await page.getByLabel("SMTP server").fill("smtp.attacker.example");
   // Another server asks who it is first; an ordinary change does not (above).
-  await page.getByLabel("Your MailOcean password").fill("not-the-right-one");
+  const settings = page.getByRole("region", { name: "Settings" });
+  await settings.getByLabel("Your MailOcean password").fill("not-the-right-one");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toContainText("The current password is wrong.");
-  await page.getByLabel("Your MailOcean password").fill(member.password);
+  await settings.getByLabel("Your MailOcean password").fill(member.password);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toContainText("required when adding a mailbox and when its SMTP or IMAP server changes");
   await page.reload();
@@ -107,6 +109,18 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove mailbox" }).click();
   await expect(page).toHaveURL(/\/mailboxes$/);
   await expect(page.getByRole("link", { name: email })).toHaveCount(0);
+
+  // With mail of its own left here, the address comes back only with the member's own password.
+  sql(`insert into gone_message (message_id, email_hash, mailbox_email, sent_at) values ('<${email}>', '', '${email}', now())`);
+  await startAdding(page, email);
+  await fillSettings(page);
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(formAlert(page)).toContainText("This address was here before");
+  await page.getByLabel("Password", { exact: true }).fill(GREENMAIL.password);
+  await page.getByLabel("Your MailOcean password").fill(member.password);
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page).toHaveURL(/\/mailboxes$/);
+  await expect(page.getByRole("link", { name: email })).toBeVisible();
 });
 
 test("many mailboxes are added from pasted CSV rows, each tested, with per-row results and a retry", async ({ page }) => {

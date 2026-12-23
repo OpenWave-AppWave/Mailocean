@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { chooseAudience, createCampaign, createMember, expect, openCampaignPage, saveChanges, signIn, test } from "./fixtures";
-import { addGreenMailMailbox } from "./mail";
+import { addGreenMailMailbox, sql } from "./mail";
 
 const run = () => randomBytes(4).toString("hex");
 
@@ -111,7 +111,8 @@ test("a campaign is built for a product with three steps, a list, two mailboxes 
 
 test("sending mailboxes are picked by domain and search, and assigned from the mailbox page", async ({ page }) => {
   test.setTimeout(90_000);
-  await signIn(page, createMember("picker"));
+  const member = createMember("picker");
+  await signIn(page, member);
   const r = run();
   const domain = `pick-${r}.example.test`;
   const name = `Skrzynki ${r}`;
@@ -143,6 +144,31 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   await page.goBack();
   await campaigns.getByRole("button", { name: `Remove from ${name}` }).click();
   await expect(campaigns.getByText("Not in any campaign yet.")).toBeVisible();
+
+  // Once it sends, another mailbox takes the member's own password, here and in the campaign.
+  sql(`update campaign set status = 'active' where name = '${name}'`);
+  await page.reload();
+  await campaigns.getByLabel("Add to campaign").selectOption({ label: `${name} (Active)` });
+  await campaigns.getByLabel("Your MailOcean password").fill("not-the-right-one");
+  await campaigns.getByRole("button", { name: "Add" }).click();
+  await expect(campaigns.getByRole("alert")).toContainText("The current password is wrong.");
+  await campaigns.getByLabel("Your MailOcean password").fill(member.password);
+  await campaigns.getByRole("button", { name: "Add" }).click();
+  await campaigns.getByRole("link", { name }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/);
+  await openCampaignPage(page, "audience");
+  const whole = audience.getByLabel(`Whole domain ${domain}`);
+  await expect(whole).toBeChecked();
+  // Taking them out needs nothing, putting them back does.
+  await whole.uncheck();
+  await expect(audience.getByLabel("Your MailOcean password")).toHaveCount(0);
+  await saveChanges(page);
+  await page.reload();
+  await whole.check();
+  await audience.getByLabel("Your MailOcean password").fill(member.password);
+  await saveChanges(page);
+  await page.reload();
+  await expect(whole).toBeChecked();
 });
 
 test("a sequence is saved as a template and reused, the campaign is duplicated, and the template deleted", async ({ page }) => {

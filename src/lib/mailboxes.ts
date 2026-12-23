@@ -52,11 +52,19 @@ async function domainFor(actorId: string, email: string) {
 /** What stays when a mailbox is removed. */
 const OWNED = [campaignContact, sentMessage, goneMessage, memberMessage, reply] as const;
 
-/** Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. */
+/** The address had a mailbox here before: whoever connects it gets its conversations. */
+class KnownAddress extends Error {}
+
+/**
+ * Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. One that was here before
+ * needs `allowed`, the member's own password (K48): any server accepts any password, so the login proves nothing. At
+ * Microsoft it does: the servers are fixed and the address is the account's.
+ */
 export async function connectMailbox(
   by: SignedIn,
   input: ({ email: string; provider: Exclude<Provider, "microsoft">; password: string } | { email: string; provider: "microsoft"; refreshToken: string; accessToken: string }) & MailboxSettings,
   tester: Tester = testConnection,
+  allowed?: Allowed,
 ): Promise<Result<{ id: string; domainId: string }>> {
   const email = normalizeEmail(input.email);
   const [existing] = await db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.email, email));
@@ -70,7 +78,7 @@ export async function connectMailbox(
   const id = randomUUID();
   try {
     const stored = await db.transaction(async (tx) => {
-      if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
+      if (!(await (allowed?.(tx) ?? stillSignedIn(tx, by.id, by.sessionId)))) return false;
       await tx.insert(mailbox).values({
         id,
         email,
@@ -92,7 +100,9 @@ export async function connectMailbox(
         createdById: by.id,
       });
       // Removed before and connected again: what it sent, and the answers it had, are its own.
-      for (const table of OWNED) await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)));
+      let returned = 0;
+      for (const table of OWNED) returned += (await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)))).rowCount ?? 0;
+      if (returned && !oauth && !allowed) throw new KnownAddress();
       // An answer without a Message-ID is known by the mailbox and its number there. A made-up one that would clash is no reason to refuse the mailbox.
       const renamed = sql`regexp_replace(${reply.messageId}, '@imap\\.[0-9a-f-]{36}>$', ${`@imap.${id}>`})`;
       await tx
@@ -105,6 +115,7 @@ export async function connectMailbox(
     });
     if (!stored) return { ok: false, error: "unauthorized" };
   } catch (cause) {
+    if (cause instanceof KnownAddress) return { ok: false, error: "known_address" };
     if (isUniqueViolation(cause)) return { ok: false, error: "already_connected" };
     throw cause;
   }
@@ -142,7 +153,7 @@ function discoverOnce(email: string) {
 export async function addMailbox(
   by: SignedIn,
   input: NewMailbox,
-  deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
+  deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown>; allowed?: Allowed } = {},
 ): Promise<{ ok: true; id: string; domainId: string } | { ok: false; error: string; servers?: FoundServers }> {
   const discovery = await (deps.discover ?? discoverOnce)(input.email);
   // Microsoft 365 signs in with OAuth only: the member connects it with "Connect with Microsoft".
@@ -155,7 +166,7 @@ export async function addMailbox(
   if (discovery.provider === "microsoft") return { ok: false, error: "microsoft_signin" };
   // Any server can be named in the DNS of a domain: the password goes there once the member has seen the names.
   if (discovery.source === "srv" && !(input.smtp && input.imap)) return { ok: false, error: "confirm_servers", servers: { smtp, imap } };
-  const result = await connectMailbox(by, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
+  const result = await connectMailbox(by, { ...input, smtp, imap, provider: discovery.provider }, deps.tester, deps.allowed);
   if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
   return result;
 }
