@@ -148,7 +148,7 @@ export const sendingDomain = pgTable("sending_domain", {
 });
 
 /** What the sending guard saw when it paused a mailbox or campaign (feature 025). */
-export type AutoPause = { at: string; reason: "rate" | "streak"; sent: number; bounced: number; /** The mail about it waits for the system mail server to be confirmed. */ unsent?: true };
+export type AutoPause = { at: string; reason: "rate" | "streak" | "silent"; sent: number; bounced: number; /** The mail about it waits for the system mail server to be confirmed. */ unsent?: true };
 
 export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic", "microsoft"] as const;
 export const MAILBOX_STATUSES = ["ok", "auth_failed", "connection_failed"] as const;

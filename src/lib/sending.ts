@@ -32,7 +32,7 @@ import type { MailServer } from "@/lib/mail-discovery";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 import { aiLineUsage, pickIndex, renderTemplate } from "@/lib/template";
-import { guardAfterBounce, rampedLimit } from "@/lib/send-guard";
+import { guardAfterBounce, guardAfterSilence, rampedLimit } from "@/lib/send-guard";
 import { startOfDay } from "@/lib/time";
 import { contactTimeZone, nextWindowOpen } from "@/lib/time-zones";
 import { verifyBeforeSend } from "@/lib/verification";
@@ -433,6 +433,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
       .where(eq(campaignContact.id, enrolment.id));
     // A server that never answers must not use up the whole audience: the mailbox waits like after any lost connection.
     await db.update(mailbox).set({ nextSendAt: outcome.ok ? nextFree : new Date(done.getTime() + RETRY_MS) }).where(eq(mailbox.id, box.id));
+    if (!outcome.ok) await guardAfterSilence(box.id);
     return "sent" as const;
   }
 

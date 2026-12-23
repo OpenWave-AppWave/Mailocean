@@ -2377,24 +2377,31 @@
         "subject": "Mailbox {name} was paused: too many bounces",
         "body": "MailOcean stopped sending from {name} to protect its reputation."
       },
+      "silentMailbox": {
+        "subject": "Mailbox {name} was paused: its server does not confirm sending",
+        "body": "MailOcean stopped sending from {name}: nobody knows whether the last messages went out."
+      },
       "campaign": {
         "subject": "Campaign {name} was paused: too many bounces",
         "body": "MailOcean stopped the campaign {name}: its list seems to contain many addresses that do not exist."
       },
       "rate": "{bounced} of its last {sent} messages bounced (the limit is 5%).",
       "streak": "Its last {bounced, plural, one {# message} other {# messages}} in a row bounced.",
+      "silent": "The server took a message and did not answer, {sent} times in a row.",
+      "silentNext": "Check in Sent or with the mailbox provider whether the messages went out, then resume it in MailOcean. MailOcean will not send these messages again.",
       "next": "Check the addresses (verification in Integrations helps), then resume it in MailOcean.",
       "open": "Open in MailOcean",
       "footer": "You get this because you added it to MailOcean."
     },
     "banner": {
       "title": "Paused automatically",
-      "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
+      "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} silent {its server does not confirm sending} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
       "campaign": "campaign: {bounced} of its last {sent} messages bounced. Clean the list, then resume it."
     },
     "mailbox": {
       "rate": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Resuming starts the count afresh.",
-      "streak": "Paused automatically: {bounced} messages in a row bounced. Resuming starts the count afresh."
+      "streak": "Paused automatically: {bounced} messages in a row bounced. Resuming starts the count afresh.",
+      "silent": "Paused automatically: the server does not confirm sending. Check in Sent or with the mailbox provider whether the messages went out, then resume."
     },
     "ramp": {
       "ramping": "Today {used} of {limit} sent: day {day} of the ramp, which adds 5 a day up to {max}.",

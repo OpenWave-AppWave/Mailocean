@@ -2377,24 +2377,31 @@
         "subject": "Skrzynka {name} wstrzymana: za dużo odbić",
         "body": "MailOcean przestał wysyłać z {name}, żeby chronić jej reputację."
       },
+      "silentMailbox": {
+        "subject": "Skrzynka {name} wstrzymana: serwer nie potwierdza wysyłki",
+        "body": "MailOcean przestał wysyłać z {name}: nie wiadomo, czy ostatnie wiadomości wyszły."
+      },
       "campaign": {
         "subject": "Kampania {name} wstrzymana: za dużo odbić",
         "body": "MailOcean zatrzymał kampanię {name}: na jej liście jest chyba dużo nieistniejących adresów."
       },
       "rate": "Odbiło się {bounced} z ostatnich {sent} wiadomości (limit to 5%).",
       "streak": "Odbiło się {bounced, plural, one {# ostatnia wiadomość} few {# ostatnie wiadomości} other {# ostatnich wiadomości}} z rzędu.",
+      "silent": "Serwer {sent} razy z rzędu przyjął wiadomość i nie odpowiedział.",
+      "silentNext": "Sprawdź w Wysłanych albo u dostawcy skrzynki, czy maile wyszły, potem wznów wysyłkę w MailOcean. Tych wiadomości MailOcean nie wyśle drugi raz.",
       "next": "Sprawdź adresy (pomoże weryfikacja w Integracjach), potem wznów wysyłkę w MailOcean.",
       "open": "Otwórz w MailOcean",
       "footer": "Dostajesz tę wiadomość, bo to Ty dodałeś to w MailOcean."
     },
     "banner": {
       "title": "Wstrzymane automatycznie",
-      "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
+      "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} silent {serwer nie potwierdza wysyłki} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
       "campaign": "kampania: odbiło się {bounced} z ostatnich {sent} wiadomości. Wyczyść listę i wznów."
     },
     "mailbox": {
       "rate": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wznowienie zaczyna liczenie od nowa.",
-      "streak": "Wstrzymana automatycznie: {bounced} wiadomości z rzędu się odbiły. Wznowienie zaczyna liczenie od nowa."
+      "streak": "Wstrzymana automatycznie: {bounced} wiadomości z rzędu się odbiły. Wznowienie zaczyna liczenie od nowa.",
+      "silent": "Wstrzymana automatycznie: serwer nie potwierdza wysyłki. Sprawdź w Wysłanych albo u dostawcy skrzynki, czy maile wyszły, i wznów."
     },
     "ramp": {
       "ramping": "Dziś wysłano {used} z {limit}: dzień {day} rozkręcania, limit rośnie o 5 dziennie do {max}.",
