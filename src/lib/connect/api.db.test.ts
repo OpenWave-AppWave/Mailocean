@@ -4,12 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { apiKey, campaignContact, contact, contactListMember, leadEvent, oceanInbox, reply, session, suppression, user } from "@/db/schema";
 import { createCampaign } from "@/lib/campaigns";
 import { api } from "@/lib/connect/api";
-import { createKey, listKeys, revokeKey, workingKeys } from "@/lib/connect/keys";
+import { createKey, keyStillWorks, listKeys, revokeKey, workingKeys } from "@/lib/connect/keys";
 import { addSuppressions, addToList, createContact, createList } from "@/lib/contacts";
 import { addNote, addTask, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { encodeCursor } from "@/lib/ocean/rest";
 import { createMember, deactivateMember, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
+import { unsubscribeToken } from "@/lib/unsubscribe-token";
 
 const tag = randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -72,6 +73,13 @@ describe("keys", () => {
     expect(await revokeKey(member, row?.id ?? "")).toEqual({ ok: true });
     expect(await revokeKey(member, row?.id ?? "")).toEqual({ ok: false, error: "not_found" });
     expect((await call(revoked, "/members")).status).toBe(401);
+
+    // The one whose turn comes after its key was revoked changes nothing.
+    const late = await make(["read", "write"]);
+    const { id } = (await listKeys()).find((k) => k.last4 === late.slice(-4))!;
+    expect(await db.transaction((tx) => keyStillWorks(tx, id))).toBe(true);
+    await revokeKey(member, id);
+    expect(await db.transaction((tx) => keyStillWorks(tx, id))).toBe(false);
 
     const expired = await make(["read"]);
     await db.update(apiKey).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(apiKey.last4, expired.slice(-4)));
@@ -166,6 +174,17 @@ describe("reading", () => {
     expect(JSON.stringify(listed.body)).not.toMatch(/Tajn|Sekretna|secret/);
     expect(await call(keys.pii, `/replies/${row.id}`)).toMatchObject({ status: 403, body: { error: { code: "missing_scope" } } });
     expect((await call(keys.text, `/replies/${row.id}`)).body).toMatchObject({ text: "Tajna treść", subject: "Tajny temat" });
+    // A quoted footer would let a reader block the person, also rewritten by a mail system.
+    const link = unsubscribeToken(randomUUID());
+    await db.update(reply).set({ body: `Kto to? https://mail.example/u/${link} HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F${link}&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna` }).where(eq(reply.id, row.id));
+    expect((await call(keys.text, `/replies/${row.id}`)).body.text).toBe("Kto to? https://mail.example/u/[…] HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F[…]&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna");
+    // As long as a stored text gets, of what the pattern almost takes.
+    for (const unit of ["a", "a.", `${"a".repeat(20)}.`, "%2F", "%252Fa-"]) {
+      await db.update(reply).set({ body: unit.repeat(20_000 / unit.length) }).where(eq(reply.id, row.id));
+      const start = performance.now();
+      expect((await call(keys.text, `/replies/${row.id}`)).status).toBe(200);
+      expect(performance.now() - start, unit).toBeLessThan(300);
+    }
   });
 
   it("describes campaigns, their progress and results, and itself without a key", async () => {
@@ -261,7 +280,8 @@ describe("writing", () => {
 
   it("changes a lead only from the version that was read, all of it or nothing", async () => {
     const id = await person();
-    const patch = (body: unknown) => call(keys.write, `/leads/${id}`, { method: "PATCH", body });
+    // In capitals it is the same lead, also for the check who decides about it.
+    const patch = (body: unknown) => call(keys.write, `/leads/${id.toUpperCase()}`, { method: "PATCH", body });
     const { version } = (await call(keys.write, `/contacts/${id}`)).body;
     expect(await patch({ version, valueMinor: 10_000, currency: "PLN" })).toMatchObject({ status: 422, body: { error: { code: "not_a_lead" } } });
     // The owner is refused, so the stage before it is undone too.
@@ -269,7 +289,7 @@ describe("writing", () => {
     expect((await call(keys.write, `/contacts/${id}`)).body).toMatchObject({ stage: null, version });
 
     const changed = await patch({ version, stage: "meeting", valueMinor: 120_000, currency: "PLN", ownerId: member });
-    expect(changed.status).toBe(200);
+    expect(changed).toMatchObject({ status: 200, body: { id } });
     expect((await call(keys.write, `/leads/${id}`)).body).toMatchObject({ stage: "meeting", valueMinor: 120_000, owner: { id: member }, version: changed.body.version });
     const { timeline } = (await call(keys.write, `/leads/${id}`)).body;
     expect(timeline.map((e: { kind: string; origin: unknown }) => [e.kind, e.origin]).sort()).toEqual(["owner", "stage", "value"].map((kind) => [kind, { kind: "api_key" }]));

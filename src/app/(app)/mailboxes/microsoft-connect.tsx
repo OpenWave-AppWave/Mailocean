@@ -123,17 +123,18 @@ export function MicrosoftReconnect({ mailboxId, email, result }: { mailboxId: st
 export function signInInPopup(row: { email: string; displayName?: string; dailyLimit: number; minIntervalMinutes: number }): Promise<string> {
   const popup = window.open("about:blank", `mo-microsoft-${row.email}`, "popup,width=520,height=680");
   if (!popup) return Promise.resolve("popup_blocked");
+  // The provider's page must not be able to send this tab, with its rows, anywhere.
+  popup.opener = null;
+  const channel = new BroadcastChannel("mo-microsoft");
   return new Promise((resolve) => {
     const done = (status: string) => {
-      window.removeEventListener("message", onMessage);
+      channel.close();
       clearInterval(watch);
       resolve(status);
     };
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: string; email?: string; status?: string } | null;
-      if (event.origin === window.location.origin && data?.type === "mo-microsoft" && data.email === row.email) done(String(data.status));
+    channel.onmessage = (event: MessageEvent<{ email?: string; status?: string } | null>) => {
+      if (event.data?.email === row.email) done(String(event.data.status));
     };
-    window.addEventListener("message", onMessage);
     // A window closed without finishing counts as a cancelled sign-in.
     const watch = setInterval(() => {
       if (popup.closed) done("microsoft_denied");

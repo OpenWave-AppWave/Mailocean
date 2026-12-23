@@ -4,10 +4,12 @@ import { contact, LEAD_STATUSES } from "@/db/schema";
 import { isValidEmail, MAX_CUSTOM_FIELDS, MAX_VALUE_LENGTH, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { addOrFillContact, addSuppressions } from "@/lib/contacts";
 import { addNote, addTask, MAX_LEAD_VALUE, MAX_NOTE, MAX_TASK_TITLE, setLeadDetails, setLeadStage, todayIn } from "@/lib/crm";
+import type { Tx } from "@/lib/db";
 import { checkDomains } from "@/lib/email-check";
 import type { Origin } from "@/lib/origin";
 import { defineRoute, type Principal } from "@/lib/ocean/rest";
-import { atomically, type Failure, once } from "./inbox";
+import { atomically, type Failure, once, type Outcome } from "./inbox";
+import { keyStillWorks } from "./keys";
 import { lookups } from "./turns";
 
 // Changes through `/api/v1`: contacts, leads, notes, new tasks and single blocked addresses, through the functions the panel
@@ -16,7 +18,7 @@ import { lookups } from "./turns";
 
 // Postgres refuses NUL in an id and would answer with an error.
 const memberId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
-const byId = z.object({ id: z.uuid() });
+const byId = z.object({ id: z.uuid().toLowerCase() });
 const origin = (key: Principal): Origin => ({ kind: "api_key", id: key.id, name: key.name });
 const text = (max: number) => z.string().max(max).transform((s) => toStorable(s).trim());
 // Contact fields go into the subject and text of mails: one line, no control characters.
@@ -44,6 +46,12 @@ function refused(error: string): Failure {
   return { ok: false, status: 422, code: error, message: REFUSED[error] ?? "Refused" };
 }
 
+/** Asked again in the transaction: the turn of a request may come when its key is revoked already. */
+const stillKey =
+  <T>(key: Principal, work: (tx: Tx) => Promise<Outcome<T>>) =>
+  async (tx: Tx): Promise<Outcome<T>> =>
+    (await keyStillWorks(tx, key.id)) ? work(tx) : { ok: false, status: 409, code: "key_revoked", message: "This API key was revoked" };
+
 export const writeRoutes = [
   defineRoute({
     method: "POST",
@@ -68,11 +76,13 @@ export const writeRoutes = [
       const { customFields, ...fields } = body;
       const domain = fields.email.slice(fields.email.lastIndexOf("@") + 1);
       // Before the transaction: it must not wait for DNS.
+      // Asked here again: many requests may have come in while their bodies were still on the way.
+      if (lookups.full(principal.id)) return { ok: false, status: 409, code: "busy", message: "Too many addresses are being checked: try again in a few seconds" };
       const mailable = (await lookups.run(principal.id, () => checkDomains([domain]))).get(domain) !== false;
-      return once(principal.id, idempotencyKey as string, "contact.add", body, async (tx) => {
+      return once(principal.id, idempotencyKey as string, "contact.add", body, stillKey(principal, async (tx) => {
         const saved = await addOrFillContact(origin(principal), { ...fields, custom: customFields }, mailable, tx);
         return saved.ok ? { ok: true, status: saved.created ? 201 : 200, value: { id: saved.id, created: saved.created } } : refused(saved.error);
-      });
+      }));
     },
   }),
   defineRoute({
@@ -94,7 +104,7 @@ export const writeRoutes = [
       // The pipeline keeps whole zlotys.
       const value = typeof valueMinor === "number" ? valueMinor / 100 : valueMinor;
       if ((valueMinor === undefined) !== (currency === undefined) || (valueMinor === null) !== (currency === null) || (typeof value === "number" && (!Number.isInteger(value) || value > MAX_LEAD_VALUE))) return refused("value_invalid");
-      return atomically(principal.id, async (tx) => {
+      return atomically(principal.id, stillKey(principal, async (tx) => {
         const read = () => tx.select({ stage: contact.leadStatus, updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, params.id)).for("update");
         const [current] = await read();
         if (!current) return NOT_FOUND;
@@ -111,7 +121,7 @@ export const writeRoutes = [
         }
         const [after] = await read();
         return { ok: true, value: { id: params.id, version: after.updatedAt.toISOString() } };
-      });
+      }));
     },
   }),
   defineRoute({
@@ -123,10 +133,10 @@ export const writeRoutes = [
     body: z.strictObject({ text: text(MAX_NOTE).pipe(z.string().min(1)) }),
     response: z.object({ contactId: z.string() }),
     run: ({ principal, params, body, idempotencyKey }) =>
-      once(principal.id, idempotencyKey as string, "contact.note", [params.id, body], async (tx) => {
+      once(principal.id, idempotencyKey as string, "contact.note", [params.id, body], stillKey(principal, async (tx) => {
         const added = await addNote(params.id, origin(principal), body.text, tx);
         return added.ok ? { ok: true, status: 201, value: { contactId: params.id } } : refused(added.error);
-      }),
+      })),
   }),
   defineRoute({
     method: "POST",
@@ -137,13 +147,13 @@ export const writeRoutes = [
     body: z.strictObject({ title: text(MAX_TASK_TITLE).pipe(z.string().min(1)), dueOn: z.iso.date(), assigneeId: memberId }),
     response: z.object({ id: z.string() }),
     run: ({ principal, params, body, idempotencyKey }) =>
-      once(principal.id, idempotencyKey as string, "contact.task", [params.id, body], async (tx) => {
+      once(principal.id, idempotencyKey as string, "contact.task", [params.id, body], stillKey(principal, async (tx) => {
         if (body.dueOn < todayIn()) return refused("invalid_task");
         const [person] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.id, params.id));
         if (!person) return NOT_FOUND;
         const added = await addTask(params.id, origin(principal), body, tx);
         return added.ok ? { ok: true, status: 201, value: { id: added.id } } : refused(added.error === "not_found" ? "member_not_active" : added.error);
-      }),
+      })),
   }),
   defineRoute({
     method: "POST",
@@ -153,9 +163,9 @@ export const writeRoutes = [
     body: z.strictObject({ email: address }),
     response: z.object({ blocked: z.boolean() }),
     run: ({ principal, body, idempotencyKey }) =>
-      once(principal.id, idempotencyKey as string, "blocklist.add", body, async (tx) => {
+      once(principal.id, idempotencyKey as string, "blocklist.add", body, stillKey(principal, async (tx) => {
         await addSuppressions(origin(principal), [{ kind: "email", value: body.email }], tx);
         return { ok: true, status: 201, value: { blocked: true } };
-      }),
+      })),
   }),
 ];

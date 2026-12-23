@@ -8,7 +8,7 @@ import { buildEvent, CONTRACT_VERSION, errorBody, errorReply, type EventData, ty
 import { classify, type Outcome } from "@/lib/ocean/delivery";
 import { type Delivery, newSecret, readBody, verify } from "@/lib/ocean/signature";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { actorIsActive, isUniqueViolation, type Result, stillSignedIn } from "@/lib/team";
+import { actorIsActive, type Allowed, isUniqueViolation, type Result, stillSignedIn } from "@/lib/team";
 import { retryErasures } from "./erased";
 import { client, OWN_URL, type PeerApp } from "./peer";
 
@@ -62,14 +62,14 @@ export async function listConnections(): Promise<ConnectionRow[]> {
 }
 
 /** A code for the app at `address` and no other; an earlier unused one for that app stops working. */
-export async function createCode(memberId: string, sessionId: string, app: PeerApp, address: string): Promise<Result<{ code: string; address: string; peer: string; expiresAt: Date }>> {
+export async function createCode(memberId: string, sessionId: string, app: PeerApp, address: string, allowed: Allowed = (tx) => stillSignedIn(tx, memberId, sessionId)): Promise<Result<{ code: string; address: string; peer: string; expiresAt: Date }>> {
   const baseUrl = parseBaseUrl(address, client.testHosts);
   if (!baseUrl || baseUrl === OWN_URL) return { ok: false, error: "invalid_address" };
   const { code, hash } = createPairingCode();
   const expiresAt = new Date(Date.now() + CODE_MS);
   return db.transaction(async (tx) => {
     await lockApp(tx, app);
-    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
+    if (!(await allowed(tx))) return { ok: false, error: "session_ended" };
     if (await activeWith(app, tx)) return { ok: false, error: "already_connected" };
     await tx.delete(connectionCode).where(eq(connectionCode.app, app));
     await tx.insert(connectionCode).values({ hash, app, baseUrl, createdById: memberId, expiresAt });
@@ -82,14 +82,14 @@ export async function createCode(memberId: string, sessionId: string, app: PeerA
 const PAIR_REFUSALS = ["code_invalid", "wrong_app", "version_mismatch", "invalid_address", "verify_failed", "already_connected", "busy", "wrong_address"] as const;
 
 /** Connects with the app at `address` that made `code`. */
-export async function connect(memberId: string, sessionId: string, app: PeerApp, address: string, code: string): Promise<Result> {
+export async function connect(memberId: string, sessionId: string, app: PeerApp, address: string, code: string, allowed: Allowed = (tx) => stillSignedIn(tx, memberId, sessionId)): Promise<Result> {
   const baseUrl = parseBaseUrl(address, client.testHosts);
   if (!baseUrl || baseUrl === OWN_URL) return { ok: false, error: "invalid_address" };
   const [id, secret] = [randomUUID(), newSecret()];
   // Saved before the call: the other app calls back with this id, signed with this secret, while we wait.
   const waiting = await db.transaction(async (tx): Promise<Result> => {
     await lockApp(tx, app);
-    if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
+    if (!(await allowed(tx))) return { ok: false, error: "session_ended" };
     if (await activeWith(app, tx)) return { ok: false, error: "already_connected" };
     if (await pairingWith(tx, app)) return { ok: false, error: "busy" };
     // The time from here, not the database's: it is compared with ours.
@@ -122,7 +122,7 @@ export async function connect(memberId: string, sessionId: string, app: PeerApp,
     const opened = await db.transaction(async (tx): Promise<Result> => {
       await lockApp(tx, app);
       // The session may have been ended by a password reset while the other app was answering.
-      if (!(await stillSignedIn(tx, memberId, sessionId))) return { ok: false, error: "session_ended" };
+      if (!(await allowed(tx))) return { ok: false, error: "session_ended" };
       const now = new Date();
       const [row] = await tx
         .update(appConnection)
@@ -216,8 +216,9 @@ export async function disconnect(memberId: string, id: string): Promise<Result<{
 }
 
 /** What a member chose on a connection's card; the rest stays as it is. */
-export async function saveSettings(memberId: string, id: string, settings: ConnectionSettings): Promise<Result> {
+export async function saveSettings(memberId: string, id: string, settings: ConnectionSettings, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return { ok: false, error: "session_ended" };
     const [row] = await tx.select().from(appConnection).where(and(eq(appConnection.id, id), eq(appConnection.state, "active"), eq(appConnection.app, settings.acceptPeople === undefined ? "hydrophone" : "adtsunami"))).for("update");
     if (!row) return { ok: false, error: "not_found" };
     await tx.update(appConnection).set({ settings: { ...row.settings, ...settings } }).where(eq(appConnection.id, id));

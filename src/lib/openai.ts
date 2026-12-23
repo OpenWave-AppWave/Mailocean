@@ -41,6 +41,8 @@ export async function respond<T>(
           : JSON.stringify(request.input),
         text: { format: { type: "json_schema", name: request.label.replace(/\W/g, "_"), strict: true, schema: request.schema } },
       }),
+      // Personal data goes to this address and no other.
+      redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {

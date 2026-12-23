@@ -11,6 +11,8 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/team": ["actorIsActive", "isUniqueViolation", "stillSignedIn"],
   // The assistants members signed in: only whose token it is, never ending or making one.
   "@/lib/oauth-grants": ["authenticateGrant", "oauthPossible", "origin"],
+  // Only tells whether a text is such a link, to hide it.
+  "@/lib/unsubscribe-token": ["verifyUnsubscribeToken"],
   "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],
   "@/lib/contact-import": ["isValidEmail", "MAX_CUSTOM_FIELDS", "MAX_VALUE_LENGTH", "normaliseEmail", "toStorable"],
   "@/lib/contacts": ["addOrFillContact", "addSuppressions", "blockedSql"],

@@ -9,7 +9,7 @@ import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
 import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
 import { DAILY_CAP, type Discovery, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { isUniqueViolation, normalizeEmail, type Result, type SignedIn, stillSignedIn } from "@/lib/team";
+import { type Allowed, isUniqueViolation, normalizeEmail, type Result, type SignedIn, stillSignedIn } from "@/lib/team";
 
 export type MailboxSettings = {
   displayName: string;
@@ -191,12 +191,16 @@ export async function addMicrosoftMailbox(
   return result;
 }
 
-/** Updates settings; connection fields or a new password are re-tested before they are saved. */
+/**
+ * Updates settings; connection fields or a new password are re-tested before they are saved. Another server or login gets
+ * every campaign and answer from then on, so it needs `allowed`: the member's own password (K48).
+ */
 export async function updateMailbox(
   by: SignedIn,
   id: string,
   input: MailboxSettings & { password: string | null },
   tester: Tester = testConnection,
+  allowed?: Allowed,
 ): Promise<Result> {
   const [current] = await db.select().from(mailbox).where(eq(mailbox.id, id));
   if (!current) return { ok: false, error: "not_found" };
@@ -211,6 +215,7 @@ export async function updateMailbox(
     current.imapPort !== input.imap.port;
   // The stored password only ever goes to the servers it was saved for; a new server needs the password typed again.
   if (serverChanged && input.password === null) return { ok: false, error: "password_required" };
+  if (!allowed && (serverChanged || current.username !== input.username)) return { ok: false, error: "own_password_required" };
   const connectionChanged = serverChanged || input.password !== null || current.username !== input.username;
   const password = connectionChanged ? (input.password ?? (current.password && decryptSecret(current.password, passwordAad(id)))) : null;
   if (connectionChanged) {
@@ -220,7 +225,7 @@ export async function updateMailbox(
   }
   const otherInbox = current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.username !== input.username;
   const saved = await db.transaction(async (tx) => {
-    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
+    if (!(await (allowed?.(tx) ?? stillSignedIn(tx, by.id, by.sessionId)))) return false;
     await tx
       .update(mailbox)
       .set({

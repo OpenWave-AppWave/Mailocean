@@ -19,7 +19,7 @@ vi.hoisted(() => {
 });
 const { disconnect } = await import("./connections");
 const { deliverEvents } = await import("./deliver");
-const { handoverStates, handoverWindow, retryHandover, sendLeads } = await import("./handover");
+const { handoverStates, handoverWindow, printNow, retryHandover, sendLeads } = await import("./handover");
 
 const tag = randomBytes(4).toString("hex");
 const target = { pipelineId: "p1", stageId: "s1", ownerId: null };
@@ -47,8 +47,10 @@ const answered = async (contactId: string, extra: Partial<typeof reply.$inferIns
   (await db.insert(reply).values({ contactId, messageId: `<${randomUUID()}@x>`, fromEmail: "lucja@inna.example", fromName: "Łucja", subject: "Re: Oferta", body: "Proszę o telefon", kind: "reply", category: "interested", receivedAt: new Date(), ...extra }).returning({ id: reply.id }))[0].id;
 const state = async (id: string) => (await handoverStates([id]))?.get(id);
 const row = async (id: string) => (await db.select().from(oceanOutbox).where(eq(oceanOutbox.id, id)))[0];
+/** As the member saw it in the window; the window itself has tests of its own. */
+const confirmed = async (contactId: string, replyId: string | null = null) => ({ contactId, replyId, seen: (await printNow({ contactId, replyId })) ?? "" });
 const queue = async (contactId: string, replyId: string | null = null) => {
-  const sent = await sendLeads(member, connectionId, [{ contactId, replyId }], target);
+  const sent = await sendLeads(member, connectionId, [await confirmed(contactId, replyId)], target);
   if (!sent.ok) throw new Error(sent.error);
   return sent.ids[0];
 };
@@ -113,7 +115,7 @@ describe("the window", () => {
       gone: 1,
       // The first pipeline with a stage, and the member under their own address there.
       target: { pipelineId: "p1", stageId: "s1", ownerId: "m1" },
-      leads: [{ contactId: id, replyId: newest, content: { person: { name: "Łucja Wrońska" }, deal: { title: "Ogrody Sp. z o.o.", amountMinor: 150_000, currency: "PLN" }, email: { id: newest, body: "Proszę o telefon", verified: true, truncated: false } } }],
+      leads: [{ contactId: id, replyId: newest, seen: await printNow({ contactId: id, replyId: newest }), seenAlone: await printNow({ contactId: id, replyId: null }), content: { person: { name: "Łucja Wrońska" }, deal: { title: "Ogrody Sp. z o.o.", amountMinor: 150_000, currency: "PLN" }, email: { id: newest, body: "Proszę o telefon", verified: true, truncated: false } } }],
     });
     expect(events.map((e) => e.type)).toEqual(["options.get"]);
     expect(await db.select().from(oceanOutbox)).toEqual([]);
@@ -126,7 +128,7 @@ describe("the window", () => {
     await clear();
     expect(await handoverWindow(member, [])).toEqual({ ok: false, error: "not_connected" });
     expect(await handoverStates([randomUUID()])).toBeNull();
-    expect(await sendLeads(member, connectionId, [{ contactId: await lead(), replyId: null }], target)).toEqual({ ok: false, error: "not_connected" });
+    expect(await sendLeads(member, connectionId, [await confirmed(await lead())], target)).toEqual({ ok: false, error: "not_connected" });
   });
 });
 
@@ -137,8 +139,8 @@ describe("a confirmed lead", () => {
     const event = await queue(id, replyId);
     expect(await state(id)).toMatchObject({ state: "sending" });
     // Only ids and choices wait in the database.
-    expect((await row(event)).params).toEqual({ target, replyId });
-    expect(await sendLeads(member, connectionId, [{ contactId: id, replyId }], target)).toEqual({ ok: false, error: "already_sending" });
+    expect((await row(event)).params).toEqual({ target, replyId, seen: expect.stringMatching(/^[\w-]{43}$/) });
+    expect(await sendLeads(member, connectionId, [await confirmed(id, replyId)], target)).toEqual({ ok: false, error: "already_sending" });
     await Promise.all([deliverEvents([event]), deliverEvents(), deliverEvents()]);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ id: event, type: "record.send", actor: { name: "Hanna Handlowa" }, data: { ref: { type: "contact", id }, target, email: { id: replyId, from: "Łucja <lucja@inna.example>" }, attribution: null, answers: [] } });
@@ -187,7 +189,7 @@ describe("a confirmed lead", () => {
 
   it("does not leave when it stopped being a lead or was deleted, or the reply is somebody else's", async () => {
     const [gone, erased, other] = [await lead(), await lead(), await lead()];
-    expect(await sendLeads(member, connectionId, [{ contactId: gone, replyId: await answered(other) }], target)).toEqual({ ok: false, error: "lead_gone" });
+    expect(await sendLeads(member, connectionId, [await confirmed(gone, await answered(other))], target)).toEqual({ ok: false, error: "lead_gone" });
     await queue(gone);
     const event = await queue(erased);
     await setLeadStage(gone, null, member);
@@ -230,11 +232,24 @@ describe("a confirmed lead", () => {
     expect(await state(after)).toMatchObject({ state: "sent" });
   });
 
+  it("does not leave when its data changed after the member confirmed", async () => {
+    const id = await lead();
+    await queue(id);
+    await db.update(contact).set({ leadValue: 990_000 }).where(eq(contact.id, id));
+    await deliverEvents();
+    expect(events).toEqual([]);
+    expect(await state(id)).toMatchObject({ state: "failed", error: "changed_since" });
+    expect(await retryHandover(member, id)).toEqual({ ok: false, error: "changed_since" });
+    await queue(id);
+    await deliverEvents();
+    expect(events[0].data.deal.amountMinor).toBe(99_000_000);
+  });
+
   it("goes only to the Hydrophone the member saw", async () => {
     const [id, seen] = [await lead(), connectionId];
     await db.update(appConnection).set({ state: "closed", secretIn: null, secretOut: null }).where(eq(appConnection.id, seen));
     await connected();
-    expect(await sendLeads(member, seen, [{ contactId: id, replyId: null }], target)).toEqual({ ok: false, error: "not_connected" });
+    expect(await sendLeads(member, seen, [await confirmed(id)], target)).toEqual({ ok: false, error: "not_connected" });
   });
 
   it("does not link to another site", async () => {

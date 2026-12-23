@@ -97,6 +97,8 @@ describe("sanitizeLine", () => {
     expect(sanitizeLine("  Widziałem\nWasz post\u202e o magazynie.  ")).toBe("Widziałem Wasz post o magazynie.");
     expect(sanitizeLine("Zajrzyj na https://evil.example")).toBeNull();
     expect(sanitizeLine("Napisz na jan@acme.pl")).toBeNull();
+    for (const text of ["Zobacz ..evil.shop dziś", "Zobacz @evil.shop dziś", "Sklep пример.xn--p1ai działa", "Sklep przyklad.XN--P1AI", "Dzwoń 600/100/200", "Zobacz evil。shop dziś", "Dzwoń 600–100–200", "Dzwoń 600·100·200 i już", "Dzwoń ６００ １００ ２００", "Dzwoń +48_600_100_200"]) expect(sanitizeLine(text), text).toBeNull();
+    for (const text of ["W latach 2023–2025 urośliście o 35%", "Otworzyliście 3 sklepy w 2024/2025", "Ponad 10 000 zamówień w 24h", "Obsługujecie 15 000–20 000 zamówień", "Targi 12–14.05.2025 za Wami"]) expect(sanitizeLine(text), text).toBe(text);
     expect(sanitizeLine("Wejdź na evil.com teraz")).toBeNull();
     expect(sanitizeLine("Szczegóły: bit.ly/x1")).toBeNull();
     expect(sanitizeLine("Oferta na evil.shop czeka")).toBeNull();

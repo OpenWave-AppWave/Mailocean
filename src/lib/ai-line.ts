@@ -26,10 +26,10 @@ const answer = z.object({ line: z.string().max(2000) });
 // Anything a mail client could turn into a link or a call: URLs, bare domains (bit.ly/x, evil.shop), emails, IPs, phone numbers.
 const LINKISH = [
   /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S/i,
-  /(?<![\p{L}\p{N}@.-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,63}(?![\p{L}\p{N}-])/u,
+  /(?<![\p{L}\p{N}-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:\p{L}{2,63}|xn--[a-z\d-]{2,59})(?![\p{L}\p{N}-])/iu,
   /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/,
   /\b\d{1,3}(?:\.\d{1,3}){3}\b/,
-  /\+?\d(?:[\s().-]*\d){8,}/,
+  /\d(?:[\s().\/\\|·•_:~*+\p{Pd}]{0,4}\d){8,}/u,
 ];
 
 /** One line of plain text, or null when it is empty, too long or carries a link or an address. */
@@ -39,7 +39,9 @@ export function sanitizeLine(text: string) {
     .replace(/\s{2,}/g, " ")
     .trim();
   // "m.in." (Polish "among others") looks like a domain and is common in real sentences.
-  const probe = line.replace(/\bm\.in\.(?=\s|$)/gi, "");
+  const plain = line.normalize("NFKC").replaceAll("\u3002", ".").replace(/\bm\.in\.(?=\s|$)/gi, "");
+  // One dash between two numbers is a range ("15 000–20 000"), not a phone.
+  const probe = (plain.match(/\d\s?[–—]\s?\d/g) ?? []).length === 1 ? plain.replace(/(?<=\d\s?)[–—](?=\s?\d)/, "x") : plain;
   if (!line || line.length > 300 || LINKISH.some((pattern) => pattern.test(probe))) return null;
   return line;
 }

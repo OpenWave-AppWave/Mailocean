@@ -11,6 +11,7 @@ import { decodeTokens } from "@/lib/connect/tokens";
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { revokeGrant } from "@/lib/oauth-grants";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { clearSmtp, confirmSmtp, saveSmtp, sendSystemMail } from "@/lib/system-mail";
 import { requireMember } from "@/lib/session";
@@ -18,29 +19,29 @@ import { stillSignedIn } from "@/lib/team";
 import { getTranslations } from "next-intl/server";
 
 /** Makes an API key; the answer is the only place the key itself appears. */
-export async function createApiKeyAction(input: KeyInput) {
-  const { user, session } = await requireMember();
+export async function createApiKeyAction(input: KeyInput, ownPassword: string) {
+  const { user } = await requireMember();
   if (!allow(`api-key:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(createKey(user.id, session.id, input));
+  const result = await withOwnPassword(ownPassword, (by, allowed) => createKey(by.id, by.sessionId, input, allowed));
   revalidatePath("/integrations");
   return result;
 }
 
 /** A code the other app needs, with our address, within 15 minutes; this answer is the only place it appears. */
-export async function createConnectionCodeAction(app: string, address: string) {
-  const { user, session } = await requireMember();
+export async function createConnectionCodeAction(app: string, address: string, ownPassword: string) {
+  const { user } = await requireMember();
   if (!isPeerApp(app) || typeof address !== "string" || address.length > 300) return { ok: false, error: "invalid" } as const;
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  return withoutQueryValues(createCode(user.id, session.id, app, address));
+  return withOwnPassword(ownPassword, (by, allowed) => createCode(by.id, by.sessionId, app, address, allowed));
 }
 
 const pasted = z.object({ app: z.enum(PEER_APPS), address: z.string().max(300), code: z.string().trim().min(1).max(200) });
-export async function connectAppAction(input: z.input<typeof pasted>) {
-  const { user, session } = await requireMember();
+export async function connectAppAction(input: z.input<typeof pasted>, ownPassword: string) {
+  const { user } = await requireMember();
   if (!allow(`ocean:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = pasted.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" } as const;
-  return withoutQueryValues(connect(user.id, session.id, parsed.data.app, parsed.data.address, parsed.data.code));
+  return withOwnPassword(ownPassword, (by, allowed) => connect(by.id, by.sessionId, parsed.data.app, parsed.data.address, parsed.data.code, allowed));
 }
 
 export async function testConnectionAction(id: string) {
@@ -52,9 +53,9 @@ export async function testConnectionAction(id: string) {
 
 /** Whether ADTsunami may add people to campaigns here. */
 export async function acceptPeopleAction(id: string, accept: boolean) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   if (!z.uuid().safeParse(id).success || typeof accept !== "boolean") return { ok: false, error: "invalid" } as const;
-  const result = await withoutQueryValues(saveSettings(user.id, id, { acceptPeople: accept }));
+  const result = await withoutQueryValues(saveSettings(user.id, id, { acceptPeople: accept }, (tx) => stillSignedIn(tx, user.id, session.id)));
   revalidatePath("/integrations");
   return result;
 }
@@ -96,13 +97,13 @@ const secretInput = z.object({
 });
 
 /** Verifies a key with its provider, then saves it encrypted in place of the server setting. */
-export async function saveSecretAction(input: { name: string; value: string }) {
-  const { user, session } = await requireMember();
+export async function saveSecretAction(input: { name: string; value: string }, ownPassword: string) {
+  const { user } = await requireMember();
   // Each save calls the provider: shares the outbound-check budget.
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = secretInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_key" } as const;
-  const result = await withoutQueryValues(setSecret(parsed.data.name, parsed.data.value, { id: user.id, sessionId: session.id }));
+  const result = await withOwnPassword(ownPassword, (by, allowed) => setSecret(parsed.data.name, parsed.data.value, by, undefined, allowed));
   revalidatePath("/", "layout");
   return result;
 }
@@ -118,7 +119,7 @@ export async function clearSecretAction(name: string) {
 
 /** Switches the OpenAI model for every AI feature after a test request with the app's own options. */
 export async function saveModelAction(model: string) {
-  const { user } = await requireMember();
+  const { user, session } = await requireMember();
   // Listing models and the test request both call OpenAI.
   if (!allow(`mail-test:${user.id}`, 10, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const parsed = z.string().regex(MODEL_ID).safeParse(model);
@@ -129,7 +130,7 @@ export async function saveModelAction(model: string) {
   if (!models) return { ok: false, error: "models_unavailable" } as const;
   if (!models.includes(parsed.data)) return { ok: false, error: "model_unknown" } as const;
   if (!(await checkModel(parsed.data))) return { ok: false, error: "model_unusable" } as const;
-  await withoutQueryValues(setAiModel(parsed.data, user.id));
+  if (!(await withoutQueryValues(setAiModel(parsed.data, user.id, (tx) => stillSignedIn(tx, user.id, session.id))))) return { ok: false, error: "unauthorized" } as const;
   revalidatePath("/", "layout");
   return { ok: true } as const;
 }

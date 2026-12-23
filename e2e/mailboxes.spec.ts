@@ -61,7 +61,8 @@ test("internal hosts, disallowed ports and Microsoft mailboxes are refused", asy
 });
 
 test("a mailbox can be edited, tested, paused and removed, and its domain shows the records", async ({ page }) => {
-  await signIn(page, createMember("mailmanage"));
+  const member = createMember("mailmanage");
+  await signIn(page, member);
   const email = address();
   await startAdding(page, email);
   await fillSettings(page);
@@ -77,6 +78,11 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
   await expect(page.getByLabel(/New password/)).toHaveValue("");
 
   await page.getByLabel("SMTP server").fill("smtp.attacker.example");
+  // Another server asks who it is first; an ordinary change does not (above).
+  await page.getByLabel("Your MailOcean password").fill("not-the-right-one");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(formAlert(page)).toContainText("The current password is wrong.");
+  await page.getByLabel("Your MailOcean password").fill(member.password);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toContainText("required when adding a mailbox and when its SMTP or IMAP server changes");
   await page.reload();
@@ -139,7 +145,8 @@ test("many mailboxes are added from pasted CSV rows, each tested, with per-row r
 });
 
 test("a Microsoft 365 address connects through Microsoft sign-in, with clear errors and no password", async ({ page }) => {
-  await signIn(page, createMember("microsoft"));
+  const member = createMember("microsoft");
+  await signIn(page, member);
   const email = `e2e.${randomBytes(4).toString("hex")}@outlook.com`;
   const keys = page.getByRole("main");
   const card = (name: string) => keys.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
@@ -147,12 +154,15 @@ test("a Microsoft 365 address connects through Microsoft sign-in, with clear err
   await page.goto("/integrations");
   await expect(page.getByRole("region", { name: "Microsoft 365 setup" }).getByLabel("Redirect URI")).toHaveValue(/\/api\/microsoft\/callback$/);
   await card("Microsoft app (client) ID").getByLabel("New Microsoft app (client) ID key").fill("not-a-guid");
+  await card("Microsoft app (client) ID").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app (client) ID").getByRole("button", { name: "Save and verify" }).click();
   await expect(card("Microsoft app (client) ID").getByText("Microsoft app (client) ID refused this key.")).toBeVisible();
   await card("Microsoft app (client) ID").getByLabel("New Microsoft app (client) ID key").fill("00000000-0000-4000-8000-00000000e2e0");
+  await card("Microsoft app (client) ID").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app (client) ID").getByRole("button", { name: "Save and verify" }).click();
   await expect(card("Microsoft app (client) ID").getByText("Saved and verified.")).toBeVisible();
   await card("Microsoft app secret").getByLabel("New Microsoft app secret key").fill("e2e-not-a-real-secret-value"); // gitleaks:allow (made-up)
+  await card("Microsoft app secret").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app secret").getByRole("button", { name: "Save and verify" }).click();
   await expect(card("Microsoft app secret").getByText("Saved and verified.")).toBeVisible();
 

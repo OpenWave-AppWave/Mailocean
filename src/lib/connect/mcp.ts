@@ -121,7 +121,9 @@ export const readTools: Tool[] = [
     kind: "read",
     input: z.object({ id: uuid }),
     run: async ({ input }) => {
-      const [{ people, team, subjectsOf }, details, lists] = await Promise.all([around([input.id]), leadDetails(input.id), listsOf(input.id)]);
+      const [details, lists] = await Promise.all([leadDetails(input.id), listsOf(input.id)]);
+      // After the texts: a reply that came in between brings its sender along, and only a known one is hidden.
+      const { people, team, subjectsOf } = await around([input.id]);
       const person = people.get(input.id);
       if (!person || !details) return NOT_FOUND;
       const subjects = subjectsOf(input.id);

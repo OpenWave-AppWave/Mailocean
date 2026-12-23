@@ -394,9 +394,10 @@
       "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
       "invalid_settings": "Sprawdź pola formularza.",
       "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP.",
+      "own_password_required": "Inny serwer albo login wymaga Twojego hasła do MailOcean.",
       "servers_unknown": "Nie udało się znaleźć serwerów SMTP i IMAP tej domeny: dopisz je w pliku.",
       "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
-      "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Pozostałe wiersze spróbuj później.",
+      "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Spróbuj ponownie za godzinę.",
       "microsoft_signin": "Skrzynka Microsoft 365: połącz ją przyciskiem „Połącz z Microsoft”.",
       "microsoft_not_configured": "Aplikacja Microsoft nie jest jeszcze ustawiona: dodaj jej ID i sekret w Integracjach → Microsoft 365.",
       "not_microsoft": "Ten adres nie jest skrzynką Microsoft 365 ani Outlook.com.",
@@ -1833,10 +1834,10 @@
         "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa."
       },
       "removeTitle": "Usunąć serwer poczty systemowej?",
-      "removeBody": "Reset hasła i zaproszenia e-mailem nie będą działać, dopóki znowu nie zapiszesz serwera. Otwarte zaproszenia i linki do zmiany hasła, które powstały od jego zapisania, wygasną.",
+      "removeBody": "Reset hasła i zaproszenia e-mailem nie będą działać, dopóki znowu nie zapiszesz serwera. Wszystkie otwarte zaproszenia i linki do zmiany hasła wygasną.",
       "removeConfirm": "Usuń serwer",
       "ownPassword": "Twoje hasło do MailOcean",
-      "ownPasswordHelp": "Przez ten serwer idą wszystkie linki do zmiany hasła, dlatego sprawdzamy, że to Ty.",
+      "ownPasswordHelp": "Przez ten serwer idą wszystkie linki do zmiany hasła, dlatego sprawdzamy, że to Ty. Inny serwer albo login kończy wszystkie otwarte zaproszenia i linki.",
       "confirm": {
         "badge": "Do potwierdzenia",
         "why": "Przez {host} nic teraz nie wychodzi. Osoba, która zapisała lub potwierdziła ten serwer, straciła dostęp albo zmieniła hasło. Czy to nadal serwer Twojego zespołu? Potwierdź go swoim hasłem. Jeśli go nie znasz, zapisz poniżej inny.",
@@ -1931,12 +1932,15 @@
       },
       "mcp": {
         "title": "Asystenci AI (MCP)",
-        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie wysyła, a zmiany może najwyżej zaproponować. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q]. Podaj mu adres poniżej: otworzy tę aplikację, a Ty zalogujesz się i wyrazisz zgodę. Klucz nie jest potrzebny.",
+        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie wysyła, a zmiany może najwyżej zaproponować. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q].",
         "warning": "Ukrywanie w wolnym tekście nie jest pełne. Może się przedostać nazwisko innej osoby wpisane w notatkę, temat, odpowiedź albo nazwę kampanii lub listy, a także nick z kawałkiem nazwiska. Tokeny obejmują dane samego kontaktu, osób, które za niego odpisały, i zespołu oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta.",
         "address": "Adres serwera",
         "command": "Polecenie dla Claude Code",
         "keyPlaceholder": "TWOJ_KLUCZ",
-        "commandKey": "To samo z kluczem, bez logowania"
+        "commandKey": "To samo z kluczem, bez logowania",
+        "signIn": "Podaj mu adres poniżej: otworzy tę aplikację, a Ty zalogujesz się i wyrazisz zgodę. Klucz nie jest potrzebny.",
+        "noSignIn": "Logowanie z poziomu asystenta wymaga adresu https, a ta aplikacja go nie ma. Połącz go kluczem: utwórz powyżej klucz dla asystenta AI (MCP).",
+        "commandOnlyKey": "Polecenie dla Claude Code (wstaw swój klucz)"
       },
       "decode": {
         "title": "Odkoduj tokeny",
@@ -2595,6 +2599,7 @@
       "not_found": "Nie ma czego ponowić.",
       "too_large": "Tego leada nie da się wysłać: danych jest za dużo.",
       "rate_limited": "Za dużo prób naraz. Poczekaj minutę.",
+      "changed_since": "Dane leada zmieniły się po Twoim potwierdzeniu, więc nic nie wyszło. Sprawdź je i wyślij jeszcze raz przez okno.",
       "blocked_since": "Ta osoba trafiła na listę blokad, zanim lead wyszedł. Jeśli mimo to ma trafić do CRM, wyślij ją przez okno."
     },
     "blocked": "Ta osoba jest na liście blokad MailOcean.",

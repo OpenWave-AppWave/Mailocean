@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   // The proxy keeps a copy of every body, also of strangers: no more than the largest one we take.
   experimental: { serverActions: { bodySizeLimit: "3mb" }, proxyClientMaxBodySize: "3mb" },
   poweredByHeader: false,
+  // Library images are shown as they are: the optimizer would decode images for anybody who asks, also without a session.
+  images: { unoptimized: true },
   async headers() {
     return [
       // Pages get a nonce-based Content-Security-Policy from src/proxy.ts; this covers what the proxy skips (static files).

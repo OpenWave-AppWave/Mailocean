@@ -20,6 +20,7 @@ test("what an assistant proposes waits for a member", async ({ page, request }) 
   await section.getByLabel("Name").fill(`Assistant ${r}`);
   await section.getByRole("radio", { name: "An AI assistant (MCP)" }).check();
   await section.getByLabel("Propose changes").check();
+  await section.getByLabel("Your MailOcean password").fill(member.password);
   await section.getByRole("button", { name: "Create key" }).click();
   const field = section.getByLabel("New API key");
   await expect(field).toHaveValue(/^ocn_mailocean_/);

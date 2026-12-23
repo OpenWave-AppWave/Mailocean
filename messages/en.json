@@ -394,9 +394,10 @@
       "limit_too_high": "The daily limit is above the provider's maximum.",
       "invalid_settings": "Check the form fields.",
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
+      "own_password_required": "Another server or login needs your MailOcean password.",
       "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
-      "import_hour_limit": "An hour's limit of connection tests is used up. Try the remaining rows later.",
+      "import_hour_limit": "An hour's limit of connection tests is used up. Try again in an hour.",
       "microsoft_signin": "A Microsoft 365 mailbox: connect it with “Connect with Microsoft”.",
       "microsoft_not_configured": "The Microsoft app is not set up yet: add its ID and secret in Integrations → Microsoft 365.",
       "not_microsoft": "This address is not a Microsoft 365 or Outlook.com mailbox.",
@@ -1833,10 +1834,10 @@
         "footer": "Sent from MailOcean › Integrations › System mail."
       },
       "removeTitle": "Remove the system mail server?",
-      "removeBody": "Password reset and invites by email stop until you save a server again. Open invites and reset links made since it was saved end.",
+      "removeBody": "Password reset and invites by email stop until you save a server again. All open invites and reset links end.",
       "removeConfirm": "Remove server",
       "ownPassword": "Your MailOcean password",
-      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you.",
+      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you. Another server or login ends all open invites and links.",
       "confirm": {
         "badge": "To confirm",
         "why": "Nothing is sent through {host} now. The person who saved or confirmed it lost access or changed their password. Is it still your team's server? Confirm it with your password. If you do not know it, save another one below.",
@@ -1931,12 +1932,15 @@
       },
       "mcp": {
         "title": "AI assistants (MCP)",
-        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q]. Give it the address below: it opens this app, where you sign in and allow it. No key is needed.",
+        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
         "warning": "Hiding data in free text is not complete. The name of someone else may get through when it is written into a note, a subject, a reply or the name of a campaign or list, and so may a nickname with a part of a name. Tokens cover the data of the contact, of everyone who answered for it and of the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
         "address": "Server address",
         "command": "Command for Claude Code",
         "keyPlaceholder": "YOUR_KEY",
-        "commandKey": "The same with a key, without signing in"
+        "commandKey": "The same with a key, without signing in",
+        "signIn": "Give it the address below: it opens this app, where you sign in and allow it. No key is needed.",
+        "noSignIn": "Signing in from an assistant needs an https address, and this app has none. Connect it with a key instead: create one above for an AI assistant (MCP).",
+        "commandOnlyKey": "Command for Claude Code (put your key in)"
       },
       "decode": {
         "title": "Decode tokens",
@@ -2595,6 +2599,7 @@
       "not_found": "There is nothing to try again.",
       "too_large": "This lead cannot be sent: there is too much data.",
       "rate_limited": "Too many attempts at once. Wait a minute.",
+      "changed_since": "The lead changed after you confirmed, so nothing left. Check it and send it again from the window.",
       "blocked_since": "This person was put on the blocklist before the lead left. If it should reach the CRM all the same, send it from the window."
     },
     "blocked": "This person is on the blocklist of MailOcean.",

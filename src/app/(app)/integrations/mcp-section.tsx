@@ -14,7 +14,7 @@ import { decodeTokensAction, disconnectAssistantAction } from "./actions";
 import { ConfirmRevoke } from "./api-section";
 
 /** How to connect an AI assistant, what it sees of people, and what the tokens in its texts stand for. */
-export function McpSection({ address, assistants }: { address: string; assistants: GrantRow[] }) {
+export function McpSection({ address, assistants, signIn }: { address: string; assistants: GrantRow[]; /** False at a plain http address: keys only. */ signIn: boolean }) {
   const t = useTranslations("integrations.api");
   const errorText = useErrorText();
   const [text, setText] = useState("");
@@ -31,20 +31,24 @@ export function McpSection({ address, assistants }: { address: string; assistant
           {t("mcp.title")}
         </h3>
         <div className="grid max-w-prose gap-2 text-sm text-text-secondary">
-          <p>{t("mcp.body")}</p>
+          <p>
+            {t("mcp.body")} {t(signIn ? "mcp.signIn" : "mcp.noSignIn")}
+          </p>
           <p>{t("mcp.warning")}</p>
         </div>
         <div className="grid gap-1.5">
           <p className="text-sm font-medium">{t("mcp.address")}</p>
           <CopyField value={address} label={t("mcp.address")} />
         </div>
+        {signIn && (
+          <div className="grid gap-1.5">
+            <p className="text-sm font-medium">{t("mcp.command")}</p>
+            <CopyField value={`claude mcp add --transport http mailocean ${address}`} label={t("mcp.command")} />
+          </div>
+        )}
         <div className="grid gap-1.5">
-          <p className="text-sm font-medium">{t("mcp.command")}</p>
-          <CopyField value={`claude mcp add --transport http mailocean ${address}`} label={t("mcp.command")} />
-        </div>
-        <div className="grid gap-1.5">
-          <p className="text-sm font-medium">{t("mcp.commandKey")}</p>
-          <CopyField value={`claude mcp add --transport http mailocean ${address} --header "Authorization: Bearer ${t("mcp.keyPlaceholder")}"`} label={t("mcp.commandKey")} />
+          <p className="text-sm font-medium">{t(signIn ? "mcp.commandKey" : "mcp.commandOnlyKey")}</p>
+          <CopyField value={`claude mcp add --transport http mailocean ${address} --header "Authorization: Bearer ${t("mcp.keyPlaceholder")}"`} label={t(signIn ? "mcp.commandKey" : "mcp.commandOnlyKey")} />
         </div>
       </section>
 

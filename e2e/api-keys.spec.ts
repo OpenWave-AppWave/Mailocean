@@ -1,7 +1,8 @@
 import { createMember, expect, signIn, test } from "./fixtures";
 
 test("a member makes an API key, uses it, and revokes it", async ({ page, request }) => {
-  await signIn(page, createMember("keymaker"));
+  const member = createMember("keymaker");
+  await signIn(page, member);
   await page.goto("/integrations#api");
   const section = page.getByRole("region", { name: "API and MCP", exact: true });
   const name = `Report ${Date.now()}`;
@@ -11,6 +12,7 @@ test("a member makes an API key, uses it, and revokes it", async ({ page, reques
   await expect(section.getByLabel("Personal data")).toBeChecked();
   await section.getByLabel("Personal data").uncheck();
   await expect(section.getByLabel("Text of replies")).not.toBeChecked();
+  await section.getByLabel("Your MailOcean password").fill(member.password);
   await section.getByRole("button", { name: "Create key" }).click();
   const field = section.getByLabel("New API key");
   await expect(field).toHaveValue(/^ocn_mailocean_/);
@@ -25,6 +27,7 @@ test("a member makes an API key, uses it, and revokes it", async ({ page, reques
   await section.getByLabel("Name").fill(`Assistant ${name}`);
   await section.getByRole("radio", { name: "An AI assistant (MCP)" }).check();
   await expect(section.getByLabel("Personal data")).toHaveCount(0);
+  await section.getByLabel("Your MailOcean password").fill(member.password);
   await section.getByRole("button", { name: "Create key" }).click();
   await expect(field).not.toHaveValue(headers.Authorization.slice(7));
   const assistant = { Authorization: `Bearer ${await field.inputValue()}` };

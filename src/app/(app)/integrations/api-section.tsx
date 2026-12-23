@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -43,6 +44,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
   const [extra, setExtra] = useState<Extra[]>([]);
   const [days, setDays] = useState<string>("90");
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
+  const [own, setOwn] = useState("");
   const [error, setError] = useState<string>();
   const [pending, start] = useLongTask();
   // A reply's text is personal data: one permission brings the other, and losing that one takes it away.
@@ -107,7 +109,8 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
           start(async () => {
             setError(undefined);
             setMade(null);
-            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) });
+            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) }, own);
+            setOwn("");
             if (!result.ok) return setError(errorText(result.error));
             setMade({ name: name.trim(), key: result.key });
             setName("");
@@ -160,6 +163,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
           <Label htmlFor="api-key-days">{t("expiry")}</Label>
           <Select id="api-key-days" value={days} onValueChange={setDays} options={DAYS.map((d) => ({ value: d, label: d === "never" ? t("never") : t("days", { days: Number(d) }) }))} />
         </div>
+        <OwnPasswordField id="api-key-own-password" value={own} onChange={setOwn} />
         <div>
           <Button type="submit" pending={pending}>
             {t("create")}

@@ -8,18 +8,21 @@ test("the integrations page opens from the navigation and shows the AI model in 
 });
 
 test("an API key is checked, saved without being shown, and removed from the panel", async ({ page }) => {
-  await signIn(page, createMember("keyholder"));
+  const member = createMember("keyholder");
+  await signIn(page, member);
   await page.goto("/integrations");
   const keys = page.getByRole("main");
   // Spamhaus keys are checked by shape only, so no provider is called from the test.
   const card = keys.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Spamhaus DQS" }) });
   await expect(card.getByText("Not set")).toBeVisible();
   await card.getByLabel("New Spamhaus DQS key").fill("not-a-dqs-key!");
+  await card.getByLabel("Your MailOcean password").fill(member.password);
   await card.getByRole("button", { name: "Save and verify" }).click();
   await expect(card.getByText("Spamhaus DQS refused this key.")).toBeVisible();
 
   const key = "e2ekeyabcdefghijklmnopwxyz"; // gitleaks:allow (made-up test key)
   await card.getByLabel("New Spamhaus DQS key").fill(key);
+  await card.getByLabel("Your MailOcean password").fill(member.password);
   await card.getByRole("button", { name: "Save and verify" }).click();
   await expect(card.getByText("Saved and verified.")).toBeVisible();
   await expect(card.getByText("Saved in the panel: ••••wxyz")).toBeVisible();

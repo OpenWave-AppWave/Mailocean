@@ -23,6 +23,7 @@ import { type FoundServers,
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { toStorable } from "@/lib/contact-import";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { requestWarmup, saveWarmup, stopWarmup, WARMUP_LIMITS } from "@/lib/warmup";
@@ -48,6 +49,9 @@ export type SettingsInput = z.input<typeof settingsInput>;
 const id = z.uuid();
 // Each connection test or DNS check counts; 10 per member per minute keeps the app from being used as a scanner.
 const underLimit = (memberId: string) => allow(`mail-test:${memberId}`, 10, 60_000);
+// Logins tried with a password in an hour, by the form and the import together: about one full file, so that the app cannot
+// become a password-guessing tool.
+const underHour = (memberId: string) => allow(`mailbox-login-hour:${memberId}`, 250, 3_600_000);
 
 const toSettings = (s: z.output<typeof settingsInput>): MailboxSettings => ({
   displayName: s.displayName,
@@ -79,6 +83,7 @@ export async function createMailboxAction(input: SettingsInput & { email: string
   if (!settings.success) return { ok: false, error: "invalid_settings" } as const;
   if (!password.success) return { ok: false, error: "password_required" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
+  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   // Provider and the Microsoft refusal are decided on the server, not taken from the form.
   const result = await withoutQueryValues(addMailbox({ id: user.id, sessionId: session.id }, { ...toSettings(settings.data), email: address.data, password: password.data }));
   if (!result.ok) return result;
@@ -112,16 +117,15 @@ export async function importMailboxAction(row: z.input<typeof importRow>, option
   const r = parsed.data;
   // Both servers or neither: a password is only sent where the member can see it will go.
   if (Boolean(r.smtpHost) !== Boolean(r.imapHost)) return { ok: false, error: "servers_pair" } as const;
-  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up),
-  // capped per hour at about one full file so the app cannot become a password-guessing tool. The minute is checked
-  // first, so the retries do not use up the hour.
+  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up).
   if (!allow(`mailbox-import:${user.id}`, 60, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  if (!allow(`mailbox-import-hour:${user.id}`, 250, 3_600_000)) return { ok: false, error: "import_hour_limit" } as const;
   if (!r.password) {
     // Without a password only Microsoft 365 rows can go on: they wait for "Sign in with Microsoft".
     const discovery = await discoverMailSettings(r.email);
     return { ok: false, error: discovery.kind === "microsoft" ? "microsoft_signin" : "password_required" } as const;
   }
+  // After the minute, so that the retries do not use up the hour, and only what tries a password.
+  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   const result = await withoutQueryValues(
     addMailbox({ id: user.id, sessionId: session.id }, {
       email: r.email,
@@ -151,7 +155,8 @@ export async function testMailboxAction(mailboxId: string) {
   return result;
 }
 
-export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }) {
+/** `ownPassword`: the member's, needed when the server or the login changes. */
+export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }, ownPassword = "") {
   const { user, session } = await requireMember();
   const parsedId = id.safeParse(mailboxId);
   const settings = settingsInput.safeParse(input);
@@ -162,7 +167,11 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   if (!current) return { ok: false, error: "not_found" } as const;
   if (settings.data.dailyLimit > DAILY_CAP[current.provider]) return { ok: false, error: "limit_too_high" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
+  if (password.data && !underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
+  const values = { ...toSettings(settings.data), password: password.data || null };
+  const result = ownPassword
+    ? await withOwnPassword(ownPassword, (by, allowed) => updateMailbox(by, parsedId.data, values, undefined, allowed))
+    : await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, values));
   revalidatePath("/", "layout");
   return result;
 }

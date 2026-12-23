@@ -1,6 +1,7 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
+import { Resolver } from "node:dns/promises";
 import { GuardError, resolvePublicHost } from "./net-guard";
 
 export type PageError =
@@ -26,6 +27,21 @@ const HEADERS = {
   "Accept-Language": "pl,en;q=0.8",
 };
 
+// Not the system's lookup: its few threads are shared with everything that sends mail, and a silent name server would hold
+// one long after the page's deadline.
+const resolver = new Resolver({ timeout: 3_000, tries: 1 });
+const vetted = async (host: string) => {
+  let silent = false;
+  return resolvePublicHost(host, async () => {
+    const found = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
+    silent = found.every((r) => r.status === "rejected") && found.some((r) => r.status === "rejected" && ["ETIMEOUT", "ESERVFAIL"].includes((r.reason as { code?: string }).code ?? ""));
+    return found.flatMap((r) => (r.status === "fulfilled" ? r.value.map((address) => ({ address })) : []));
+  }).catch((error) => {
+    // No answer is not "no such host": a browser may still get there.
+    throw silent ? new Error("silent name server") : error;
+  });
+};
+
 const fail = (error: PageError): Result => ({ ok: false, error });
 
 function urlError(url: URL): PageError | null {
@@ -43,7 +59,7 @@ export async function fetchPage(url: string, deps: Deps = {}): Promise<Result> {
     resolve(fail("timeout"));
   }, deps.timeoutMs ?? 10_000);
   try {
-    return await Promise.race([follow(url, deps.vet ?? resolvePublicHost, controller.signal, deps.port), deadline]);
+    return await Promise.race([follow(url, deps.vet ?? vetted, controller.signal, deps.port), deadline]);
   } catch {
     return fail(controller.signal.aborted ? "timeout" : "network");
   } finally {

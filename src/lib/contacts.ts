@@ -663,6 +663,8 @@ export async function removeSuppression(id: string): Promise<Result> {
 
 // ---- Export
 
+const MAX_EXPORT_FIELDS = 200;
+
 /** Header + rows for CSV export; custom fields become extra columns. */
 export async function exportContacts(filter: ContactFilter, memberId: string) {
   const rows = await db
@@ -682,8 +684,15 @@ export async function exportContacts(filter: ContactFilter, memberId: string) {
     .from(contact)
     .where(filterWhere(filter, memberId))
     .orderBy(...orderBy(filter));
-  const customKeys = [...new Set(rows.flatMap((r) => Object.keys(r.customFields)))].sort();
-  const header = ["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", ...customKeys];
+  const keys = [...new Set(rows.flatMap((r) => Object.keys(r.customFields)))].sort();
+  // Every column costs a cell in every row: what is over the limit goes together into one.
+  const customKeys = keys.slice(0, MAX_EXPORT_FIELDS);
+  const over = new Set(keys.slice(MAX_EXPORT_FIELDS));
+  const others = (fields: Record<string, string>) => {
+    const left = Object.entries(fields).filter(([key]) => over.has(key));
+    return left.length ? JSON.stringify(Object.fromEntries(left)) : null;
+  };
+  const header = ["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", ...customKeys, ...(over.size ? ["other_fields"] : [])];
   const body = rows.map((r) => [
     r.email,
     r.firstName,
@@ -695,6 +704,7 @@ export async function exportContacts(filter: ContactFilter, memberId: string) {
     r.blocked ? "blocked" : r.emailStatus,
     r.lists.join(", "),
     ...customKeys.map((k) => r.customFields[k]),
+    ...(over.size ? [others(r.customFields)] : []),
   ]);
   return [header, ...body];
 }

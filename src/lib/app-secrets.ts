@@ -3,7 +3,7 @@ import { accountEvent, appSecret, appSetting, SECRET_NAMES, user } from "@/db/sc
 import { db } from "@/lib/db";
 import { readJson } from "@/lib/read-capped";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import { type Result, type SignedIn, stillSignedIn } from "@/lib/team";
+import { type Allowed, type Result, type SignedIn, stillSignedIn } from "@/lib/team";
 
 export { SECRET_NAMES };
 export type SecretName = (typeof SECRET_NAMES)[number];
@@ -119,12 +119,12 @@ const CHECKS: Record<SecretName, Check> = {
 export const verifyKey = (name: SecretName, value: string, f: typeof fetch = fetch) => CHECKS[name](value, f);
 
 /** Verifies a key with its provider and saves it encrypted. */
-export async function setSecret(name: SecretName, value: string, by: SignedIn, f: typeof fetch = fetch): Promise<Result> {
+export async function setSecret(name: SecretName, value: string, by: SignedIn, f: typeof fetch = fetch, allowed: Allowed = (tx) => stillSignedIn(tx, by.id, by.sessionId)): Promise<Result> {
   const verdict = await verifyKey(name, value, f);
   if (verdict !== "ok") return { ok: false, error: verdict === "invalid" ? "key_invalid" : "key_unverified" };
   const row = { value: encryptSecret(value, aad(name)), last4: value.slice(-4), updatedById: by.id, updatedAt: new Date() };
   const saved = await db.transaction(async (tx) => {
-    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
+    if (!(await allowed(tx))) return false;
     const [previous] = await tx.select({ last4: appSecret.last4 }).from(appSecret).where(eq(appSecret.name, name)).for("update");
     await tx
       .insert(appSecret)
@@ -181,8 +181,9 @@ export async function aiModelStatus() {
 }
 
 /** Saves the model (checked by the caller) and records the change in the team history. */
-export async function setAiModel(model: string, memberId: string | null) {
-  await db.transaction(async (tx) => {
+export async function setAiModel(model: string, memberId: string | null, allowed: Allowed = async () => true): Promise<boolean> {
+  const saved = await db.transaction(async (tx) => {
+    if (!(await allowed(tx))) return false;
     const [previous] = await tx.select({ value: appSetting.value }).from(appSetting).where(eq(appSetting.name, "openai_model")).for("update");
     const row = { value: model, updatedById: memberId, updatedAt: new Date() };
     await tx
@@ -190,9 +191,11 @@ export async function setAiModel(model: string, memberId: string | null) {
       .values({ name: "openai_model", ...row })
       .onConflictDoUpdate({ target: appSetting.name, set: row });
     await tx.insert(accountEvent).values({ type: "ai_model_changed", actorId: memberId, detail: `${model} ← ${previous?.value ?? DEFAULT_MODEL}` });
+    return true;
   });
   modelGeneration++;
   modelCache = undefined;
+  return saved;
 }
 
 // ---- One-time move of server settings into the panel (feature 017)
