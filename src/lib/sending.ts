@@ -175,7 +175,7 @@ export async function enrolAudience(campaignId: string) {
 
 type MailboxRow = typeof mailbox.$inferSelect;
 
-/** Messages a mailbox sent (or is sending) since local midnight: campaign steps and hand-written replies, also to contacts deleted since. */
+/** Messages a mailbox sent (or is sending) since local midnight: campaign steps, hand-written replies and tests, also to contacts deleted since. */
 export async function usedToday(boxId: string, at: Date) {
   const since = startOfDay(MAILBOX_DAY_ZONE, at);
   const [campaigns, byHand, gone] = await Promise.all([
@@ -186,6 +186,14 @@ export async function usedToday(boxId: string, at: Date) {
   ]);
   return campaigns + byHand + gone;
 }
+
+/**
+ * A message to no contact (a member's test, the warm-up's check of its own address) takes its place in the mailbox's day.
+ * No address is kept with it, and it does not begin the ramp of new mailboxes (`firstSends`).
+ */
+export const countOutside = (mailboxId: string, messageId: string) => db.insert(goneMessage).values({ messageId, emailHash: "", mailboxId, sentAt: new Date() });
+/** The server refused it, so it was not sent. */
+export const uncount = (messageId: string) => db.delete(goneMessage).where(eq(goneMessage.messageId, messageId));
 
 export async function dkimFor(box: { domainId: string; provider: string }): Promise<Dkim | undefined> {
   // Microsoft 365 signs with the domain's own selector1/selector2 keys; a second signature from us would not help.
@@ -619,16 +627,19 @@ export async function sendTest(
     thread: null,
     image: rendered.image,
   });
+  const [credentials, dkim] = [await credentialsOf(box.box), await dkimFor(box.box)];
+  await countOutside(box.box.id, message.messageId);
   const outcome = await sender({
     smtp: { host: box.box.smtpHost, port: box.box.smtpPort },
     imap: { host: box.box.imapHost, port: box.box.imapPort },
-    credentials: await credentialsOf(box.box),
-    dkim: await dkimFor(box.box),
+    credentials,
+    dkim,
     copyToSent: false,
     from: { name: toDisplayName(box.box.displayName), address: box.box.email },
     to: { name: "", address: input.to },
     message,
   });
+  if (!outcome.ok && outcome.kind !== "uncertain") await uncount(message.messageId);
   return outcome.ok ? { ok: true } : { ok: false, error: `send_${outcome.kind === "uncertain" ? "transient" : outcome.kind}` };
 }
 
@@ -761,6 +772,7 @@ export async function sentTodayByMailbox(now = new Date()) {
       .from(memberMessage)
       .where(and(eq(memberMessage.status, "sent"), gte(memberMessage.sentAt, since)))
       .groupBy(memberMessage.mailboxId),
+    db.select({ mailboxId: goneMessage.mailboxId, total: count() }).from(goneMessage).where(gte(goneMessage.sentAt, since)).groupBy(goneMessage.mailboxId),
   ]);
   const totals = new Map<string | null, number>();
   for (const r of rows.flat()) totals.set(r.mailboxId, (totals.get(r.mailboxId) ?? 0) + r.total);

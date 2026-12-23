@@ -8,8 +8,9 @@ import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { purgeProposals } from "@/lib/decisions";
 import { addressHash, keepAway } from "@/lib/erased-address";
-import { connectMailbox } from "@/lib/mailboxes";
-import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sentTodayByMailbox, unsubscribe } from "@/lib/sending";
+import { connectMailbox, readsReplies } from "@/lib/mailboxes";
+import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
+import { firstSends } from "@/lib/send-guard";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
 import { signedIn } from "@/test/signed-in";
@@ -348,6 +349,21 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     const [, second] = ours(sent, emails);
     expect(second.from.address).not.toBe(first.from.address);
     expect(second.message.headers["In-Reply-To"]).toBe(first.message.messageId);
+  });
+
+  it("counts a test in the mailbox's day, not in its ramp, and only when it went out", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    const [person] = await db.select().from(contact).where(eq(contact.email, emails[0]));
+    const to = `member.${tag()}@example.com`;
+    const input = { campaignId: id, contactId: person.id, mailboxId: boxes[0], stepIndex: 0, variantIndex: 0, to };
+    expect(await sendTest(input, fakeSender({ contact: [to] }).sender)).toMatchObject({ ok: false });
+    expect(await usedToday(boxes[0], new Date())).toBe(0);
+    expect(await sendTest(input, fakeSender().sender)).toEqual({ ok: true });
+    expect(await usedToday(boxes[0], new Date())).toBe(1);
+    expect((await sentTodayByMailbox()).get(boxes[0])).toBe(1);
+    expect((await firstSends(boxes[0])).size).toBe(0);
+    // Nobody answers a test, so the mailbox is not read for it.
+    expect((await db.select({ reads: readsReplies }).from(mailbox).where(eq(mailbox.id, boxes[0])))[0].reads).toBe(false);
   });
 
   it("spends the daily new-contact budget across mailboxes within one tick", async () => {

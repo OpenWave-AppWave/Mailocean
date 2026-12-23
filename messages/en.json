@@ -1069,6 +1069,7 @@
       "send_transient": "A temporary mail server problem. Try again in a few minutes.",
       "apify_not_configured": "LinkedIn and Google Maps need an Apify key: add it in Integrations → Lead finder.",
       "personalize_rate_limited": "Too many generation requests this hour. Try again later.",
+      "estimate_changed": "More people or a higher cost since then. Check the new amount and confirm again.",
       "invalid_line": "A line has 1 to 300 characters.",
       "unsupported_file": "This file type is not supported. Add a PNG, JPG, GIF or PDF.",
       "file_too_large": "The file is too large: images up to 500 KB, PDFs up to 2 MB.",
@@ -2061,6 +2062,7 @@
       "apollo_failed": "Apollo did not answer. Try again later.",
       "maps_running": "You already have 5 Maps searches running: wait until one of them finishes.",
       "maps_failed": "The Maps search could not start (Apify credit or limits?).",
+      "maps_unclear": "It is not known whether the search started: Apify did not answer. It keeps its place for 45 minutes. Before starting again, look at the runs in Apify.",
       "maps_apify_busy": "Apify has no memory left for another run while the others are going: wait for one to finish or raise the Apify plan."
     },
     "apollo": {

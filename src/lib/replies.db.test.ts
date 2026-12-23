@@ -3,9 +3,10 @@ import { and, eq, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
-import { campaignContact, contact, goneMessage, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
-import { dmarcSummary, storeReport } from "@/lib/dmarc";
+import { campaignContact, contact, dmarcReport, goneMessage, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
+import { dmarcSummary, purgeReports, storeReport } from "@/lib/dmarc";
 import { returnDate } from "@/lib/reply-parse";
+import { statsRange, statsReport } from "@/lib/stats";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, saveValueMessage } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList, deleteContacts, updateContact } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
@@ -174,6 +175,14 @@ describe("pollMailbox", () => {
     const forged = { domain: domain.name, orgName: "evil.example", reportId: tag(), begin: new Date(Date.now() - 86_400_000), end: new Date(), rows: [] };
     expect(await storeReport(forged, "other@mailbox.example", new Date())).toBe(false);
     expect(await storeReport({ ...forged, end: new Date(Date.now() + 30 * 86_400_000) }, box.email, new Date())).toBe(false);
+    // One name fills five places a day, the others stay free; half a year later they go.
+    const kept = [];
+    for (let i = 0; i < 6; i++) kept.push(await storeReport({ ...forged, reportId: `${i}-${tag()}` }, box.email, new Date()));
+    expect(kept).toEqual([true, true, true, true, true, false]);
+    expect(await storeReport({ ...forged, orgName: "real.example" }, box.email, new Date())).toBe(true);
+    await db.update(dmarcReport).set({ createdAt: new Date(Date.now() - 181 * 86_400_000) }).where(and(eq(dmarcReport.domainId, box.domainId), eq(dmarcReport.orgName, "evil.example")));
+    await purgeReports();
+    expect(await db.$count(dmarcReport, eq(dmarcReport.domainId, box.domainId))).toBe(2);
   });
 
   it("stops the whole company on request, but not for free mail domains", async () => {
@@ -239,10 +248,11 @@ describe("pollMailbox", () => {
       const bodies = await db.select({ body: reply.body }).from(reply).where(eq(reply.mailboxId, boxId));
       // A late report still stops that enrolment.
       expect(await enrolmentOf(campaignId, emails[0])).toEqual({ status: "stopped", reason: "bounced" });
-      return { paused: box.paused, bodies: bodies.map((b) => b.body) };
+      const { totals } = await statsReport({ mailboxId: boxId }, statsRange({ days: "7" }));
+      return { paused: box.paused, bodies: bodies.map((b) => b.body), shown: totals.bouncedHard, alarming: totals.alarming };
     };
-    expect(await bounceAll(false)).toMatchObject({ paused: true });
-    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: permanent (late)") });
+    expect(await bounceAll(false)).toMatchObject({ paused: true, shown: 3, alarming: 3 });
+    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: permanent (late)"), shown: 3, alarming: 0 });
   });
 
   it("files replies past five a day as handled and never classifies them", async () => {

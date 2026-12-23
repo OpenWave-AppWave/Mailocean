@@ -358,7 +358,7 @@ export async function deleteMailbox(actorId: string, id: string): Promise<Result
 }
 
 /** Answers are read in a mailbox that sent campaign mail, and one that receives DMARC reports. */
-export const readsReplies = sql<boolean>`(exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id") or exists (select 1 from gone_message g where g.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`;
+export const readsReplies = sql<boolean>`(exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id") or exists (select 1 from gone_message g where g.mailbox_id = "mailbox"."id" and g.email_hash <> '') or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`;
 /**
  * Answers are not read: three polls in a row failed (one every 5 minutes: more than a server restarting), or none has
  * got there for an hour, as when the whole job fails.

@@ -7,6 +7,7 @@ import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
+import { purgeReports } from "@/lib/dmarc";
 import { pollAllMailboxes, pollLine, purgeGone, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { sendWaitingNotices } from "@/lib/send-guard";
@@ -19,6 +20,7 @@ import { retryAllErasures } from "@/lib/connect/erased";
 import { purgeInbox } from "@/lib/connect/inbox";
 import { purgeProposals } from "@/lib/decisions";
 import { beat, beating, failure, withTimeout } from "@/worker/job";
+import { safely } from "@/worker/safely";
 
 const databaseUrl = process.env.DATABASE_URL;
 // Fail at start, not at the first send: mail needs the key material and absolute unsubscribe links.
@@ -138,6 +140,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       await withoutQueryValues(purgeInbox());
       await withoutQueryValues(purgeSkipped());
       await withoutQueryValues(purgeGone());
+      await withoutQueryValues(purgeReports());
       await withoutQueryValues(purgeProposals());
       await withoutQueryValues(retryAllErasures());
       await withoutQueryValues(purgePairing());
@@ -150,14 +153,14 @@ for (const { name, cron, expireInSeconds, run } of schedules) {
   await boss.schedule(name, cron, null, { tz: "Europe/Warsaw" });
   await boss.work(
     name,
-    beating(async (signal) => {
+    safely(beating(async (signal) => {
       const line = await run(signal).catch((error) => {
         // pg-boss keeps the failure in the database only.
         console.error(`${name}: failed (${failure(error)})`);
         throw error;
       });
       if (line) console.log(`${name}: ${line}`);
-    }),
+    })),
   );
 }
 console.log("worker ready");

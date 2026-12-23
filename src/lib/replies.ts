@@ -592,7 +592,10 @@ export async function getConversation(id: string) {
     db
       .select({ id: reply.id, subject: reply.subject, body: reply.body, at: reply.receivedAt, kind: reply.kind, fromEmail: reply.fromEmail, verified: reply.verified })
       .from(reply)
-      .where(and(eq(reply.contactId, r.contact.id), r.reply.campaignId ? eq(reply.campaignId, r.reply.campaignId) : eq(reply.id, id))),
+      .where(and(eq(reply.contactId, r.contact.id), r.reply.campaignId ? eq(reply.campaignId, r.reply.campaignId) : eq(reply.id, id)))
+      // The one that was opened, and the newest of the others.
+      .orderBy(desc(eq(reply.id, id)), desc(reply.receivedAt))
+      .limit(200),
   ]);
   const thread = [
     ...ours.map((m) => ({ ...m, from: "us" as const, fromEmail: null, verified: true, sentBy: null as string | null })),

@@ -5,7 +5,7 @@ import { toDisplayName } from "@/lib/compose-message";
 import { db } from "@/lib/db";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { inspectWarmup, mapConnectionError, type WarmupPlacement, withDeadline } from "@/lib/mail-connection";
-import { dkimFor, type Sender, type SendOutcome, smtpSender } from "@/lib/sending";
+import { countOutside, dkimFor, type Sender, type SendOutcome, smtpSender, uncount } from "@/lib/sending";
 import type { Result } from "@/lib/team";
 import { localClock, startOfDay } from "@/lib/time";
 import { warmupMessage as composeWarmup, warmupReply } from "@/lib/warmup-content";
@@ -239,17 +239,22 @@ export type OwnershipCheck = (box: MailboxRow) => Promise<boolean>;
  */
 export const probeOwnAddress: OwnershipCheck = async (box) => {
   const probe = { id: randomUUID(), messageId: `<${randomUUID()}@${domainOf(box.email)}>`, subject: "MailOcean warm-up check" };
+  const [credentials, dkim] = [await credentialsOf(box), await dkimFor(box)];
+  await countOutside(box.id, probe.messageId);
   const outcome = await smtpSender({
     smtp: { host: box.smtpHost, port: box.smtpPort },
     imap: { host: box.imapHost, port: box.imapPort },
-    credentials: await credentialsOf(box),
-    dkim: await dkimFor(box),
+    credentials,
+    dkim,
     copyToSent: false,
     from: { name: toDisplayName(box.displayName), address: box.email },
     to: { name: toDisplayName(box.displayName), address: box.email },
     message: { messageId: probe.messageId, subject: probe.subject, text: composeWarmup(box.displayName).text, headers: {}, inReplyTo: null },
   });
-  if (!outcome.ok) return false;
+  if (!outcome.ok) {
+    if (outcome.kind !== "uncertain") await uncount(probe.messageId);
+    return false;
+  }
   // One overall deadline: the member waits for this request.
   const until = Date.now() + PROBE_DEADLINE_MS;
   for (let attempt = 1; Date.now() < until; attempt++) {

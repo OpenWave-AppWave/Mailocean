@@ -7,8 +7,9 @@ import { withoutQueryValues } from "@/lib/db";
 import { draftMemberReply, MAX_REPLY_BODY, sendMemberReply } from "@/lib/member-reply";
 import { allow } from "@/lib/rate-limit";
 import { setReplyCategory, setReplyHandled } from "@/lib/replies";
+import { writeValueOpening } from "@/lib/reply-ai";
 import { requireMember } from "@/lib/session";
-import { dismissValue } from "@/lib/value-message";
+import { dismissValue, type ValueOpener } from "@/lib/value-message";
 
 const id = z.uuid();
 const refresh = () => revalidatePath("/", "layout");
@@ -17,9 +18,10 @@ export async function setCategoryAction(replyId: string, category: string) {
   const { user } = await requireMember();
   const parsed = z.enum(REPLY_CATEGORIES).safeParse(category);
   if (!id.safeParse(replyId).success || !parsed.success) return { ok: false, error: "not_found" } as const;
-  // A "no" may call the AI for the value message: flipping categories must not burn the quota.
   if (!allow(`reply-category:${user.id}`, 30, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await withoutQueryValues(setReplyCategory(replyId, parsed.data));
+  // A "no" may ask the AI for the opening of the value message: out of the hour's drafts. Without it the message has none.
+  const opener: ValueOpener = async (input) => (allow(`reply-draft:${user.id}`, 30, 60 * 60 * 1000) ? writeValueOpening(input) : { ok: false, error: "ai_failed" });
+  const result = await withoutQueryValues(setReplyCategory(replyId, parsed.data, opener));
   refresh();
   return result;
 }

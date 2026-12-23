@@ -3,6 +3,7 @@ import { campaignStep, campaignVariant } from "@/db/schema";
 import { dmarcFailures } from "@/lib/dmarc";
 import { db } from "@/lib/db";
 import { LEAD_CATEGORIES } from "@/lib/replies";
+import { HARD } from "@/lib/send-guard";
 import { startOfDay } from "@/lib/time";
 
 // The zone of mailbox day limits (sending.ts): a "day" means the same everywhere in the app.
@@ -109,16 +110,21 @@ export type Totals = {
   positive: number;
   bouncedHard: number;
   bouncedSoft: number;
+  /** What alerts go by, as the sending guard counts it: anybody can write a bounce report for a message they got. */
+  alarming: number;
   failed: number;
   unsubscribed: number;
 };
 
+const ALARMING = sql`count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') + count(distinct s.contact_id) filter (where s.status = 'sent' and ${HARD})`;
+
 async function totals(scope: Scope, from: Date, to: Date): Promise<Totals> {
-  const [out] = await rows<{ sent: number; contacted: number; rejected: number; failed: number }>(sql`
+  const [out] = await rows<{ sent: number; contacted: number; rejected: number; failed: number; alarming: number }>(sql`
     select count(*) filter (where s.status = 'sent') as sent,
       count(*) filter (where s.status = 'sent' and s.step_index = 0) as contacted,
       count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected,
-      count(*) filter (where s.status = 'failed' and (s.error is null or s.error not like 'smtp_5%')) as failed
+      count(*) filter (where s.status = 'failed' and (s.error is null or s.error not like 'smtp_5%')) as failed,
+      ${ALARMING} as alarming
     from sent_message s where s.sent_at >= ${from} and s.sent_at < ${to} ${scoped(scope, "s")}`);
   const [back] = await rows<{ replied: number; positive: number; hard: number; soft: number }>(sql`
     select count(distinct r.contact_id) filter (where r.kind = 'reply') as replied,
@@ -138,6 +144,7 @@ async function totals(scope: Scope, from: Date, to: Date): Promise<Totals> {
     positive: num(back.positive),
     bouncedHard: num(out.rejected) + num(back.hard),
     bouncedSoft: num(back.soft),
+    alarming: num(out.alarming),
     failed: num(out.failed),
     unsubscribed: num(opt.total),
   };
@@ -245,10 +252,11 @@ export async function campaignTable(scope: Scope, range: Range, withSparks = tru
 }
 
 export async function mailboxTable(scope: Scope, range: Range) {
-  const list = await rows<{ id: string; email: string; paused: boolean; status: string; sent: number; rejected: number }>(sql`
+  const list = await rows<{ id: string; email: string; paused: boolean; status: string; sent: number; rejected: number; alarming: number }>(sql`
     select m.id, m.email, m.paused, m.status,
       count(*) filter (where s.status = 'sent') as sent,
-      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected
+      count(*) filter (where s.status = 'failed' and s.error like 'smtp_5%') as rejected,
+      ${ALARMING} as alarming
     from sent_message s join mailbox m on m.id = s.mailbox_id
     where s.sent_at >= ${range.from} and s.sent_at < ${range.to} ${scoped(scope, "s")}
     group by m.id order by 5 desc, m.email limit 500`);
@@ -273,6 +281,7 @@ export async function mailboxTable(scope: Scope, range: Range) {
       sent: num(m.sent),
       replied: num(r?.replied),
       bounced: num(m.rejected) + num(r?.reports),
+      alarming: num(m.alarming),
       warmup: warm.get(m.id) ?? null,
       spark: spark.get(m.id) ?? [],
     };
@@ -457,10 +466,9 @@ const SPAM_ALERT = 0.2;
 
 function alerts(current: Totals, previous: Totals, mailboxes: Awaited<ReturnType<typeof mailboxTable>>): Alert[] {
   const out: Alert[] = [];
-  const bounced = current.bouncedHard + current.bouncedSoft;
-  if (current.sent >= 50 && bounced / current.sent > BOUNCE_ALERT) out.push({ kind: "bounce_rate", rate: bounced / current.sent, sent: current.sent });
+  if (current.sent >= 50 && current.alarming / current.sent > BOUNCE_ALERT) out.push({ kind: "bounce_rate", rate: current.alarming / current.sent, sent: current.sent });
   for (const m of mailboxes) {
-    if (m.sent >= 30 && m.bounced / m.sent > BOUNCE_ALERT) out.push({ kind: "mailbox_bounce", id: m.id, email: m.email, rate: m.bounced / m.sent, paused: m.paused });
+    if (m.sent >= 30 && m.alarming / m.sent > BOUNCE_ALERT) out.push({ kind: "mailbox_bounce", id: m.id, email: m.email, rate: m.alarming / m.sent, paused: m.paused });
     const placed = m.warmup ? m.warmup.inbox + m.warmup.spam + m.warmup.missing : 0;
     if (m.warmup && placed >= 10 && (m.warmup.spam + m.warmup.missing) / placed > SPAM_ALERT) out.push({ kind: "mailbox_spam", id: m.id, email: m.email, rate: (m.warmup.spam + m.warmup.missing) / placed, paused: m.paused });
   }

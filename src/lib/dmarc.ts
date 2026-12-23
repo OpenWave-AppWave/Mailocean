@@ -1,5 +1,5 @@
 import { gunzipSync, inflateRawSync } from "node:zlib";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { dmarcReport, type DmarcRow, mailbox, sendingDomain } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { db } from "@/lib/db";
@@ -111,15 +111,16 @@ export function parseAggregate(xml: string): AggregateReport | null {
 
 /**
  * Stores a report about a domain whose report address is the mailbox it arrived in. Reports are not signed in a way
- * we check, so they are bounded instead: a finished period of at most a week, at most 20 reports per domain a day.
+ * we check, so they are bounded instead: a finished period of at most a week, at most 60 reports per domain a day and five
+ * of one name, so that a sender who invents some leaves room for the others.
  */
 export async function storeReport(report: AggregateReport, mailboxEmail: string, receivedAt: Date) {
   if (report.end.getTime() > receivedAt.getTime() + 86_400_000 || report.end.getTime() - report.begin.getTime() > MAX_SPAN_MS || report.begin > report.end) return false;
   const [domain] = await db
-    .select({ id: sendingDomain.id, today: sql<number>`(select count(*)::int from ${dmarcReport} r where r.domain_id = ${sendingDomain.id} and r.created_at > now() - interval '1 day')` })
+    .select({ id: sendingDomain.id, today: sql<number>`(select count(*)::int from ${dmarcReport} r where r.domain_id = "sending_domain"."id" and r.created_at > now() - interval '1 day')`, same: sql<number>`(select count(*)::int from ${dmarcReport} r where r.domain_id = "sending_domain"."id" and r.org_name = ${report.orgName} and r.created_at > now() - interval '1 day')` })
     .from(sendingDomain)
     .where(and(eq(sendingDomain.name, report.domain), eq(sendingDomain.dmarcReportEmail, mailboxEmail)));
-  if (!domain || domain.today >= 20) return false;
+  if (!domain || domain.today >= 60 || domain.same >= 5) return false;
   const stored = await db
     .insert(dmarcReport)
     .values({ domainId: domain.id, orgName: report.orgName, reportId: report.reportId, beginAt: report.begin, endAt: report.end, rows: report.rows })
@@ -127,6 +128,9 @@ export async function storeReport(report: AggregateReport, mailboxEmail: string,
     .returning({ id: dmarcReport.id });
   return stored.length > 0;
 }
+
+/** Daily: the screens show 30 days, half a year is enough to look back. */
+export const purgeReports = () => db.delete(dmarcReport).where(lt(dmarcReport.createdAt, new Date(Date.now() - 180 * 86_400_000)));
 
 /** Whether a mailbox receives DMARC reports for one of our domains (its address is a domain's rua address). */
 export async function isReportMailbox(email: string) {

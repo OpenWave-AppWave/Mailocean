@@ -142,7 +142,11 @@ describe("personalization", { timeout: 60_000 }, () => {
     expect(before?.lookups).toEqual({ website: 2, linkedin_person: 1, linkedin_posts: 1 });
     expect(before?.maxUsd).toBeGreaterThan(0);
 
-    expect(await requestLines(s.id, "missing")).toEqual({ ok: true, queued: 3 });
+    if (!before) throw new Error("no estimate");
+    // Only what the member saw is agreed to.
+    expect(await requestLines(s.id, "missing", { ...before, contacts: 2 })).toEqual({ ok: false, error: "estimate_changed" });
+    expect(await requestLines(s.id, "missing", { ...before, maxUsd: before.maxUsd - 0.01 })).toEqual({ ok: false, error: "estimate_changed" });
+    expect(await requestLines(s.id, "missing", before)).toEqual({ ok: true, queued: 3 });
     expect(await requestLines(s.id, "missing")).toEqual({ ok: true, queued: 0 });
 
     const web = fakeFetch({ [s.hosts.a]: LONG, [s.hosts.b]: "Loading…" });
@@ -167,6 +171,10 @@ describe("personalization", { timeout: 60_000 }, () => {
     await settle({ fetch: web.fetcher, apify: apify.client, write: writer }, s.id);
     expect(web.calls.length).toBe(fetchedBefore);
     expect((await lineOf(s.id, s.ids.a)).status).toBe("ready");
+
+    // A lookup that failed is paid for again after a day, and posts whenever the profile they belong to is looked up again.
+    await db.update(enrichment).set({ status: "failed", fetchedAt: new Date(Date.now() - 25 * 3_600_000) }).where(and(eq(enrichment.contactId, s.ids.a), inArray(enrichment.source, ["website", "linkedin_person"])));
+    expect((await estimate(s.id, "all"))?.lookups).toEqual({ website: 1, linkedin_person: 1, linkedin_posts: 1 });
   });
 
   it("keeps a member's line, retries AI failures three times, and sends only settled lines", async () => {

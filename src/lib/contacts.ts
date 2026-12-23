@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, memberMessage, oceanProposal, sentMessage, suppression, unsubscribeLink, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, mapsSearch, memberMessage, oceanProposal, sentMessage, suppression, unsubscribeLink, user } from "@/db/schema";
 import { announceErasure } from "@/lib/connect/erased";
 import { db, type Executor } from "@/lib/db";
 import { addressHash, erasedAmong, keepAway, readmit } from "@/lib/erased-address";
@@ -589,6 +589,9 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       away.push(...deleted.filter((d) => keepOut || wished.has(d.id)));
       await tx.update(oceanProposal).set({ state: "expired", errorCode: "erased" }).where(and(theirs, eq(oceanProposal.state, "pending")));
       await tx.update(oceanProposal).set({ params: {} }).where(theirs);
+      // The lead finder's searches of the last month, which they may have come from.
+      const emails = sql`${sql.param(deleted.map((d) => d.email))}::text[]`;
+      await tx.execute(sql`update ${mapsSearch} set results = (select coalesce(jsonb_agg(p), '[]') from jsonb_array_elements(results) p where not (p->'emails' ?| ${emails})) where exists (select 1 from jsonb_array_elements(results) p where p->'emails' ?| ${emails})`);
       await announceErasure(tx, actorId, deleted.map((d) => d.id));
       // In other apps they stay known by their ids alone, so that nothing brings them back.
       await tx.update(externalRef).set({ erasedAt: new Date(), url: null, status: null, statusAt: null }).where(and(eq(externalRef.localType, "contact"), sql`${externalRef.localId} = any(${sql.param(deleted.map((d) => d.id))})`));

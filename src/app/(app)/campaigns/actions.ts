@@ -343,12 +343,13 @@ export async function estimateLinesAction(campaignId: string, requested: "missin
   return withoutQueryValues(estimate(campaignId, requested));
 }
 
-export async function requestLinesAction(campaignId: string, requested: "missing" | "all") {
+export async function requestLinesAction(campaignId: string, requested: "missing" | "all", confirmed: { contacts: number; maxUsd: number }) {
   const { user } = await requireMember();
-  if (!id.safeParse(campaignId).success || !scope.safeParse(requested).success) return { ok: false, error: "not_found" } as const;
+  const seen = z.object({ contacts: z.number().int().min(0), maxUsd: z.number().min(0) }).safeParse(confirmed);
+  if (!id.safeParse(campaignId).success || !scope.safeParse(requested).success || !seen.success) return { ok: false, error: "not_found" } as const;
   // Each request can start paid scraping and model calls.
   if (!allow(`personalize:${user.id}`, 20, 60 * 60 * 1000)) return { ok: false, error: "personalize_rate_limited" } as const;
-  const result = await withoutQueryValues(requestLines(campaignId, requested));
+  const result = await withoutQueryValues(requestLines(campaignId, requested, seen.data));
   refresh();
   return result;
 }

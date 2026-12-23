@@ -123,7 +123,7 @@ describe("statsReport", () => {
   it("counts sends, replies, bounces, the funnel, timing, people and segments for a scope and period", async () => {
     const s = await scenario();
     const month = await statsReport({ campaignId: s.campaignId }, statsRange({ days: "30" }, now));
-    expect(month.totals).toEqual({ sent: 3, contacted: 2, replied: 2, positive: 1, bouncedHard: 2, bouncedSoft: 0, failed: 1, unsubscribed: 0 });
+    expect(month.totals).toEqual({ sent: 3, contacted: 2, replied: 2, positive: 1, bouncedHard: 2, bouncedSoft: 0, alarming: 1, failed: 1, unsubscribed: 0 });
     // The send 40 days ago falls in the 30 days before.
     expect(month.previous.sent).toBe(1);
     expect(month.funnel).toMatchObject({ enrolled: 3, contacted: 2, replied: 2, positive: 1, meetings: 0, won: 0 });
