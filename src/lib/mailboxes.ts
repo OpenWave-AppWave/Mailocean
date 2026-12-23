@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, like, ne, not, or, type SQL, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, campaignContact, goneMessage, mailbox, mailboxSkipped, memberMessage, reply, sendingDomain, sentMessage, user } from "@/db/schema";
+import { accountEvent, type AccountEventType, brand, brandSender, campaignContact, goneMessage, mailbox, mailboxSkipped, memberMessage, reply, sendingDomain, sentMessage, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -31,7 +31,7 @@ const statusFor = (result: ConnectionResult) => (signInFailed(result.smtp) || si
 const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
 
 /** The sending domain for an address, created with a fresh DKIM key the first time. */
-async function domainFor(actorId: string, email: string) {
+export async function domainFor(actorId: string, email: string) {
   const name = email.split("@")[1];
   const [existing] = await db.select({ id: sendingDomain.id }).from(sendingDomain).where(eq(sendingDomain.name, name));
   if (existing) return existing.id;
@@ -54,6 +54,8 @@ const OWNED = [campaignContact, sentMessage, goneMessage, memberMessage, reply] 
 
 /** The address had a mailbox here before: whoever connects it gets its conversations. */
 class KnownAddress extends Error {}
+/** A brand sends its newsletters or transactional mail from this domain: cold mail would lower their delivery. */
+class BrandDomain extends Error {}
 
 /**
  * Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. One that was here before
@@ -99,6 +101,8 @@ export async function connectMailbox(
         checkedAt: new Date(),
         createdById: by.id,
       });
+      // After the insert, which holds the domain: a brand's sender saved at this moment waits for us, or is seen here.
+      if ((await tx.select({ id: brandSender.id }).from(brandSender).where(eq(brandSender.domainId, domainId)).limit(1)).length) throw new BrandDomain();
       // Removed before and connected again: what it sent, and the answers it had, are its own.
       let returned = 0;
       for (const table of OWNED) returned += (await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)))).rowCount ?? 0;
@@ -116,6 +120,7 @@ export async function connectMailbox(
     if (!stored) return { ok: false, error: "unauthorized" };
   } catch (cause) {
     if (cause instanceof KnownAddress) return { ok: false, error: "known_address" };
+    if (cause instanceof BrandDomain) return { ok: false, error: "brand_domain" };
     if (isUniqueViolation(cause)) return { ok: false, error: "already_connected" };
     throw cause;
   }
@@ -177,7 +182,7 @@ const checkingDomains = new Set<string>();
  * Starts a domain's DNS check unless one ran in the last 10 minutes or is running (a bulk import shares domains).
  * The member does not wait for it: DNS trouble never undoes a connected mailbox, the domain page shows the result.
  */
-async function checkDomainSoon(domainId: string, checkDns: (domainId: string) => Promise<unknown> = checkDomain) {
+export async function checkDomainSoon(domainId: string, checkDns: (domainId: string) => Promise<unknown> = checkDomain) {
   if (checkingDomains.has(domainId)) return;
   checkingDomains.add(domainId);
   const [domain] = await db.select({ checkedAt: sendingDomain.dnsCheckedAt }).from(sendingDomain).where(eq(sendingDomain.id, domainId));
@@ -488,7 +493,8 @@ export async function getDomain(id: string) {
     .where(eq(sendingDomain.id, id));
   if (!row) return null;
   const mailboxes = await db.select({ id: mailbox.id, email: mailbox.email, provider: mailbox.provider }).from(mailbox).where(eq(mailbox.domainId, id));
-  return { ...row, mailboxes, provider: domainProvider(mailboxes) };
+  const senders = await db.select({ brandId: brandSender.brandId, brand: brand.name, email: brandSender.fromEmail }).from(brandSender).innerJoin(brand, eq(brand.id, brandSender.brandId)).where(eq(brandSender.domainId, id));
+  return { ...row, mailboxes, senders, provider: domainProvider(mailboxes) };
 }
 
 export function listDomains() {

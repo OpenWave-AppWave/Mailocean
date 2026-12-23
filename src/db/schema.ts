@@ -87,6 +87,10 @@ export const ACCOUNT_EVENT_TYPES = [
   "mailbox_removed",
   "domain_added",
   "dmarc_report_changed",
+  // Brands (email marketing); the detail names the brand, and for a sender its address and server.
+  "brand_removed",
+  "brand_sender_saved",
+  "brand_sender_removed",
   // Connections with the other Ocean apps; the detail is the app.
   "connection_code_created",
   "connection_opened",
@@ -405,6 +409,72 @@ export const mediaAsset = pgTable(
   (table) => [
     check("media_asset_kind_check", sql`${table.kind} in ('image', 'pdf')`),
     check("media_asset_alt_check", sql`${table.kind} <> 'image' or ${table.alt} is not null`),
+  ],
+);
+
+/** The look of a brand's mail. Colours are `#rrggbb`; the font is a key of `BRAND_FONTS` (brand-look.ts). */
+export type BrandLook = { background: string; surface: string; text: string; accent: string; buttonText: string; font: string; radius: number };
+
+/** One of our own brands: what its newsletters and transactional mail look like and who stands behind them. */
+export const brand = pgTable(
+  "brand",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    website: text("website"),
+    logoId: uuid("logo_id").references(() => mediaAsset.id, { onDelete: "restrict" }),
+    look: jsonb("look").$type<BrandLook>().notNull(),
+    // The language of the footer, the sign-up page and the confirmation mail.
+    locale: text("locale", { enum: ["pl", "en"] }).notNull(),
+    // The footer: who sends. Without both no newsletter starts.
+    company: text("company"),
+    address: text("address"),
+    privacyUrl: text("privacy_url"),
+    // Links in values an API key sends may only point here.
+    linkDomains: text("link_domains").array().notNull().default(sql`'{}'`),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("brand_name_idx").on(sql`lower(${table.name})`), check("brand_locale_check", sql`${table.locale} in ('pl', 'en')`)],
+);
+
+export const MAIL_STREAMS = ["marketing", "transactional"] as const;
+export type MailStream = (typeof MAIL_STREAMS)[number];
+
+/** A brand's address and SMTP server for one kind of mail. Never on a domain that cold mailboxes use (`brands.ts`). */
+export const brandSender = pgTable(
+  "brand_sender",
+  {
+    id: uuid("id").primaryKey(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    stream: text("stream", { enum: MAIL_STREAMS }).notNull(),
+    fromName: text("from_name").notNull(),
+    fromEmail: text("from_email").notNull(),
+    replyTo: text("reply_to"),
+    domainId: uuid("domain_id")
+      .notNull()
+      .references(() => sendingDomain.id),
+    host: text("host").notNull(),
+    port: integer("port").notNull(),
+    username: text("username").notNull(),
+    // Encrypted with AAD "brand_sender:<id>:password".
+    password: text("password").notNull(),
+    status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
+    statusDetail: text("status_detail"),
+    checkedAt: timestamp("checked_at").defaultNow().notNull(),
+    // Who chose where the mail and the answers go; named to the team when they lose access.
+    chosenById: text("chosen_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("brand_sender_stream_idx").on(table.brandId, table.stream),
+    index("brand_sender_domain_idx").on(table.domainId),
+    check("brand_sender_stream_check", sql`${table.stream} in ('marketing', 'transactional')`),
+    check("brand_sender_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
   ],
 );
 

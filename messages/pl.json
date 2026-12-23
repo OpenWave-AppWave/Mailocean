@@ -7,7 +7,8 @@
     "campaigns": "Sekwencje, które zespół wysyła z podłączonych skrzynek.",
     "contacts": "Wszyscy, do których możesz napisać: listy, etapy i weryfikacja adresów.",
     "mailboxes": "Adresy, z których wychodzą kampanie, ich stan i dzienne limity.",
-    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont."
+    "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
+    "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -60,6 +61,7 @@
     "accountMenu": "Menu konta",
     "mailboxes": "Skrzynki",
     "domains": "Domeny",
+    "brands": "Marki",
     "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}",
     "contacts": "Kontakty",
     "campaigns": "Kampanie",
@@ -72,6 +74,7 @@
     "groups": {
       "find": "Pozyskaj",
       "send": "Wysyłaj",
+      "marketing": "Marketing",
       "sell": "Sprzedawaj",
       "settings": "Ustawienia"
     },
@@ -260,7 +263,10 @@
         "smtp_unconfirmed": "Serwer poczty czeka na potwierdzenie",
         "smtp_confirmed": "Potwierdzono serwer poczty",
         "temporary_password_ended": "Hasło tymczasowe przestało działać",
-        "accounts_to_check": "Konta, do których ta osoba dawała dostęp: sprawdź je"
+        "accounts_to_check": "Konta, do których ta osoba dawała dostęp: sprawdź je",
+        "brand_removed": "Usunięto markę",
+        "brand_sender_saved": "Zapisano nadawcę marki",
+        "brand_sender_removed": "Usunięto nadawcę marki"
       },
       "system": "System"
     },
@@ -397,6 +403,7 @@
       "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP.",
       "own_password_required": "Inny serwer albo login wymaga Twojego hasła do MailOcean.",
       "known_address": "Ten adres był tu wcześniej: skrzynka odzyska jego rozmowy i odpowiedzi. Dodaj go osobno, przez formularz, ze swoim hasłem do MailOcean.",
+      "brand_domain": "Z tej domeny marka wysyła newslettery albo maile transakcyjne. Do cold maili użyj innej, żeby skargi nie psuły ich dostarczalności.",
       "servers_unknown": "Nie udało się znaleźć serwerów SMTP i IMAP tej domeny: dopisz je w pliku.",
       "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
       "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Spróbuj ponownie za godzinę.",
@@ -1080,7 +1087,7 @@
       "image_too_large": "Obrazek jest za duży: najwyżej 4096 px na bok.",
       "alt_required": "Dodaj opis obrazka.",
       "library_full": "Biblioteka jest pełna (200 plików). Usuń nieużywane pliki.",
-      "media_in_use": "Ten plik jest używany w kampanii. Najpierw usuń go z kroków i wiadomości z wartością.",
+      "media_in_use": "Ten plik jest użyty w kampanii albo jako logo marki. Najpierw usuń go stamtąd.",
       "invalid_media": "Wybrany plik nie istnieje już w bibliotece. Odśwież stronę.",
       "meme_first_step": "Pierwsza wiadomość nie może zawierać mema. Przenieś go do follow-upu albo usuń.",
       "template_exists": "Szablon o tej nazwie już istnieje.",
@@ -2659,5 +2666,121 @@
     "change": "Zmień",
     "changeFor": "Zmień: {name}",
     "cancel": "Anuluj"
+  },
+  "marketing": {
+    "brands": {
+      "title": "Marki",
+      "add": "Dodaj markę",
+      "empty": "Nie ma jeszcze marek",
+      "emptyHelp": "Marka to logo, kolory, stopka i nadawcy Twoich newsletterów i maili transakcyjnych.",
+      "basics": "Marka",
+      "look": "Wygląd",
+      "footer": "Stopka i linki",
+      "footerHelp": "Nazwa i adres firmy są pod każdym newsletterem. Bez nich newslettera nie da się wysłać.",
+      "fields": {
+        "name": "Nazwa marki",
+        "website": "Strona",
+        "locale": "Język",
+        "logoId": "Logo",
+        "background": "Tło",
+        "surface": "Pole treści",
+        "text": "Tekst",
+        "accent": "Przyciski i linki",
+        "buttonText": "Tekst na przyciskach",
+        "radius": "Zaokrąglenie rogów (px)",
+        "font": "Krój pisma",
+        "company": "Nazwa firmy",
+        "address": "Adres",
+        "privacyUrl": "Polityka prywatności",
+        "linkDomains": "Domeny dla linków"
+      },
+      "locales": {
+        "pl": "Polski",
+        "en": "Angielski"
+      },
+      "localeHelp": "W stopce, na stronie zapisu i w mailu z potwierdzeniem.",
+      "fonts": {
+        "sans": "Arial",
+        "modern": "Systemowy (Segoe UI, Roboto)",
+        "verdana": "Verdana",
+        "georgia": "Georgia"
+      },
+      "noLogo": "Bez logo, sama nazwa",
+      "logoHelp": "PNG, JPEG lub GIF z <link>biblioteki</link>.",
+      "pick": "Wybierz kolor: {field}",
+      "privacyHelp": "Potrzebna, zanim formularz zapisu będzie publiczny.",
+      "linkDomainsHelp": "Po jednej w wierszu, np. sklep.example.com. Maile wysyłane przez API mogą linkować tylko do nich.",
+      "sample": {
+        "title": "Próbka",
+        "heading": "Twoje zamówienie jest w drodze",
+        "text": "Tak będą wyglądać teksty, linki i przyciski tej marki w mailu.",
+        "button": "Śledź zamówienie"
+      },
+      "hardText": "Tekst słabo widać na tym tle.",
+      "hardButton": "Tekst na przyciskach słabo widać.",
+      "saved": "Zapisano markę.",
+      "invalid": "Sprawdź pole: {field}.",
+      "nextStep": "Następny krok: dodaj wyżej nadawcę, żeby ta marka mogła wysyłać.",
+      "delete": "Usuń markę",
+      "deleteTitle": "Usunąć markę {name}?",
+      "deleteBody": "Znikną jej wygląd, stopka i obaj nadawcy razem z hasłami do serwerów. Nie da się tego cofnąć.",
+      "deleteConfirm": "Usuń markę",
+      "deleted": "Usunięto markę {name}."
+    },
+    "senders": {
+      "title": "Nadawcy",
+      "help": "Każdemu daj osobną subdomenę, np. news.example.com i mail.example.com. Skargi na newslettery nie zaszkodzą wtedy potwierdzeniom zamówień.",
+      "marketing": {
+        "title": "Newslettery",
+        "help": "Do newsletterów i automatycznych serii.",
+        "removeBody": "Newslettery i serie tej marki nie wyjdą, dopóki nie dodasz innego nadawcy. Hasło do serwera zostanie usunięte."
+      },
+      "transactional": {
+        "title": "Maile transakcyjne",
+        "help": "Do potwierdzeń zamówień, powiadomień i potwierdzeń zapisu.",
+        "removeBody": "Maile transakcyjne tej marki nie wyjdą, dopóki nie dodasz innego nadawcy. Hasło do serwera zostanie usunięte."
+      },
+      "none": "Nieustawiony",
+      "ok": "Działa",
+      "broken": "Nie działa",
+      "server": "Serwer {server}, login {login}",
+      "repliesTo": "Odpowiedzi trafiają na {email}",
+      "chosenBy": "Ustawił(a): {name}",
+      "dnsMissing": "Brakuje rekordów DNS albo są błędne, więc maile mogą trafiać do spamu. <link>Zobacz, co dodać</link>",
+      "dnsLink": "<link>Rekordy DNS domeny</link>",
+      "fields": {
+        "fromName": "Nazwa nadawcy",
+        "fromEmail": "Adres nadawcy",
+        "replyTo": "Adres na odpowiedzi",
+        "host": "Serwer SMTP",
+        "port": "Port",
+        "username": "Login",
+        "password": "Hasło do serwera"
+      },
+      "fromHelp": "W domenie, z której nie idą cold maile.",
+      "replyHelp": "Opcjonalnie. Bez niego odpowiedzi trafią na adres nadawcy.",
+      "passwordKeep": "Zostaw puste, żeby nie zmieniać zapisanego hasła.",
+      "save": "Sprawdź i zapisz",
+      "saved": "Zalogowano do serwera i zapisano.",
+      "invalid": "Sprawdź pole: {field}.",
+      "failed": "Nie udało się zalogować do serwera: {reason}.",
+      "test": "Sprawdź teraz",
+      "testFor": "Sprawdź teraz: {sender}",
+      "works": "Zalogowano, serwer działa.",
+      "remove": "Usuń",
+      "removeFor": "Usuń: {sender}",
+      "removeTitle": "Usunąć tego nadawcę?",
+      "removeConfirm": "Usuń nadawcę",
+      "removed": "Usunięto nadawcę."
+    },
+    "errors": {
+      "brand_exists": "Jest już marka o tej nazwie.",
+      "brand_invalid": "Sprawdź pola i spróbuj ponownie.",
+      "logo_not_found": "Tego logo nie ma już w bibliotece. Wybierz inne.",
+      "sender_invalid": "Sprawdź pola i spróbuj ponownie.",
+      "sender_free_mail": "Użyj adresu we własnej domenie: darmowe poczty nie pozwalają innym wysyłać w swoim imieniu.",
+      "sender_cold_domain": "Z tej domeny korzysta skrzynka do cold maili. Użyj innej, np. subdomeny, żeby skargi na cold maile nie psuły dostarczalności tej marki.",
+      "sender_changed": "Ktoś w międzyczasie zmienił tego nadawcę. Odśwież stronę i sprawdź, co jest zapisane."
+    }
   }
 }

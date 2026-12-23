@@ -7,7 +7,8 @@
     "campaigns": "Sequences your team sends from connected mailboxes.",
     "contacts": "Everyone you can reach, with lists, stages and address checks.",
     "mailboxes": "The addresses campaigns send from, their health and daily limits.",
-    "team": "Who can sign in, open invites and a log of account changes."
+    "team": "Who can sign in, open invites and a log of account changes.",
+    "brands": "The look, footer and mail servers of each brand you send for."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -60,6 +61,7 @@
     "accountMenu": "Account menu",
     "mailboxes": "Mailboxes",
     "domains": "Domains",
+    "brands": "Brands",
     "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}",
     "contacts": "Contacts",
     "campaigns": "Campaigns",
@@ -72,6 +74,7 @@
     "groups": {
       "find": "Find",
       "send": "Send",
+      "marketing": "Marketing",
       "sell": "Sell",
       "settings": "Settings"
     },
@@ -260,7 +263,10 @@
         "smtp_unconfirmed": "Mail server waits to be confirmed",
         "smtp_confirmed": "Mail server confirmed",
         "temporary_password_ended": "Temporary password ended",
-        "accounts_to_check": "Accounts they let people into: check them"
+        "accounts_to_check": "Accounts they let people into: check them",
+        "brand_removed": "Brand deleted",
+        "brand_sender_saved": "Brand sender saved",
+        "brand_sender_removed": "Brand sender removed"
       },
       "system": "System"
     },
@@ -397,6 +403,7 @@
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
       "own_password_required": "Another server or login needs your MailOcean password.",
       "known_address": "This address was here before: the mailbox gets its conversations and answers back. Add it on its own, in the form, with your MailOcean password.",
+      "brand_domain": "A brand sends its newsletters or transactional mail from this domain. Use another domain for cold mail, so that complaints do not lower their delivery.",
       "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
       "import_hour_limit": "An hour's limit of connection tests is used up. Try again in an hour.",
@@ -1080,7 +1087,7 @@
       "image_too_large": "The image is too large: at most 4096 px per side.",
       "alt_required": "Add an image description.",
       "library_full": "The library is full (200 files). Delete unused files.",
-      "media_in_use": "This file is used in a campaign. Remove it from steps and value messages first.",
+      "media_in_use": "This file is used in a campaign or as a brand logo. Remove it there first.",
       "invalid_media": "The chosen file is no longer in the library. Reload the page.",
       "meme_first_step": "The first message cannot contain a meme. Move it to a follow-up or remove it.",
       "template_exists": "A template with this name already exists.",
@@ -2659,5 +2666,121 @@
     "change": "Change",
     "changeFor": "Change: {name}",
     "cancel": "Cancel"
+  },
+  "marketing": {
+    "brands": {
+      "title": "Brands",
+      "add": "Add brand",
+      "empty": "No brands yet",
+      "emptyHelp": "A brand holds the logo, colours, footer and senders of your newsletters and transactional mail.",
+      "basics": "Brand",
+      "look": "Look",
+      "footer": "Footer and links",
+      "footerHelp": "The company name and address stand under every newsletter. Without them a newsletter cannot be sent.",
+      "fields": {
+        "name": "Brand name",
+        "website": "Website",
+        "locale": "Language",
+        "logoId": "Logo",
+        "background": "Background",
+        "surface": "Content area",
+        "text": "Text",
+        "accent": "Buttons and links",
+        "buttonText": "Text on buttons",
+        "radius": "Corner radius (px)",
+        "font": "Font",
+        "company": "Company name",
+        "address": "Address",
+        "privacyUrl": "Privacy policy",
+        "linkDomains": "Domains for links"
+      },
+      "locales": {
+        "pl": "Polish",
+        "en": "English"
+      },
+      "localeHelp": "For the footer, the sign-up page and the confirmation mail.",
+      "fonts": {
+        "sans": "Arial",
+        "modern": "System (Segoe UI, Roboto)",
+        "verdana": "Verdana",
+        "georgia": "Georgia"
+      },
+      "noLogo": "No logo, the name instead",
+      "logoHelp": "PNG, JPEG or GIF from the <link>library</link>.",
+      "pick": "Choose a colour: {field}",
+      "privacyHelp": "Needed before a sign-up form goes public.",
+      "linkDomainsHelp": "One per line, for example shop.example.com. Mail sent through the API may only link to these.",
+      "sample": {
+        "title": "Sample",
+        "heading": "Your order is on its way",
+        "text": "This is how text, links and buttons of this brand will look in an email.",
+        "button": "Track the order"
+      },
+      "hardText": "The text is hard to read on this background.",
+      "hardButton": "The text on buttons is hard to read.",
+      "saved": "Brand saved.",
+      "invalid": "Check this field: {field}.",
+      "nextStep": "Next: add a sender above, so that this brand can send.",
+      "delete": "Delete brand",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Its look, footer and both senders with their server passwords are deleted. This cannot be undone.",
+      "deleteConfirm": "Delete brand",
+      "deleted": "{name} deleted."
+    },
+    "senders": {
+      "title": "Senders",
+      "help": "Use a separate subdomain for each, such as news.example.com and mail.example.com. Complaints about newsletters then do not affect order confirmations.",
+      "marketing": {
+        "title": "Newsletters",
+        "help": "For newsletters and automatic series.",
+        "removeBody": "Newsletters and series of this brand cannot be sent until you add another sender. The server password is deleted."
+      },
+      "transactional": {
+        "title": "Transactional mail",
+        "help": "For order confirmations, notifications and sign-up confirmations.",
+        "removeBody": "Transactional mail of this brand cannot be sent until you add another sender. The server password is deleted."
+      },
+      "none": "Not set up",
+      "ok": "Working",
+      "broken": "Not working",
+      "server": "Server {server}, login {login}",
+      "repliesTo": "Replies go to {email}",
+      "chosenBy": "Set by {name}",
+      "dnsMissing": "DNS records are missing or wrong, so mail may land in spam. <link>See what to add</link>",
+      "dnsLink": "<link>DNS records of the domain</link>",
+      "fields": {
+        "fromName": "Sender name",
+        "fromEmail": "Sender address",
+        "replyTo": "Address for replies",
+        "host": "SMTP server",
+        "port": "Port",
+        "username": "Login",
+        "password": "Server password"
+      },
+      "fromHelp": "On a domain no cold mailbox uses.",
+      "replyHelp": "Optional. Without it replies go to the sender address.",
+      "passwordKeep": "Leave empty to keep the saved password.",
+      "save": "Test and save",
+      "saved": "Signed in to the server and saved.",
+      "invalid": "Check this field: {field}.",
+      "failed": "The server did not let us in: {reason}.",
+      "test": "Test now",
+      "testFor": "Test now: {sender}",
+      "works": "Signed in, the server works.",
+      "remove": "Remove",
+      "removeFor": "Remove: {sender}",
+      "removeTitle": "Remove this sender?",
+      "removeConfirm": "Remove sender",
+      "removed": "Sender removed."
+    },
+    "errors": {
+      "brand_exists": "There is already a brand with this name.",
+      "brand_invalid": "Check the fields and try again.",
+      "logo_not_found": "The logo is no longer in the library. Choose another one.",
+      "sender_invalid": "Check the fields and try again.",
+      "sender_free_mail": "Use an address on your own domain: free mail services do not let others send for them.",
+      "sender_cold_domain": "A cold mailbox uses this domain. Use another one, for example a subdomain, so that complaints about cold mail do not lower the delivery of this brand.",
+      "sender_changed": "Somebody changed this sender meanwhile. Reload the page and check what is saved."
+    }
   }
 }

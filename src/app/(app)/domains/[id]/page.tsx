@@ -170,6 +170,14 @@ export default async function DomainPage({ params }: PageProps<"/domains/[id]">)
               </Link>
             </li>
           ))}
+          {domain.senders.map((s) => (
+            <li key={s.email}>
+              <Link href={`/marketing/brands/${s.brandId}`} className="underline-offset-2 hover:underline">
+                {s.email}
+              </Link>
+              <span className="ml-2 text-text-secondary">{s.brand}</span>
+            </li>
+          ))}
         </ul>
       </section>
     </div>
