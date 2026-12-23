@@ -1931,12 +1931,15 @@
       },
       "mcp": {
         "title": "AI assistants (MCP)",
-        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q]. Give it the address below: it opens this app, where you sign in and allow it. No key is needed.",
+        "body": "An assistant such as Claude can read contacts, leads, campaigns, results and the text of replies. It sends nothing, and changes it can only propose. Names, emails, phones, addresses, websites, PESEL and account numbers reach it as tokens, for example [OSOBA_7F3K2Q].",
         "warning": "Hiding data in free text is not complete. The name of someone else may get through when it is written into a note, a subject, a reply or the name of a campaign or list, and so may a nickname with a part of a name. Tokens cover the data of the contact, of everyone who answered for it and of the team, and anything that looks like an email, a phone, an address, a PESEL or an account number.",
         "address": "Server address",
         "command": "Command for Claude Code",
         "keyPlaceholder": "YOUR_KEY",
-        "commandKey": "The same with a key, without signing in"
+        "commandKey": "The same with a key, without signing in",
+        "signIn": "Give it the address below: it opens this app, where you sign in and allow it. No key is needed.",
+        "noSignIn": "Signing in from an assistant needs an https address, and this app has none. Connect it with a key instead: create one above for an AI assistant (MCP).",
+        "commandOnlyKey": "Command for Claude Code (put your key in)"
       },
       "decode": {
         "title": "Decode tokens",

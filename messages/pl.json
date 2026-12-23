@@ -1931,12 +1931,15 @@
       },
       "mcp": {
         "title": "Asystenci AI (MCP)",
-        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie wysyła, a zmiany może najwyżej zaproponować. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q]. Podaj mu adres poniżej: otworzy tę aplikację, a Ty zalogujesz się i wyrazisz zgodę. Klucz nie jest potrzebny.",
+        "body": "Asystent, na przykład Claude, może czytać kontakty, leady, kampanie, wyniki i treść odpowiedzi. Niczego nie wysyła, a zmiany może najwyżej zaproponować. Imiona i nazwiska, e-maile, telefony, adresy, strony, PESEL i numery kont dostaje jako tokeny, na przykład [OSOBA_7F3K2Q].",
         "warning": "Ukrywanie w wolnym tekście nie jest pełne. Może się przedostać nazwisko innej osoby wpisane w notatkę, temat, odpowiedź albo nazwę kampanii lub listy, a także nick z kawałkiem nazwiska. Tokeny obejmują dane samego kontaktu, osób, które za niego odpisały, i zespołu oraz wszystko, co wygląda jak e-mail, telefon, adres, PESEL albo numer konta.",
         "address": "Adres serwera",
         "command": "Polecenie dla Claude Code",
         "keyPlaceholder": "TWOJ_KLUCZ",
-        "commandKey": "To samo z kluczem, bez logowania"
+        "commandKey": "To samo z kluczem, bez logowania",
+        "signIn": "Podaj mu adres poniżej: otworzy tę aplikację, a Ty zalogujesz się i wyrazisz zgodę. Klucz nie jest potrzebny.",
+        "noSignIn": "Logowanie z poziomu asystenta wymaga adresu https, a ta aplikacja go nie ma. Połącz go kluczem: utwórz powyżej klucz dla asystenta AI (MCP).",
+        "commandOnlyKey": "Polecenie dla Claude Code (wstaw swój klucz)"
       },
       "decode": {
         "title": "Odkoduj tokeny",

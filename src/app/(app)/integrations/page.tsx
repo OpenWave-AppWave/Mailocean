@@ -7,7 +7,7 @@ import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
 import { redirectUri } from "@/lib/microsoft";
-import { listGrants } from "@/lib/oauth-grants";
+import { listGrants, oauthPossible } from "@/lib/oauth-grants";
 import { listModels } from "@/lib/openai";
 import { CopyField } from "@/components/copy-field";
 import { PageHeader } from "@/components/page-header";
@@ -171,7 +171,7 @@ export default async function IntegrationsPage() {
           <ApiSection keys={apiKeys} />
         </div>
         <div className="surface-panel grid gap-5 p-4">
-          <McpSection assistants={assistants} address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />
+          <McpSection signIn={oauthPossible()} assistants={assistants} address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />
         </div>
       </Group>
     </div>
