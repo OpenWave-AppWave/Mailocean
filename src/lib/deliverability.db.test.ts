@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { type AbstractIntlMessages, createTranslator } from "next-intl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appSetting, campaign, campaignContact, contact, mailbox, sentMessage } from "@/db/schema";
+import { appSetting, campaign, campaignContact, contact, mailbox, reply, sentMessage } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -153,6 +153,34 @@ it.each([["pl", pl], ["en", en]] as const)("every notice about a pause has its w
   }
   for (const key of ["mailbox.subject", "mailbox.body", "silentMailbox.subject", "silentMailbox.body", "campaign.subject", "campaign.body", "next", "silentNext"]) t(`guard.mail.${key}` as never, values as never);
   expect(missing).toEqual([]);
+});
+
+it("bounce reports about one contact count once, about several dead addresses of one company each, refusals always", async () => {
+  const d = `${tag()}.example`;
+  const emails = [0, 1, 2, 3, 4].map((i) => `a${i}@${d}`);
+  const { id, box } = await campaignFor(emails.map((email) => ({ email })));
+  const people = await db.select({ id: campaignContact.id, contactId: campaignContact.contactId, email: contact.email }).from(campaignContact).innerJoin(contact, eq(contact.id, campaignContact.contactId)).where(eq(campaignContact.campaignId, id));
+  let step = 0;
+  /** The newest sends go to these, each with a bounce. */
+  const bounced = async (to: string[], refused = false) => {
+    await setMailboxPaused(box, false);
+    await db.update(mailbox).set({ guardSince: null }).where(eq(mailbox.id, box));
+    await db.delete(sentMessage).where(eq(sentMessage.mailboxId, box));
+    for (const [i, email] of to.entries()) {
+      const person = people.find((p) => p.email === email)!;
+      const at = new Date(Date.now() - (60 - i) * MIN);
+      const [sent] = await db.insert(sentMessage).values({ campaignContactId: person.id, campaignId: id, contactId: person.contactId, mailboxId: box, stepIndex: step++, messageId: `<rep-${tag()}@test>`, subject: "s", body: "", status: refused ? "failed" : "sent", error: refused ? "smtp_550" : null, sentAt: at }).returning({ id: sentMessage.id });
+      if (!refused) await db.insert(reply).values({ mailboxId: box, contactId: person.contactId, sentMessageId: sent.id, messageId: `<b-${tag()}@test>`, fromEmail: "mailer-daemon@x.pl", subject: "s", body: "Delivery status: permanent", kind: "bounce", receivedAt: new Date(at.getTime() + MIN) });
+    }
+    await guardAfterBounce({ mailboxId: box, campaignId: null });
+    return (await db.select({ paused: mailbox.paused }).from(mailbox).where(eq(mailbox.id, box)))[0].paused;
+  };
+  const [one, other] = emails;
+  // One person answers every message with a forged report.
+  expect(await bounced([one, one, one])).toBe(false);
+  expect(await bounced([one, other, one, other])).toBe(false);
+  expect(await bounced(emails)).toBe(true);
+  expect(await bounced([one, one, one], true)).toBe(true);
 });
 
 describe("ramp", () => {

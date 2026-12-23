@@ -8,7 +8,7 @@ import { DAILY_CAP, discoverMailSettings } from "@/lib/mail-discovery";
 import { nameFromEmail } from "@/lib/mailbox-import";
 import { authorizeUrl, microsoftApp, newSignIn } from "@/lib/microsoft";
 import { PENDING_TTL_MS, type PendingSignIn, pendingCookie, sealPending } from "@/lib/microsoft-signin";
-import {
+import { type FoundServers,
   addMailbox,
   checkDomain,
   deleteMailbox,
@@ -104,7 +104,7 @@ const importOptions = z.object({
 });
 
 /** One row of a bulk import: the same checks and connection test as the form, plus a queued warm-up. Slow: called through `runLong`. */
-export async function importMailboxAction(row: z.input<typeof importRow>, options: z.input<typeof importOptions>) {
+export async function importMailboxAction(row: z.input<typeof importRow>, options: z.input<typeof importOptions>): Promise<{ ok: true; id: string } | { ok: false; error: string; servers?: FoundServers }> {
   const { user, session } = await requireMember();
   const parsed = importRow.safeParse({ ...row, email: String(row?.email ?? "").trim().toLowerCase() });
   const chosen = importOptions.safeParse(options);

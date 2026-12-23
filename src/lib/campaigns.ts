@@ -12,6 +12,7 @@ import {
   mailbox,
   personalization,
   product,
+  sentMessage,
   sequenceTemplate,
   type TemplateStep,
   user,
@@ -90,9 +91,14 @@ export async function createCampaign(actorId: string, name: string, productId: s
   });
 }
 
+/** Not one that has sent: a later "remove me" is recognised by the record of the message it answers. */
 export async function deleteCampaign(id: string): Promise<Result> {
-  const [row] = await db.delete(campaign).where(eq(campaign.id, id)).returning({ id: campaign.id });
-  return row ? { ok: true } : { ok: false, error: "not_found" };
+  const [row] = await db
+    .delete(campaign)
+    .where(and(eq(campaign.id, id), sql`not exists (select 1 from ${sentMessage} s where s.campaign_id = "campaign"."id" and s.status <> 'failed')`))
+    .returning({ id: campaign.id });
+  if (row) return { ok: true };
+  return { ok: false, error: (await db.$count(campaign, eq(campaign.id, id))) ? "campaign_sent" : "not_found" };
 }
 
 export async function updateCampaignSettings(

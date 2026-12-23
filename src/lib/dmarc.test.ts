@@ -74,6 +74,13 @@ describe("DMARC aggregate reports", () => {
 });
 
 describe("hostile reports", () => {
+  it("reads a limited number of records, also of those it leaves out", () => {
+    const record = (ip: string) => `<record><row><source_ip>${ip}</source_ip><count>1</count></row></record>`;
+    const whole = (records: string) => XML.replace(/<record>[\s\S]*<\/record>/, () => records);
+    expect(parseAggregate(whole(record("nobody").repeat(499) + record("192.0.2.1")))?.rows).toHaveLength(1);
+    expect(parseAggregate(whole(record("nobody").repeat(500) + record("192.0.2.1")))?.rows).toEqual([]);
+  });
+
   it("parses unclosed tags in linear time", () => {
     const opens = `<feedback>${"<report_metadata>".repeat(200_000)}`;
     const records = `<feedback><report_metadata><org_name>x</org_name><report_id>1</report_id><date_range><begin>1</begin><end>2</end></date_range></report_metadata><policy_published><domain>a.pl</domain></policy_published>${"<record>".repeat(200_000)}`;

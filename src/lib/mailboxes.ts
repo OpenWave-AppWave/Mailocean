@@ -103,9 +103,11 @@ const HOSTNAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}
 
 export type NewMailbox = Omit<MailboxSettings, "smtp" | "imap"> & { email: string; password: string; smtp?: MailServer; imap?: MailServer };
 
+export type FoundServers = { smtp: MailServer; imap: MailServer };
+
 /**
  * Adds one mailbox, from the form or a bulk import: the provider (and the Microsoft refusal) comes from discovery,
- * missing servers too; the daily limit must fit the provider; both logins are tested before anything is stored.
+ * missing servers too (those only named in DNS come back to be confirmed); the daily limit must fit the provider; both logins are tested before anything is stored.
  * The domain's DNS is checked unless that happened in the last 10 minutes (a bulk import shares domains).
  */
 // A bulk import adds many mailboxes of one domain: its DNS answer is looked up once per 10 minutes.
@@ -129,7 +131,7 @@ export async function addMailbox(
   by: SignedIn,
   input: NewMailbox,
   deps: { discover?: typeof discoverMailSettings; tester?: Tester; checkDns?: (domainId: string) => Promise<unknown> } = {},
-): Promise<Result<{ id: string; domainId: string }>> {
+): Promise<{ ok: true; id: string; domainId: string } | { ok: false; error: string; servers?: FoundServers }> {
   const discovery = await (deps.discover ?? discoverOnce)(input.email);
   // Microsoft 365 signs in with OAuth only: the member connects it with "Connect with Microsoft".
   if (discovery.kind === "microsoft") return { ok: false, error: "microsoft_signin" };
@@ -139,6 +141,8 @@ export async function addMailbox(
   // Discovered names come from DNS the domain owner controls: the same shape check as typed ones.
   if (!smtp || !imap || !HOSTNAME.test(smtp.host) || !HOSTNAME.test(imap.host)) return { ok: false, error: "servers_unknown" };
   if (discovery.provider === "microsoft") return { ok: false, error: "microsoft_signin" };
+  // Any server can be named in the DNS of a domain: the password goes there once the member has seen the names.
+  if (discovery.source === "srv" && !(input.smtp && input.imap)) return { ok: false, error: "confirm_servers", servers: { smtp, imap } };
   const result = await connectMailbox(by, { ...input, smtp, imap, provider: discovery.provider }, deps.tester);
   if (result.ok) await checkDomainSoon(result.domainId, deps.checkDns);
   return result;

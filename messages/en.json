@@ -559,6 +559,8 @@
         "invalid_limit": "Invalid daily limit (1–2000)",
         "one_server": "Give both servers or neither"
       },
+      "confirmServers": "These servers come from the domain’s DNS. Check the names, then connect.",
+      "confirmQueue": "{count, plural, one {# mailbox has} other {# mailboxes have}} servers found only in the domain’s DNS. No password was sent there yet: check the names in the rows, then connect.",
       "microsoftQueue": "{count, plural, one {# Microsoft 365 mailbox waits} other {# Microsoft 365 mailboxes wait}} for its sign-in: use “Sign in with Microsoft” in its row.",
       "microsoftSignIn": "Sign in with Microsoft"
     },
@@ -1057,6 +1059,7 @@
       "ai_not_configured": "No OpenAI key on the server.",
       "generic": "Something went wrong. Try again.",
       "not_ready": "The campaign is not ready to launch.",
+      "campaign_sent": "This campaign has already sent mail, so it cannot be deleted: without it MailOcean would not recognise later requests to unsubscribe. You can pause it.",
       "send_bounce": "The server refused the recipient address.",
       "send_auth": "Signing in to the mailbox failed. Reconnect it.",
       "mailbox_unavailable": "This mailbox is paused, not working or out of its daily limit.",

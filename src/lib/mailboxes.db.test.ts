@@ -161,7 +161,7 @@ describe("checkDomain", () => {
 });
 
 describe("addMailbox (form and bulk import)", () => {
-  const generic = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "srv", smtp: { host: "smtp.found.test", port: 465 }, imap: { host: "imap.found.test", port: 993 } });
+  const generic = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "mx", smtp: { host: "smtp.found.test", port: 465 }, imap: { host: "imap.found.test", port: 993 } });
   const gmail = async (): Promise<Discovery> => ({ kind: "settings", provider: "gmail", source: "mx", smtp: { host: "smtp.gmail.com", port: 465 }, imap: { host: "imap.gmail.com", port: 993 } });
   const unknown = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "manual", smtp: null, imap: null });
   const microsoft = async (): Promise<Discovery> => ({ kind: "microsoft" });
@@ -179,6 +179,22 @@ describe("addMailbox (form and bulk import)", () => {
     const oddSrv = async (): Promise<Discovery> => ({ kind: "settings", provider: "generic", source: "srv", smtp: { host: "smtp host;rm", port: 465 }, imap: { host: "imap.ok.test", port: 993 } });
     expect(await addMailbox(await signedIn(actor), { ...base, email: address() }, { discover: oddSrv, tester })).toEqual({ ok: false, error: "servers_unknown" });
     expect(tests).toBe(0);
+  });
+
+  it("shows servers named only in DNS before the password goes there", async () => {
+    const seen: string[] = [];
+    const tester = async (smtp: { host: string }) => {
+      seen.push(smtp.host);
+      return { smtp: null, imap: null };
+    };
+    const named = async (): Promise<Discovery> => ({ ...(await generic()), source: "srv" }) as Discovery;
+    const input = { ...base, email: address() };
+    const answer = await addMailbox(await signedIn(actor), input, { discover: named, tester });
+    expect(answer).toEqual({ ok: false, error: "confirm_servers", servers: { smtp: { host: "smtp.found.test", port: 465 }, imap: { host: "imap.found.test", port: 993 } } });
+    expect(seen).toEqual([]);
+    if (answer.ok) throw new Error("setup");
+    expect(await addMailbox(await signedIn(actor), { ...input, ...answer.servers }, { discover: named, tester, checkDns: async () => {} })).toMatchObject({ ok: true });
+    expect(seen).toEqual(["smtp.found.test"]);
   });
 
   it("fills missing servers from discovery, keeps given ones, and checks a shared domain's DNS once", async () => {

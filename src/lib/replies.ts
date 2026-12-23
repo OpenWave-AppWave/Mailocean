@@ -40,7 +40,12 @@ const errorCode = (error: unknown): string => {
   return e?.cause ? errorCode(e.cause) : "";
 };
 // 08P01 is a query the driver could not send, so it is the message. SQLSTATE 08 (connection), 53 (resources), 57 (shutdown) and socket errors: the database, not the message.
-const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error));
+const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error)) || connectionLost(error);
+/** The driver's own words for a connection it lost, or could not get in time, come without a code. */
+const connectionLost = (error: unknown): boolean => {
+  const e = error as { message?: unknown; cause?: unknown } | null;
+  return /^(Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error)/.test(String(e?.message ?? "")) || (Boolean(e?.cause) && connectionLost(e?.cause));
+};
 
 // Real replies may carry attachments: the text is near the top, so a cut message still parses.
 const CONTACT_LIMIT = 2 * 1024 * 1024;
@@ -49,7 +54,8 @@ const OTHER_LIMIT = 256 * 1024;
 // DMARC aggregate reports are compressed XML attachments, a few kilobytes to a few megabytes.
 const REPORT_LIMIT = 5 * 1024 * 1024;
 
-type Tally = { due: number; read: number; failed: number; leftOut: number };
+/** `strayBounces`: bounce reports that quote no message of ours, so nobody knows whose address they mean. */
+type Tally = { due: number; read: number; failed: number; leftOut: number; strayBounces: number };
 
 /** Polls every working mailbox that has sent campaign mail or receives DMARC reports, then classifies what is waiting. */
 export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifier: Classifier = classifyReply, signal?: AbortSignal) {
@@ -57,7 +63,7 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
   const working = all.filter((box) => box.status === "ok");
   const boxes = working.filter((box) => box.reads);
   const providers: Partial<Record<MailboxRow["provider"], Tally>> = {};
-  for (const { provider } of boxes) (providers[provider] ??= { due: 0, read: 0, failed: 0, leftOut: 0 }).due++;
+  for (const { provider } of boxes) (providers[provider] ??= { due: 0, read: 0, failed: 0, leftOut: 0, strayBounces: 0 }).due++;
   let stored = 0;
   let next = 0;
   const lane = async () => {
@@ -65,7 +71,7 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
       const { id, provider } = boxes[next++];
       const tally = providers[provider] as Tally;
       try {
-        stored += await pollMailbox(id, fetcher, () => void tally.leftOut++);
+        stored += await pollMailbox(id, fetcher, (what) => void tally[what]++);
         tally.read++;
       } catch (error) {
         tally.failed++;
@@ -82,12 +88,12 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
 /** One line for the log, without addresses. It names the reason when there was nothing to read: silence would look like a failure. */
 export function pollLine({ mailboxes, working, providers, stored, classified }: Awaited<ReturnType<typeof pollAllMailboxes>>) {
   const reason = !mailboxes ? "no mailboxes" : !working ? `none of ${mailboxes} has status ok` : `none of ${working} working ones has sent mail or takes reports`;
-  const read = Object.entries(providers).map(([provider, t]) => `${provider} due ${t.due}, read ${t.read}, failed ${t.failed}, left out ${t.leftOut}`);
+  const read = Object.entries(providers).map(([provider, t]) => `${provider} due ${t.due}, read ${t.read}, failed ${t.failed}, left out ${t.leftOut}, bounces without our message ${t.strayBounces}`);
   return `${read.join("; ") || `nothing to read, ${reason}`}; stored ${stored}, classified ${classified}`;
 }
 
 /** Reads new INBOX mail of one mailbox and stores what belongs to a campaign contact. Returns how many were stored. */
-export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, onLeftOut = () => {}) {
+export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, counted: (what: "leftOut" | "strayBounces") => void = () => {}) {
   const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
   if (!box) return 0;
   const [first] = await db.select({ at: sql<Date>`min(${sentMessage.sentAt})` }).from(sentMessage).where(eq(sentMessage.mailboxId, boxId));
@@ -120,7 +126,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
 
   /** Shown at the mailbox, where a member can look for it in their mail program. */
   const leftOut = async (uidValidity: string, uid: number, reason: string) => {
-    onLeftOut();
+    counted("leftOut");
     console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
     await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
   };
@@ -146,7 +152,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
                 const report = parseAggregate(unpackReport(file.content) ?? "");
                 if (report && (await storeReport(report, box.email, m.receivedAt ?? new Date()))) stored++;
               }
-            } else if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt)) stored++;
+            } else if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt, () => counted("strayBounces"))) stored++;
           } catch (error) {
             // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
             // comes from the message itself and would fail forever: skip it.
@@ -162,7 +168,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     );
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
-    if (/^(08(?!P01)|53|57)/.test(errorCode(error))) throw error;
+    if (/^(08(?!P01)|53|57)/.test(errorCode(error)) || connectionLost(error)) throw error;
     await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
@@ -180,7 +186,7 @@ export const skippedMessages = (boxId: string) => db.$count(mailboxSkipped, and(
 export const purgeSkipped = () => db.delete(mailboxSkipped).where(lte(mailboxSkipped.createdAt, skippedSince()));
 
 /** Parses one message, matches it to a campaign send or contact, stores it and applies its effects. */
-async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null) {
+async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null, onStrayBounce: () => void) {
   const from = senderOf(parsed);
   const fromEmail = toStorable(from.address).toLowerCase().slice(0, 320);
   const fromName = toDisplayName(toStorable(from.name)) || null;
@@ -194,7 +200,10 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
 
   if (isBounceSender(fromEmail) || isReport) {
     const sent = await sentFor(messageIds(raw), box.id);
-    if (!sent) return false;
+    if (!sent) {
+      onStrayBounce();
+      return false;
+    }
     const status = bounceStatus(raw);
     const hard = status === "permanent" && receivedAt.getTime() - sent.sentAt.getTime() <= BOUNCE_WINDOW_MS;
     const insert = await db

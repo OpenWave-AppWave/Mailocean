@@ -300,9 +300,13 @@ export function ScheduleForm({ campaignId, timeZones, initial }: { campaignId: s
 
 export function DeleteCampaign({ campaignId, name }: { campaignId: string; name: string }) {
   const t = useTranslations();
+  const errorText = useErrorText("campaigns");
   const router = useRouter();
+  const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   return (
+    <div className="grid gap-2">
+    <FormMessage error={error} />
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <Button variant="ghost" className="justify-self-start text-destructive" disabled={pending}>
@@ -320,7 +324,8 @@ export function DeleteCampaign({ campaignId, name }: { campaignId: string; name:
             variant="destructive"
             onClick={() =>
               startTransition(async () => {
-                await deleteCampaignAction(campaignId);
+                const result = await deleteCampaignAction(campaignId);
+                if (!result.ok) return setError(errorText(result.error));
                 router.push("/campaigns");
               })
             }
@@ -330,6 +335,7 @@ export function DeleteCampaign({ campaignId, name }: { campaignId: string; name:
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </div>
   );
 }
 

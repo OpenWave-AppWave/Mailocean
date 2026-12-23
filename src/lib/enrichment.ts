@@ -26,11 +26,13 @@ const PERSON_URL = /linkedin\.com\/in\/([A-Za-z0-9_%-]{2,100})/i;
 const COMPANY_URL = /linkedin\.com\/company\/([A-Za-z0-9_%-]{2,100})/i;
 const CITY_KEYS = new Set(["city", "miasto", "miejscowosc", "town"]);
 
+/** The name in a LinkedIn address; null when, decoded, it is no name: a mark of an address, a space, a control character. */
 const slug = (raw: string) => {
   try {
-    return decodeURIComponent(raw).toLowerCase();
+    const name = decodeURIComponent(raw).toLowerCase();
+    return /^[\p{L}\p{M}\p{N}\p{P}\p{S}]+$/u.test(name) && !/[/?#%\\]/.test(name) ? name : null;
   } catch {
-    return raw.toLowerCase();
+    return null;
   }
 };
 const normalizeKey = (key: string) =>
@@ -322,12 +324,15 @@ export async function ensureEnrichment(people: Pick<ContactRow, "id" | "website"
   const posts: { contactId: string; source: EnrichmentSource; target: string | null }[] = [];
   for (const person of people) {
     const mine = rows.filter((r) => r.contactId === person.id);
-    const linked = linkedin.map((s) => mine.find((r) => r.source === s));
-    if (linked.some((r) => !r || !(TERMINAL as readonly string[]).includes(r.status))) continue;
-    const personRow = linked.find((r) => r?.source === "linkedin_person" && r.status === "ok");
-    const companySlug = String(linked.find((r) => r?.source === "linkedin_company" && r.status === "ok")?.data?.universalName ?? "");
+    // Also what another campaign asked for: the posts are one row of the contact, so every campaign must want the same.
+    const linked = mine.filter((r) => r.source !== "linkedin_posts");
+    if (linkedin.some((s) => !linked.some((r) => r.source === s)) || linked.some((r) => !(TERMINAL as readonly string[]).includes(r.status))) continue;
+    const personRow = linked.find((r) => r.source === "linkedin_person" && r.status === "ok");
+    const companySlug = String(linked.find((r) => r.source === "linkedin_company" && r.status === "ok")?.data?.universalName ?? "");
     const target = [personRow ? `in/${personRow.target}` : "", companySlug ? `company/${companySlug}` : ""].filter(Boolean).join(" ") || null;
     const existing = mine.find((r) => r.source === "linkedin_posts");
+    // On its way, and paid for: what it brings is replaced only when it is here.
+    if (existing && !(TERMINAL as readonly string[]).includes(existing.status)) continue;
     // Another profile or company was found since: the old posts belong to someone else.
     if (existing && existing.target !== target) await db.delete(enrichment).where(and(eq(enrichment.contactId, person.id), eq(enrichment.source, "linkedin_posts")));
     posts.push({ contactId: person.id, source: "linkedin_posts", target });

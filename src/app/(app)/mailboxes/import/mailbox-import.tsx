@@ -17,11 +17,14 @@ import { decodeCsv } from "@/lib/contact-import";
 import { MAX_MAILBOX_ROWS, type MailboxRow, readMailboxRows } from "@/lib/mailbox-import";
 import { useRouter } from "next/navigation";
 import { runLong } from "@/lib/run-long";
+import type { importMailboxAction } from "../actions";
 import { errorText } from "../error-text";
 import { signInInPopup } from "../microsoft-connect";
 
+// "confirm": servers named only in the domain's DNS wait in the row until the member has seen them and connects again.
 // "microsoft": a Microsoft 365 row waiting for its own sign-in at Microsoft (`error`: how the last try ended).
-type Outcome = { state: "working" } | { state: "done" } | { state: "failed"; error: string } | { state: "microsoft"; error?: string };
+type Outcome = { state: "working" } | { state: "done" } | { state: "failed"; error: string } | { state: "confirm" } | { state: "microsoft"; error?: string };
+type ImportResult = Awaited<ReturnType<typeof importMailboxAction>>;
 type Parsed = ReturnType<typeof readMailboxRows>;
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -70,6 +73,7 @@ export function MailboxImport() {
 
   const ready = (parsed?.rows ?? []).filter((r) => !r.issue && outcomes[r.line]?.state !== "done" && outcomes[r.line]?.state !== "microsoft");
   const waitingForMicrosoft = Object.values(outcomes).filter((o) => o.state === "microsoft").length;
+  const toConfirm = Object.values(outcomes).filter((o) => o.state === "confirm").length;
   const done = Object.values(outcomes).filter((o) => o.state === "done").length;
   const failed = Object.values(outcomes).filter((o) => o.state === "failed").length;
   const valid = (parsed?.rows ?? []).filter((r) => !r.issue).length;
@@ -87,7 +91,7 @@ export function MailboxImport() {
       for (let row = queue.shift(); row; row = queue.shift()) {
         settle(row.line, { state: "working" });
         const payload = { email: row.email, password: row.password, username: row.username, displayName: row.displayName, smtpHost: row.smtpHost, smtpPort: row.smtpPort, imapHost: row.imapHost, imapPort: row.imapPort, dailyLimit: row.dailyLimit };
-        const send = () => runLong("importMailbox", payload, options).catch(() => ({ ok: false, error: "generic" }) as const);
+        const send = () => runLong("importMailbox", payload, options).catch((): ImportResult => ({ ok: false, error: "generic" }));
         let result = await send();
         // The server's budget for bulk tests ran out: wait and try the same row again.
         for (let retries = 0; !result.ok && (result.error === "rate_limited" || (result.error === "generic" && retries < TRANSPORT_RETRIES)); ) {
@@ -97,6 +101,17 @@ export function MailboxImport() {
           result = await send();
           // The lost request may have connected the mailbox after all.
           if (transport && !result.ok && result.error === "already_connected") result = { ok: true, id: "" };
+        }
+        if (!result.ok && result.error === "confirm_servers" && result.servers) {
+          const { smtp, imap } = result.servers;
+          const domain = domainOf(row);
+          const same = (r: MailboxRow) => !r.issue && !r.smtpHost && domainOf(r) === domain;
+          // One domain has one answer: its other rows need not ask again.
+          const lines = [row.line, ...queue.filter(same).map((r) => r.line)];
+          queue.splice(0, queue.length, ...queue.filter((r) => !same(r)));
+          setParsed((current) => current && { ...current, rows: current.rows.map((r) => (lines.includes(r.line) ? { ...r, smtpHost: smtp.host, smtpPort: smtp.port, imapHost: imap.host, imapPort: imap.port } : r)) });
+          for (const line of lines) settle(line, { state: "confirm" });
+          continue;
         }
         settle(row.line, result.ok ? { state: "done" } : result.error === "microsoft_signin" ? { state: "microsoft" } : { state: "failed", error: result.error });
       }
@@ -203,6 +218,7 @@ export function MailboxImport() {
             <div className="grid gap-1.5" role="status" aria-live="polite">
               <Gauge value={done + failed} of={Math.max(valid, 1)} />
               <p className="text-sm text-text-secondary tabular-nums">{t("mailboxes.import.progress", { done, failed })}</p>
+              {toConfirm > 0 && !running && <p className="text-sm text-warning">{t("mailboxes.import.confirmQueue", { count: toConfirm })}</p>}
               {waitingForMicrosoft > 0 && <p className="text-sm text-text-secondary">{t("mailboxes.import.microsoftQueue", { count: waitingForMicrosoft })}</p>}
             </div>
           )}
@@ -234,6 +250,13 @@ function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useT
         {t("mailboxes.import.working")}
       </span>
     );
+  if (outcome.state === "confirm")
+    return (
+      <span className="grid gap-0.5">
+        <span className="text-warning">{t("mailboxes.import.confirmServers")}</span>
+        <span className="text-xs break-all">{servers(row)}</span>
+      </span>
+    );
   if (outcome.state === "microsoft")
     return (
       <span className="grid justify-items-start gap-1">
@@ -259,6 +282,8 @@ function RowStatus({ t, row, outcome, onMicrosoft }: { t: ReturnType<typeof useT
     </span>
   );
 }
+
+const domainOf = (row: MailboxRow) => row.email.split("@")[1];
 
 function servers(row: MailboxRow) {
   if (!row.smtpHost && !row.imapHost) return null;
