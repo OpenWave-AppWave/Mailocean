@@ -41,7 +41,7 @@ export const blockedSql = sql<boolean>`("contact"."email" in (select s.value fro
 const knownBad = sql`("contact"."verification" in ('invalid', 'disposable') or exists (
   select 1 from sent_message s join campaign_contact cc on cc.id = s.campaign_contact_id
   where s.contact_id = "contact"."id" and s.to_email = "contact"."email"
-    and ((s.status = 'failed' and cc.stop_reason = 'bounced') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body = 'Delivery status: permanent'))))`;
+    and ((s.status = 'failed' and cc.stop_reason = 'bounced') or exists (select 1 from reply r where r.contact_id = s.contact_id and r.sent_message_id = s.id and r.kind = 'bounce' and r.body like 'Delivery status: permanent%'))))`;
 
 /** The addresses from `emails` that the blocklist covers (by address or by domain), and those of people who were erased. */
 export async function blockedAddresses(emails: string[], on: Executor = db) {
@@ -572,8 +572,8 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
     }
     // What they were sent stays known by its id alone, so that a later "remove me" is understood.
     const wrote = [
-      ...(await tx.select({ messageId: sentMessage.messageId, email: sql<string>`coalesce(${sentMessage.toEmail}, ${contact.email})`, mailboxId: sentMessage.mailboxId, sentAt: sentMessage.sentAt }).from(sentMessage).innerJoin(contact, eq(contact.id, sentMessage.contactId)).where(and(inArray(sentMessage.contactId, ids), ne(sentMessage.status, "failed")))),
-      ...(await tx.select({ messageId: memberMessage.messageId, email: memberMessage.toEmail, mailboxId: memberMessage.mailboxId, sentAt: memberMessage.sentAt }).from(memberMessage).where(and(inArray(memberMessage.contactId, ids), or(ne(memberMessage.status, "failed"), sql`${memberMessage.error} like 'uncertain%'`)))),
+      ...(await tx.select({ messageId: sentMessage.messageId, email: sql<string>`coalesce(${sentMessage.toEmail}, ${contact.email})`, mailboxId: sentMessage.mailboxId, mailboxEmail: sentMessage.mailboxEmail, sentAt: sentMessage.sentAt }).from(sentMessage).innerJoin(contact, eq(contact.id, sentMessage.contactId)).where(and(inArray(sentMessage.contactId, ids), ne(sentMessage.status, "failed")))),
+      ...(await tx.select({ messageId: memberMessage.messageId, email: memberMessage.toEmail, mailboxId: memberMessage.mailboxId, mailboxEmail: memberMessage.mailboxEmail, sentAt: memberMessage.sentAt }).from(memberMessage).where(and(inArray(memberMessage.contactId, ids), or(ne(memberMessage.status, "failed"), sql`${memberMessage.error} like 'uncertain%'`)))),
     ];
     for (let i = 0; i < wrote.length; i += 5000) await tx.insert(goneMessage).values(wrote.slice(i, i + 5000).map(({ email, ...message }) => ({ ...message, emailHash: addressHash(email) }))).onConflictDoNothing();
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });

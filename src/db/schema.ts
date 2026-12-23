@@ -29,6 +29,11 @@ const originColumns = () => ({
   originId: uuid("origin_id"),
   originName: text("origin_name"),
 });
+/** `mailboxEmail`: of a mailbox that was removed. Connected again, it gets back what was its own (`mailboxes.ts`). */
+const mailboxColumns = () => ({
+  mailboxId: uuid("mailbox_id").references((): AnyPgColumn => mailbox.id, { onDelete: "set null" }),
+  mailboxEmail: text("mailbox_email"),
+});
 const originCheck = (name: string, t: { originKind: AnyPgColumn; originId: AnyPgColumn; originName: AnyPgColumn }) =>
   check(name, sql`num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 3 or (num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 0 and ${t.originKind} in ('api_key', 'connection', 'mcp'))`);
 
@@ -520,7 +525,7 @@ export const campaignContact = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     status: text("status", { enum: ENROLMENT_STATUSES }).notNull().default("active"),
     stopReason: text("stop_reason", { enum: STOP_REASONS }),
     nextStep: integer("next_step").notNull().default(0),
@@ -562,7 +567,7 @@ export const sentMessage = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     stepId: uuid("step_id").references(() => campaignStep.id, { onDelete: "set null" }),
     variantId: uuid("variant_id").references(() => campaignVariant.id, { onDelete: "set null" }),
     stepIndex: integer("step_index").notNull(),
@@ -575,8 +580,6 @@ export const sentMessage = pgTable(
     error: text("error"),
     /** Where it went: the contact's address may be another one by now. */
     toEmail: text("to_email"),
-    /** Of a mailbox that was removed; connected again, it gets its messages back. */
-    mailboxEmail: text("mailbox_email"),
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [
@@ -599,7 +602,7 @@ export const goneMessage = pgTable(
   {
     messageId: text("message_id").primaryKey(),
     emailHash: text("email_hash").notNull(),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     sentAt: timestamp("sent_at").notNull(),
   },
   (table) => [index("gone_message_mailbox_idx").on(table.mailboxId, table.sentAt)],
@@ -640,7 +643,7 @@ export const reply = pgTable(
   "reply",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
@@ -691,7 +694,7 @@ export const memberMessage = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     campaignId: uuid("campaign_id").references(() => campaign.id, { onDelete: "set null" }),
     sentById: text("sent_by_id").references(() => user.id, { onDelete: "set null" }),
     messageId: text("message_id").notNull().unique(),
@@ -701,8 +704,6 @@ export const memberMessage = pgTable(
     body: text("body").notNull(),
     status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
     error: text("error"),
-    /** Of a mailbox that was removed, as in `sent_message`. */
-    mailboxEmail: text("mailbox_email"),
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [index("member_message_mailbox_idx").on(table.mailboxId, table.sentAt), index("member_message_contact_idx").on(table.contactId)],

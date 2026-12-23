@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, not, or, type SQL, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, memberMessage, sendingDomain, sentMessage, user } from "@/db/schema";
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, like, ne, not, or, type SQL, sql } from "drizzle-orm";
+import { accountEvent, type AccountEventType, campaignContact, goneMessage, mailbox, mailboxSkipped, memberMessage, reply, sendingDomain, sentMessage, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -49,6 +49,9 @@ async function domainFor(actorId: string, email: string) {
   return created.id;
 }
 
+/** What stays when a mailbox is removed. */
+const OWNED = [campaignContact, sentMessage, goneMessage, memberMessage, reply] as const;
+
 /** Tests SMTP and IMAP with the given password and stores the mailbox only when both logins work. */
 export async function connectMailbox(
   by: SignedIn,
@@ -88,8 +91,10 @@ export async function connectMailbox(
         checkedAt: new Date(),
         createdById: by.id,
       });
-      // Removed before and connected again: answers to what it sent are its own.
-      for (const table of [sentMessage, memberMessage]) await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)));
+      // Removed before and connected again: what it sent, and the answers it had, are its own.
+      for (const table of OWNED) await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)));
+      // An answer without a Message-ID is known by the mailbox and its number there.
+      await tx.update(reply).set({ messageId: sql`regexp_replace(${reply.messageId}, '@imap\\.[0-9a-f-]{36}>$', ${`@imap.${id}>`})` }).where(and(eq(reply.mailboxId, id), like(reply.messageId, "%@imap.%")));
       await audit(tx, "mailbox_added", by.id, email);
       return true;
     });
@@ -339,7 +344,7 @@ export async function setMailboxesPaused(ids: string[], paused: boolean) {
 export async function deleteMailbox(actorId: string, id: string): Promise<Result> {
   const deleted = await db.transaction(async (tx) => {
     const [box] = await tx.select({ email: mailbox.email }).from(mailbox).where(eq(mailbox.id, id)).for("update");
-    if (box) for (const table of [sentMessage, memberMessage]) await tx.update(table).set({ mailboxEmail: box.email }).where(eq(table.mailboxId, id));
+    if (box) for (const table of OWNED) await tx.update(table).set({ mailboxEmail: box.email }).where(eq(table.mailboxId, id));
     const [row] = await tx.delete(mailbox).where(eq(mailbox.id, id)).returning({ email: mailbox.email });
     if (row) await audit(tx, "mailbox_removed", actorId, row.email);
     return row;
@@ -348,7 +353,7 @@ export async function deleteMailbox(actorId: string, id: string): Promise<Result
 }
 
 /** Answers are read in a mailbox that sent campaign mail, and one that receives DMARC reports. */
-export const readsReplies = sql<boolean>`(exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`;
+export const readsReplies = sql<boolean>`(exists (select 1 from sent_message s where s.mailbox_id = "mailbox"."id") or exists (select 1 from gone_message g where g.mailbox_id = "mailbox"."id") or exists (select 1 from sending_domain d where d.dmarc_report_email = "mailbox"."email"))`;
 /**
  * Answers are not read: three polls in a row failed (one every 5 minutes: more than a server restarting), or none has
  * got there for an hour, as when the whole job fails.

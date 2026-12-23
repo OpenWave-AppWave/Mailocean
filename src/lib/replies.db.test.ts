@@ -12,7 +12,7 @@ import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { readHead } from "@/lib/imap-session";
 import type { InboxHeaders } from "@/lib/mail-connection";
-import { connectMailbox, deleteMailbox, getMailbox, listMailboxes } from "@/lib/mailboxes";
+import { connectMailbox, deleteMailbox, getMailbox, listMailboxes, readsReplies } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollAllMailboxes, pollLine, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
@@ -242,7 +242,7 @@ describe("pollMailbox", () => {
       return { paused: box.paused, bodies: bodies.map((b) => b.body) };
     };
     expect(await bounceAll(false)).toMatchObject({ paused: true });
-    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: unknown") });
+    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: permanent (late)") });
   });
 
   it("files replies past five a day as handled and never classifies them", async () => {
@@ -354,6 +354,8 @@ describe("a wish to be left alone", () => {
     // Whoever answered gets nothing more, with or without the AI.
     for (const email of [boss, forged, unclear]) expect(await enrolmentOf(campaignId, email), email).toEqual({ status: "stopped", reason: "replied" });
     expect(await enrolmentOf(campaignId, away)).toMatchObject({ status: "active" });
+    // And what nobody understood waits in the inbox for a person.
+    expect((await listReplies({ campaignId, category: "unclassified" })).map((r) => r.fromEmail).sort()).toEqual([colleague, unclear].sort());
   });
 
   it("is kept after the contact was deleted, and the deletion gives the mailbox no new sends", async () => {
@@ -366,8 +368,10 @@ describe("a wish to be left alone", () => {
     const of = (email: string) => sent.find((s) => s.toEmail === email)?.messageId as string;
     const messages = [
       { from: asks, ids: [of(asks)], source: await answer(asks, "Proszę o wypisanie z listy", of(asks)) },
-      { from: chats, ids: [of(chats)], source: await answer(chats, "Kto to?", of(chats)) },
+      // Somebody else asks: it is not the deleted person's wish.
+      { from: "kolega@example.com", ids: [of(chats)], source: await answer("kolega@example.com", "Proszę o wypisanie z listy", of(chats)) },
     ];
+    expect((await db.select({ reads: readsReplies }).from(mailbox).where(eq(mailbox.id, boxId)))[0].reads).toBe(true);
     expect(await pollMailbox(boxId, fakeInbox(messages).fetcher)).toBe(0);
     expect(await createContact(actor, { email: asks, listIds: [] }, valid)).toEqual({ ok: false, error: "erased_before" });
     expect(await createContact(actor, { email: chats, listIds: [] }, valid)).toMatchObject({ ok: true });
@@ -377,14 +381,24 @@ describe("a wish to be left alone", () => {
   it("reaches the mailbox that was removed and connected again", async () => {
     const email = `ponownie.${tag()}@example.com`;
     const { boxId, sent } = await sentCampaign([email]);
+    const earlier = await answer(email, "Jaka cena?", sent[0].messageId);
+    expect(await pollMailbox(boxId, fakeInbox([{ from: email, ids: [sent[0].messageId], source: earlier }]).fetcher)).toBe(1);
+    const [stored] = await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId));
+    // One without a Message-ID is known by the mailbox and its number there.
+    await db.update(reply).set({ messageId: `<1.7@imap.${boxId}>` }).where(eq(reply.contactId, sent[0].contactId));
     const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
     expect(await deleteMailbox(actor, boxId)).toEqual({ ok: true });
     const again = await connectMailbox(await signedIn(actor), { email: box.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));
     if (!again.ok) throw new Error(again.error);
     expect(await usedToday(again.id, new Date())).toBe(1);
-    const source = await answer(email, "Nie pisz do mnie więcej", sent[0].messageId);
-    expect(await pollMailbox(again.id, fakeInbox([{ from: email, ids: [sent[0].messageId], source }]).fetcher)).toBe(1);
-    expect(await blocked(email)).toBe(true);
+    expect(await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId))).toEqual([{ key: `<1.7@imap.${again.id}>` }]);
+    await db.update(reply).set({ messageId: stored.key }).where(eq(reply.contactId, sent[0].contactId));
+    // The answer it had read before comes again from the server, and is known.
+    const wish = await answer(email, "Nie pisz do mnie więcej", undefined);
+    expect(await pollMailbox(again.id, fakeInbox([{ from: email, ids: [sent[0].messageId], source: earlier }, { from: email, source: wish }]).fetcher)).toBe(1);
+    // In a mail of its own, so only its address speaks for it: a member decides.
+    expect(await db.select({ category: reply.category, verified: reply.verified }).from(reply).where(and(eq(reply.mailboxId, again.id), eq(reply.category, "unsubscribe")))).toEqual([{ category: "unsubscribe", verified: false }]);
+    expect(await db.$count(reply, eq(reply.contactId, sent[0].contactId))).toBe(2);
   });
 
   it("from the address we wrote to blocks it and the one the contact has now; a bounce says nothing about the new one", async () => {
@@ -426,6 +440,25 @@ it("a poll of the old server leaves no trace on a mailbox connected to another o
   };
   await expect(pollMailbox(boxId, during)).rejects.toThrow();
   expect((await db.select({ uid: mailbox.imapLastUid, failures: mailbox.repliesFailures, status: mailbox.status }).from(mailbox).where(eq(mailbox.id, boxId)))[0]).toEqual({ uid: null, failures: 0, status: "ok" });
+});
+
+it("an answer whose transaction lost to another one is read again, and a late bounce keeps its address invalid", async () => {
+  const [first, second] = [`zakleszczony.${tag()}@example.com`, `pozny.${tag()}@example.com`];
+  const { boxId, sent } = await sentCampaign([first, second]);
+  const { fetcher } = fakeInbox([{ from: first, source: await raw({ from: first, to: "x@y", subject: "Re", text: "Tak" }) }]);
+  const store = vi.spyOn(db, "transaction").mockRejectedValueOnce(Object.assign(new Error("deadlock detected"), { code: "40P01" }));
+  await expect(pollMailbox(boxId, fetcher)).rejects.toThrow();
+  store.mockRestore();
+  expect(await pollMailbox(boxId, fetcher)).toBe(1);
+  expect(await skippedMessages(boxId)).toBe(0);
+
+  const late = sent.find((s) => s.toEmail === second)!;
+  await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 5 * 86_400_000) }).where(eq(sentMessage.id, late.id));
+  const report = await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text: `Status: 5.1.1\n\nMessage-ID: ${late.messageId}` });
+  await db.update(mailbox).set({ imapLastUid: null }).where(eq(mailbox.id, boxId));
+  await pollMailbox(boxId, fakeInbox([{ from: "mailer-daemon@mx.example", source: report }]).fetcher);
+  await updateContact(late.contactId, { email: second, listIds: [] }, valid);
+  expect((await db.select({ status: contact.emailStatus }).from(contact).where(eq(contact.id, late.contactId)))[0].status).toBe("invalid");
 });
 
 describe("classification", () => {

@@ -437,7 +437,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
 
   await finishRow({ status: "failed", error: outcome.code, sentAt: done });
   if (outcome.kind === "bounce") {
-    await db.update(contact).set({ emailStatus: "invalid", updatedAt: done }).where(eq(contact.id, person.person.id));
+    await db.update(contact).set({ emailStatus: "invalid", updatedAt: done }).where(and(eq(contact.id, person.person.id), eq(contact.email, person.person.email)));
     await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(eq(campaignContact.id, enrolment.id));
     await db.update(mailbox).set({ nextSendAt: nextFree }).where(eq(mailbox.id, box.id));
     await guardAfterBounce({ mailboxId: box.id, campaignId: c.id });
@@ -508,7 +508,12 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
             eq(campaignContact.status, "active"),
             lte(campaignContact.nextSendAt, at),
             inArray(campaignContact.campaignId, openIds),
-            or(eq(campaignContact.mailboxId, box.id), isNull(campaignContact.mailboxId)),
+            // Also what a mailbox began that the campaign no longer uses.
+            or(
+              eq(campaignContact.mailboxId, box.id),
+              isNull(campaignContact.mailboxId),
+              sql`not exists (select 1 from ${campaignMailbox} m where m.campaign_id = "campaign_contact"."campaign_id" and m.mailbox_id = "campaign_contact"."mailbox_id")`,
+            ),
             withBudget.length ? or(sql`${campaignContact.nextStep} > 0`, inArray(campaignContact.campaignId, withBudget)) : sql`${campaignContact.nextStep} > 0`,
             lineGate(gates),
             sql`not ${erasureAsked}`,
@@ -654,22 +659,24 @@ export async function describeUnsubscribe(token: string) {
  */
 export async function unsubscribe(token: string): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
-    // Locked: an erasure at the same moment takes the address away, and then only its hash may be used.
+    // The contact first, like everything that changes what follows from its answers; the link is read again then, because an
+    // erasure at the same moment takes the address away and leaves its hash.
+    const found = await linkTarget(token, tx);
+    const [person] = found?.contactId ? await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, found.contactId)).for("no key update") : [];
     const row = await linkTarget(token, tx, true);
     if (!row) return { ok: false, error: "invalid_link" };
     if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }], tx);
-    if (!row.contactId || !row.email) return { ok: true };
-    // Also the address they have now. Their own wish takes over whatever entry was there: it must outlive a change of a
-    // reply's category, and a member lifting a block of their own must see that the person asked for it.
-    const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, row.contactId));
-    await tx
-      .insert(suppression)
-      .values([...new Set([normaliseEmail(row.email), ...(person ? [person.email] : [])])].map((value) => ({ kind: "email" as const, value })))
-      .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: null, originKind: null, originId: null, originName: null } });
+    if (!row.contactId || !row.email || !person) return { ok: true };
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
       .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
+    // Also the address they have now. Their own wish takes over whatever entry was there: it must outlive a change of a
+    // reply's category, and a member lifting a block of their own must see that the person asked for it.
+    await tx
+      .insert(suppression)
+      .values([...new Set([normaliseEmail(row.email), person.email])].sort().map((value) => ({ kind: "email" as const, value })))
+      .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: null, originKind: null, originId: null, originName: null, createdAt: sql`case when num_nonnulls(${suppression.replyId}, ${suppression.createdById}, ${suppression.originKind}) = 0 then ${suppression.createdAt} else now() end` } });
     return { ok: true };
   });
 }

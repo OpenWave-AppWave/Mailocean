@@ -4,8 +4,8 @@ import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
 import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
-import { db, type Tx } from "@/lib/db";
-import { keepAway } from "@/lib/erased-address";
+import { db, type Executor, type Tx } from "@/lib/db";
+import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
@@ -14,7 +14,7 @@ import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
 import { isReportMailbox, isReportSubject, parseAggregate, storeReport, unpackReport } from "@/lib/dmarc";
-import { guardAfterBounce } from "@/lib/send-guard";
+import { firstSends, guardAfterBounce } from "@/lib/send-guard";
 import { startOfDay } from "@/lib/time";
 import { contactTimeZone } from "@/lib/time-zones";
 import type { Result } from "@/lib/team";
@@ -41,8 +41,9 @@ const errorCode = (error: unknown): string => {
   if (typeof e?.code === "string") return e.code;
   return e?.cause ? errorCode(e.cause) : "";
 };
+// 40P01 and 40001: two transactions in each other's way, one of them has to come again.
 // 08P01 is a query the driver could not send, so it is the message. SQLSTATE 08 (connection), 53 (resources), 57 (shutdown) and socket errors: the database, not the message.
-const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error)) || connectionLost(error);
+const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57|40P01|40001)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error)) || connectionLost(error);
 /** The driver's own words for a connection it lost, or could not get in time, come without a code. */
 const connectionLost = (error: unknown): boolean => {
   const e = error as { message?: unknown; cause?: unknown } | null;
@@ -100,10 +101,10 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   if (!box) return 0;
   // A member may connect it to another server while this runs: then nothing learned from the old one counts.
   const sameServer = and(eq(mailbox.id, boxId), eq(mailbox.imapHost, box.imapHost), eq(mailbox.imapPort, box.imapPort), eq(mailbox.username, box.username));
-  const [first] = await db.select({ at: sql<Date>`min(${sentMessage.sentAt})` }).from(sentMessage).where(eq(sentMessage.mailboxId, boxId));
+  const first = (await firstSends(boxId)).get(boxId);
   const reports = await isReportMailbox(box.email);
   // A report mailbox that never sent starts with the last week's reports.
-  const since = first?.at ? new Date(first.at) : new Date(Date.now() - (reports ? 7 * 86_400_000 : 0));
+  const since = first ?? new Date(Date.now() - (reports ? 7 * 86_400_000 : 0));
   // Addresses this mailbox wrote to and its own Message-ID domain decide what is worth downloading.
   const recipients = new Set(
     (
@@ -173,7 +174,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     );
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
-    if (/^(08(?!P01)|53|57)/.test(errorCode(error)) || connectionLost(error)) throw error;
+    if (/^(08(?!P01)|53|57|40P01|40001)/.test(errorCode(error)) || connectionLost(error)) throw error;
     await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(sameServer);
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
@@ -225,8 +226,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
         messageId: key,
         fromEmail,
         subject,
-        // A late permanent report is kept as unknown, so it never counts for the sending guard.
-        body: `Delivery status: ${hard || status !== "permanent" ? status : "unknown"}`,
+        // A late one never counts for the sending guard, which asks for the plain word.
+        body: `Delivery status: ${status}${status === "permanent" && !hard ? " (late)" : ""}`,
         kind: "bounce",
         handled: true,
         receivedAt,
@@ -252,7 +253,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   // Not in a thread we started: accept it from a contact this mailbox wrote to (newest enrolment).
   const enrolment = sent
     ? { contactId: sent.contactId, campaignId: sent.campaignId, campaignContactId: sent.campaignContactId, sentMessageId: sent.id as string | null }
-    : (answered ?? (await enrolmentFor(fromEmail, box.id)));
+    : (answered ?? (await enrolmentFor(fromEmail, box.id, receivedAt)));
   const text = toStorable(parsed.text ?? "");
   // A thread we started proves itself (our Message-IDs are random); a From address alone can be forged.
   const verified = Boolean(sent || answered);
@@ -264,12 +265,10 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     },
     subject,
   );
-  const optOut = !auto && asksToStop(textForAi(text));
-  if (!enrolment) {
-    // Their contact was deleted: nothing of the message is kept, but a wish to be left alone is.
-    if (optOut) await keepAwayFrom(ids);
-    return false;
-  }
+  const optOut = !auto && asksToStop(textForAi(text.slice(0, MAX_BODY)));
+  // It may answer a message to a contact deleted since: nothing of it is kept, but a wish to be left alone is.
+  if (optOut && !verified) await keepAwayFrom(ids, fromEmail, receivedAt);
+  if (!enrolment) return false;
   const [recent] = await db
     .select({ n: count() })
     .from(reply)
@@ -288,7 +287,11 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   return db.transaction(async (tx) => {
     // The answer and what it stops, together: a retry would find it stored and stop nothing.
     const person = await lockContact(tx, enrolment.contactId);
-    if (!person) return false;
+    if (!person) {
+      // Deleted while this one was read.
+      if (optOut) await keepAwayFrom(ids, fromEmail, receivedAt, tx);
+      return false;
+    }
     // Only in their own words: a colleague who answers may mean something else.
     const wish = optOut && (fromEmail === person.email || fromEmail === sent?.toEmail);
     const insert = await tx
@@ -324,11 +327,14 @@ async function lockContact(tx: Tx, contactId: string) {
   return person ?? null;
 }
 
-/** An answer to a message whose contact was deleted since: the address stays away for good. */
-async function keepAwayFrom(ids: string[]) {
+/** An answer to a message whose contact was deleted since: its sender stays away for good, if they are who we wrote to. */
+async function keepAwayFrom(ids: string[], sender: string, receivedAt: Date, on: Executor = db) {
   if (!ids.length) return;
-  const rows = await db.selectDistinct({ hash: goneMessage.emailHash }).from(goneMessage).where(inArray(goneMessage.messageId, ids));
-  await keepAway(rows.map(({ hash }) => ({ hash, unsubscribed: true })));
+  // A member added them again after that.
+  const [back] = await on.select({ id: contact.id }).from(contact).where(and(eq(contact.email, sender), gt(contact.createdAt, receivedAt)));
+  if (back) return;
+  const [wrote] = await on.select({ hash: goneMessage.emailHash }).from(goneMessage).where(and(inArray(goneMessage.messageId, ids), inArray(goneMessage.emailHash, addressHashes(sender)))).limit(1);
+  if (wrote) await keepAway([{ hash: wrote.hash, unsubscribed: true }], on);
 }
 export const purgeGone = () => db.delete(goneMessage).where(lte(goneMessage.sentAt, new Date(Date.now() - 365 * 86_400_000)));
 
@@ -362,8 +368,8 @@ async function sentFor(ids: string[], mailboxId: string) {
   return row ?? null;
 }
 
-/** Sent, or handed over without an answer from the server: it may have arrived. */
-const wentOut = or(eq(memberMessage.status, "sent"), like(memberMessage.error, "uncertain%"));
+/** Sent, or without an answer from the server (or from us, after a crash): it may have arrived. */
+const wentOut = or(inArray(memberMessage.status, ["sent", "sending"]), like(memberMessage.error, "uncertain%"));
 /** A hand-written answer (feature 008) the message refers to: the thread continues the answered reply's. */
 async function memberThreadFor(ids: string[], mailboxId: string) {
   if (ids.length === 0) return null;
@@ -377,13 +383,14 @@ async function memberThreadFor(ids: string[], mailboxId: string) {
   return row ?? null;
 }
 
-async function enrolmentFor(email: string, mailboxId: string) {
+async function enrolmentFor(email: string, mailboxId: string, receivedAt: Date) {
   if (!email) return null;
   const [row] = await db
     .select({ contactId: campaignContact.contactId, campaignId: campaignContact.campaignId, campaignContactId: campaignContact.id })
     .from(campaignContact)
     .innerJoin(contact, eq(contact.id, campaignContact.contactId))
-    .where(and(eq(contact.email, email), eq(campaignContact.mailboxId, mailboxId)))
+    // Not a mail from before: of somebody deleted since and added again, or read again from the start.
+    .where(and(eq(contact.email, email), eq(campaignContact.mailboxId, mailboxId), lte(campaignContact.enrolledAt, receivedAt)))
     .orderBy(desc(campaignContact.enrolledAt))
     .limit(1);
   return row ? { ...row, sentMessageId: null } : null;
@@ -474,8 +481,8 @@ async function applyCategory(tx: Tx, r: { id: string; contactId: string; verifie
       .innerJoin(contact, eq(contact.id, reply.contactId))
       .leftJoin(sentMessage, eq(sentMessage.id, reply.sentMessageId))
       .where(eq(reply.id, r.id));
-    const addresses = new Set(person ? [person.email, person.wroteTo ?? person.email] : []);
-    if (addresses.size) await tx.insert(suppression).values([...addresses].map((value) => ({ kind: "email" as const, value, replyId: r.id }))).onConflictDoNothing();
+    const addresses = person ? [...new Set([person.email, person.wroteTo ?? person.email])].sort() : [];
+    if (addresses.length) await tx.insert(suppression).values(addresses.map((value) => ({ kind: "email" as const, value, replyId: r.id }))).onConflictDoNothing();
   } else {
     await tx.delete(suppression).where(eq(suppression.replyId, r.id));
     // Another verified or member-set unsubscribe from the same contact keeps them blocked.

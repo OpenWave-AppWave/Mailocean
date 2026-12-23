@@ -21,7 +21,9 @@ const keyWorks = () =>
     exists(db.select({ id: apiKey.id }).from(apiKey).where(and(sql`${apiKey.id}::text = ${oceanProposal.sourceId}`, isNull(apiKey.revokedAt)))),
     exists(db.select({ id: oauthGrant.id }).from(oauthGrant).where(and(sql`${oauthGrant.id}::text = ${oceanProposal.sourceId}`, isNull(oauthGrant.revokedAt)))),
   );
-const waiting = () => and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date()), keyWorks());
+const stillHere = sql`exists (select 1 from ${contact} c where c.id::text = "ocean_proposal"."subject_id")`;
+// An erasure nobody answered in time still holds the mail to that contact, so it goes on asking.
+const waiting = () => and(or(and(eq(oceanProposal.state, "pending"), gt(oceanProposal.expiresAt, new Date())), and(eq(oceanProposal.kind, "erasure"), inArray(oceanProposal.state, ["pending", "expired"]), stillHere)), keyWorks());
 
 /** The proposal with its values back; null when a person behind a token was erased or is no longer part of the contact. */
 async function wishOf(row: Pick<Row, "kind" | "params" | "subjectId">): Promise<Wish | null> {
@@ -135,5 +137,7 @@ export async function purgeProposals() {
   // Skipping rows an erasure holds: it ends them itself.
   const late = db.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.state, "pending"), lt(oceanProposal.expiresAt, new Date()))).for("update", { skipLocked: true });
   await db.update(oceanProposal).set({ state: "expired" }).where(inArray(oceanProposal.id, late));
-  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), lt(sql`coalesce(${oceanProposal.decidedAt}, ${oceanProposal.expiresAt})`, sql.param(new Date(Date.now() - 90 * 86_400_000), oceanProposal.expiresAt))));
+  // A question about an erasure that nobody answered goes on holding the mail to that contact.
+  const holds = sql`(${oceanProposal.kind} = 'erasure' and ${oceanProposal.state} = 'expired' and ${stillHere})`;
+  await db.delete(oceanProposal).where(and(ne(oceanProposal.state, "pending"), sql`not ${holds}`, lt(sql`coalesce(${oceanProposal.decidedAt}, ${oceanProposal.expiresAt})`, sql.param(new Date(Date.now() - 90 * 86_400_000), oceanProposal.expiresAt))));
 }

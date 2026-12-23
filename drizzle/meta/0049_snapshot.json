@@ -1,5 +1,5 @@
 {
-  "id": "c319ba7e-05ae-4373-a483-88d3de83b2ec",
+  "id": "bff874e7-48f1-4f5b-be94-f8649a788861",
   "prevId": "db4e9f33-106b-497e-a684-d80b9d3e999b",
   "version": "7",
   "dialect": "postgresql",
@@ -756,6 +756,12 @@
         "mailbox_id": {
           "name": "mailbox_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mailbox_email": {
+          "name": "mailbox_email",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -2582,6 +2588,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mailbox_email": {
+          "name": "mailbox_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sent_at": {
           "name": "sent_at",
           "type": "timestamp",
@@ -3891,6 +3903,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mailbox_email": {
+          "name": "mailbox_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "campaign_id": {
           "name": "campaign_id",
           "type": "uuid",
@@ -3941,12 +3959,6 @@
         },
         "error": {
           "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailbox_email": {
-          "name": "mailbox_email",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -5010,6 +5022,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mailbox_email": {
+          "name": "mailbox_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "contact_id": {
           "name": "contact_id",
           "type": "uuid",
@@ -5462,6 +5480,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "mailbox_email": {
+          "name": "mailbox_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "step_id": {
           "name": "step_id",
           "type": "uuid",
@@ -5518,12 +5542,6 @@
         },
         "to_email": {
           "name": "to_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mailbox_email": {
-          "name": "mailbox_email",
           "type": "text",
           "primaryKey": false,
           "notNull": false

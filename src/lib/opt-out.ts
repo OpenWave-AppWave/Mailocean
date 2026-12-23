@@ -7,60 +7,134 @@ const MAX_TEXT = 300;
 const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ł", "l").replaceAll("’", "'");
 
 const one = (...words: string[]) => `(?:${words.join("|")})`;
-const PLEASE = one("bardzo prosze", "uprzejmie prosze", "prosze bardzo", "prosze", "poprosze", "prosimy", "prosilbym", "prosilabym", "chce", "chcialbym", "chcialabym");
-const OUR_LIST = `z (?:(?:tej|waszej|panstwa|twojej|swojej|wszystkich|jakiejkolwiek) )?${one("listy", "list", "bazy", "baz", "newslettera", "mailingu", "mailingow", "subskrypcji", "wysylki", "korespondencji")}(?: ${one("mailingowej", "mailingowych", "adresowej", "odbiorcow", "kontaktow", "danych", "wysylkowej", "subskrybentow")})?`;
-const ME = one("mnie", "nas", "sie", "moj adres", "mojego adresu", "ten adres", "tego adresu", "moj adres email", "moj email", "mojego emaila", "moj mail", "mojego maila", "moje dane", "moich danych");
-const TAKE_OUT = one("wypisz", "wypiszcie", "wypisac", "wypisanie", "usun", "usuncie", "usunac", "usuniecie", "wykresl", "wykreslcie", "wykreslic", "wykreslenie", "skresl", "skreslcie", "skreslic", "skreslenie");
-const WRITE = one("pisz", "piszcie", "pisac", "wysylaj", "wysylajcie", "wysylac", "kontaktuj sie", "kontaktujcie sie", "kontaktowac sie", "przysylaj", "przysylajcie", "przysylac");
-const MORE = one("wiecej", "juz", "do mnie", "do nas", "mi", "nam", "ze mna", "z nami");
-const YOUR_LIST = "(?:from |off )?(?:(?:of )?(?:your|this|the|all|any) )?(?:(?:mailing|email|contact|distribution) )?(?:list|lists|database|mailings|emails)";
-const MY = one("me", "us", "my email", "my address", "my email address", "this email", "this address", "this email address");
+/** Any number of them, in any order. No word may be read in two ways here, or a long text would take forever. */
+const some = (...words: string[]) => `(?: ${one(...words)})*`;
+const at_once = one("natychmiast", "jak najszybciej", "niezwlocznie", "pilnie", "immediately", "asap", "now");
+
+// ---- Polish
+const PLEASE = `${one("bardzo prosze", "uprzejmie prosze", "prosze bardzo", "prosze", "poprosze", "prosimy", "prosilbym", "prosilabym", "chce", "chcialbym", "chcialabym", "prosba")}(?: ${at_once})?`;
+const OUR_LIST = `z (?:${one("tej", "tego", "waszej", "waszego", "panstwa", "twojej", "swojej", "wszystkich", "jakiejkolwiek")} )?${one("listy", "list", "bazy", "baz", "newslettera", "mailingu", "mailingow", "subskrypcji", "wysylki", "korespondencji")}(?: ${one("mailingowej", "mailingowych", "adresowej", "odbiorcow", "kontaktow", "danych", "wysylkowej", "subskrybentow")})?`;
+const ME = one(
+  "mnie", "nas", "sie", `${one("moj", "nasz")} ${one("adres(?: e ?mail)?", "e ?mail", "mail")}`, `${one("mojego", "naszego")} ${one("adresu(?: e ?mail)?", "e ?maila", "maila")}`, "ten adres(?: e ?mail)?", "tego adresu(?: e ?mail)?",
+  "moje dane(?: osobowe)?", "moich danych(?: osobowych)?", "naszej firmy",
+);
+/** "This mail" may be one sent by mistake; on a list it is an address. */
+const THIS_MAIL = one("ten e ?mail", "ten mail", "tego e ?maila", "tego maila");
+const TAKE_OUT = one("wypisz", "wypiszcie", "wypisac", "wypisanie", "wypisania", "usun", "usuncie", "usunac", "usuniecie", "usuniecia", "wykresl", "wykreslcie", "wykreslic", "wykreslenie", "wykreslenia", "skresl", "skreslcie", "skreslic", "skreslenie", "skreslenia");
+const WRITE = one(
+  "pisz", "piszcie", "pisac", "pisanie", "wysylaj", "wysylajcie", "wysylac", "wysylanie", "przysylaj", "przysylajcie", "przysylac", "przysylanie", "przesylaj", "przesylajcie", "przesylac", "przesylanie",
+  "kontaktuj sie", "kontaktujcie sie", "kontaktowac sie", "kontaktowanie sie",
+);
+const LETTERS = one("maili", "maile", "e ?maili", "e ?maile", "wiadomosci", "ofert(?: handlowych)?", "newslettera", "newsletterow", "korespondencji", "spamu", "reklam", "informacji handlowych", "materialow marketingowych");
+const KIND = ["wiecej", "juz", "takich", "takiej", "tych", "tego", "zadnych", "kolejnych", "dalszych", "dalszej", "waszych", "panstwa", "nic", "od was", "od panstwa", "od ciebie", "z panstwa strony"];
+/** "Do not send that" is about one thing; with one of these it is about all of them. */
+const TO_ME = ["do mnie", "do nas", "mi", "nam", "ze mna", "z nami", "mnie"];
+const ALL = one(...TO_ME, "wiecej", "nic", LETTERS);
+const WANT_NOT = one("nie chce", "nie chcemy", "nie zycze sobie", "nie zyczymy sobie", "nie wyrazam zgody na", "nie wyrazamy zgody na", "nie zgadzam sie na");
+const MY_DATA = "(?:(?:moich|naszych) )?danych(?: osobowych)?";
+
+// ---- English
+const PLS = `(?:${one("please", "pls", "kindly")} )?`;
+const YOUR_LIST = "(?:from |off )(?:(?:of )?(?:your|this|the|all|any) )?(?:(?:mailing|email|contact|distribution) )?(?:list|lists|database|mailings|emails)";
+const MY = one("me", "us", "my email", "my address", "my email address", "my details", "my data");
+const MAILS = one("e ?mails?", "mails?", "messages?", "newsletters?", "offers", "spam");
+const WHICH = ["these", "your", "any", "more", "further", "such"];
+const LATER = `(?: ${one("again", "anymore", "any more", "any longer", "any further")})?`;
 
 /** Each fits a whole sentence. */
-const REQUESTS = [
-  `(?:${PLEASE} )?(?:o )?(?:${ME} )?${TAKE_OUT} ${ME}(?: ${OUR_LIST})?`,
-  `(?:${PLEASE} )?(?:o )?(?:${ME} )?${TAKE_OUT} ${OUR_LIST}`,
-  `(?:${PLEASE} )?${ME} ${TAKE_OUT}(?: ${OUR_LIST})?`,
-  `${PLEASE} (?:o )?${TAKE_OUT}`,
+const REQUESTS = one(
+  `(?:${PLEASE} )?(?:o )?(?:${ME} )?${TAKE_OUT}(?: ${at_once})? ${ME}(?: ${OUR_LIST})?`,
+  `(?:${PLEASE} )?(?:o )?(?:${ME} )?${TAKE_OUT}(?: ${one(ME, THIS_MAIL)})? ${OUR_LIST}`,
+  `(?:${PLEASE} )?${ME} (?:${at_once} )?${TAKE_OUT}(?: ${OUR_LIST})?`,
+  `${PLEASE} (?:o )?${one("wypisac", "wypisanie")}`,
+  `${one("zadam", "zadamy", "domagam sie", "wnioskuje o")} ${one("usuniecia", "usuniecie", "wypisania", "wypisanie")}(?: ${ME})?(?: ${OUR_LIST})?`,
   `wypisuje sie(?: ${OUR_LIST})?`,
-  `(?:${PLEASE} )?(?:o )?(?:${MORE} )*nie ${WRITE}(?: ${MORE})+(?: ${one("maili", "wiadomosci", "ofert")})?`,
-  `(?:${PLEASE} )?(?:${MORE} )+nie ${WRITE}(?: ${MORE})*`,
-  `(?:${PLEASE} )?o niepisanie(?: ${MORE})*`,
-  `rezygnuje z (?:(?:dalszych|dalszej|otrzymywania|waszych|panstwa|tego|tych) )*${one("subskrypcji", "newslettera", "maili", "wiadomosci", "korespondencji", "kontaktu", "mailingu")}`,
-  `nie zycze sobie (?:(?:dalszych|dalszej|dalszego|takich|takiej|wiecej|kolejnych|otrzymywania) )*${one("maili", "wiadomosci", "kontaktu", "korespondencji", "ofert")}`,
-  `(?:${one("please", "pls", "kindly")} )?${one("unsubscribe", "remove", "delete", "opt out", "opt")} ${MY}(?: out)?(?: ${YOUR_LIST})?`,
-  `(?:${one("please", "pls", "kindly")} )?take ${MY} (?:off|out)(?: ${YOUR_LIST})?`,
-  `(?:${one("please", "pls", "kindly")} )?${one("do not", "don't", "dont", "never")} ${one("contact", "email", "e mail", "mail", "message", "write to", "write")} ${one("me", "us")}(?: ${one("again", "anymore", "any more", "any longer")})?`,
-  `(?:${one("please", "pls", "kindly")} )?stop ${one("contacting", "emailing", "mailing", "messaging", "writing to", "writing", "spamming")} ${one("me", "us")}`,
-  `(?:${one("please", "pls", "kindly")} )?stop sending(?: ${one("me", "us")})?(?: ${one("these", "your", "any", "more")})* ${one("emails", "e mails", "mails", "messages")}`,
+  `${PLEASE}(?: o)?${some(...KIND, ...TO_ME)} nie ?${WRITE}(?:${some(...KIND)} ${ALL}${some(...KIND, ...TO_ME, LETTERS)})?`,
+  `(?:${one("juz", "do mnie", "do nas")} )?nie ${WRITE}${some(...KIND)} ${ALL}${some(...KIND, ...TO_ME, LETTERS)}`,
+  `${one("wiecej", "juz")}${some(...KIND, ...TO_ME)} nie ${WRITE}${some(...KIND, ...TO_ME, LETTERS)}`,
+  `(?:${PLEASE} )?(?:o )?${one("przestan", "przestancie", "przestac", "zaprzestanie", "zaprzestac")}${some(...TO_ME)} ${one(WRITE, "wysylania", "przesylania", "pisania", "przysylania", "kontaktu", "korespondencji")}${some(...KIND, ...TO_ME, LETTERS)}`,
+  `rezygnuj${one("e", "emy")} z${some(...KIND, "otrzymywania")} ${one("subskrypcji", "kontaktu", "mailingu", LETTERS)}`,
+  `${WANT_NOT}${some(...KIND, ...TO_ME, "otrzymywac", "dostawac", "otrzymywania", "otrzymywanie", "przesylanie", "wysylanie")} ${one("kontaktu", LETTERS)}${some(...KIND)}`,
+  `nie wyrazam zgody na przetwarzanie ${MY_DATA}`,
+  `${one("cofam", "wycofuje")} zgode(?: na ${one(`przetwarzanie ${MY_DATA}`, `otrzymywanie ${LETTERS}`)})?`,
+  `${one("sprzeciwiam sie", "wnosze sprzeciw wobec", "zglaszam sprzeciw wobec")} przetwarzani${one("u", "a")} ${MY_DATA}`,
+  `${PLS}${one("unsubscribe", "remove", "opt")} ${MY}(?: out)?(?: ${YOUR_LIST})?`,
+  `${PLS}${one("unsubscribe", "remove")} ${YOUR_LIST}`,
+  `${PLS}delete ${one("me", "us", "my data", "my details")}(?: ${YOUR_LIST})?`,
+  `${PLS}take ${MY} (?:off|out)(?: (?:of )?(?:(?:your|this|the) )?(?:(?:mailing|email|contact) )?${one("list", "lists", "database")})?`,
+  `${PLS}${one("do not", "don't", "dont", "never")} ${one("contact", "e ?mail", "mail", "message", "write to", "write")} ${one("me", "us")}${LATER}`,
+  `${PLS}${one("do not", "don't", "dont", "never")} send(?: ${one("me", "us")})?${some(...WHICH)} ${MAILS}(?: to me)?${LATER}`,
+  `${PLS}stop ${one("contacting", "e ?mailing", "mailing", "messaging", "writing to", "writing", "spamming")} ${one("me", "us")}`,
+  `${PLS}stop sending(?: ${one("me", "us")})?${some(...WHICH)} ${MAILS}(?: to me)?`,
+  `${PLS}cease all contact`,
+  `${one("i", "we")} ${one("do not", "don't", "dont", "no longer")} ${one("want", "wish")}(?: to ${one("receive", "get")})?${some(...WHICH)} ${MAILS}(?: from you)?${LATER}`,
   `${one("i want", "i wish", "i'd like", "i would like", "we want", "we would like")} to ${one("unsubscribe", "opt out", "be removed")}(?: ${YOUR_LIST})?`,
-  `please unsubscribe`,
-];
+  "please unsubscribe",
+);
 /** Enough only as all that was written. */
-const ALONE = one("stop", "unsubscribe", "opt out", "remove", "wypisz", "wypisac", "wypis", "usun", "usunac", "rezygnuje", "nie pisz", "nie piszcie", "do not contact");
+const ALONE = one("stop", "please stop", "stop it", "stop spam", "stop spamming", "unsubscribe", "opt out", "wypisz", "wypisac", "wypis", "rezygnuje", "rezygnujemy", "nie pisz", "nie piszcie", "przestan pisac", "przestancie pisac", "dajcie mi spokoj", "daj mi spokoj", "leave me alone");
 
-const HELLO = one("dzien dobry", "dobry wieczor", "witam", "witam serdecznie", "czesc", "hej", "szanowni panstwo", "szanowny panie", "szanowna pani", "hello", "hi", "hey", "hi there", "good morning", "nie", "nie dziekuje", "dziekuje", "no", "no thanks", "no thank you", "nie jestem zainteresowany", "nie jestem zainteresowana", "nie jestesmy zainteresowani", "not interested", "i'm not interested", "i am not interested");
-const URGENT = one("natychmiast", "jak najszybciej", "niezwlocznie", "please", "immediately", "asap", "now");
-const BYE = `${one("dziekuje", "dziekujemy", "dzieki", "z gory dziekuje", "pozdrawiam", "pozdrawiamy", "pozdrowienia", "z powazaniem", "thanks", "thank you", "thx", "regards", "best regards", "kind regards", "best")}(?: [\\w.'-]+){0,5}`;
-const whole = (body: string) => new RegExp(`^(?:${HELLO} )*(?:${body})(?: ${URGENT})?(?: ${BYE})?$`);
-const REQUEST = whole(REQUESTS.join("|"));
-const LONE = whole(ALONE);
-const COURTESY = new RegExp(`^(?:${HELLO}|${BYE})$`);
-/** A condition or a "but" changes what the sentence next to it asks for. */
-const DOUBT = /(?<![a-z])(?:jesli|jezeli|jak nie|gdyby|chyba ze|dopoki|dopiero|ale|jednak|if|unless|until|but|however)(?![a-z])/;
-const SENT_FROM = /^(?:wyslan[eoy]|sent from|get outlook|pobierz)/;
-const NAME = /^\p{Lu}[\p{L}.'-]*(?: \p{Lu}[\p{L}.'-]*){0,3}$/u;
+// The parts between commas and full stops are read one by one, so "Nie, rezygnuję" is not "Nie rezygnuję".
+const GREETING = one("dzien dobry", "dobry wieczor", "witam(?: serdecznie)?", "czesc", "hej", "szanowni panstwo", "szanowny panie", "szanowna pani", "hello", "hi", "hi there", "hey", "good morning", "good afternoon");
+const NOT_INTERESTED = one("nie jestem zainteresowan[ya]", "nie jestesmy zainteresowan[ie]", "nie interesuje mnie to", "nie interesuje nas to", "not interested", "i'm not interested", "i am not interested", "we are not interested");
+const THANKS = one("dziekuje", "dziekujemy", "dzieki", "z gory dziekuje", "thanks", "thank you", "thx");
+const COURTESY = new RegExp(`^${one(GREETING, NOT_INTERESTED, "nie", "nie dziekuje", "dziekuje za (?:wiadomosc|maila|kontakt|oferte)", "no", "no thanks", "no thank you", "please", "prosze", at_once)}$`);
+const REQUEST = new RegExp(`^(?:${GREETING} )?${REQUESTS}(?: ${one("i", "oraz", "and")} ${REQUESTS})?(?: ${one("please", "prosze", at_once)})?(?: ${THANKS})?$`);
+const LONE = new RegExp(`^(?:${GREETING} )?${ALONE}(?: please)?(?: ${THANKS})?$`);
 
-/** Whether somebody asks, and nothing else, not to be written to. `text`: only what they wrote, without quotes (`textForAi`). */
+const CAPITALISED = "\\p{Lu}[\\p{L}.'-]*";
+const NAMES = new RegExp(`^${CAPITALISED}(?: ${CAPITALISED}){0,2}$`, "u");
+/** "Hi John", "Dzień dobry Panie Janie": a greeting with a name. */
+const GREETS = new RegExp(`^(?:${GREETING}(?: ${one("panie", "pani")})?|dear|${one("panie", "pani")}) `);
+const SIGN_OFF = new RegExp(`^${one(THANKS, "pozdrawiam", "pozdrawiamy", "pozdrowienia", "z powazaniem", "regards", "best regards", "kind regards", "best")}(?= |$)`);
+/** Whether `part` is what the pattern takes, and after it at most a name. */
+function thenName(part: string, pattern: RegExp) {
+  const start = pattern.exec(fold(part))?.[0].length;
+  const rest = start === undefined ? "?" : part.slice(start).trim();
+  return !rest || NAMES.test(rest);
+}
+/** Two or more capitalised words on a line of their own: who wrote it. */
+const NAME = new RegExp(`^${CAPITALISED}(?: ${CAPITALISED}){1,3}$`, "u");
+const SENT_FROM = /^(?:wyslan[eoy] |sent from |get outlook|pobierz |--)/;
+/** Below the signature: something is still asked for. */
+const STILL_ASKS = /(?<![a-z])(?:ps|p\.s\.|call|write|prosze|czekam|pisz\w*|pisac|napisz\w*|dzwon\w*|zadzwon\w*|oddzwon\w*)(?![a-z])/;
+
+/**
+ * Whether somebody asks, and nothing else, not to be written to. `text`: only what they wrote, without quotes and with
+ * addresses and numbers taken out (`textForAi`). Everything up to the signature must be that request or a courtesy: "do
+ * not write, call me" is no farewell, and what is asked with a question mark or names another address is not clear.
+ */
 export function asksToStop(text: string): boolean {
-  if (!text || text.length > MAX_TEXT) return false;
-  if (DOUBT.test(fold(text))) return false;
-  const lines = text.split("\n").map((line) => line.trim());
-  const sentences = lines.flatMap((line, i) =>
-    // A name under the message is its signature.
-    (i > 0 && NAME.test(line)) || SENT_FROM.test(fold(line)) ? [] : line.split(/[.!?;:]+/).map((s) => fold(s).replace(/[^a-z0-9' ]+/g, " ").replace(/ +/g, " ").trim()).filter(Boolean),
-  );
-  if (sentences.some((s) => REQUEST.test(s))) return true;
-  const said = sentences.filter((s) => !COURTESY.test(s));
-  return said.length === 1 && LONE.test(said[0]);
+  // Composed, so that a letter and its folded form have one length.
+  const lines = text.normalize("NFC").split("\n").map((line) => line.trim()).filter(Boolean);
+  let requests = 0;
+  let lone = 0;
+  let length = 0;
+  let signature = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const said = requests + lone > 0;
+    if (said && (NAME.test(line) || SENT_FROM.test(fold(line)))) {
+      signature = i;
+      break;
+    }
+    length += line.length;
+    if (length > MAX_TEXT || /[?"„”]|\[(?:email|phone|link)\]/.test(line)) return false;
+    let signed = false;
+    for (const part of line.split(/[.,!;:]+/).map((p) => p.trim()).filter(Boolean)) {
+      const words = fold(part).replace(/[^a-z0-9' ]+/g, " ").replace(/ +/g, " ").trim();
+      if (REQUEST.test(words)) requests++;
+      else if (LONE.test(words)) lone++;
+      else if (thenName(part, SIGN_OFF)) signed = requests + lone > 0;
+      // The name after "Pozdrawiam," on the same line.
+      else if (signed && NAME.test(`${part} ${part}`)) continue;
+      else if (words && !COURTESY.test(words) && !thenName(part, GREETS)) return false;
+    }
+    if (signed) {
+      signature = i + 1;
+      break;
+    }
+  }
+  if (!(requests > 0 || lone === 1)) return false;
+  return !STILL_ASKS.test(fold(lines.slice(signature).join("\n")).slice(0, 4000));
 }

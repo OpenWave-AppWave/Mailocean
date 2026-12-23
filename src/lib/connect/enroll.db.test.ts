@@ -105,6 +105,16 @@ describe("a person from ADTsunami", () => {
     expect(asked.map((a) => a.id).sort()).toEqual(ids.sort());
   });
 
+  it("whose present contact was deleted here is, once erased there, still a question about the former one", async () => {
+    const [before, after, ref] = [address(), address(), { type: "lead" as const, id: randomUUID() }];
+    await enroll({ ref }, { email: before });
+    await enroll({ ref }, { email: after });
+    await deleteContacts(member, [(await byEmail(after)).id], false);
+    for (let i = 0; i < 2; i++) await send("record.erased", { scope: "person", ref, peer: null });
+    const asked = await db.select({ id: oceanProposal.subjectId }).from(oceanProposal).where(and(eq(oceanProposal.kind, "erasure"), eq(oceanProposal.subjectId, (await byEmail(before)).id)));
+    expect(asked).toHaveLength(1);
+  });
+
   it("told twice under one id is one enrolment", async () => {
     const [eventId, email] = [randomUUID(), address()];
     const both = await Promise.all([enroll({}, { email }, { eventId }), enroll({}, { email }, { eventId })]);
