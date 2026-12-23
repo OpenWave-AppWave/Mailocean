@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
-import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, oceanProposal, suppression, unsubscribeLink, user } from "@/db/schema";
+import { campaignContact, contact, contactImport, contactList, contactListMember, externalRef, goneMessage, memberMessage, oceanProposal, sentMessage, suppression, unsubscribeLink, user } from "@/db/schema";
 import { announceErasure } from "@/lib/connect/erased";
 import { db, type Executor } from "@/lib/db";
 import { addressHash, erasedAmong, keepAway, readmit } from "@/lib/erased-address";
@@ -36,6 +36,12 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 /** True when the address or its domain is on the blocklist; computed, so removing an entry unblocks at once. */
 // Two IN lists, not one EXISTS with OR: the planner hashes them once instead of two index probes per contact (10x on 60k contacts).
 export const blockedSql = sql<boolean>`("contact"."email" in (select s.value from ${suppression} s where s.kind = 'email') or split_part("contact"."email", '@', 2) in (select s.value from ${suppression} s where s.kind = 'domain'))`;
+
+/** The contact's present address refused mail for good, or failed the verification: a look at its domain does not make it valid again. */
+const knownBad = sql`("contact"."verification" in ('invalid', 'disposable') or exists (
+  select 1 from sent_message s join campaign_contact cc on cc.id = s.campaign_contact_id
+  where s.contact_id = "contact"."id" and s.to_email = "contact"."email"
+    and ((s.status = 'failed' and cc.stop_reason = 'bounced') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body = 'Delivery status: permanent'))))`;
 
 /** The addresses from `emails` that the blocklist covers (by address or by domain), and those of people who were erased. */
 export async function blockedAddresses(emails: string[], on: Executor = db) {
@@ -208,7 +214,7 @@ export async function importChunk(
                 phone: fill(contact.phone, "phone"),
                 // Right side of || wins: keys the contact already has keep their values.
                 customFields: sql`excluded.custom_fields || ${contact.customFields}`,
-                emailStatus: sql`excluded.email_status`,
+                emailStatus: sql`case when ${knownBad} then 'invalid' else excluded.email_status end`,
                 updatedAt: new Date(),
               },
             })
@@ -529,7 +535,7 @@ export async function updateContact(
         .update(contact)
         .set({
           ...values,
-          emailStatus,
+          emailStatus: sql`case when ${contact.email} = ${values.email} and ${knownBad} then 'invalid' else ${emailStatus} end`,
           // The verification service checked the old address, not a new one.
           verification: sql`case when ${contact.email} = ${values.email} then ${contact.verification} end`,
           verifiedAt: sql`case when ${contact.email} = ${values.email} then ${contact.verifiedAt} end`,
@@ -564,6 +570,12 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
       const hashed = links.map((link) => addressHash(link.email as string));
       await tx.execute(sql`update ${unsubscribeLink} l set contact_id = null, email = null, email_hash = v.hash from unnest(${sql.param(links.map((link) => link.id))}::uuid[], ${sql.param(hashed)}::text[]) as v(id, hash) where l.id = v.id`);
     }
+    // What they were sent stays known by its id alone, so that a later "remove me" is understood.
+    const wrote = [
+      ...(await tx.select({ messageId: sentMessage.messageId, email: sql<string>`coalesce(${sentMessage.toEmail}, ${contact.email})`, mailboxId: sentMessage.mailboxId, sentAt: sentMessage.sentAt }).from(sentMessage).innerJoin(contact, eq(contact.id, sentMessage.contactId)).where(and(inArray(sentMessage.contactId, ids), ne(sentMessage.status, "failed")))),
+      ...(await tx.select({ messageId: memberMessage.messageId, email: memberMessage.toEmail, mailboxId: memberMessage.mailboxId, sentAt: memberMessage.sentAt }).from(memberMessage).where(and(inArray(memberMessage.contactId, ids), or(ne(memberMessage.status, "failed"), sql`${memberMessage.error} like 'uncertain%'`)))),
+    ];
+    for (let i = 0; i < wrote.length; i += 5000) await tx.insert(goneMessage).values(wrote.slice(i, i + 5000).map(({ email, ...message }) => ({ ...message, emailHash: addressHash(email) }))).onConflictDoNothing();
     const deleted = await tx.delete(contact).where(inArray(contact.id, ids)).returning({ id: contact.id, email: contact.email, phone: contact.phone, firstName: contact.firstName, lastName: contact.lastName });
     const away: typeof deleted = [];
     // What AI assistants know the person by stands for no one from now on.

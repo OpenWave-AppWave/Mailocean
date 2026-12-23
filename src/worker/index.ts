@@ -7,7 +7,7 @@ import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
-import { pollAllMailboxes, pollLine, purgeSkipped } from "@/lib/replies";
+import { pollAllMailboxes, pollLine, purgeGone, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
 import { sendWaitingNotices } from "@/lib/send-guard";
 import { runSendTick } from "@/lib/sending";
@@ -137,6 +137,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     run: async () => {
       await withoutQueryValues(purgeInbox());
       await withoutQueryValues(purgeSkipped());
+      await withoutQueryValues(purgeGone());
       await withoutQueryValues(purgeProposals());
       await withoutQueryValues(retryAllErasures());
       await withoutQueryValues(purgePairing());

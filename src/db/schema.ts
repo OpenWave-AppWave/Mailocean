@@ -573,6 +573,10 @@ export const sentMessage = pgTable(
     // "sending" is written before the SMTP call, so a step can never go out twice.
     status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
     error: text("error"),
+    /** Where it went: the contact's address may be another one by now. */
+    toEmail: text("to_email"),
+    /** Of a mailbox that was removed; connected again, it gets its messages back. */
+    mailboxEmail: text("mailbox_email"),
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [
@@ -584,6 +588,21 @@ export const sentMessage = pgTable(
     // One send (in progress or done) per enrolment and step: overlapping ticks cannot send a step twice.
     uniqueIndex("sent_message_step_once_idx").on(table.campaignContactId, table.stepIndex).where(sql`${table.status} <> 'failed'`),
   ],
+);
+
+/**
+ * What is left of the messages to a deleted contact: enough to recognise "remove me" as an answer to one, and to count the
+ * mailbox's sends. No address, only its keyed hash (`erased-address.ts`). Kept for a year.
+ */
+export const goneMessage = pgTable(
+  "gone_message",
+  {
+    messageId: text("message_id").primaryKey(),
+    emailHash: text("email_hash").notNull(),
+    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at").notNull(),
+  },
+  (table) => [index("gone_message_mailbox_idx").on(table.mailboxId, table.sentAt)],
 );
 
 /** Keyed hashes of addresses whose people were erased (`erased-address.ts`): no import, app or search brings them back. */
@@ -637,7 +656,8 @@ export const reply = pgTable(
     kind: text("kind", { enum: REPLY_KINDS }).notNull(),
     category: text("category", { enum: REPLY_CATEGORIES }),
     summary: text("summary"),
-    categorySetBy: text("category_set_by", { enum: ["ai", "member"] }),
+    // "rule": a plain request to be left alone, recognised without the AI (`opt-out.ts`).
+    categorySetBy: text("category_set_by", { enum: ["ai", "member", "rule"] }),
     classifiedAt: timestamp("classified_at"),
     classifyAttempts: integer("classify_attempts").notNull().default(0),
     handled: boolean("handled").notNull().default(false),
@@ -681,6 +701,8 @@ export const memberMessage = pgTable(
     body: text("body").notNull(),
     status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
     error: text("error"),
+    /** Of a mailbox that was removed, as in `sent_message`. */
+    mailboxEmail: text("mailbox_email"),
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [index("member_message_mailbox_idx").on(table.mailboxId, table.sentAt), index("member_message_contact_idx").on(table.contactId)],
@@ -1074,6 +1096,8 @@ export const externalRef = pgTable(
     remoteId: text("remote_id").notNull(),
     localType: text("local_type").notNull(),
     localId: text("local_id").notNull(),
+    /** Contacts this record stood for before (the lead's address was changed there): its erasure means them too. */
+    formerIds: text("former_ids").array().notNull().default(sql`'{}'`),
     url: text("url"),
     /** The last `record.status`. */
     status: jsonb("status"),

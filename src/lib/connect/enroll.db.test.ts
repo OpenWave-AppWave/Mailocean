@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { appConnection, campaign, campaignContact, contact, contactList, contactListMember, externalRef, personalization, suppression } from "@/db/schema";
+import { appConnection, campaign, campaignContact, contact, contactList, contactListMember, externalRef, oceanProposal, personalization, suppression } from "@/db/schema";
 import { audienceSize, createCampaign, getCampaign, getReadiness, listCampaigns, saveSequence } from "@/lib/campaigns";
 import { addSuppressions, createContact, deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -92,6 +92,17 @@ describe("a person from ADTsunami", () => {
     expect(await byEmail(`jan@${ascii}`)).toBeDefined();
     await db.insert(suppression).values({ kind: "domain", value: ascii });
     expect(await enroll({ ref: ref() }, { email: `ola@${polish}` })).toMatchObject({ error: { code: "suppressed" } });
+  });
+
+  it("whose address was changed there is, once erased there, a question about both contacts", async () => {
+    const [before, after, ref] = [address(), address(), { type: "lead" as const, id: randomUUID() }];
+    await enroll({ ref }, { email: before });
+    await enroll({ ref }, { email: after });
+    await enroll({ ref }, { email: after });
+    await send("record.erased", { scope: "person", ref, peer: null });
+    const ids = [(await byEmail(before)).id, (await byEmail(after)).id];
+    const asked = await db.select({ id: oceanProposal.subjectId }).from(oceanProposal).where(and(eq(oceanProposal.kind, "erasure"), inArray(oceanProposal.subjectId, ids)));
+    expect(asked.map((a) => a.id).sort()).toEqual(ids.sort());
   });
 
   it("told twice under one id is one enrolment", async () => {

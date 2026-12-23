@@ -252,6 +252,21 @@ describe("contacts", () => {
     expect(await blockedAddresses([email])).toEqual(new Set());
   });
 
+  it("an address that bounced or failed the verification does not become valid by an import or a save, another one does", async () => {
+    const email = `odbity@${tag()}.example`;
+    const made = await createContact(actor, { email }, fakeCheck);
+    if (!made.ok) throw new Error("setup");
+    const status = async () => (await db.select({ s: contact.emailStatus }).from(contact).where(eq(contact.id, made.id)))[0].s;
+    await db.update(contact).set({ emailStatus: "invalid", verification: "invalid", verifiedAt: new Date() }).where(eq(contact.id, made.id));
+    const { importId } = await newImport();
+    await importChunk(importId, [{ line: 2, email }], actor, fakeCheck);
+    expect(await status()).toBe("invalid");
+    await updateContact(made.id, { email, listIds: [] }, fakeCheck);
+    expect(await status()).toBe("invalid");
+    await updateContact(made.id, { email: `inny@${tag()}.example`, listIds: [] }, fakeCheck);
+    expect(await status()).toBe("valid");
+  });
+
   it("somebody erased while the domain is looked up is not added after all", async () => {
     const email = `w-trakcie@${tag()}.example`;
     const erasing = async (domains: Iterable<string>) => {

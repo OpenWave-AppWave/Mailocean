@@ -1,24 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appConnection, campaignContact, contact, externalRef, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
+import { appConnection, campaignContact, contact, externalRef, mailbox, oceanProposal, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
 import { deleteCampaign, createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
-import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
+import { addSuppressions, addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { addressHash, keepAway } from "@/lib/erased-address";
 import { connectMailbox } from "@/lib/mailboxes";
-import {
-  campaignStats,
-  describeUnsubscribe,
-  launchCampaign,
-  type OutgoingMail,
-  pauseCampaign,
-  runSendTick,
-  type Sender,
-  sentTodayByMailbox,
-  unsubscribe,
-} from "@/lib/sending";
+import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sentTodayByMailbox, unsubscribe } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
 import { signedIn } from "@/test/signed-in";
@@ -209,6 +199,33 @@ describe("runSendTick", { timeout: 30_000 }, () => {
       verifying.during = null;
     }
     expect(ours(sent, emails)).toEqual([]);
+  });
+
+  it("an opt-out by the link stays the person's own when a member had blocked them before", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    await addSuppressions(actor, [{ kind: "email", value: emails[0] }]);
+    const token = /\/u\/(\S+)/.exec(ours(sent, emails)[0].message.text)?.[1] as string;
+    expect(await unsubscribe(token)).toEqual({ ok: true });
+    expect(await db.select({ by: suppression.createdById, origin: suppression.originKind }).from(suppression).where(eq(suppression.value, emails[0]))).toEqual([{ by: null, origin: null }]);
+  });
+
+  it("somebody another app deleted gets nothing while a member has not decided", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const [person] = await db.select().from(contact).where(eq(contact.email, emails[0]));
+    const [asked] = await db.insert(oceanProposal).values({ source: "connection", sourceId: randomUUID(), sourceName: "ADTsunami", kind: "erasure", subjectType: "contact", subjectId: person.id, params: {}, expiresAt: new Date(Date.now() + DAY) }).returning();
+    const { sent, sender } = fakeSender();
+    for (const state of ["pending", "expired"] as const) {
+      await db.update(oceanProposal).set({ state }).where(eq(oceanProposal.id, asked.id));
+      await runSendTick(sender, new Date(Date.now() + MIN));
+      expect(ours(sent, emails), state).toEqual([]);
+    }
+    await db.update(oceanProposal).set({ state: "rejected" }).where(eq(oceanProposal.id, asked.id));
+    await runSendTick(sender, new Date(Date.now() + 2 * MIN));
+    expect(ours(sent, emails)).toHaveLength(1);
   });
 
   it("a campaign that has sent stays, so that a later request to unsubscribe is recognised", async () => {

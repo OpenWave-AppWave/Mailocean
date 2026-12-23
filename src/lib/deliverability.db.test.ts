@@ -251,5 +251,11 @@ describe("address verification", () => {
     expect(await verifyBeforeSend(stale, async () => "ok")).toBe(true);
     expect(await db.select().from(appSetting).where(eq(appSetting.name, "verifier_error"))).toHaveLength(0);
     expect(await verifyBeforeSend(stale, async () => "disposable")).toBe(false);
+
+    // The address was changed while the old one was checked: the answer is not about the new one.
+    const fixed = `poprawiony@${d}`;
+    await db.update(contact).set({ email: fixed, emailStatus: "valid", verification: null, verifiedAt: null }).where(eq(contact.id, fresh.id));
+    expect(await verifyBeforeSend(stale, async () => "invalid")).toBe(false);
+    expect((await db.select({ status: contact.emailStatus, verification: contact.verification }).from(contact).where(eq(contact.id, fresh.id)))[0]).toEqual({ status: "valid", verification: null });
   });
 });

@@ -61,6 +61,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
             <p className="text-xs text-muted-foreground">
               {t("summary")}
               {data.reply.categorySetBy === "ai" && `, ${t("byAi")}`}
+              {data.reply.categorySetBy === "rule" && `, ${t("byRule")}`}
             </p>
             <p className="max-w-[68ch]">{data.reply.summary}</p>
           </div>
@@ -73,7 +74,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           contactId={data.contact.id}
           leadStatus={data.contact.leadStatus ?? ""}
           managed={handover?.managed ?? false}
-          blockable={data.reply.category === "unsubscribe" && data.reply.categorySetBy === "ai" && !data.reply.verified}
+          blockable={data.reply.category === "unsubscribe" && data.reply.categorySetBy !== "member" && !data.reply.verified}
         />
         {handover && <Handover contactId={data.contact.id} replyId={data.reply.id} name={name || data.contact.email} handover={handover} />}
       </section>

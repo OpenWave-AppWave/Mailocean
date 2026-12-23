@@ -50,7 +50,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
 - **Deliverability guards**
   - Sending pauses automatically when the bounce rate climbs.
   - The recipient's address is verified before the first step is sent.
-  - Every message has an unsubscribe link, and unsubscribes are honoured everywhere.
+  - Every message has an unsubscribe link, and unsubscribes are honoured everywhere. A plain "please remove me" in an answer counts too, without AI.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **API**: other tools read contacts, leads, campaigns, results and replies with a key, and can add contacts and work on leads. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.

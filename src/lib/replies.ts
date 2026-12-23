@@ -1,13 +1,15 @@
-import { and, count, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
-import { campaign, campaignContact, campaignVariant, contact, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
+import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
+import { keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
+import { asksToStop } from "@/lib/opt-out";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
@@ -96,6 +98,8 @@ export function pollLine({ mailboxes, working, providers, stored, classified }: 
 export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, counted: (what: "leftOut" | "strayBounces") => void = () => {}) {
   const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
   if (!box) return 0;
+  // A member may connect it to another server while this runs: then nothing learned from the old one counts.
+  const sameServer = and(eq(mailbox.id, boxId), eq(mailbox.imapHost, box.imapHost), eq(mailbox.imapPort, box.imapPort), eq(mailbox.username, box.username));
   const [first] = await db.select({ at: sql<Date>`min(${sentMessage.sentAt})` }).from(sentMessage).where(eq(sentMessage.mailboxId, boxId));
   const reports = await isReportMailbox(box.email);
   // A report mailbox that never sent starts with the last week's reports.
@@ -162,17 +166,18 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
         },
         skipped: leftOut,
         progress: async (uidValidity, lastUid) => {
-          await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(eq(mailbox.id, boxId));
+          const [same] = await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(sameServer).returning({ id: mailbox.id });
+          if (!same) throw new Error("the mailbox was connected to another server");
         },
       },
     );
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
     if (/^(08(?!P01)|53|57)/.test(errorCode(error)) || connectionLost(error)) throw error;
-    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(eq(mailbox.id, boxId));
+    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(sameServer);
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
-      await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(eq(mailbox.id, boxId));
+      await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(sameServer);
     }
     throw error;
   }
@@ -206,7 +211,10 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     }
     const status = bounceStatus(raw);
     const hard = status === "permanent" && receivedAt.getTime() - sent.sentAt.getTime() <= BOUNCE_WINDOW_MS;
-    const insert = await db
+    const stored = await db.transaction(async (tx) => {
+      const person = await lockContact(tx, sent.contactId);
+      if (!person) return false;
+      const insert = await tx
       .insert(reply)
       .values({
         mailboxId: box.id,
@@ -225,13 +233,16 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       })
       .onConflictDoNothing()
       .returning({ id: reply.id });
-    if (insert.length && status === "permanent") {
-      await db.update(contact).set({ emailStatus: "invalid", updatedAt: new Date() }).where(eq(contact.id, sent.contactId));
-      await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(and(eq(campaignContact.contactId, sent.contactId), eq(campaignContact.status, "active")));
+      // It says nothing about an address the contact got since.
+      if (insert.length && status === "permanent" && (sent.toEmail ?? person.email) === person.email) {
+      await tx.update(contact).set({ emailStatus: "invalid", updatedAt: new Date() }).where(eq(contact.id, sent.contactId));
+      await tx.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(and(eq(campaignContact.contactId, sent.contactId), eq(campaignContact.status, "active")));
     }
+      return insert.length > 0;
+    });
     // Only timely permanent reports count for the limits: a report can be forged, so others do not pause anything.
-    if (insert.length && hard) await guardAfterBounce({ mailboxId: sent.mailboxId, campaignId: sent.campaignId });
-    return insert.length > 0;
+    if (stored && hard) await guardAfterBounce({ mailboxId: sent.mailboxId, campaignId: sent.campaignId });
+    return stored;
   }
 
   // Together: a sender can name tens of thousands. The one answered comes first.
@@ -242,8 +253,6 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   const enrolment = sent
     ? { contactId: sent.contactId, campaignId: sent.campaignId, campaignContactId: sent.campaignContactId, sentMessageId: sent.id as string | null }
     : (answered ?? (await enrolmentFor(fromEmail, box.id)));
-  if (!enrolment) return false;
-
   const text = toStorable(parsed.text ?? "");
   // A thread we started proves itself (our Message-IDs are random); a From address alone can be forged.
   const verified = Boolean(sent || answered);
@@ -255,6 +264,12 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     },
     subject,
   );
+  const optOut = !auto && asksToStop(textForAi(text));
+  if (!enrolment) {
+    // Their contact was deleted: nothing of the message is kept, but a wish to be left alone is.
+    if (optOut) await keepAwayFrom(ids);
+    return false;
+  }
   const [recent] = await db
     .select({ n: count() })
     .from(reply)
@@ -270,7 +285,13 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     );
   // A flood is still stored (and still stops sequences), but filed away and never classified by the AI.
   const flood = (recent?.n ?? 0) >= FLOOD_LIMIT;
-  const insert = await db
+  return db.transaction(async (tx) => {
+    // The answer and what it stops, together: a retry would find it stored and stop nothing.
+    const person = await lockContact(tx, enrolment.contactId);
+    if (!person) return false;
+    // Only in their own words: a colleague who answers may mean something else.
+    const wish = optOut && (fromEmail === person.email || fromEmail === sent?.toEmail);
+    const insert = await tx
     .insert(reply)
     .values({
       mailboxId: box.id,
@@ -285,20 +306,37 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       verified,
       receivedAt,
       ...(flood && { classifyAttempts: MAX_CLASSIFY_ATTEMPTS }),
+      ...(wish && { category: "unsubscribe" as const, summary: "Prośba o wypisanie.", categorySetBy: "rule" as const, classifiedAt: new Date() }),
     })
     .onConflictDoNothing()
     .returning({ id: reply.id });
-  if (insert.length === 0) return false;
-  if (!auto) await stopForReply(enrolment.campaignId, enrolment.contactId, verified);
-  else if (enrolment.campaignContactId) await postponeUntilBack(enrolment.campaignContactId, text, receivedAt);
-  return true;
+    if (insert.length === 0) return false;
+    if (!auto) await stopForReply(tx, enrolment.campaignId, enrolment.contactId, verified);
+    else if (enrolment.campaignContactId) await postponeUntilBack(tx, enrolment.campaignContactId, text, receivedAt);
+    if (wish) await applyCategory(tx, { id: insert[0].id, contactId: enrolment.contactId, verified }, "unsubscribe");
+    return true;
+  });
 }
 
+/** Whoever changes what follows from a contact's answers takes the contact first, like its deletion; null when it is gone. */
+async function lockContact(tx: Tx, contactId: string) {
+  const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, contactId)).for("no key update");
+  return person ?? null;
+}
+
+/** An answer to a message whose contact was deleted since: the address stays away for good. */
+async function keepAwayFrom(ids: string[]) {
+  if (!ids.length) return;
+  const rows = await db.selectDistinct({ hash: goneMessage.emailHash }).from(goneMessage).where(inArray(goneMessage.messageId, ids));
+  await keepAway(rows.map(({ hash }) => ({ hash, unsubscribed: true })));
+}
+export const purgeGone = () => db.delete(goneMessage).where(lte(goneMessage.sentAt, new Date(Date.now() - 365 * 86_400_000)));
+
 /** An out-of-office reply with a return date moves the next step to the business day after it (feature 025). */
-async function postponeUntilBack(campaignContactId: string, text: string, receivedAt: Date) {
+async function postponeUntilBack(tx: Tx, campaignContactId: string, text: string, receivedAt: Date) {
   const back = returnDate(text, receivedAt);
   if (!back) return;
-  const [row] = await db
+  const [row] = await tx
     .select({ zone: campaign.timeZone, fields: contact.customFields })
     .from(campaignContact)
     .innerJoin(campaign, eq(campaign.id, campaignContact.campaignId))
@@ -307,7 +345,7 @@ async function postponeUntilBack(campaignContactId: string, text: string, receiv
   if (!row) return;
   // Midnight of that day where the recipient is; the campaign window then picks the hour.
   const resume = startOfDay(contactTimeZone(row.fields)?.zone ?? row.zone, new Date(back.getTime() + 12 * 3_600_000));
-  await db
+  await tx
     .update(campaignContact)
     .set({ nextSendAt: sql`greatest(${campaignContact.nextSendAt}, ${resume})` })
     .where(and(eq(campaignContact.id, campaignContactId), eq(campaignContact.status, "active")));
@@ -324,6 +362,8 @@ async function sentFor(ids: string[], mailboxId: string) {
   return row ?? null;
 }
 
+/** Sent, or handed over without an answer from the server: it may have arrived. */
+const wentOut = or(eq(memberMessage.status, "sent"), like(memberMessage.error, "uncertain%"));
 /** A hand-written answer (feature 008) the message refers to: the thread continues the answered reply's. */
 async function memberThreadFor(ids: string[], mailboxId: string) {
   if (ids.length === 0) return null;
@@ -331,7 +371,7 @@ async function memberThreadFor(ids: string[], mailboxId: string) {
     .select({ contactId: reply.contactId, campaignId: reply.campaignId, campaignContactId: reply.campaignContactId, sentMessageId: reply.sentMessageId })
     .from(memberMessage)
     .innerJoin(reply, eq(reply.id, memberMessage.replyId))
-    .where(and(inArray(memberMessage.messageId, ids), eq(memberMessage.mailboxId, mailboxId), eq(memberMessage.status, "sent")))
+    .where(and(inArray(memberMessage.messageId, ids), eq(memberMessage.mailboxId, mailboxId), wentOut))
     .orderBy(desc(memberMessage.sentAt))
     .limit(1);
   return row ?? null;
@@ -350,18 +390,18 @@ async function enrolmentFor(email: string, mailboxId: string) {
 }
 
 /** A real reply stops the contact everywhere, and with the campaign option the rest of their company too. */
-async function stopForReply(campaignId: string | null, contactId: string, verified: boolean) {
-  await db
+async function stopForReply(tx: Tx, campaignId: string | null, contactId: string, verified: boolean) {
+  await tx
     .update(campaignContact)
     .set({ status: "stopped", stopReason: "replied" })
     .where(and(eq(campaignContact.contactId, contactId), eq(campaignContact.status, "active")));
   if (!campaignId) return;
-  const [c] = await db.select({ stop: campaign.stopOnCompanyReply }).from(campaign).where(eq(campaign.id, campaignId));
-  const [person] = await db.select({ email: contact.email }).from(contact).where(eq(contact.id, contactId));
+  const [c] = await tx.select({ stop: campaign.stopOnCompanyReply }).from(campaign).where(eq(campaign.id, campaignId));
+  const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, contactId));
   const domain = person?.email.split("@")[1] ?? "";
   // A spoofable sender must not be able to stop a whole company.
   if (!verified || !c?.stop || !domain || isFreeMailDomain(domain)) return;
-  await db.execute(
+  await tx.execute(
     sql`update ${campaignContact} set status = 'stopped', stop_reason = 'replied' where campaign_id = ${campaignId} and status = 'active' and contact_id in (select id from ${contact} where split_part(email, '@', 2) = ${domain})`,
   );
 }
@@ -396,6 +436,7 @@ export async function classifyPending(classifier: Classifier = classifyReply, op
     let saved: boolean;
     try {
       saved = await db.transaction(async (tx) => {
+        if (!(await lockContact(tx, r.contactId))) return false;
         const [updated] = await tx
           .update(reply)
           .set({ category, summary, categorySetBy: "ai", classifiedAt: new Date() })
@@ -426,9 +467,15 @@ export async function classifyPending(classifier: Classifier = classifyReply, op
  */
 async function applyCategory(tx: Tx, r: { id: string; contactId: string; verified: boolean }, category: ReplyCategory) {
   if (category === "unsubscribe" && r.verified) {
-    const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, r.contactId));
-    // Only the contact's own address: a forged From must not block a third party.
-    if (person) await tx.insert(suppression).values({ kind: "email", value: person.email, replyId: r.id }).onConflictDoNothing();
+    // Only the contact's own address and the one we wrote to: a forged From must not block a third party.
+    const [person] = await tx
+      .select({ email: contact.email, wroteTo: sentMessage.toEmail })
+      .from(reply)
+      .innerJoin(contact, eq(contact.id, reply.contactId))
+      .leftJoin(sentMessage, eq(sentMessage.id, reply.sentMessageId))
+      .where(eq(reply.id, r.id));
+    const addresses = new Set(person ? [person.email, person.wroteTo ?? person.email] : []);
+    if (addresses.size) await tx.insert(suppression).values([...addresses].map((value) => ({ kind: "email" as const, value, replyId: r.id }))).onConflictDoNothing();
   } else {
     await tx.delete(suppression).where(eq(suppression.replyId, r.id));
     // Another verified or member-set unsubscribe from the same contact keeps them blocked.
@@ -448,6 +495,8 @@ async function applyCategory(tx: Tx, r: { id: string; contactId: string; verifie
 /** A member's category; a member's unsubscribe blocks even an unverified sender (they read the message). */
 export async function setReplyCategory(id: string, category: ReplyCategory, opener?: ValueOpener): Promise<Result> {
   const saved = await db.transaction(async (tx) => {
+    const [of] = await tx.select({ contactId: reply.contactId }).from(reply).where(eq(reply.id, id));
+    if (!of || !(await lockContact(tx, of.contactId))) return false;
     const [row] = await tx
       .update(reply)
       .set({ category, categorySetBy: "member", classifiedAt: new Date() })

@@ -148,6 +148,11 @@ export async function sendMemberReply(
     }
   }
 
+  // Again: what was prepared above waited for other servers, and they may have opted out meanwhile.
+  if ((await blockedAddresses(input.value ? [to, ctx.contactEmail] : [to])).size > 0) {
+    await db.update(memberMessage).set({ status: "failed", error: "blocked" }).where(eq(memberMessage.id, input.id));
+    return { ok: false, error: "blocked" };
+  }
   let outcome: SendOutcome;
   try {
     outcome = await sender({

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, not, or, type SQL, sql } from "drizzle-orm";
-import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, sendingDomain, user } from "@/db/schema";
+import { accountEvent, type AccountEventType, mailbox, mailboxSkipped, memberMessage, sendingDomain, sentMessage, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
@@ -88,6 +88,8 @@ export async function connectMailbox(
         checkedAt: new Date(),
         createdById: by.id,
       });
+      // Removed before and connected again: answers to what it sent are its own.
+      for (const table of [sentMessage, memberMessage]) await tx.update(table).set({ mailboxId: id, mailboxEmail: null }).where(and(eq(table.mailboxEmail, email), isNull(table.mailboxId)));
       await audit(tx, "mailbox_added", by.id, email);
       return true;
     });
@@ -336,6 +338,8 @@ export async function setMailboxesPaused(ids: string[], paused: boolean) {
 
 export async function deleteMailbox(actorId: string, id: string): Promise<Result> {
   const deleted = await db.transaction(async (tx) => {
+    const [box] = await tx.select({ email: mailbox.email }).from(mailbox).where(eq(mailbox.id, id)).for("update");
+    if (box) for (const table of [sentMessage, memberMessage]) await tx.update(table).set({ mailboxEmail: box.email }).where(eq(table.mailboxId, id));
     const [row] = await tx.delete(mailbox).where(eq(mailbox.id, id)).returning({ email: mailbox.email });
     if (row) await audit(tx, "mailbox_removed", actorId, row.email);
     return row;
