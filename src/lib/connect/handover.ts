@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { appConnection, type ConnectionSettings, contact, externalRef, oceanOutbox, oceanProposal, reply, suppression, user } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -16,6 +17,8 @@ import type { DealStatus } from "./status";
 
 export type Target = NonNullable<ConnectionSettings["target"]>;
 export type Handed = { contactId: string; /** The reply the member saw in the window; null: none. */ replyId: string | null };
+/** `seen`: the print of the content the member confirmed. */
+export type Confirmed = Handed & { seen: string };
 type Content = Omit<EventData<"record.send">, "target">;
 
 /** One line without invisible characters, shortened at a space (K15). */
@@ -65,9 +68,12 @@ async function contentOf({ contactId, replyId }: Handed): Promise<Content | null
 export const recordSend: Sender<"record.send"> = {
   async content(row) {
     if (await erasedThere(db, row.connectionId, row.subjectId)) return { ok: false, code: "erased_here" };
-    const { target, replyId } = row.params as { target: Target; replyId: string | null };
+    const { target, replyId, seen } = row.params as { target: Target; replyId: string | null; seen?: string };
     const content = await contentOf({ contactId: row.subjectId, replyId });
     if (!content) return { ok: false, code: "lead_gone" };
+    // Changed after the member looked: only the window shows what leaves now. An event tried before may have arrived there
+    // without an answer, so it goes on with what is here now (K29).
+    if (seen && row.attempts <= 1 && seen !== printOf(content)) return { ok: false, code: "changed_since" };
     // Asked for no more contact after the member confirmed, while the event waited.
     if (await blocked([row.subjectId], row.occurredAt).then((ids) => ids.size)) return { ok: false, code: "blocked_since" };
     return { ok: true, data: { ...content, target } };
@@ -116,6 +122,15 @@ async function blocked(contactIds: string[], since?: Date): Promise<Set<string>>
 /** Members click these links: only to the app itself. In a test of two local apps the browser knows it as localhost. */
 export const leadsThere = (url: string, baseUrl: string) => sameOrigin(url, baseUrl) || (Boolean(client.testHosts?.length) && URL.canParse(url) && new URL(url).hostname === "localhost");
 
+/** Of what leaves, so that a member's confirmation is for that and nothing else. */
+const printOf = (content: Content) => createHash("sha256").update(JSON.stringify(content)).digest("base64url");
+
+/** The print of what would leave now, or null when nothing would. */
+export async function printNow(lead: Handed): Promise<string | null> {
+  const content = await contentOf(lead);
+  return content && printOf(content);
+}
+
 // ---- The window
 
 export type HandoverWindow = {
@@ -126,7 +141,7 @@ export type HandoverWindow = {
   target: Target | null;
   /** What the stages stand for here, from the card. */
   stages: NonNullable<ConnectionSettings["stages"]>;
-  leads: { contactId: string; replyId: string | null; content: Content; /** On the blocklist: MailOcean no longer writes to them. */ blocked: boolean }[];
+  leads: { contactId: string; replyId: string | null; content: Content; /** Prints of the content with the reply and without it. */ seen: string; seenAlone: string; /** On the blocklist: MailOcean no longer writes to them. */ blocked: boolean }[];
   /** Chosen, but no lead any more. */
   gone: number;
 };
@@ -149,7 +164,7 @@ export async function handoverWindow(memberId: string, leads: { contactId: strin
   const chosen = leads.map(({ contactId, replyId }) => ({ contactId, replyId: replyId ?? newest.find((r) => r.contactId === contactId)?.id ?? null }));
   const contents = await Promise.all(chosen.map(async (lead) => ({ ...lead, content: await contentOf(lead) })));
   const refused = await blocked(leads.map((l) => l.contactId));
-  const shown = contents.flatMap(({ content, ...lead }) => (content ? [{ ...lead, content, blocked: refused.has(lead.contactId) }] : []));
+  const shown = contents.flatMap(({ content, ...lead }) => (content ? [{ ...lead, content, seen: printOf(content), seenAlone: printOf({ ...content, email: null }), blocked: refused.has(lead.contactId) }] : []));
   // The saved place, while it is still there; else the first stage. The owner: the same person there, if there is one.
   const saved = connection.settings.target;
   const there = pipelines.find((p) => p.id === saved?.pipelineId && p.stages.some((st) => st.id === saved.stageId));
@@ -161,7 +176,7 @@ export async function handoverWindow(memberId: string, leads: { contactId: strin
 }
 
 /** Queues the confirmed leads for the Hydrophone the member saw. One that is on its way already is left alone. */
-export async function sendLeads(memberId: string, connectionId: string, leads: Handed[], target: Target): Promise<Result<{ ids: string[] }>> {
+export async function sendLeads(memberId: string, connectionId: string, leads: Confirmed[], target: Target): Promise<Result<{ ids: string[] }>> {
   const connection = await openConnection("hydrophone");
   if (connection?.id !== connectionId) return { ok: false, error: "not_connected" };
   return db.transaction(async (tx) => {
@@ -180,7 +195,7 @@ export async function sendLeads(memberId: string, connectionId: string, leads: H
     const now = new Date();
     const rows = await tx
       .insert(oceanOutbox)
-      .values(fit.map(({ contactId, replyId }) => ({ connectionId: connection.id, type: "record.send", subjectType: "contact", subjectId: contactId, params: { target, replyId }, origin: "mailocean", actorId: memberId, occurredAt: now, nextAttemptAt: now })))
+      .values(fit.map(({ contactId, replyId, seen }) => ({ connectionId: connection.id, type: "record.send", subjectType: "contact", subjectId: contactId, params: { target, replyId, seen }, origin: "mailocean", actorId: memberId, occurredAt: now, nextAttemptAt: now })))
       .onConflictDoNothing()
       .returning({ id: oceanOutbox.id });
     return rows.length ? { ok: true, ids: rows.map((r) => r.id) } : { ok: false, error: "already_sending" };
@@ -194,14 +209,15 @@ export async function retryHandover(memberId: string, contactId: string): Promis
   const [last] = await db.select().from(oceanOutbox).where(and(eq(oceanOutbox.connectionId, connection.id), eq(oceanOutbox.type, "record.send"), eq(oceanOutbox.subjectId, contactId))).orderBy(desc(oceanOutbox.occurredAt)).limit(1);
   if (!last || last.state === "delivered") return { ok: false, error: "not_found" };
   if (last.state === "pending") return { ok: false, error: "already_sending" };
-  const { target, replyId } = last.params as { target: Target; replyId: string | null };
+  const { target, replyId, seen } = last.params as { target: Target; replyId: string | null; seen?: string };
   // Blocked since the member last saw the lead: only the window says so, so it has to go from there.
   if (last.state === "rejected" && (await blocked([contactId], last.occurredAt)).size) return { ok: false, error: "blocked_since" };
-  if (last.state === "rejected") return sendLeads(memberId, connection.id, [{ contactId, replyId }], target);
+  if (last.state === "rejected" && (last.errorCode === "changed_since" || !seen)) return { ok: false, error: "changed_since" };
+  if (last.state === "rejected") return sendLeads(memberId, connection.id, [{ contactId, replyId, seen: seen as string }], target);
   try {
     const [again] = await db
       .update(oceanOutbox)
-      .set({ state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
+      .set({ params: sql`${oceanOutbox.params} - 'seen'`, state: "pending", attempts: 0, nextAttemptAt: new Date(), errorCode: null, finishedAt: null })
       .where(and(eq(oceanOutbox.id, last.id), eq(oceanOutbox.state, "dead")))
       .returning({ id: oceanOutbox.id });
     return again ? { ok: true, ids: [again.id] } : { ok: false, error: "already_sending" };

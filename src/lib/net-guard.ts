@@ -56,7 +56,7 @@ export const usesImplicitTls = (kind: keyof typeof PORTS, port: number) => port 
  * Resolves a mail host and returns the address to connect to. Refuses the host if any of its addresses is not public,
  * and the caller connects to the returned address (not the name), so a second DNS answer cannot redirect the socket.
  */
-export async function resolvePublicHost(host: string, resolve = lookup): Promise<string> {
+export async function resolvePublicHost(host: string, resolve: (host: string, options: { all: true; verbatim: true }) => Promise<{ address: string }[]> = lookup): Promise<string> {
   if (isInsecureTestHost(host)) return host;
   if (isIP(host)) {
     if (isBlockedAddress(host)) throw new GuardError("address_not_allowed");

@@ -41,7 +41,7 @@ export async function describeMediaAction(id: string) {
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "not_found" } as const;
   // Each description is a paid vision call.
   if (!allow(`media-describe:${user.id}`, 30, 60 * 60 * 1000)) return { ok: false, error: "rate_limited" } as const;
-  const result = await describeMedia(id, (await getLocale()) === "en" ? "en" : "pl");
+  const result = await withoutQueryValues(describeMedia(id, (await getLocale()) === "en" ? "en" : "pl"));
   if (result.ok) refresh();
   return result;
 }

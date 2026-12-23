@@ -222,7 +222,7 @@ function Window({ leads, title, onSent }: { leads: { contactId: string; replyId?
                 setError(undefined);
                 const result = await sendLeadsAction(
                   data.connectionId,
-                  data.leads.map(({ contactId, replyId }) => ({ contactId, replyId: withReply ? replyId : null })),
+                  data.leads.map(({ contactId, replyId, seen, seenAlone }) => ({ contactId, replyId: withReply ? replyId : null, seen: withReply ? seen : seenAlone })),
                   target,
                 );
                 if (!result.ok) return setError(result.error);

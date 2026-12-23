@@ -48,6 +48,9 @@ export type SettingsInput = z.input<typeof settingsInput>;
 const id = z.uuid();
 // Each connection test or DNS check counts; 10 per member per minute keeps the app from being used as a scanner.
 const underLimit = (memberId: string) => allow(`mail-test:${memberId}`, 10, 60_000);
+// Logins tried with a password in an hour, by the form and the import together: about one full file, so that the app cannot
+// become a password-guessing tool.
+const underHour = (memberId: string) => allow(`mailbox-login-hour:${memberId}`, 250, 3_600_000);
 
 const toSettings = (s: z.output<typeof settingsInput>): MailboxSettings => ({
   displayName: s.displayName,
@@ -79,6 +82,7 @@ export async function createMailboxAction(input: SettingsInput & { email: string
   if (!settings.success) return { ok: false, error: "invalid_settings" } as const;
   if (!password.success) return { ok: false, error: "password_required" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
+  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   // Provider and the Microsoft refusal are decided on the server, not taken from the form.
   const result = await withoutQueryValues(addMailbox({ id: user.id, sessionId: session.id }, { ...toSettings(settings.data), email: address.data, password: password.data }));
   if (!result.ok) return result;
@@ -112,11 +116,10 @@ export async function importMailboxAction(row: z.input<typeof importRow>, option
   const r = parsed.data;
   // Both servers or neither: a password is only sent where the member can see it will go.
   if (Boolean(r.smtpHost) !== Boolean(r.imapHost)) return { ok: false, error: "servers_pair" } as const;
-  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up),
-  // capped per hour at about one full file so the app cannot become a password-guessing tool. The minute is checked
-  // first, so the retries do not use up the hour.
+  // A bulk import tests many logins: its own budget (the browser waits and retries when the minute is used up). The minute
+  // is checked first, so the retries do not use up the hour.
   if (!allow(`mailbox-import:${user.id}`, 60, 60_000)) return { ok: false, error: "rate_limited" } as const;
-  if (!allow(`mailbox-import-hour:${user.id}`, 250, 3_600_000)) return { ok: false, error: "import_hour_limit" } as const;
+  if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   if (!r.password) {
     // Without a password only Microsoft 365 rows can go on: they wait for "Sign in with Microsoft".
     const discovery = await discoverMailSettings(r.email);
@@ -162,6 +165,7 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   if (!current) return { ok: false, error: "not_found" } as const;
   if (settings.data.dailyLimit > DAILY_CAP[current.provider]) return { ok: false, error: "limit_too_high" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
+  if (password.data && !underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   const result = await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
   revalidatePath("/", "layout");
   return result;

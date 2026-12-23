@@ -29,8 +29,8 @@ const connected = async (app: "hydrophone" | "adtsunami" = "adtsunami") => {
   await db.insert(appConnection).values({ id, app, baseUrl: `https://${app}.example.com`, state: "active", secretOut: seal("secret_out"), secretIn: seal("secret_in"), createdById: member, activatedAt: new Date() });
   return id;
 };
-const send = async (type: "campaign.enroll" | "options.get" | "record.erased", data: object, { eventId = randomUUID(), via = connectionId, origin = "adtsunami" as "adtsunami" | "hydrophone" } = {}) => {
-  const event = buildEvent({ id: eventId, type, origin, actor: { name: "Ada Reklama", email: "ada@agencja.example" }, occurredAt: new Date(), data: data as never });
+const send = async (type: "campaign.enroll" | "options.get" | "record.erased", data: object, { eventId = randomUUID(), via = connectionId, origin = "adtsunami" as "adtsunami" | "hydrophone", by = "ada@agencja.example" } = {}) => {
+  const event = buildEvent({ id: eventId, type, origin, actor: { name: "Ada Reklama", email: by }, occurredAt: new Date(), data: data as never });
   if (!event.ok) throw new Error(event.error);
   const response = await handleEvent(new Request("http://localhost/api/v1/connections/events", { method: "POST", headers: { ...signedHeaders(secret, eventId, event.body), [CONNECTION_HEADER]: via }, body: event.body }));
   return response.json();
@@ -69,6 +69,12 @@ afterAll(async () => {
 });
 
 describe("a person from ADTsunami", () => {
+  it("is not taken when nobody answers for the basis", async () => {
+    const email = address();
+    expect(await enroll({}, { email }, { by: "\u200b" })).toMatchObject({ error: { code: "invalid" } });
+    expect(await byEmail(email)).toBeUndefined();
+  });
+
   it("joins only the chosen campaign, once, with who confirmed the basis and when", async () => {
     const [email, ref] = [address(), { type: "lead" as const, id: randomUUID() }];
     const first = await enroll({ ref }, { email: email.toUpperCase() });

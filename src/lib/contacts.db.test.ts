@@ -309,6 +309,16 @@ describe("contacts", () => {
     expect(header).toEqual(["email", "first_name", "last_name", "company", "title", "website", "phone", "status", "lists", "city"]);
     expect(row).toEqual([expect.stringMatching(/^export@/), "=1+1", null, null, null, null, null, "valid", expect.stringMatching(/^Export /), "Łódź"]);
   });
+
+  it("puts what is over 200 custom fields into one column", async () => {
+    const list = await createList(actor, `Szeroki ${tag()}`);
+    if (!list.ok) throw new Error(list.error);
+    const email = `szeroki@${tag()}.example`;
+    await createContact(actor, { email, listIds: [list.id] }, fakeCheck);
+    await db.update(contact).set({ customFields: Object.fromEntries(Array.from({ length: 202 }, (_, i) => [`k${String(i).padStart(3, "0")}`, `v${i}`])) }).where(eq(contact.email, email));
+    const [header, row] = await exportContacts({ listId: list.id }, actor);
+    expect([header.length, header.at(-1), row.at(-2), row.at(-1)]).toEqual([9 + 200 + 1, "other_fields", "v199", '{"k200":"v200","k201":"v201"}']);
+  });
 });
 
 describe("contact list filters and sort", () => {

@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountEvent, apiKey, user } from "@/db/schema";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Result, stillSignedIn } from "@/lib/team";
@@ -23,6 +23,12 @@ const keyInput = z.object({
 export type KeyInput = z.input<typeof keyInput>;
 
 const working = (now: Date) => and(isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now)));
+
+/** Whether the key still works, held until the transaction that writes with it ends: a revoked key changes nothing more. */
+export async function keyStillWorks(tx: Tx, id: string): Promise<boolean> {
+  const [row] = await tx.select({ id: apiKey.id }).from(apiKey).innerJoin(user, and(eq(user.id, apiKey.createdById), isNull(user.deactivatedAt))).where(and(eq(apiKey.id, id), working(new Date()))).for("share", { of: apiKey });
+  return Boolean(row);
+}
 
 /** Makes a key. The key itself is in this answer only. */
 export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {

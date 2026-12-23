@@ -133,7 +133,7 @@ export async function saveValueMessageAction(campaignId: string, input: z.input<
   const parsed = valueMessageInput.safeParse(input);
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
-  const result = await saveValueMessage(campaignId, parsed.data);
+  const result = await withoutQueryValues(saveValueMessage(campaignId, parsed.data));
   refresh();
   return result;
 }
@@ -332,7 +332,7 @@ export async function savePersonalizationAction(campaignId: string, input: z.inp
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   if (!parsed.success) return { ok: false, error: "invalid_campaign" } as const;
   if (!(await apifyConfigured()) && parsed.data.sources.some((s) => s !== "website")) return { ok: false, error: "apify_not_configured" } as const;
-  const result = await saveSettings(campaignId, { prompt: parsed.data.prompt, sources: [...new Set(parsed.data.sources)] });
+  const result = await withoutQueryValues(saveSettings(campaignId, { prompt: parsed.data.prompt, sources: [...new Set(parsed.data.sources)] }));
   refresh();
   return result;
 }

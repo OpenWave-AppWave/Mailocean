@@ -8,19 +8,22 @@ import { campaignOptions, enroll } from "./enroll";
 import { applyErased } from "./erased";
 import { once } from "./inbox";
 import { applyStatus } from "./status";
+import { lookups } from "./turns";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const reply = (status: EventReply["status"], result: unknown = {}) => json(200, { status, result } satisfies EventReply);
 
 /** `POST /api/v1/connections/events`: signed with the secret of the connection it names. */
 export async function handleEvent(request: Request): Promise<Response> {
-  const bytes = await readBody(request);
-  if (!bytes) return refuse(413, "too_large", "The event is too large");
+  // Who it says it is comes first: a stranger's body is not even read.
   const id = request.headers.get(CONNECTION_HEADER) ?? "";
   const [row] = UUID.test(id) ? await db.select().from(appConnection).where(eq(appConnection.id, id)) : [];
   if (row?.state === "closed") return refuse(410, "closed", "This connection was closed");
+  if (!row) return refuse(401, "unauthorized", "The signature does not match");
+  const bytes = await readBody(request);
+  if (!bytes) return refuse(413, "too_large", "The event is too large");
   const delivery = deliveryFrom(request.headers, bytes);
-  if (!row || !signedBy(row, delivery)) return refuse(401, "unauthorized", "The signature does not match");
+  if (!signedBy(row, delivery)) return refuse(401, "unauthorized", "The signature does not match");
   const parsed = parseEvent(parseJson(bytes));
   if (!parsed.ok) return parsed.error === "unknown_type" && row.state === "active" ? reply("ignored") : refuse(400, "invalid", "The event does not fit the contract");
   const { type, event } = parsed;
@@ -33,6 +36,8 @@ export async function handleEvent(request: Request): Promise<Response> {
     return reply("applied");
   }
   if (type === "options.get" && row.app === "adtsunami" && (event.data as EventData<"options.get">).kind === "campaigns") return reply("applied", await campaignOptions(row));
+  // Sent again later by the other app.
+  if (type === "campaign.enroll" && lookups.full(row.id)) return refuse(429, "rate_limited", "Too many addresses are being checked");
   const effect =
     type === "record.status" && row.app === "hydrophone"
       ? (tx: Tx) => applyStatus(tx, row, event.data as EventData<"record.status">)

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listSuppressions } from "@/lib/contacts";
+import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
 import { BlocklistForm, BlocklistTable } from "./blocklist-forms";
 
@@ -15,7 +16,7 @@ export default async function BlocklistPage({ searchParams }: PageProps<"/contac
   await requireMember();
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim().slice(0, 100) || undefined;
-  const [entries, t, tOrigin, format] = await Promise.all([listSuppressions(query), getTranslations("contacts.blocklist"), getTranslations("origin"), getFormatter()]);
+  const [entries, t, tOrigin, format] = await Promise.all([withoutQueryValues(listSuppressions(query)), getTranslations("contacts.blocklist"), getTranslations("origin"), getFormatter()]);
   return (
     <div className="grid max-w-work gap-10">
       <section aria-labelledby="blocklist-add" className="surface-panel grid gap-3 p-5">

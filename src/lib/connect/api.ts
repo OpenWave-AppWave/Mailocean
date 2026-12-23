@@ -30,7 +30,7 @@ const flag = z.enum(["true", "false"]).optional();
 // Ids of members come from better-auth: letters and digits. Postgres refuses NUL and would answer with an error.
 const memberId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const day = z.iso.date().refine((value) => value >= "2000");
-const byId = z.object({ id: z.uuid() });
+const byId = z.object({ id: z.uuid().toLowerCase() });
 const personal = piiField(z.string().nullable());
 const member = z.object({ id: z.string(), name: personal }).nullable();
 

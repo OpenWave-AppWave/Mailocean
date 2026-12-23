@@ -2595,6 +2595,7 @@
       "not_found": "Nie ma czego ponowić.",
       "too_large": "Tego leada nie da się wysłać: danych jest za dużo.",
       "rate_limited": "Za dużo prób naraz. Poczekaj minutę.",
+      "changed_since": "Dane leada zmieniły się po Twoim potwierdzeniu, więc nic nie wyszło. Sprawdź je i wyślij jeszcze raz przez okno.",
       "blocked_since": "Ta osoba trafiła na listę blokad, zanim lead wyszedł. Jeśli mimo to ma trafić do CRM, wyślij ją przez okno."
     },
     "blocked": "Ta osoba jest na liście blokad MailOcean.",

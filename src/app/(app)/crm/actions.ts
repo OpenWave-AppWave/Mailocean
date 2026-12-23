@@ -31,7 +31,7 @@ export async function setStageAction(contactId: string, stage: string, expected?
   const guard = expectedInput.safeParse(expected);
   if (!id.safeParse(contactId).success || !parsed.success || !guard.success) return notFound;
   const condition = guard.data && { stage: guard.data.stage || null, leadAt: guard.data.leadAt ? new Date(guard.data.leadAt) : null };
-  const result = await setLeadStage(contactId, parsed.data || null, user.id, condition);
+  const result = await withoutQueryValues(setLeadStage(contactId, parsed.data || null, user.id, condition));
   refresh();
   return result;
 }
@@ -47,7 +47,7 @@ export async function setLeadDetailsAction(contactId: string, input: z.input<typ
   const parsed = details.safeParse(input);
   if (!id.safeParse(contactId).success) return notFound;
   if (!parsed.success) return { ok: false, error: "invalid_value" } as const;
-  const result = await setLeadDetails(contactId, { ownerId: parsed.data.ownerId || null, value: parsed.data.value === "" ? null : parsed.data.value }, user.id);
+  const result = await withoutQueryValues(setLeadDetails(contactId, { ownerId: parsed.data.ownerId || null, value: parsed.data.value === "" ? null : parsed.data.value }, user.id));
   refresh();
   return result;
 }
@@ -77,7 +77,7 @@ export async function addTaskAction(contactId: string, input: z.input<typeof tas
 export async function setTaskDoneAction(taskId: string, done: boolean) {
   await requireMember();
   if (!id.safeParse(taskId).success) return notFound;
-  const result = await setTaskDone(taskId, done === true);
+  const result = await withoutQueryValues(setTaskDone(taskId, done === true));
   refresh();
   return result;
 }
@@ -96,7 +96,7 @@ export async function handoverWindowAction(leads: z.input<typeof chosen>) {
 
 const remoteId = z.string().min(1).max(200);
 const target = z.object({ pipelineId: remoteId, stageId: remoteId, ownerId: remoteId.nullable() });
-const confirmed = z.array(z.object({ contactId: id, replyId: id.nullable() })).min(1).max(MAX_LEADS);
+const confirmed = z.array(z.object({ contactId: id, replyId: id.nullable(), seen: z.string().length(43) })).min(1).max(MAX_LEADS);
 export async function sendLeadsAction(connectionId: string, leads: z.input<typeof confirmed>, to: z.input<typeof target>) {
   const { user } = await requireMember();
   const [parsed, place] = [confirmed.safeParse(leads), target.safeParse(to)];

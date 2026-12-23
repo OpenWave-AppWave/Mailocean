@@ -47,6 +47,8 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
   const [name, address] = [clean(actor?.name ?? null), clean(actor?.email ?? null, 320)];
 
   return async (tx) => {
+    // Somebody has to answer for the basis.
+    if (!name || !address) return refused(422, "invalid", "The event names nobody who confirmed the basis");
     // Only a lead: a "deal" here would count as one in Hydrophone and lock the contact.
     if (data.ref.type !== "lead" || confirmedAt.getUTCFullYear() < 2000 || confirmedAt.getTime() > Date.now() + 86_400_000) return refused(422, "invalid", "The event does not fit the contract");
     // Held until the end, so that neither the switch nor the campaign changes under the enrolment.
@@ -73,7 +75,7 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     if (person.emailStatus !== "valid") return refused(422, "invalid_email", "This address takes no mail");
     if (person.inTalks) return refused(409, "suppressed", "Sales is already talking to this person");
 
-    const basis = { originKind: by.kind, originId: by.id, originName: by.name, basisConfirmedBy: name && address ? `${name} <${address}>` : null, basisConfirmedAt: confirmedAt };
+    const basis = { originKind: by.kind, originId: by.id, originName: by.name, basisConfirmedBy: `${name} <${address}>`, basisConfirmedAt: confirmedAt };
     const [joined] = await tx.insert(campaignContact).values({ campaignId: target.id, contactId: saved.id, ...basis }).onConflictDoNothing().returning({ id: campaignContact.id });
     // A list had put the person there already: the basis is kept all the same.
     if (!joined) await tx.update(campaignContact).set(basis).where(and(eq(campaignContact.campaignId, target.id), eq(campaignContact.contactId, saved.id), isNull(campaignContact.basisConfirmedAt)));

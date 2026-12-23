@@ -156,5 +156,6 @@ export async function replyById(id: string) {
     .from(reply)
     .leftJoin(campaign, eq(campaign.id, reply.campaignId))
     .where(and(eq(reply.id, id), eq(reply.kind, "reply")));
-  return row ?? null;
+  // The quoted footer holds a link that blocks the person: reading must not be enough for that.
+  return row ? { ...row, body: row.body.replace(/https?:\/\/[^\s<>"]{1,300}(?:\/u|\/api\/unsubscribe)\/[\w-]+\.[\w-]+/g, "[link]") } : null;
 }
