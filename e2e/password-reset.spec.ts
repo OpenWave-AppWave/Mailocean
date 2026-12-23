@@ -105,9 +105,9 @@ test("the mail server stops with the password of whoever set it, until somebody 
   };
   await save("no-reply@mailocean.test");
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
-  // Another sender: the team hears of it through the server it had.
+  // Another sender: the team hears of it through the server it had, in Polish until a member chooses a language.
   await save("elsewhere@mailocean.test");
-  await expect.poll(async () => (await inbox(other.email).catch(() => [])).map((m) => m.subject), { timeout: 30_000 }).toContain("MailOcean: the system mail server changed");
+  await expect.poll(async () => (await inbox(other.email).catch(() => [])).map((m) => m.subject), { timeout: 30_000 }).toContain("MailOcean: zmienił się serwer poczty systemowej");
   await save("no-reply@mailocean.test");
 
   await page.goto("/account");
