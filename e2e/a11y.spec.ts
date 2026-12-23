@@ -31,10 +31,10 @@ for (const variant of VARIANTS) {
     const page = await newUserPage(browser, variant);
     await signIn(page, member);
     await expect(page).toHaveURL(/\/$/);
-    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/mailboxes/import", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/campaigns/templates", "/campaigns/media", "/inbox", "/crm", "/crm/tasks", "/decisions", "/marketing/brands", "/marketing/brands/new", "/integrations", "/prospects", "/prospects/maps", "/?days=custom&from=2026-11-01&to=2026-12-01"]) await audit(page, path);
-    for (const prefix of ["/domains/", "/contacts/", "/campaigns/", "/mailboxes/", "/marketing/brands/"]) {
+    for (const path of ["/", "/team", "/account", "/mailboxes", "/mailboxes/new", "/mailboxes/import", "/domains", "/contacts", "/contacts/new", "/contacts/import", "/contacts/lists", "/contacts/blocklist", "/campaigns", "/campaigns/products", "/campaigns/products/new", "/campaigns/templates", "/campaigns/media", "/inbox", "/crm", "/crm/tasks", "/decisions", "/marketing/templates", "/marketing/brands", "/marketing/brands/new", "/integrations", "/prospects", "/prospects/maps", "/?days=custom&from=2026-11-01&to=2026-12-01"]) await audit(page, path);
+    for (const prefix of ["/domains/", "/contacts/", "/campaigns/", "/mailboxes/", "/marketing/templates/", "/marketing/brands/"]) {
       await page.goto(prefix.slice(0, -1));
-      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"]):not([href*="/media"]):not([href*="/templates"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
+      const href = await page.locator(`main a[href^="${prefix}"]:not([href$="/new"]):not([href*="/lists"]):not([href*="/import"]):not([href*="/blocklist"]):not([href*="/export"]):not([href*="/products"]):not([href*="/media"]):not([href^="/campaigns/templates"])`).first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
       if (href) {
         await audit(page, href);
         // Campaign and mailbox statistics tabs; every step of the campaign builder.

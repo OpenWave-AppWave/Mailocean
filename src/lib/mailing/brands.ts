@@ -8,6 +8,7 @@ import { checkDomainSoon, domainFor } from "@/lib/mailboxes";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
 import { actorIsActive, type Allowed, isUniqueViolation, normalizeEmail, type Result, type SignedIn, stillSignedIn } from "@/lib/team";
+import { remakeTemplates } from "./templates";
 
 // Brands of our own and the servers their newsletters and transactional mail go through. Cold mail never uses these
 // senders and brand mail never uses a cold mailbox: complaints about one would lower the delivery of the other.
@@ -25,7 +26,7 @@ export type BrandInput = {
 };
 export type SenderInput = { fromName: string; fromEmail: string; replyTo: string | null; smtp: MailServer; username: string; password: string | null };
 
-const passwordAad = (id: string) => `brand_sender:${id}:password`;
+export const senderPasswordAad = (id: string) => `brand_sender:${id}:password`;
 const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
 
 export function listBrands() {
@@ -84,7 +85,9 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
       const [row] = id
         ? await tx.update(brand).set({ ...input, updatedAt: new Date() }).where(eq(brand.id, id)).returning({ id: brand.id })
         : await tx.insert(brand).values({ ...input, createdById: memberId }).returning({ id: brand.id });
-      return row ? { ok: true, id: row.id } : { ok: false, error: "not_found" };
+      if (!row) return { ok: false, error: "not_found" };
+      await remakeTemplates(tx, row.id);
+      return { ok: true, id: row.id };
     });
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: "brand_exists" };
@@ -128,7 +131,7 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
   // Where the mail and the answers to it go: asked for, and written down with who chose it.
   const redirected = moved || current.fromEmail !== fromEmail || current.replyTo !== replyTo;
   if (redirected && !allowed) return { ok: false, error: "own_password_required" };
-  const password = input.password ?? decryptSecret(current.password, passwordAad(current.id));
+  const password = input.password ?? decryptSecret(current.password, senderPasswordAad(current.id));
   if (moved || input.password) {
     const failure = await tester(input.smtp, { username: input.username, password });
     if (failure) return { ok: false, error: `smtp_${failure}` };
@@ -151,7 +154,7 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
       port: input.smtp.port,
       username: input.username,
       updatedAt: now,
-      ...((moved || input.password) && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: now }),
+      ...((moved || input.password) && { password: encryptSecret(password, senderPasswordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: now }),
       ...(redirected && { chosenById: by.id }),
     };
     if (current) {
@@ -161,7 +164,7 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
     } else {
       const [row] = await tx
         .insert(brandSender)
-        .values({ ...values, id, brandId, stream, password: encryptSecret(password, passwordAad(id)) })
+        .values({ ...values, id, brandId, stream, password: encryptSecret(password, senderPasswordAad(id)) })
         .onConflictDoNothing()
         .returning({ id: brandSender.id });
       if (!row) return "sender_changed";
@@ -191,7 +194,7 @@ export async function deleteSender(memberId: string, brandId: string, stream: Ma
 export async function checkSender(brandId: string, stream: MailStream, tester: typeof testSmtp = testSmtp): Promise<Result> {
   const [row] = await db.select().from(brandSender).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream)));
   if (!row) return { ok: false, error: "not_found" };
-  const failure = await tester({ host: row.host, port: row.port }, { username: row.username, password: decryptSecret(row.password, passwordAad(row.id)) });
+  const failure = await tester({ host: row.host, port: row.port }, { username: row.username, password: decryptSecret(row.password, senderPasswordAad(row.id)) });
   const status = !failure ? "ok" : failure === "wrong_password" ? "auth_failed" : "connection_failed";
   // Only if it is still the server that was asked.
   await db.update(brandSender).set({ status, statusDetail: failure, checkedAt: new Date() }).where(and(eq(brandSender.id, row.id), eq(brandSender.updatedAt, row.updatedAt)));

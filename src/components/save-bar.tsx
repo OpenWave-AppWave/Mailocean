@@ -31,10 +31,13 @@ const ActionsContext = createContext<Actions | null>(null);
 type Section = { id: string; label: string };
 const StateContext = createContext<{ dirty: Section[]; errors: Record<string, string> }>({ dirty: [], errors: {} });
 
-/** Shares one save bar between every form of a campaign page, and warns before leaving with unsaved changes. */
-export function SaveProvider({ children }: { children: ReactNode }) {
+/** Where the forms' error codes are explained: `<area>.errors.<code>`. */
+const AreaContext = createContext("campaigns");
+
+/** Shares one save bar between every form of a page, and warns before leaving with unsaved changes. */
+export function SaveProvider({ children, area = "campaigns" }: { children: ReactNode; area?: string }) {
   const t = useTranslations("campaigns");
-  const errorText = useErrorText("campaigns");
+  const errorText = useErrorText(area);
   const router = useRouter();
   const slots = useRef(new Map<string, RefObject<Slot>>());
   const [dirty, setDirtySections] = useState<Section[]>([]);
@@ -128,6 +131,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
   const failed = Object.entries(errors);
 
   return (
+    <AreaContext value={area}>
     <ActionsContext value={actions}>
       <StateContext value={{ dirty, errors }}>
         {children}
@@ -210,6 +214,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
         </AlertDialog>
       </StateContext>
     </ActionsContext>
+    </AreaContext>
   );
 }
 
@@ -279,6 +284,6 @@ export function useSavedForm<T>({
 
 /** A form's save error, next to its fields (the bar announces it). */
 export function SectionError({ code }: { code?: string }) {
-  const errorText = useErrorText("campaigns");
+  const errorText = useErrorText(useContext(AreaContext));
   return code ? <p className="text-sm text-destructive">{errorText(code)}</p> : null;
 }

@@ -17,6 +17,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { DnsCheck } from "@/lib/domain-auth";
+import type { MailNode } from "@/lib/mailing/content";
+import type { TemplateValue } from "@/lib/mailing/ready-templates";
 import { user } from "./auth-schema";
 
 export * from "./auth-schema";
@@ -403,6 +405,8 @@ export const mediaAsset = pgTable(
     width: integer("width"),
     height: integer("height"),
     data: bytea("data").notNull(),
+    // Set for an image placed in a brand's mail: only then does `/i/<id>` show it to anybody who has the address.
+    publicAt: timestamp("public_at"),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -476,6 +480,49 @@ export const brandSender = pgTable(
     check("brand_sender_stream_check", sql`${table.stream} in ('marketing', 'transactional')`),
     check("brand_sender_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
   ],
+);
+
+/** A brand's own templates; the ready ones are in code (`ready-templates.ts`). HTML and text are made on saving. */
+export const mailTemplate = pgTable(
+  "mail_template",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: MAIL_STREAMS }).notNull(),
+    name: text("name").notNull(),
+    // Transactional only: what the API calls it by, and the values it has to send.
+    key: text("key"),
+    values: jsonb("values").$type<TemplateValue[]>().notNull().default([]),
+    subject: text("subject").notNull(),
+    preheader: text("preheader").notNull().default(""),
+    doc: jsonb("doc").$type<MailNode>().notNull(),
+    html: text("html").notNull(),
+    text: text("text").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("mail_template_name_idx").on(table.brandId, sql`lower(${table.name})`),
+    uniqueIndex("mail_template_key_idx").on(table.brandId, table.key),
+    check("mail_template_kind_check", sql`(${table.kind} = 'transactional' and ${table.key} is not null) or (${table.kind} = 'marketing' and ${table.key} is null)`),
+  ],
+);
+
+/** The library pictures inside a template's document, so that none of them can be deleted. */
+export const mailTemplateImage = pgTable(
+  "mail_template_image",
+  {
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => mailTemplate.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => mediaAsset.id, { onDelete: "restrict" }),
+  },
+  (table) => [primaryKey({ columns: [table.templateId, table.mediaId] }), index("mail_template_image_media_idx").on(table.mediaId)],
 );
 
 export const CAMPAIGN_STATUSES = ["draft", "active", "paused"] as const;

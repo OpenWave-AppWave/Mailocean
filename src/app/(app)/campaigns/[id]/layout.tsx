@@ -5,7 +5,7 @@ import { SectionTabs } from "@/components/section-tabs";
 import { requireMember } from "@/lib/session";
 import { CampaignHeader, StepNav, Stepper } from "./campaign-nav";
 import { loadCampaign, loadReadiness } from "./data";
-import { SaveProvider } from "./save-bar";
+import { SaveProvider } from "@/components/save-bar";
 
 export async function generateMetadata({ params }: LayoutProps<"/campaigns/[id]">): Promise<Metadata> {
   await requireMember();

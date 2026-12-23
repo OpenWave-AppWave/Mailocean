@@ -51,7 +51,9 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Wysyłka zatrzymuje się sama, gdy rośnie odsetek bounce'ów.
   - Adres odbiorcy jest weryfikowany przed wysłaniem pierwszego kroku.
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach. Zwykłe „proszę mnie wypisać” w odpowiedzi też się liczy, bez AI.
-- **Marki**: wygląd, stopka i nadawcy SMTP każdej marki, w której imieniu piszesz, oddzielone od skrzynek do cold maili. To pierwsza część email marketingu; newslettery i maile transakcyjne będą następne.
+- **Email marketing** (w budowie; wysyłka newsletterów i maili transakcyjnych będzie następna)
+  - Marki z logo, kolorami, stopką i nadawcami SMTP, oddzielone od skrzynek do cold maili.
+  - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
 - **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza, mogą też dodawać kontakty i pracować na leadach. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.

@@ -8,7 +8,8 @@
     "contacts": "Everyone you can reach, with lists, stages and address checks.",
     "mailboxes": "The addresses campaigns send from, their health and daily limits.",
     "team": "Who can sign in, open invites and a log of account changes.",
-    "brands": "The look, footer and mail servers of each brand you send for."
+    "brands": "The look, footer and mail servers of each brand you send for.",
+    "templates": "Ready designs in your brand's look, and the ones you made from them."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -61,6 +62,7 @@
     "accountMenu": "Account menu",
     "mailboxes": "Mailboxes",
     "domains": "Domains",
+    "templates": "Templates",
     "brands": "Brands",
     "attention": "{count, plural, one {# mailbox needs attention} other {# mailboxes need attention}}",
     "contacts": "Contacts",
@@ -2773,6 +2775,135 @@
       "removeConfirm": "Remove sender",
       "removed": "Sender removed."
     },
+    "templates": {
+      "title": "Templates",
+      "own": "Your templates",
+      "start": "Start from a ready template",
+      "startHelp": "Pick one: it opens in the brand's logo, colours and footer, ready to edit.",
+      "brand": "Brand",
+      "kind": "Used for",
+      "changed": "Changed",
+      "noBrand": "Add a brand first",
+      "noBrandHelp": "Templates take their logo, colours and footer from a brand.",
+      "addBrand": "Add brand",
+      "kinds": {
+        "marketing": "Newsletters",
+        "transactional": "Transactional mail"
+      },
+      "about": {
+        "marketing": "Newsletter template of {brand}",
+        "transactional": "Transactional template of {brand}"
+      },
+      "ready": {
+        "newsletter": "Newsletter",
+        "announcement": "Announcement",
+        "offer": "Offer",
+        "event": "Event invitation",
+        "caseStudy": "Case study",
+        "welcome": "Welcome",
+        "order": "Order confirmation",
+        "notification": "Notification",
+        "invoice": "Invoice ready"
+      },
+      "readyHelp": {
+        "newsletter": "One main story and two short ones.",
+        "announcement": "One new thing and what it changes.",
+        "offer": "A code, a deadline and two products.",
+        "event": "Date, place and what people will learn.",
+        "caseStudy": "A customer's result in numbers and a quote.",
+        "welcome": "The first message after signing up.",
+        "order": "Number, items and total, sent by your shop.",
+        "notification": "A title, a sentence and one button.",
+        "invoice": "Amount, due date and a link to download."
+      },
+      "fields": {
+        "name": "Template name",
+        "key": "Key for the API",
+        "subject": "Subject",
+        "preheader": "Preview text",
+        "valueName": "Name",
+        "example": "Example"
+      },
+      "keyHelp": "Your site calls the template by this key. Lower-case letters, digits and hyphens.",
+      "preheaderHelp": "Shown next to the subject in the inbox.",
+      "values": "Values from your site",
+      "valuesHelp": "What your site sends with each message, such as an order number. Put it in the text as a variable.",
+      "valueType": "Type of {name}",
+      "types": {
+        "text": "Text",
+        "link": "Link"
+      },
+      "required": "Required",
+      "remove": "Remove",
+      "removeValue": "Remove value {name}",
+      "addValue": "Add value",
+      "content": "Content",
+      "contentHelp": "Write as in a document. The logo and the footer come from the brand. Pictures come from the <link>library</link>.",
+      "test": "Send me a test",
+      "testSent": "Test sent to {email}.",
+      "testFailed": "The test was not sent: {reason}.",
+      "duplicate": "Duplicate",
+      "duplicated": "Copy made.",
+      "delete": "Delete template",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "This cannot be undone. Newsletters already made from it stay.",
+      "deleteBodyTransactional": "This cannot be undone. Sites that send with its key will get an error.",
+      "deleted": "Template deleted."
+    },
+    "editor": {
+      "toolbar": "Formatting",
+      "loading": "Loading the editor",
+      "style": "Text style",
+      "styles": {
+        "paragraph": "Text",
+        "h1": "Heading 1",
+        "h2": "Heading 2",
+        "h3": "Heading 3"
+      },
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "link": "Link the selected words",
+      "unlink": "Remove link",
+      "bullets": "Bulleted list",
+      "numbers": "Numbered list",
+      "left": "Align left",
+      "center": "Centre",
+      "right": "Align right",
+      "insert": "Insert",
+      "button": "Button",
+      "panel": "Highlighted box",
+      "columns": "{count, plural, one {# column} other {# columns}}",
+      "quote": "Quote",
+      "divider": "Divider",
+      "image": "Picture",
+      "variable": "Variable",
+      "undo": "Undo",
+      "redo": "Redo",
+      "sample": {
+        "heading": "Heading",
+        "text": "Write here",
+        "button": "Button text"
+      },
+      "settings": {
+        "link": "Link",
+        "button": "Button",
+        "image": "Picture"
+      },
+      "address": "Where it leads",
+      "imageLink": "Link (optional)",
+      "addressWrong": "Enter an address that starts with https://, mailto: or tel:, or a variable that holds a link.",
+      "alt": "Description for people who do not see the picture",
+      "width": "Width: {width} px"
+    },
+    "preview": {
+      "title": "Preview",
+      "width": "Screen",
+      "computer": "Computer",
+      "phone": "Phone",
+      "noSubject": "No subject yet",
+      "frame": "Preview of the message"
+    },
     "errors": {
       "brand_exists": "There is already a brand with this name.",
       "brand_invalid": "Check the fields and try again.",
@@ -2780,7 +2911,31 @@
       "sender_invalid": "Check the fields and try again.",
       "sender_free_mail": "Use an address on your own domain: free mail services do not let others send for them.",
       "sender_cold_domain": "A cold mailbox uses this domain. Use another one, for example a subdomain, so that complaints about cold mail do not lower the delivery of this brand.",
-      "sender_changed": "Somebody changed this sender meanwhile. Reload the page and check what is saved."
+      "sender_changed": "Somebody changed this sender meanwhile. Reload the page and check what is saved.",
+      "content_invalid": "The message holds something the editor does not know. Remove what you pasted last and try again.",
+      "content_empty": "The message is empty.",
+      "content_too_large": "The message is too long. Shorten it.",
+      "link_invalid": "A link or button leads nowhere or to an address that is not allowed. Use https://, mailto: or tel:.",
+      "image_invalid": "A picture does not come from the library. Insert it from there.",
+      "image_missing": "A picture is no longer in the library. Choose another one.",
+      "variable_unknown": "The message uses a variable that has no value. Remove it or add the value.",
+      "variable_broken": "A variable is cut in two, often by formatting only a part of it. Delete it and insert it again.",
+      "key_required": "Enter a key for the API.",
+      "value_repeated": "Two values have the same name.",
+      "value_example_invalid": "The example of a link must be a full address with https://.",
+      "template_exists": "This brand already has a template with this name or key.",
+      "too_many_templates": "This brand has 200 templates. Delete one first.",
+      "template_name_invalid": "Enter a template name.",
+      "template_key_invalid": "The key takes lower-case letters, digits and hyphens.",
+      "template_subject_invalid": "Enter a subject.",
+      "template_preheader_invalid": "Shorten the preview text.",
+      "template_values_invalid": "Check the values: a name takes letters, digits and underscores and starts with a letter.",
+      "template_doc_invalid": "The message is too long. Shorten it.",
+      "sender_missing": "This brand has no sender for this kind of mail yet. Add it on the brand's page.",
+      "smtp_refused": "the server refused the message or the address",
+      "variable_not_link": "A link or button is made of a value that is not a link. Set the type of that value to \"Link\", or write the address out.",
+      "too_many_variables": "The message uses more than 300 variables. Remove some.",
+      "value_reserved": "This name is taken by MailOcean. Choose another one."
     }
   }
 }

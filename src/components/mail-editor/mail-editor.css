@@ -1,0 +1,141 @@
+/* The message as its readers get it: light in both themes, in the brand's colours (DESIGN.md, Mail canvas). The numbers
+   follow `src/lib/mailing/render.ts`. */
+.mail-canvas {
+  color-scheme: light;
+  background: var(--mail-background);
+  padding: 28px 12px;
+}
+.mail-canvas-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 32px clamp(18px, 6cqi, 40px) 20px;
+  background: var(--mail-surface);
+  border-radius: var(--mail-radius);
+  color: var(--mail-text);
+  font-family: var(--mail-font);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.mail-canvas-mast {
+  margin-bottom: 24px;
+  font-size: 18px;
+  font-weight: bold;
+}
+.mail-canvas-text {
+  min-height: 12rem;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.mail-canvas-text:focus-visible {
+  outline: 2px solid var(--mail-accent);
+  outline-offset: 10px;
+}
+.mail-canvas-text p {
+  margin: 0 0 16px;
+}
+.mail-canvas-text :is(h1, h2, h3) {
+  margin: 0 0 12px;
+  font-weight: bold;
+}
+.mail-canvas-text h1 {
+  font-size: 28px;
+  line-height: 1.25;
+}
+.mail-canvas-text h2 {
+  margin-top: 8px;
+  font-size: 21px;
+  line-height: 1.3;
+}
+.mail-canvas-text h3 {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.mail-canvas-text strong {
+  font-weight: bold;
+}
+.mail-canvas-text a {
+  color: var(--mail-accent);
+  text-decoration: underline;
+}
+.mail-canvas-text ul,
+.mail-canvas-text ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+.mail-canvas-text ul {
+  list-style: disc;
+}
+.mail-canvas-text ol {
+  list-style: decimal;
+}
+.mail-canvas-text li {
+  margin-bottom: 6px;
+}
+.mail-canvas-text li p {
+  margin: 0;
+}
+.mail-canvas-text blockquote {
+  margin: 0 0 16px;
+  padding: 4px 0 0 16px;
+  border-left: 3px solid var(--mail-accent);
+}
+.mail-canvas-text hr {
+  margin: 8px 0 24px;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--mail-text) 15%, transparent);
+}
+.mail-canvas-text img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 16px;
+  border-radius: var(--mail-radius);
+}
+.mail-canvas-text img[data-align="center"] {
+  display: block;
+  margin-inline: auto;
+}
+.mail-canvas-text img[data-align="right"] {
+  display: block;
+  margin-left: auto;
+}
+.mail-canvas-text [data-mail-button] {
+  margin: 4px 0 20px;
+}
+.mail-canvas-text [data-mail-button] > span {
+  display: inline-block;
+  min-width: 4rem;
+  padding: 13px 26px;
+  background: var(--mail-accent);
+  border-radius: var(--mail-radius);
+  color: var(--mail-button-text);
+  font-weight: bold;
+  line-height: 1.25;
+}
+.mail-canvas-text [data-mail-panel] {
+  margin-bottom: 16px;
+  padding: 20px 20px 4px;
+  background: var(--mail-background);
+  border-radius: var(--mail-radius);
+}
+.mail-canvas-text [data-mail-columns] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin-bottom: 4px;
+}
+/* What is chosen or can be typed into shows an edge only while editing. */
+.mail-canvas-text .ProseMirror-selectednode {
+  outline: 2px solid var(--mail-accent);
+  outline-offset: 2px;
+}
+.mail-canvas-text:focus-within [data-mail-column] {
+  outline: 1px dashed color-mix(in srgb, var(--mail-text) 30%, transparent);
+  outline-offset: 4px;
+}
+@media (max-width: 480px) {
+  .mail-canvas-text [data-mail-columns] {
+    grid-auto-flow: row;
+  }
+}

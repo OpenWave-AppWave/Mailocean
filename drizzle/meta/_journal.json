@@ -358,6 +358,13 @@
       "when": 1798027043933,
       "tag": "0050_brands",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798049765111,
+      "tag": "0051_mail_templates",
+      "breakpoints": true
     }
   ]
 }

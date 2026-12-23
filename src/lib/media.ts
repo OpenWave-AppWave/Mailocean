@@ -1,5 +1,5 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
-import { brand, campaign, campaignVariant, MEDIA_KINDS, mediaAsset } from "@/db/schema";
+import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { brand, campaign, campaignVariant, mailTemplateImage, MEDIA_KINDS, mediaAsset } from "@/db/schema";
 import { describeImage } from "@/lib/ai-draft";
 import { toStorable } from "@/lib/contact-import";
 import type { MessageImage, MailAttachment } from "@/lib/compose-message";
@@ -15,6 +15,7 @@ const usage = sql<number>`(
   (select count(*) from ${campaignVariant} where image_id = "media_asset"."id")
   + (select count(*) from ${campaign} where value_image_id = "media_asset"."id" or value_attachment_id = "media_asset"."id")
   + (select count(*) from ${brand} where logo_id = "media_asset"."id")
+  + (select count(*) from ${mailTemplateImage} where media_id = "media_asset"."id")
 )::int`;
 
 /** The library without the files themselves, newest first, with how many places use each item. */
@@ -105,6 +106,15 @@ export async function deleteMedia(id: string): Promise<Result> {
 /** One item with its file, for the members-only download route. */
 export async function getMediaFile(id: string) {
   const [row] = await db.select({ kind: mediaAsset.kind, name: mediaAsset.name, contentType: mediaAsset.contentType, data: mediaAsset.data }).from(mediaAsset).where(eq(mediaAsset.id, id));
+  return row ?? null;
+}
+
+/** An image placed in a brand's mail, for its readers (`/i/<id>`). */
+export async function getPublicImage(id: string) {
+  const [row] = await db
+    .select({ contentType: mediaAsset.contentType, data: mediaAsset.data })
+    .from(mediaAsset)
+    .where(and(eq(mediaAsset.id, id), eq(mediaAsset.kind, "image"), isNotNull(mediaAsset.publicAt)));
   return row ?? null;
 }
 
