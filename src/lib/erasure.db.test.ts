@@ -92,4 +92,7 @@ it("a deleted person is nowhere else in the database", async () => {
   expect((await db.select({ results: mapsSearch.results }).from(mapsSearch).where(eq(mapsSearch.id, search)))[0].results.map((p) => p.name)).toEqual(["Biuro"]);
   expect(await db.$count(contact, eq(contact.id, colleague))).toBe(1);
   expect(await db.$count(piiToken, eq(piiToken.token, token))).toBe(0);
+  // Other test files clear these tables and expect no links left.
+  await db.delete(externalRef).where(eq(externalRef.connectionId, connectionId));
+  await db.delete(appConnection).where(eq(appConnection.id, connectionId));
 });
