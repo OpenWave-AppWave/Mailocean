@@ -2854,7 +2854,9 @@
         "server": "Serwer IMAP",
         "password": "Hasło do skrzynki",
         "emailHelp": "Puste: {email}. Podaj inny adres, jeśli ten nie odbiera poczty; Twoja usługa SMTP musi na niego pozwalać.",
-        "savedToast": "Zalogowano do skrzynki i zapisano."
+        "savedToast": "Zalogowano do skrzynki i zapisano.",
+        "readAt": "Ostatni pełny odczyt: {at}.",
+        "notReadYet": "Jeszcze nie odczytana. Pierwszy odczyt nastąpi w ciągu kilku minut."
       }
     },
     "templates": {
@@ -3042,7 +3044,16 @@
       "newsletter_listIds_invalid": "Wybierz listy jeszcze raz.",
       "newsletter_on_its_way": "Ta marka ma newsletter w drodze albo zaplanowany. Najpierw go zatrzymaj.",
       "too_many_newsletters": "Ta marka ma 200 szkiców. Najpierw usuń któryś.",
-      "newsletter_changed": "Ten newsletter właśnie się zmienił. Odśwież stronę, sprawdź go i potwierdź jeszcze raz."
+      "newsletter_changed": "Ten newsletter właśnie się zmienił. Odśwież stronę, sprawdź go i potwierdź jeszcze raz.",
+      "newsletter_segmentId_invalid": "Wybierz segment jeszcze raz.",
+      "newsletter_test_invalid": "Podaj drugi temat, od 10 do 100% osób i od 1 do 72 godzin.",
+      "segment_missing": "Tego segmentu już nie ma. Wybierz inny.",
+      "segment_invalid": "Uzupełnij wszystkie warunki. Kliknięć mogą dotyczyć najwyżej dwa.",
+      "segment_name_invalid": "Podaj nazwę segmentu, najwyżej 80 znaków.",
+      "segment_exists": "Ta marka ma już segment o tej nazwie.",
+      "segment_in_use": "Używa go newsletter, także wysłany się liczy. Możesz zmienić ten segment albo jego nazwę.",
+      "too_many_segments": "Ta marka ma 100 segmentów. Najpierw usuń któryś.",
+      "segment_slow": "Liczenie trwa za długo. Zmniejsz liczbę warunków i spróbuj ponownie."
     },
     "log": {
       "title": "Dziennik wysyłki",
@@ -3295,7 +3306,70 @@
       },
       "clicksHelp": "Każda osoba liczy się raz. Nie liczymy otwarć wiadomości ani kliknięć, które wyglądają na skaner poczty. Pominięci wypisali się, zostali zablokowani lub usunięci przed wysyłką albo wysyłka została zatrzymana.",
       "link": "Link",
-      "unheard": "Następna porcja czeka: od ostatniej nikt nie odczytał skrzynki zwrotów. Sprawdź ją na stronie marki. Osoby, które potwierdziły zapis, nie czekają."
+      "unheard": "Następna porcja czeka: od ostatniej nikt nie odczytał skrzynki zwrotów. Sprawdź ją na stronie marki. Osoby, które potwierdziły zapis, nie czekają.",
+      "segment": "Segment",
+      "everyone": "Wszyscy z wybranych list",
+      "test": {
+        "title": "Sprawdź dwa tematy",
+        "subject": "Drugi temat",
+        "share": "Osoby w teście (%)",
+        "hours": "Czekaj (godz.)",
+        "help": "Część osób dostanie pierwszy temat, tyle samo drugi. Po podanym czasie od ostatniej wiadomości testu reszta dostanie temat, który częściej prowadził do kliknięcia, a przy remisie pierwszy. Przy 100% nikt nie czeka na wynik. Przy małej liście tylko duże różnice coś znaczą.",
+        "subjects": "Temat",
+        "winner": "Dostała go reszta",
+        "waiting": "Reszta czeka: lepszy temat wybierzemy {hours, plural, one {# godzinę} few {# godziny} other {# godzin}} po ostatniej wiadomości testu.",
+        "sure": "Tak duża różnica rzadko jest przypadkiem.",
+        "chance": "Ta różnica może być przypadkiem."
+      }
+    },
+    "segments": {
+      "title": "Segmenty",
+      "new": "Nowy segment",
+      "newOf": "Nowy segment: {brand}",
+      "help": "Zapisane warunki, które zawężają odbiorców newslettera. Osoba musi spełnić wszystkie.",
+      "name": "Nazwa",
+      "nameExample": "Klikali w ostatnich 90 dniach",
+      "rules": "Warunki",
+      "kind": "Warunek {n}: rodzaj",
+      "kinds": {
+        "list": "Jest na liście",
+        "joined": "Data zapisu",
+        "clicked": "Kliknięcia w newsletterach",
+        "field": "Pole kontaktu"
+      },
+      "list": "Warunek {n}: lista",
+      "when": "Warunek {n}: kiedy",
+      "after": "od dnia",
+      "before": "przed dniem",
+      "day": "Warunek {n}: dzień",
+      "did": "Warunek {n}: kliknięcia",
+      "clicks": {
+        "did": "kliknęła w ciągu ostatnich",
+        "didNot": "nie kliknęła w ciągu ostatnich"
+      },
+      "days": "Warunek {n}: liczba dni",
+      "daysUnit": "dni",
+      "field": "Warunek {n}: pole",
+      "fields": {
+        "firstName": "Imię",
+        "lastName": "Nazwisko",
+        "company": "Firma",
+        "title": "Stanowisko"
+      },
+      "value": "Warunek {n}: wartość",
+      "emptyValue": "puste",
+      "remove": "Usuń",
+      "removeRule": "Usuń warunek {n}",
+      "addRule": "Dodaj warunek",
+      "counting": "Liczymy…",
+      "incomplete": "Uzupełnij warunki, żeby zobaczyć liczbę osób.",
+      "people": "Pasuje teraz: {count, plural, one {# osoba} few {# osoby} other {# osób}} dostających newslettery tej marki.",
+      "save": "Zapisz segment",
+      "saved": "Zapisano segment.",
+      "delete": "Usuń segment",
+      "deleteTitle": "Usunąć segment {name}?",
+      "deleteBody": "Osoby zostaną na listach. Newslettery, które już wyszły, się nie zmienią.",
+      "deleted": "Usunięto segment."
     }
   },
   "signup": {

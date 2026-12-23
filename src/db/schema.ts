@@ -662,6 +662,8 @@ export const outgoingMail = pgTable(
     /** One row for everyone a newsletter goes to, made when it starts: nobody can get it twice. */
     newsletterId: uuid("newsletter_id").references((): AnyPgColumn => newsletter.id, { onDelete: "cascade" }),
     contactId: uuid("contact_id").references(() => contact.id, { onDelete: "set null" }),
+    /** The subject this person tests; empty for those who wait for the better one. */
+    variant: text("variant", { enum: ["a", "b"] }),
     /** The brand never wrote to this address and nobody confirmed it: such go out in portions (`send.ts`). */
     unproven: boolean("unproven").notNull().default(false),
     /** The server took it: what opens links within seconds of that is a scanner. */
@@ -704,6 +706,30 @@ export const outgoingMail = pgTable(
   ],
 );
 
+/** One condition of a segment; a person has to meet all of them. */
+export type SegmentRule =
+  | { kind: "list"; listId: string }
+  | { kind: "joined"; when: "before" | "after"; day: string }
+  | { kind: "clicked"; did: boolean; days: number }
+  | { kind: "field"; name: string; value: string };
+
+/** Saved conditions that narrow the subscribers of a brand. */
+export const segment = pgTable(
+  "segment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    rules: jsonb("rules").$type<SegmentRule[]>().notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("segment_name_idx").on(table.brandId, sql`lower(${table.name})`)],
+);
+
 export const NEWSLETTER_STATUSES = ["draft", "active", "paused", "stopped", "sent"] as const;
 
 /** One message to the subscribers of a brand's lists. After the start neither its content nor who gets it changes. */
@@ -718,6 +744,14 @@ export const newsletter = pgTable(
     subject: text("subject").notNull(),
     preheader: text("preheader").notNull().default(""),
     doc: jsonb("doc").$type<MailNode>().notNull(),
+    /** A second subject: a part of the people gets one or the other, the rest the one with more clicks. */
+    subjectB: text("subject_b"),
+    /** Percent of the people in the test, and how many hours after its last message the better one is chosen. */
+    testShare: smallint("test_share"),
+    testHours: smallint("test_hours"),
+    winner: text("winner", { enum: ["a", "b"] }),
+    // No action: a draft must not silently go to everybody. `restrict` would also stop a brand from being deleted.
+    segmentId: uuid("segment_id").references(() => segment.id),
     // Made when it starts, with places for each reader's own links.
     html: text("html"),
     text: text("text"),
@@ -730,7 +764,12 @@ export const newsletter = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [index("newsletter_brand_idx").on(table.brandId), check("newsletter_started_check", sql`(${table.status} = 'draft') = (${table.startsAt} is null) and (${table.status} = 'draft') = (${table.html} is null)`)],
+  (table) => [
+    index("newsletter_brand_idx").on(table.brandId),
+    index("newsletter_segment_idx").on(table.segmentId),
+    check("newsletter_test_check", sql`num_nonnulls(${table.subjectB}, ${table.testShare}, ${table.testHours}) in (0, 3) and ${table.testShare} between 10 and 100 and ${table.testHours} between 1 and 72 and (${table.winner} is null or ${table.subjectB} is not null)`),
+    check("newsletter_started_check", sql`(${table.status} = 'draft') = (${table.startsAt} is null) and (${table.status} = 'draft') = (${table.html} is null)`),
+  ],
 );
 
 export const newsletterList = pgTable(
@@ -784,7 +823,7 @@ export const mailClick = pgTable(
     firstAt: timestamp("first_at").defaultNow().notNull(),
     lastAt: timestamp("last_at").defaultNow().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.mailId, table.position] })],
+  (table) => [primaryKey({ columns: [table.mailId, table.position] }), index("mail_click_last_idx").on(table.lastAt)],
 );
 
 export const CAMPAIGN_STATUSES = ["draft", "active", "paused"] as const;

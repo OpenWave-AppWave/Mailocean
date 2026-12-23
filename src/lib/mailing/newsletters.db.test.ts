@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { GET, HEAD } from "@/app/c/[token]/route";
 import { POST } from "@/app/api/unsubscribe/[token]/route";
-import { brandSender, contact, mailClick, newsletter, outgoingMail, sendingDomain, subscription, suppression } from "@/db/schema";
+import { brandSender, contact, mailClick, newsletter, outgoingMail, type SegmentRule, sendingDomain, subscription, suppression } from "@/db/schema";
 import { audienceSize, createCampaign, getReadiness, saveAudience } from "@/lib/campaigns";
 import { addToList, allowColdMail, createList, deleteContacts, importChunk, startImport } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -13,8 +13,9 @@ import { createMember } from "@/lib/team";
 import { DEFAULT_LOOK } from "./brand-look";
 import { deleteBrand, deleteReturns, deleteSender, saveBrand, saveSender } from "./brands";
 import { recordClick } from "./clicks";
-import { createNewsletter, getNewsletter, newsletterReadiness, newsletterResults, pauseNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "./newsletters";
+import { chooseWinners, createNewsletter, getNewsletter, newsletterReadiness, newsletterResults, pauseNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "./newsletters";
 import { applyReport, pollAllReturns } from "./returns";
+import { deleteSegment, saveSegment, segmentFields, segmentSize } from "./segments";
 import { purgeMail, runMailingTick, sendDueMail } from "./send";
 import { addSubscribers, createMailingList } from "./subscribers";
 import { saveTemplate } from "./templates";
@@ -81,7 +82,7 @@ it("goes once to everyone on its lists, with links and headers of their own", as
   const second = await list("B");
   const both = [...emails, `trzecia.${tag()}@klient.example`];
   await add(second, both);
-  const row = (await getNewsletter(id))!;
+  const row = { ...(await getNewsletter(id))!, test: null };
   expect(await saveNewsletter(id, { ...row, listIds: [...row.listIds, second] }, yes)).toEqual({ ok: true });
   // The number the member saw is no longer true.
   expect(await start(id, 2)).toEqual({ ok: false, error: "audience_changed" });
@@ -219,6 +220,123 @@ it("what comes back from its server after a stop goes nowhere", async () => {
   const { seen, sender } = says();
   await runMailingTick(sender);
   expect([seen.length, (await newsletterResults(id)).totals]).toMatchObject([0, { skipped: 2, waiting: 0 }]);
+});
+
+/** A draft with a second subject that `share` percent of the people test for an hour. */
+async function withTest(people: number, share: number) {
+  const set = await setUp(people);
+  // Confirmed, so that nobody waits for a portion.
+  await db.update(subscription).set({ confirmedAt: new Date() }).where(eq(subscription.listId, set.listId));
+  const row = (await getNewsletter(set.id))!;
+  expect(await saveNewsletter(set.id, { ...row, subject: "Pierwszy", test: { subject: "Drugi", share, hours: 1 } }, yes)).toEqual({ ok: true });
+  return set;
+}
+const subjects = (seen: OutgoingMail[]) => seen.map((m) => m.message.subject).sort();
+
+it("two subjects: halves of a part, then the one more people clicked goes to the rest, chosen once", async () => {
+  const { id } = await withTest(10, 40);
+  await start(id, 10);
+  const { seen, sender } = says();
+  await runMailingTick(sender);
+  expect(subjects(seen)).toEqual(["Drugi", "Drugi", "Pierwszy", "Pierwszy"]);
+  expect([await statusOf(id), (await getNewsletter(id))?.winner]).toEqual(["active", null]);
+  const tested = (await rows(id)).filter((r) => r.variant === "b");
+  const long = new Date(Date.now() - 2 * 3_600_000);
+  await db.update(outgoingMail).set({ acceptedAt: long, attemptedAt: long }).where(and(eq(outgoingMail.newsletterId, id), eq(outgoingMail.status, "sent")));
+  await recordClick({ mailId: tested[0].id, position: 0 });
+  // A paused one chooses nothing.
+  await pauseNewsletter(id, true, yes);
+  await runMailingTick(sender);
+  expect((await getNewsletter(id))?.winner).toBeNull();
+  await pauseNewsletter(id, false, yes);
+  await Promise.all([chooseWinners(), chooseWinners()]);
+  expect((await getNewsletter(id))?.winner).toBe("b");
+  // More clicks for the other one change nothing any more.
+  for (const mail of (await rows(id)).filter((r) => r.variant === "a")) await recordClick({ mailId: mail.id, position: 0 });
+  await runMailingTick(sender);
+  expect(subjects(seen)).toEqual([...Array(8).fill("Drugi"), "Pierwszy", "Pierwszy"]);
+  // The next minute sees that nobody is left.
+  await runMailingTick(sender);
+  expect(await statusOf(id)).toBe("sent");
+  expect((await newsletterResults(id)).test).toEqual({ a: { sent: 2, clicked: 2 }, b: { sent: 2, clicked: 1 }, sure: false });
+});
+
+it("two subjects: with equal clicks the first one, also when nobody of the test got a message", async () => {
+  const { id, listId } = await withTest(5, 40);
+  await start(id, 5);
+  const people = (await rows(id)).filter((r) => r.variant).map((r) => r.contactId as string);
+  expect(people).toHaveLength(2);
+  await db.update(subscription).set({ status: "unsubscribed", unsubscribedAt: new Date() }).where(and(eq(subscription.listId, listId), inArray(subscription.contactId, people)));
+  const { seen, sender } = says();
+  await runMailingTick(sender);
+  await runMailingTick(sender);
+  expect(subjects(seen)).toEqual(["Pierwszy", "Pierwszy", "Pierwszy"]);
+});
+
+it("two subjects: every newsletter splits the same people in another way, always into halves", async () => {
+  const { id } = await withTest(40, 100);
+  const copy = await createNewsletter(actor, { copyOf: id }, "Kopia", yes);
+  if (!copy.ok) throw new Error(copy.error);
+  await start(id, 40);
+  await start(copy.id, 40);
+  const firsts = async (one: string) => (await rows(one)).filter((r) => r.variant === "a").map((r) => r.contactId).sort();
+  const [a, b] = [await firsts(id), await firsts(copy.id)];
+  expect([a.length, b.length]).toEqual([20, 20]);
+  expect(a).not.toEqual(b);
+});
+
+it("a segment narrows who gets a newsletter, by list, day, clicks and fields", async () => {
+  const { id, brandId, listId, emails, list, add } = await setUp(4);
+  await start(id, 4);
+  const { sender } = says();
+  await sendDueMail(sender);
+  await db.update(outgoingMail).set({ acceptedAt: new Date(Date.now() - 3_600_000) }).where(eq(outgoingMail.newsletterId, id));
+  const mails = await rows(id);
+  const of = (email: string) => mails.find((m) => m.toEmail === email)!;
+  await recordClick({ mailId: of(emails[0]).id, position: 0 });
+  await recordClick({ mailId: of(emails[1]).id, position: 0 });
+  await db.update(mailClick).set({ firstAt: new Date(Date.now() - 1_800_000), lastAt: new Date(Date.now() - 1_800_000) }).where(eq(mailClick.mailId, of(emails[1]).id));
+  await db.update(contact).set({ company: " Morze " }).where(eq(contact.email, emails[0]));
+  await db.update(contact).set({ customFields: { miasto: "Gdynia" } }).where(eq(contact.email, emails[2]));
+  await db.update(subscription).set({ createdAt: new Date("2026-06-01T12:00:00Z") }).where(eq(subscription.contactId, of(emails[3]).contactId!));
+  // Left and came back: that day counts.
+  await db.update(subscription).set({ createdAt: new Date("2026-01-01T12:00:00Z"), confirmedAt: new Date() }).where(eq(subscription.contactId, of(emails[2]).contactId!));
+  const other = await list("Inna");
+  await add(other, [emails[3]]);
+  const size = (...rules: SegmentRule[]) => segmentSize(brandId, rules);
+  expect(await size({ kind: "clicked", did: true, days: 1 })).toBe(2);
+  expect(await size({ kind: "clicked", did: false, days: 1 })).toBe(2);
+  expect(await size({ kind: "list", listId: other })).toBe(1);
+  expect(await size({ kind: "joined", when: "before", day: "2026-06-02" })).toBe(1);
+  expect(await size({ kind: "joined", when: "before", day: "2026-06-01" })).toBe(0);
+  expect(await size({ kind: "field", name: "company", value: "morze" })).toBe(1);
+  expect(await size({ kind: "field", name: "company", value: "" })).toBe(3);
+  expect(await size({ kind: "field", name: "miasto", value: "gdynia" })).toBe(1);
+  expect(await size({ kind: "field", name: "x' or true --", value: "1" })).toBe(0);
+  expect(await size({ kind: "clicked", did: true, days: 1 }, { kind: "field", name: "company", value: "Morze" })).toBe(1);
+  expect(await segmentFields(brandId)).toEqual(["firstName", "lastName", "company", "title", "miasto"]);
+
+  const foreign = await setUp(1);
+  expect(await saveSegment(actor, { brandId }, { name: "Obca", rules: [{ kind: "list", listId: foreign.listId }] }, yes)).toEqual({ ok: false, error: "segment_invalid" });
+  const saved = await saveSegment(actor, { brandId }, { name: "Klikają", rules: [{ kind: "clicked", did: true, days: 1 }] }, yes);
+  if (!saved.ok) throw new Error(saved.error);
+  const next = await createNewsletter(actor, { copyOf: id }, "Dla klikających", yes);
+  if (!next.ok) throw new Error(next.error);
+  const row = { ...(await getNewsletter(next.id))!, listIds: [listId], test: null };
+  expect(await saveNewsletter(foreign.id, { ...(await getNewsletter(foreign.id))!, test: null, segmentId: saved.id }, yes)).toEqual({ ok: false, error: "segment_missing" });
+  expect(await saveNewsletter(next.id, { ...row, segmentId: saved.id }, yes)).toEqual({ ok: true });
+  expect((await newsletterReadiness(next.id))?.recipients).toBe(2);
+  // Without it the draft would go to everybody.
+  expect(await deleteSegment(saved.id, yes)).toEqual({ ok: false, error: "segment_in_use" });
+  // Changed while a member looks at the draft: they confirmed other people.
+  const looked = (await getNewsletter(next.id))!.updatedAt;
+  await saveSegment(actor, { id: saved.id }, { name: "Klikają", rules: [{ kind: "clicked", did: false, days: 1 }] }, yes);
+  expect(await start(next.id, 2, null, looked)).toEqual({ ok: false, error: "newsletter_changed" });
+  await saveSegment(actor, { id: saved.id }, { name: "Klikają", rules: [{ kind: "clicked", did: true, days: 1 }] }, yes);
+  expect(await start(next.id, 2)).toEqual({ ok: true });
+  // Nor once it started: cancelled or copied, it would be a draft for everybody.
+  expect(await deleteSegment(saved.id, yes)).toEqual({ ok: false, error: "segment_in_use" });
+  expect((await rows(next.id)).map((r) => r.contactId).sort()).toEqual([of(emails[0]).contactId, of(emails[1]).contactId].sort());
 });
 
 it("pauses, goes on, stops for good, and a scheduled one becomes a draft again", async () => {

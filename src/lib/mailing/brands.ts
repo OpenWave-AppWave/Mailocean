@@ -66,7 +66,7 @@ export async function getBrand(id: string) {
         imapHost: brandSender.imapHost,
         imapPort: brandSender.imapPort,
         imapUsername: brandSender.imapUsername,
-        returnsCheckedAt: brandSender.returnsCheckedAt,
+        returnsReadAt: brandSender.returnsReadAt,
         returnsError: brandSender.returnsError,
         autoPause: brandSender.autoPause,
         status: brandSender.status,

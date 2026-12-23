@@ -56,6 +56,7 @@ Wysyła też newslettery i maile transakcyjne Twoich marek, przez serwery SMTP o
   - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
   - Subskrybenci z dowodem zgody: formularz zapisu potwierdzany mailem, plik albo Twoja strona przez API.
   - Newslettery do jednej lub kilku list, od razu albo o wybranej godzinie, z pauzą, zatrzymaniem i wynikami: kliknięcia w każdy link, wypisy, odbicia i zgłoszenia spamu. Otwarć nie liczymy.
+  - Segmenty (lista, data zapisu, kliknięcia, pole kontaktu) i test dwóch tematów: lepszy trafia do reszty osób.
   - Maile transakcyjne Twoich stron przez API: szablony z wartościami, wysyłka w kilka sekund, dziennik.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
