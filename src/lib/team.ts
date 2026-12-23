@@ -3,7 +3,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { account, accountEvent, apiKey, appConnection, appSecret, appSetting, connectionCode, invite, mailbox, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
+import { account, accountEvent, apiKey, appConnection, appSecret, appSetting, brandSender, connectionCode, invite, mailbox, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
 import { SECRET_LABEL } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
 import { normalized } from "@/lib/ocean/normalized";
@@ -320,15 +320,16 @@ export async function endMailedLinks(tx: Tx, actorId: string) {
  * them: somebody who was in that account could have pointed one at an address of their own.
  */
 async function noteIntegrationsOf(tx: Tx, memberId: string, actorId: string) {
-  const [keys, smtp, boxes, apps] = [
+  const [keys, smtp, boxes, apps, senders] = [
     await tx.select({ name: appSecret.name }).from(appSecret).where(eq(appSecret.updatedById, memberId)),
     await tx.select({ name: appSetting.name }).from(appSetting).where(and(eq(appSetting.updatedById, memberId), eq(appSetting.name, "system_smtp"))),
     await tx.select({ email: mailbox.email }).from(mailbox).where(eq(mailbox.createdById, memberId)),
     await tx.select({ app: appConnection.app }).from(appConnection).where(and(eq(appConnection.createdById, memberId), eq(appConnection.state, "active"))),
+    await tx.select({ email: brandSender.fromEmail }).from(brandSender).where(eq(brandSender.chosenById, memberId)),
   ];
   const names = [...keys.map((r) => SECRET_LABEL[r.name]), ...smtp.map(() => "SMTP"), ...apps.map((r) => (r.app === "hydrophone" ? "Hydrophone" : "ADTsunami"))].sort();
   // Last, so a long list of mailboxes cannot hide the others.
-  const detail = [...names, ...boxes.map((r) => r.email).sort()].join(", ");
+  const detail = [...names, ...senders.map((r) => r.email).sort(), ...boxes.map((r) => r.email).sort()].join(", ");
   if (detail) await tx.insert(accountEvent).values({ type: "integrations_to_check", actorId, targetUserId: memberId, detail: detail.length > NAMES_MAX ? `${detail.slice(0, NAMES_MAX - 1)}…` : detail });
 }
 
