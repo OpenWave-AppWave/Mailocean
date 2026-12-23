@@ -6,9 +6,6 @@ import { htmlToText } from "@/lib/web-fetch";
 /** The converter keeps lists and links, but above this 2 MB of table cells held the worker for 20 seconds. */
 const MAX_RICH_HTML = 500_000;
 
-/** Of the header of a message, and of each part of it. */
-const MAX_HEADER = 256 * 1024;
-
 type Address = AddressObject["value"][number];
 /**
  * Replaces the parser's own step for every header with addresses, also in the parts of a message. That one turns a domain
@@ -28,9 +25,9 @@ type Address = AddressObject["value"][number];
   }
 };
 
-/** A stranger's message. Text that has only an HTML version too long to convert comes from the plain linear scan instead. */
+/** A stranger's message (the parser takes 1 MB of header, for itself and for each part). Text that has only an HTML version too long to convert comes from the plain linear scan instead. */
 export async function parseMail(source: Buffer): Promise<ParsedMail> {
-  const parsed = await simpleParser(source, { skipHtmlToText: false, skipTextToHtml: true, skipImageLinks: true, maxHtmlLengthToParse: MAX_RICH_HTML, maxHeadSize: MAX_HEADER });
+  const parsed = await simpleParser(source, { skipHtmlToText: false, skipTextToHtml: true, skipImageLinks: true, maxHtmlLengthToParse: MAX_RICH_HTML });
   return parsed.text?.trim() || !parsed.html ? parsed : { ...parsed, text: htmlToText(parsed.html).text };
 }
 

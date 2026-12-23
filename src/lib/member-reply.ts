@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, like, not } from "drizzle-orm";
 import { campaign, campaignVariant, contact, mailbox, memberMessage, product, reply, sentMessage, valueDraft } from "@/db/schema";
-import { toStorable } from "@/lib/contact-import";
+import { normaliseEmail, toStorable } from "@/lib/contact-import";
 import { blockedAddresses } from "@/lib/contacts";
 import { advanceLead } from "@/lib/crm";
 import { type ComposedMessage, DEFAULT_UNSUBSCRIBE_TEXT, type MailAttachment, mailBody, type MessageImage, toDisplayName } from "@/lib/compose-message";
@@ -63,7 +63,7 @@ export async function sendMemberReply(
     unsubscribeText = draft.unsubscribeText ?? DEFAULT_UNSUBSCRIBE_TEXT.pl;
   }
   const { box } = ctx;
-  const to = ctx.reply.fromEmail;
+  const to = normaliseEmail(ctx.reply.fromEmail);
   // Pause and the daily limit hold back campaigns only; a mailbox that cannot log in cannot answer either.
   if (box.status !== "ok") return { ok: false, error: "mailbox_unavailable" };
   // A hard ceiling still protects the mailbox's reputation from a flood of hand-written mail.

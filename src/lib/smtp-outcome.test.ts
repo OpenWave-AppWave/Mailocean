@@ -12,13 +12,15 @@ vi.mock("nodemailer", async (original) => {
 vi.mock("./net-guard", async (original) => ({ ...(await original<object>()), resolvePublicHost: async () => "127.0.0.1" }));
 
 type At = "greeting" | "MAIL" | "RCPT" | "DATA" | "." | "";
-let plan: { at: At; answer: string | null } = { at: "", answer: null };
+let plan: { at: At; answer: string | null; slowMs?: number } = { at: "", answer: null };
+let delivered = 0;
 let server: Server;
 beforeAll(async () => {
   server = createServer((socket: Socket) => {
     socket.on("error", () => {});
     // `answer` instead of the usual reply, or nothing and a closed connection.
-    const say = (at: At, usual: string) => (plan.at !== at ? socket.write(`${usual}\r\n`) : plan.answer ? socket.write(`${plan.answer}\r\n`) : socket.destroy());
+    const answer = (at: At, usual: string) => (plan.at !== at ? socket.write(`${usual}\r\n`) : plan.answer ? socket.write(`${plan.answer}\r\n`) : socket.destroy());
+    const say = (at: At, usual: string) => (plan.slowMs ? void setTimeout(answer, plan.slowMs, at, usual) : answer(at, usual));
     let body = false;
     let rest = "";
     say("greeting", "220 hello");
@@ -29,9 +31,9 @@ beforeAll(async () => {
         if (body && line !== ".") continue;
         if (body) {
           body = false;
+          delivered++;
           say(".", "250 queued");
-        }
-        else if (/^MAIL/i.test(line)) say("MAIL", "250 ok");
+        } else if (/^MAIL/i.test(line)) say("MAIL", "250 ok");
         else if (/^RCPT/i.test(line)) say("RCPT", "250 ok");
         else if (line === "DATA") {
           say("DATA", "354 go on");
@@ -69,4 +71,12 @@ it.each<[string, At, string | null, object]>([
 ])("%s", async (_name, at, answer, outcome) => {
   plan = { at, answer };
   expect(await smtpSender(mail)).toMatchObject(outcome);
+});
+
+it("a send we gave up on never arrives later", async () => {
+  plan = { at: "", answer: null, slowMs: 150 };
+  delivered = 0;
+  expect(await smtpSender(mail, 400)).toMatchObject({ ok: false, kind: "transient", code: "timeout" });
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(delivered).toBe(0);
 });

@@ -6,6 +6,7 @@ import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence }
 import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { addressHash, keepAway } from "@/lib/erased-address";
 import { connectMailbox } from "@/lib/mailboxes";
 import {
   campaignStats,
@@ -195,6 +196,21 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     expect(await db.select().from(sentMessage).where(eq(sentMessage.campaignId, id))).toEqual([]);
   });
 
+  it("an old link used while the mail to the same person, added again, is prepared", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    verifying.during = async (email) => {
+      if (email === emails[0]) await keepAway([{ hash: addressHash(email), unsubscribed: true }]);
+    };
+    try {
+      await runSendTick(sender, new Date(Date.now() + MIN));
+    } finally {
+      verifying.during = null;
+    }
+    expect(ours(sent, emails)).toEqual([]);
+  });
+
   it("a link in delivered mail still works after the person was erased, for good", async () => {
     const { id, emails, boxes, listId } = await setup(1, { mailboxes: 1 });
     await launchCampaign(id, "pl");
@@ -325,6 +341,23 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     await runSendTick(sender, new Date(t0.getTime() + MIN));
     expect(ours(sent, emails).map((m) => m.message.subject)).toEqual(["Pytanie"]);
     expect((await campaignStats(id)).sent).toBe(1);
+  });
+
+  it("goes on after a crash in the middle of a send: the step may have gone out, the next one waits its days and joins the thread", async () => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const t0 = new Date(Date.now() + MIN);
+    await runSendTick(fakeSender().sender, t0);
+    // As a crash left it: reserved with the real Message-ID, the enrolment not moved on.
+    const [row] = await db.update(sentMessage).set({ status: "sending" }).where(eq(sentMessage.campaignId, id)).returning();
+    await db.update(campaignContact).set({ nextStep: 0, nextSendAt: t0, status: "active", threadMessageId: null, threadSubject: null }).where(eq(campaignContact.campaignId, id));
+    await db.update(mailbox).set({ nextSendAt: null }).where(eq(mailbox.id, boxes[0]));
+    const { sent, sender } = fakeSender();
+    for (const later of [15, 40]) await runSendTick(sender, new Date(t0.getTime() + later * MIN));
+    expect(ours(sent, emails)).toEqual([]);
+    expect((await db.select().from(sentMessage).where(eq(sentMessage.id, row.id)))[0]).toMatchObject({ status: "sent", error: "unconfirmed" });
+    await runSendTick(sender, new Date(t0.getTime() + 3 * DAY));
+    expect(ours(sent, emails).map((m) => [m.message.subject, m.message.headers["In-Reply-To"]])).toEqual([["Re: Pytanie", row.messageId]]);
   });
 
   it("marks a mailbox that fails to log in and sends nothing outside the window", async () => {

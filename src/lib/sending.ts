@@ -20,7 +20,8 @@ import { audienceWhere, getReadiness, getSequence, getSequences, readyLine, valu
 import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEXT, toDisplayName } from "@/lib/compose-message";
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
-import { db } from "@/lib/db";
+import { normaliseEmail } from "@/lib/contact-import";
+import { db, type Executor } from "@/lib/db";
 import { erasedAmong, keepAway } from "@/lib/erased-address";
 import { eachAlone } from "@/lib/each-alone";
 import { credentialsOf } from "@/lib/mailbox-credentials";
@@ -67,7 +68,7 @@ export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact"
 export type Sender = (mail: OutgoingMail) => Promise<SendOutcome>;
 
 /** Composes the raw message once, sends it through the guarded transport and files a copy in Sent. */
-export const smtpSender: Sender = async (mail) => {
+export const smtpSender = async (mail: OutgoingMail, deadlineMs = SEND_DEADLINE_MS): Promise<SendOutcome> => {
   const raw = await new MailComposer({
     from: mail.from,
     to: mail.to,
@@ -83,8 +84,10 @@ export const smtpSender: Sender = async (mail) => {
   let handedOver = false;
   try {
     const transport = await createSmtpTransport(mail.smtp, mail.credentials, mail.dkim, () => (handedOver = true));
+    // Ends the connection itself: closing the transport would let the message go out after we gave up on it.
+    const stop = new AbortController();
     try {
-      await withDeadline(transport.sendMail({ envelope: { from: mail.from.address, to: [mail.to.address] }, raw }), SEND_DEADLINE_MS, () => transport.close());
+      await withDeadline(transport.sendMail({ envelope: { from: mail.from.address, to: [mail.to.address] }, raw, signal: stop.signal }), deadlineMs, () => stop.abort());
     } finally {
       transport.close();
     }
@@ -390,6 +393,10 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
     to: { name: toDisplayName(name), address: person.person.email },
     message,
   };
+  if ((await erasedAmong([person.person.email])).size) {
+    await undo();
+    return null;
+  }
   // Last step before SMTP: once the row holds the real Message-ID, a crash counts the step as possibly sent. The checks
   // above waited for other servers: whoever unsubscribed, was blocked, erased or stopped since gets nothing.
   const [still] = await db
@@ -424,7 +431,8 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
         ...(rendered.hasNext ? { nextSendAt: addDelay(done, rendered.nextDelay, c.businessDays, c.timeZone) } : { status: "finished" as const }),
       })
       .where(eq(campaignContact.id, enrolment.id));
-    await db.update(mailbox).set({ nextSendAt: nextFree }).where(eq(mailbox.id, box.id));
+    // A server that never answers must not use up the whole audience: the mailbox waits like after any lost connection.
+    await db.update(mailbox).set({ nextSendAt: outcome.ok ? nextFree : new Date(done.getTime() + RETRY_MS) }).where(eq(mailbox.id, box.id));
     return "sent" as const;
   }
 
@@ -542,7 +550,23 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
         const deleted = await tx.delete(sentMessage).where(and(stale, sql`${sentMessage.messageId} like '<pending-%'`)).returning({ id: sentMessage.id });
         if (deleted.length === 0) {
           await tx.update(sentMessage).set({ status: "sent", error: UNCONFIRMED }).where(stale);
-          await tx.update(campaignContact).set({ nextStep: cc.nextStep + 1, nextSendAt: at }).where(eq(campaignContact.id, cc.id));
+          const [kept] = await tx
+            .select({ messageId: sentMessage.messageId, subject: sentMessage.subject })
+            .from(sentMessage)
+            .where(and(eq(sentMessage.campaignContactId, cc.id), eq(sentMessage.stepIndex, cc.nextStep), eq(sentMessage.status, "sent")));
+          const c = open.find((x) => x.id === cc.campaignId) as CampaignRow;
+          const next = (await getSequence(cc.campaignId, tx))[cc.nextStep + 1];
+          await tx
+            .update(campaignContact)
+            .set({
+              nextStep: cc.nextStep + 1,
+              lastSentAt: at,
+              attempts: 0,
+              threadMessageId: cc.threadMessageId ?? kept?.messageId,
+              threadSubject: cc.threadSubject ?? kept?.subject,
+              ...(next ? { nextSendAt: addDelay(at, next.delayDays, c.businessDays, c.timeZone) } : { status: "finished" as const }),
+            })
+            .where(eq(campaignContact.id, cc.id));
         }
         return "retry" as const;
       }
@@ -607,10 +631,11 @@ const mask = (email: string) => {
   return `${local.slice(0, 1)}${"*".repeat(Math.max(1, Math.min(local.length - 1, 6)))}@${domain}`;
 };
 
-async function linkTarget(token: string) {
+async function linkTarget(token: string, on: Executor = db, lock = false) {
   const id = verifyUnsubscribeToken(token);
   if (!id) return null;
-  const [row] = await db.select({ contactId: unsubscribeLink.contactId, email: unsubscribeLink.email, emailHash: unsubscribeLink.emailHash }).from(unsubscribeLink).where(eq(unsubscribeLink.id, id));
+  const query = on.select({ contactId: unsubscribeLink.contactId, email: unsubscribeLink.email, emailHash: unsubscribeLink.emailHash }).from(unsubscribeLink).where(eq(unsubscribeLink.id, id));
+  const [row] = await (lock ? query.for("update") : query);
   return row ?? { contactId: null, email: null, emailHash: null };
 }
 
@@ -625,20 +650,23 @@ export async function describeUnsubscribe(token: string) {
  * the answer is the same for every link we made, also when the person was erased since.
  */
 export async function unsubscribe(token: string): Promise<Result> {
-  const row = await linkTarget(token);
-  if (!row) return { ok: false, error: "invalid_link" };
-  if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }]);
-  const { contactId, email } = row;
-  if (!contactId || !email) return { ok: true };
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<Result> => {
+    // Locked: an erasure at the same moment takes the address away, and then only its hash may be used.
+    const row = await linkTarget(token, tx, true);
+    if (!row) return { ok: false, error: "invalid_link" };
+    if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }], tx);
+    if (!row.contactId || !row.email) return { ok: true };
     // The contact's own opt-out must outlive a reply category change.
-    await tx.insert(suppression).values({ kind: "email", value: email }).onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
+    await tx
+      .insert(suppression)
+      .values({ kind: "email", value: normaliseEmail(row.email) })
+      .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
-      .where(and(eq(campaignContact.contactId, contactId), eq(campaignContact.status, "active")));
+      .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
+    return { ok: true };
   });
-  return { ok: true };
 }
 
 // ---- Reporting

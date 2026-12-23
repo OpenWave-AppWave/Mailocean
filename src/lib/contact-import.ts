@@ -82,6 +82,9 @@ export function normaliseEmail(value: string): string {
   const at = email.lastIndexOf("@") + 1;
   return at ? email.slice(0, at) + asciiDomain(email.slice(at)) : email;
 }
+/** What a search for (a part of) an address looks for in stored ones. */
+export const addressQuery = (q: string) => (q.includes("@") ? normaliseEmail(q) : asciiDomain(q.trim().toLowerCase()));
+
 /**
  * Postgres rejects NUL in text and jsonb, and jsonb rejects lone UTF-16 surrogates (left when an emoji is cut in
  * half); a failed bulk insert would also put the whole chunk in the error log.
