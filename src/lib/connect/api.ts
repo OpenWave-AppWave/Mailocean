@@ -8,11 +8,12 @@ import { allow, secondsLeft } from "@/lib/rate-limit";
 import { campaignStats } from "@/lib/sending";
 import { campaignTable, statsRange } from "@/lib/stats";
 import { authenticateKey } from "./keys";
+import { mailRoutes } from "./mail";
 import { campaignExists, campaignsAfter, contactsAfter, listsOf, personById, type PersonRow, type Position, repliesAfter, replyById } from "./reads";
 import { answers, lookups } from "./turns";
 import { writeRoutes } from "./writes";
 
-// `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps sending, campaign
+// `/api/v1`: what a member sees in the panel, for the team's own tools. `imports.test.ts` keeps campaign mail, campaign
 // changes, erasure, unblocking, paid work, settings, members and secrets out of this folder.
 
 const PER_MINUTE = 120;
@@ -284,8 +285,9 @@ export const api = createApi({
   version: "1",
   baseUrl: process.env.BETTER_AUTH_URL ?? "",
   // Database errors carry the query's values (names, notes): they stop here.
-  // Writes take their turn themselves, after waiting for DNS.
-  routes: [...readRoutes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
+  // Writes take their turn themselves, after waiting for DNS. The mail routes are answered at an address of their own
+  // (`mail.ts`) and stand here for the description.
+  routes: [...readRoutes.map((route) => ({ ...route, run: (context: Parameters<typeof route.run>[0]) => answers.run(context.principal.id, () => route.run(context)) })), ...writeRoutes, ...mailRoutes].map((route) => ({ ...route, run: (context) => withoutQueryValues(route.run(context)) })),
   authenticate: (request) => withoutQueryValues(authenticateKey(request)),
   limit: ({ id }) => {
     if (!allow(`api:${id}`, PER_MINUTE, 60_000)) return { ok: false, retryAfterS: secondsLeft(`api:${id}`) };

@@ -51,9 +51,10 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Wysyłka zatrzymuje się sama, gdy rośnie odsetek bounce'ów.
   - Adres odbiorcy jest weryfikowany przed wysłaniem pierwszego kroku.
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach. Zwykłe „proszę mnie wypisać” w odpowiedzi też się liczy, bez AI.
-- **Email marketing** (w budowie; wysyłka newsletterów i maili transakcyjnych będzie następna)
+- **Email marketing** (w budowie; wysyłka newsletterów będzie następna)
   - Marki z logo, kolorami, stopką i nadawcami SMTP, oddzielone od skrzynek do cold maili.
   - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
+  - Maile transakcyjne Twoich stron przez API: szablony z wartościami, wysyłka w kilka sekund, dziennik.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
 - **API**: inne narzędzia czytają kontakty, leady, kampanie, wyniki i odpowiedzi za pomocą klucza, mogą też dodawać kontakty i pracować na leadach. Klucze mają uprawnienia i datę ważności; bez osobnej zgody klucz nie dostaje danych osobowych.
@@ -208,7 +209,32 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - `POST` wymaga nagłówka `Idempotency-Key`: to samo zapytanie wysłane drugi raz zadziała raz. `PATCH /leads/{id}` wymaga odczytanej wcześniej `version`; `409` oznacza, że lead zmienił się w międzyczasie.
 - `POST /contacts` dodaje kontakt albo uzupełnia puste pola tego z podanym adresem. Kontakt nie trafia na żadną listę ani do kampanii: o wysyłce decyduje członek zespołu.
 - Klucz może wysłać 120 zapytań na minutę. Dezaktywacja członka, reset jego hasła e-mailem i nadanie hasła tymczasowego odwołują jego klucze.
-- API nie wysyła maili, nie zapisuje na listy, nie uruchamia ani nie zmienia kampanii, nie zdejmuje blokad, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
+- API nie wysyła cold maili, nie zapisuje na listy, nie uruchamia ani nie zmienia kampanii, nie zdejmuje blokad, nie usuwa danych i nie uruchamia płatnych wyszukiwań.
+
+### Maile transakcyjne z Twojej strony
+
+Potwierdzenia zamówień, powiadomienia i podobne maile wychodzą jako szablony marki:
+
+1. W **Marketing → Marki** dodaj markę z nadawcą maili transakcyjnych i wpisz domeny, do których mogą prowadzić jej linki.
+2. W **Marketing → Szablony** otwórz szablon transakcyjny. Na górze jest jego klucz i wartości, które przyjmuje.
+3. W **Integracje → API i MCP** utwórz klucz **do wysyłki maili transakcyjnych**. Należy do jednej marki i nie otwiera niczego innego.
+
+```sh
+curl https://mail.example.com/api/v1/mail \
+  -H "Authorization: Bearer $MAIL_KEY" -H "Idempotency-Key: order-A-17" -H "Content-Type: application/json" \
+  -d '{ "template": "order-confirmation", "to": { "email": "anna@example.com", "name": "Anna" },
+        "values": { "orderNumber": "A-17", "orderUrl": "https://sklep.example.com/o/17", "items": "Kurtka zimowa", "total": "249 zł" } }'
+```
+
+- Wysyłaj z serwera, nigdy z przeglądarki: tam każdy odczyta klucz.
+- Jedna osoba na zapytanie i same wartości: bez HTML, tematu i nadawcy. Linki podawaj w wartościach typu link; muszą prowadzić do domen marki.
+- W odpowiedzi jest `id`. `GET /api/v1/mail/{id}` z tym samym kluczem mówi `queued`, `sending`, `sent` albo `failed` i dlaczego.
+- Dzięki `Idempotency-Key`, np. z numerem zamówienia, zapytanie można bezpiecznie powtórzyć: mail wyjdzie raz.
+- Limity: 120 wiadomości na minutę i 5000 dziennie na klucz, 20 na godzinę do jednej osoby oraz dzienny limit nadawcy marki. Pytanie o stan: 60 razy na minutę.
+- Gdy serwer marki nie odpowiada, MailOcean próbuje przez dobę. Treść jest zapisana zaszyfrowana i znika po wysłaniu.
+- Taki mail dostają też osoby wypisane z newsletterów i cold maili, więc wysyłaj tak tylko to, co ktoś sam wywołał albo musi wiedzieć.
+- Adres strony albo samo `nazwa.pl` w wartości typu tekst nie stanie się linkiem: pierwsze jest odrzucane, w drugim po kropkach pojawia się spacja.
+- Odwołany klucz przestaje działać od razu, razem z wiadomościami, które ma jeszcze w kolejce. Przepada też z kontem osoby, która go utworzyła: zanim dezaktywujesz konto, wymień jej klucze. `Idempotency-Key` liczy się w ramach klucza, więc zapytanie powtórzone innym kluczem wyśle mail drugi raz.
 
 ## Asystenci AI (MCP)
 

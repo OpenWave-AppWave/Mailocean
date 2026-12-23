@@ -39,7 +39,9 @@ export function withDeadline<T>(work: Promise<T>, ms: number, abort: () => void)
 /** Maps library errors to user-facing codes. Never log the raw error: it may echo server responses. */
 export function mapConnectionError(error: unknown): ConnectionError {
   if (error instanceof GuardError) return error.code;
-  const e = (error ?? {}) as { code?: string; originalCode?: string; authenticationFailed?: boolean; cause?: { code?: string } };
+  const e = (error ?? {}) as { code?: string; originalCode?: string; authenticationFailed?: boolean; responseCode?: number; cause?: { code?: string } };
+  // 4xx: the server cannot check logins now, so the password may be right.
+  if (e.code === "EAUTH" && e.responseCode && e.responseCode < 500) return "connection_failed";
   if (e.authenticationFailed || e.code === "EAUTH") return "wrong_password";
   // The Microsoft refresh token no longer works (see microsoft.ts): a member must sign in again.
   if (e.code === "oauth_expired") return "oauth_expired";
@@ -153,7 +155,7 @@ export async function testImap(server: MailServer, credentials: Credentials): Pr
   }
 }
 
-export type Dkim = { domainName: string; keySelector: string; privateKey: string };
+export type Dkim = { domainName: string; keySelector: string; privateKey: string; /** Headers left out of the signature, "a:b". */ skipFields?: string };
 
 /**
  * A one-off SMTP transport through the guard, optionally DKIM-signing everything it sends. `onHandedOver` is called when the

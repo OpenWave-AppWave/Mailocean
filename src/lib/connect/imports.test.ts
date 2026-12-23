@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-// No way from the API, MCP or a connected app to sending mail, campaign changes, erasure, unblocking, paid work, settings,
+// No way from the API, MCP or a connected app to cold mail, campaign changes, erasure, unblocking, paid work, settings,
 // members or secrets. Everything these folders take from the app is listed here by name.
 const ALLOWED: Record<string, string[]> = {
   "@/db/schema": ["piiToken", "piiTokenRef", "mailbox", "accountEvent", "apiKey", "appConnection", "connectionCode", "externalRef", "oceanOutbox", "PEER_APPS", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oauthGrant", "oceanInbox", "oceanProposal", "product", "reply", "session", "suppression", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
@@ -25,8 +25,12 @@ const ALLOWED: Record<string, string[]> = {
   "@/lib/stats": ["campaignTable", "statsRange"],
   "@/lib/trim-end": ["trimEnd"],
 };
-// Only a signed event of ADTsunami, with the member's consent on the card, puts a person into a campaign.
 const ONLY: Record<string, Record<string, string[]>> = {
+  // Only a key for sending, bound to one brand, sends that brand's templates.
+  "src/lib/connect/mail.ts": { "@/db/schema": ["OUTGOING_ERRORS", "OUTGOING_STATUSES"], "@/lib/mailing/queue": ["acceptMail", "holdBrandOf", "mailStatus", "PER_KEY_DAY", "PER_RECIPIENT_HOUR"] },
+  "src/lib/connect/keys.ts": { "@/db/schema": ["brand"], "@/lib/mailing/queue": ["dropQueued", "holdBrandOf"] },
+  "src/app/api/v1/mail/route.ts": { "@/lib/mailing/send": ["sendDueMail"], "next/server": ["after"] },
+  // Only a signed event of ADTsunami, with the member's consent on the card, puts a person into a campaign.
   "src/lib/connect/enroll.ts": {
     "@/db/schema": ["campaignContact", "personalization"],
     "@/lib/campaigns": ["getSequence"],

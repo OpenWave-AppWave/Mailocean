@@ -1,6 +1,9 @@
 import type { BrandLook } from "@/db/schema";
 
 /** Fonts every mail program has: a web font would show in some of them only. */
+/** Host names as people paste them: one per line, or whole addresses. */
+export const domainsIn = (text: string) => [...new Set(text.toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter(Boolean))];
+
 export const BRAND_FONTS = {
   sans: "Arial, Helvetica, sans-serif",
   modern: "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",

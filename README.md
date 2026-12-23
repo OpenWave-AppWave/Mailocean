@@ -51,9 +51,10 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
   - Sending pauses automatically when the bounce rate climbs.
   - The recipient's address is verified before the first step is sent.
   - Every message has an unsubscribe link, and unsubscribes are honoured everywhere. A plain "please remove me" in an answer counts too, without AI.
-- **Email marketing** (in the making; sending newsletters and transactional mail comes next)
+- **Email marketing** (in the making; newsletters come next)
   - Brands with their logo, colours, footer and SMTP senders, kept apart from cold mailboxes.
   - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
+  - Transactional mail for your own sites through the API: templates with values, sent within seconds, with a log.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **API**: other tools read contacts, leads, campaigns, results and replies with a key, and can add contacts and work on leads. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.
@@ -208,7 +209,32 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 - `POST` needs an `Idempotency-Key` header: the same request sent again applies once. `PATCH /leads/{id}` needs the `version` you read; `409` means the lead changed meanwhile.
 - `POST /contacts` adds a contact or fills the empty fields of the one with that address. It joins no list and no campaign: a member decides who gets mail.
 - A key can make 120 requests a minute. Deactivating a member, resetting their password by email or giving them a temporary one revokes their keys.
-- The API cannot send mail, fill lists, start or change campaigns, lift blocks, delete data or start paid lookups.
+- The API cannot send cold mail, fill lists, start or change campaigns, lift blocks, delete data or start paid lookups.
+
+### Transactional mail from your site
+
+Order confirmations, notifications and similar mail go out as a brand's templates:
+
+1. In **Marketing → Brands** add the brand with a sender for transactional mail, and list the domains its links may lead to.
+2. In **Marketing → Templates** open a transactional template. Its key and the values it takes are at the top.
+3. In **Integrations → API and MCP** create a key **for sending transactional mail**. It belongs to one brand and opens nothing else.
+
+```sh
+curl https://mail.example.com/api/v1/mail \
+  -H "Authorization: Bearer $MAIL_KEY" -H "Idempotency-Key: order-A-17" -H "Content-Type: application/json" \
+  -d '{ "template": "order-confirmation", "to": { "email": "anna@example.com", "name": "Anna" },
+        "values": { "orderNumber": "A-17", "orderUrl": "https://shop.example.com/o/17", "items": "Winter jacket", "total": "€59.00" } }'
+```
+
+- Call it from your server, never from the browser: anybody can read a key there.
+- One person per request, values only: no HTML, subject or sender. Links go in values of type link and lead to the brand's domains.
+- The answer is an `id`. `GET /api/v1/mail/{id}` with the same key says `queued`, `sending`, `sent` or `failed` and why.
+- An `Idempotency-Key` such as the order number makes a repeated request safe: the message goes out once.
+- Limits: 120 messages a minute and 5,000 a day per key, 20 an hour to one person, and the daily limit of the brand's sender. Asking for a status: 60 times a minute.
+- When the brand's server does not answer, MailOcean tries again for a day. The text of a message is stored encrypted and deleted once it is sent.
+- It also goes to people who unsubscribed from newsletters or cold mail, so use it only for what the person caused or needs to know.
+- A web address or a bare `name.com` in a value of type text does not become a link: the first is refused, the second gets a space after its dots.
+- A revoked key stops at once, with the messages it still has in the queue. It is also revoked with the account of the member who made it: replace the keys of somebody before you deactivate them. An `Idempotency-Key` counts per key, so a request repeated with another key sends again.
 
 ## AI assistants (MCP)
 

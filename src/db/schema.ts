@@ -93,6 +93,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "brand_removed",
   "brand_sender_saved",
   "brand_sender_removed",
+  "brand_domains_changed",
   // Connections with the other Ocean apps; the detail is the app.
   "connection_code_created",
   "connection_opened",
@@ -469,6 +470,8 @@ export const brandSender = pgTable(
     status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
     statusDetail: text("status_detail"),
     checkedAt: timestamp("checked_at").defaultNow().notNull(),
+    perMinute: integer("per_minute").notNull().default(40),
+    dailyLimit: integer("daily_limit").notNull().default(2000),
     // Who chose where the mail and the answers go; named to the team when they lose access.
     chosenById: text("chosen_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -479,6 +482,7 @@ export const brandSender = pgTable(
     index("brand_sender_domain_idx").on(table.domainId),
     check("brand_sender_stream_check", sql`${table.stream} in ('marketing', 'transactional')`),
     check("brand_sender_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
+    check("brand_sender_limits_check", sql`${table.perMinute} between 1 and 600 and ${table.dailyLimit} between 1 and 100000`),
   ],
 );
 
@@ -523,6 +527,46 @@ export const mailTemplateImage = pgTable(
       .references(() => mediaAsset.id, { onDelete: "restrict" }),
   },
   (table) => [primaryKey({ columns: [table.templateId, table.mediaId] }), index("mail_template_image_media_idx").on(table.mediaId)],
+);
+
+export const OUTGOING_STATUSES = ["queued", "sending", "sent", "failed"] as const;
+/** Why a message did not go out, or (`unconfirmed`) may not have. Never the server's own words: they may name the person. */
+export const OUTGOING_ERRORS = ["address_refused", "message_refused", "sender_failed", "unconfirmed", "key_revoked"] as const;
+
+/** Mail of the brands, waiting and sent. Kept 90 days. */
+export const outgoingMail = pgTable(
+  "outgoing_mail",
+  {
+    id: uuid("id").primaryKey(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id").references(() => brandSender.id, { onDelete: "set null" }),
+    templateId: uuid("template_id").references(() => mailTemplate.id, { onDelete: "set null" }),
+    keyId: uuid("key_id").references(() => apiKey.id, { onDelete: "set null" }),
+    /** For the log only, empty for a person who was erased: the message itself takes the address from `payload`. */
+    toEmail: text("to_email"),
+    /** The address and the whole message, encrypted with AAD "outgoing_mail:<id>:payload"; gone once it is sent or given up. */
+    payload: text("payload"),
+    messageId: text("message_id").unique(),
+    status: text("status", { enum: OUTGOING_STATUSES }).notNull().default("queued"),
+    error: text("error", { enum: OUTGOING_ERRORS }),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
+    /** The last time it was taken to be sent, whatever came of it: every attempt counts for the limits. */
+    attemptedAt: timestamp("attempted_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("outgoing_mail_due_idx").on(table.senderId, table.nextAttemptAt).where(sql`${table.status} = 'queued'`),
+    index("outgoing_mail_attempted_idx").on(table.senderId, table.attemptedAt),
+    index("outgoing_mail_key_idx").on(table.keyId, table.createdAt),
+    index("outgoing_mail_brand_idx").on(table.brandId, table.createdAt),
+    index("outgoing_mail_created_idx").on(table.createdAt),
+    index("outgoing_mail_to_idx").on(table.toEmail),
+    index("outgoing_mail_template_idx").on(table.templateId),
+    check("outgoing_mail_payload_check", sql`(${table.payload} is not null) = (${table.status} in ('queued', 'sending'))`),
+  ],
 );
 
 export const CAMPAIGN_STATUSES = ["draft", "active", "paused"] as const;
@@ -1088,14 +1132,16 @@ export const apiKey = pgTable(
     scopes: text("scopes").array().notNull(),
     hash: text("hash").notNull().unique(),
     last4: text("last4").notNull(),
+    // Only for a key that sends a brand's transactional mail.
+    brandId: uuid("brand_id").references((): AnyPgColumn => brand.id, { onDelete: "cascade" }),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     expiresAt: timestamp("expires_at"),
     lastUsedAt: timestamp("last_used_at"),
     revokedAt: timestamp("revoked_at"),
   },
-  // For the API or for an AI assistant, never both (`isKeyFor`): with an API key an assistant would see real data.
-  (table) => [check("api_key_kind_check", sql`(${table.scopes} @> '{mcp}' and ${table.scopes} <@ '{mcp,write}') or (${table.scopes} @> '{read}' and ${table.scopes} <@ '{read,pii:read,replies:read,write}')`)],
+  // For the API, for sending the mail of one brand, or for an AI assistant, never two of them (`isKeyFor`): with an API key an assistant would see real data.
+  (table) => [check("api_key_kind_check", sql`(${table.scopes} @> '{mcp}' and ${table.scopes} <@ '{mcp,write}') or (${table.scopes} @> '{read}' and ${table.scopes} <@ '{read,pii:read,replies:read,write}') or ${table.scopes} = '{mail:send}'`), check("api_key_brand_check", sql`(${table.scopes} = '{mail:send}') = (${table.brandId} is not null)`)],
 );
 
 /**

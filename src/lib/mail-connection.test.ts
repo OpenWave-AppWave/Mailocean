@@ -5,6 +5,7 @@ import { GuardError } from "./net-guard";
 describe("mapConnectionError", () => {
   it.each([
     [{ code: "EAUTH", responseCode: 535 }, "wrong_password"],
+    [{ code: "EAUTH", responseCode: 454 }, "connection_failed"],
     [{ authenticationFailed: true, response: "NO [AUTHENTICATIONFAILED]" }, "wrong_password"],
     [{ code: "EDNS" }, "host_not_found"],
     [{ code: "ESOCKET", originalCode: "ECONNREFUSED" }, "connection_refused"],

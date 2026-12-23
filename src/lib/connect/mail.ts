@@ -1,0 +1,93 @@
+import { z } from "zod";
+import { OUTGOING_ERRORS, OUTGOING_STATUSES } from "@/db/schema";
+import { isValidEmail, normaliseEmail, toStorable } from "@/lib/contact-import";
+import { withoutQueryValues } from "@/lib/db";
+import { acceptMail, holdBrandOf, mailStatus, PER_KEY_DAY, PER_RECIPIENT_HOUR, type Refused } from "@/lib/mailing/queue";
+import { createApi, defineRoute, type Route } from "@/lib/ocean/rest";
+import { allow, secondsLeft } from "@/lib/rate-limit";
+import { once } from "./inbox";
+import { authenticateKey, keyStillWorks, MAIL_SCOPE } from "./keys";
+import { answers } from "./turns";
+
+// `/api/v1/mail`: a site of ours sends one of its brand's templates to one person. Only templates and values come in:
+// no HTML, subject or sender. The one part of the API that sends anything, with a kind of key that opens nothing else.
+
+const SENDS_PER_MINUTE = 120;
+const READS_PER_MINUTE = 60;
+
+const REFUSED: Record<Refused["error"], { status: 404 | 409 | 422; message: (name: string) => string }> = {
+  template_not_found: { status: 404, message: () => "This brand has no transactional template with this key" },
+  unknown_value: { status: 422, message: (name) => `The template has no value called ${name}` },
+  missing_value: { status: 422, message: (name) => `The value ${name} is missing` },
+  link_not_allowed: { status: 422, message: (name) => `${name}: links start with https:// and lead to the brand's own domains, set on the brand's page. A value of type text cannot hold a link` },
+  message_too_large: { status: 422, message: () => "The values make the message too large" },
+  sender_not_ready: { status: 409, message: () => "The brand has no working sender for transactional mail" },
+  daily_limit: { status: 422, message: () => `Today's limit of the brand's sender, or of ${PER_KEY_DAY} messages a day for one key, is reached` },
+  too_many_for_recipient: { status: 422, message: () => `This person got ${PER_RECIPIENT_HOUR} messages of this brand within an hour` },
+};
+
+const sendMail = defineRoute({
+  method: "POST",
+  path: "/mail",
+  scope: MAIL_SCOPE,
+  summary: "Send a transactional template of the key's brand to one person. It goes out within seconds; the same Idempotency-Key never sends it twice",
+  body: z.strictObject({
+    /** The key shown in the template's settings. */
+    template: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/),
+    to: z.strictObject({
+      email: z.string().max(254).transform((s) => normaliseEmail(toStorable(s))).refine(isValidEmail),
+      name: z.string().max(200).transform((s) => toStorable(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim()).default(""),
+    }),
+    values: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.string().max(2000).transform(toStorable)).default({}),
+  }),
+  response: z.object({ id: z.string(), status: z.literal("queued") }),
+  run: ({ principal, body, idempotencyKey }) =>
+    once(principal.id, idempotencyKey as string, "mail.send", body, async (tx) => {
+      await holdBrandOf(tx, principal.id);
+      // The turn of a request may come when its key is revoked already.
+      if (!(await keyStillWorks(tx, principal.id))) return { ok: false, status: 409, code: "key_revoked", message: "This API key was revoked" };
+      const accepted = await acceptMail(tx, principal.id, { template: body.template, to: body.to, values: new Map(Object.entries(body.values)) });
+      if (accepted.ok) return { ok: true, status: 201, value: { id: accepted.id, status: "queued" as const } };
+      const { status, message } = REFUSED[accepted.error];
+      return { ok: false, status, code: accepted.error, message: message(accepted.name ?? "") };
+    }),
+});
+
+const readStatus = defineRoute({
+  method: "GET",
+  path: "/mail/{id}",
+  scope: MAIL_SCOPE,
+  summary: "How a message this key sent is doing. sender_failed on a queued one means that it will be tried again; unconfirmed: handed over, but the server did not confirm it; key_revoked: the key was revoked while it waited",
+  params: z.object({ id: z.uuid().toLowerCase() }),
+  response: z.object({ id: z.string(), status: z.enum(OUTGOING_STATUSES), sentAt: z.iso.datetime().nullable(), error: z.enum(OUTGOING_ERRORS).nullable() }),
+  run: async ({ principal, params }) => {
+    const row = await answers.run(principal.id, () => mailStatus(principal.id, params.id));
+    return row ? { ok: true, value: { ...row, sentAt: row.sentAt?.toISOString() ?? null } } : { ok: false, status: 404, code: "not_found", message: "No such record" };
+  },
+});
+
+/** For the description of the whole API. */
+export const mailRoutes = [sendMail, readStatus];
+
+/**
+ * The shared handler takes only keys that may `read`, which one for sending may not. Here nothing can be read, so the
+ * permission is lent to it for these routes alone; at every other address such a key is refused.
+ */
+const own = (kind: string, route: Route, perMinute: number) =>
+  createApi({
+    title: "MailOcean",
+    version: "1",
+    baseUrl: "",
+    routes: [{ ...route, run: (context) => withoutQueryValues(route.run(context)) }],
+    authenticate: async (request) => {
+      const key = await withoutQueryValues(authenticateKey(request));
+      return key?.scopes.includes(MAIL_SCOPE) ? { ...key, scopes: ["read", MAIL_SCOPE] } : key;
+    },
+    limit: ({ id }) => {
+      if (!allow(`${kind}:${id}`, perMinute, 60_000)) return { ok: false, retryAfterS: secondsLeft(`${kind}:${id}`) };
+      return answers.full(id) ? { ok: false, retryAfterS: 5 } : { ok: true };
+    },
+    onError: (name, error) => console.error(`api: ${name} failed (${error instanceof Error ? error.name : "unknown"})`),
+  });
+export const sendApi = own("mail-send", sendMail, SENDS_PER_MINUTE);
+export const statusApi = own("mail-status", readStatus, READS_PER_MINUTE);

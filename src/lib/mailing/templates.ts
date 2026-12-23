@@ -17,9 +17,9 @@ type Refusal = { ok: false; error: string; name?: string };
 /** Images in sent mail are opened by people without an account; nothing else in the library is. */
 export const publicImageUrl = (id: string) => new URL(`/i/${id}`, process.env.BETTER_AUTH_URL).toString();
 
-export async function renderBrand(brandId: string, on: Executor = db): Promise<RenderBrand | null> {
+export async function renderBrand(brandId: string, on: Executor = db): Promise<(RenderBrand & { linkDomains: string[] }) | null> {
   const [row] = await on
-    .select({ name: brand.name, look: brand.look, website: brand.website, company: brand.company, address: brand.address, locale: brand.locale, logoId: brand.logoId, logoAlt: mediaAsset.alt })
+    .select({ name: brand.name, look: brand.look, website: brand.website, company: brand.company, address: brand.address, locale: brand.locale, linkDomains: brand.linkDomains, logoId: brand.logoId, logoAlt: mediaAsset.alt })
     .from(brand)
     .leftJoin(mediaAsset, eq(mediaAsset.id, brand.logoId))
     .where(eq(brand.id, brandId));
@@ -29,10 +29,10 @@ export async function renderBrand(brandId: string, on: Executor = db): Promise<R
 }
 
 /** The message checked and made into HTML and text, or why it cannot be saved. `known`: the variables it may use and what they hold. */
-export function makeContent(of: RenderBrand, stream: MailStream, input: Content, known: ReadonlyMap<string, TemplateValue["type"]>): { ok: true; doc: MailNode; html: string; text: string } | Refusal {
+export function makeContent(of: RenderBrand & { linkDomains: string[] }, stream: MailStream, input: Content, known: ReadonlyMap<string, TemplateValue["type"]>): { ok: true; doc: MailNode; html: string; text: string } | Refusal {
   const checked = cleanDoc(input.doc);
   if (!checked.ok) return checked;
-  const { variables, links, broken, tooMany } = contentVariables(checked.doc, input.subject, input.preheader);
+  const { variables, links, hosts, broken, tooMany } = contentVariables(checked.doc, input.subject, input.preheader);
   if (tooMany) return { ok: false, error: "too_many_variables" };
   if (broken.length) return { ok: false, error: "variable_broken", name: broken[0].slice(0, 60) };
   const unknown = variables.find((v) => !known.has(v.name));
@@ -40,6 +40,9 @@ export function makeContent(of: RenderBrand, stream: MailStream, input: Content,
   // Such a value chooses where readers go: it has to be declared as a link, which is checked against the brand's domains.
   const loose = links.find((name) => known.get(name) !== "link");
   if (loose) return { ok: false, error: "variable_not_link", name: loose };
+  // A value may be a one-time link or an order: only the brand's own sites get one.
+  const foreign = stream === "transactional" && hosts.find((host) => !of.linkDomains.includes(host));
+  if (foreign) return { ok: false, error: "link_domain_unknown", name: foreign };
   const made = renderMail({ doc: checked.doc, subject: input.subject, preheader: input.preheader, brand: of, stream, imageUrl: publicImageUrl });
   // Pieces of text that only together look like a place for a value.
   for (const name of [...placesIn(made.html), ...placesIn(made.text)]) if (!known.has(name) && !(stream === "marketing" && name === UNSUBSCRIBE)) return { ok: false, error: "variable_broken", name };

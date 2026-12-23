@@ -24,10 +24,12 @@ export type BrandInput = {
   privacyUrl: string | null;
   linkDomains: string[];
 };
-export type SenderInput = { fromName: string; fromEmail: string; replyTo: string | null; smtp: MailServer; username: string; password: string | null };
+export type SenderInput = { fromName: string; fromEmail: string; replyTo: string | null; smtp: MailServer; username: string; password: string | null; perMinute: number; dailyLimit: number };
 
 export const senderPasswordAad = (id: string) => `brand_sender:${id}:password`;
 const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
+
+export const brandNames = () => db.select({ id: brand.id, name: brand.name }).from(brand).orderBy(asc(sql`lower(${brand.name})`));
 
 export function listBrands() {
   return db
@@ -56,6 +58,8 @@ export async function getBrand(id: string) {
         host: brandSender.host,
         port: brandSender.port,
         username: brandSender.username,
+        perMinute: brandSender.perMinute,
+        dailyLimit: brandSender.dailyLimit,
         status: brandSender.status,
         statusDetail: brandSender.statusDetail,
         checkedAt: brandSender.checkedAt,
@@ -73,8 +77,8 @@ export async function getBrand(id: string) {
 }
 export type BrandDetails = NonNullable<Awaited<ReturnType<typeof getBrand>>>;
 
-/** Adds a brand (`id` null) or changes one. */
-export async function saveBrand(memberId: string, id: string | null, input: BrandInput, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result<{ id: string }>> {
+/** Adds a brand (`id` null) or changes one. Another domain for its links needs `proven`: a member who gave their own password. */
+export async function saveBrand(memberId: string, id: string | null, input: BrandInput, allowed: Allowed = (tx) => actorIsActive(tx, memberId), proven = false): Promise<Result<{ id: string }>> {
   if (input.logoId) {
     const [logo] = await db.select({ kind: mediaAsset.kind }).from(mediaAsset).where(eq(mediaAsset.id, input.logoId));
     if (logo?.kind !== "image") return { ok: false, error: "logo_not_found" };
@@ -82,10 +86,15 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
   try {
     return await db.transaction(async (tx): Promise<Result<{ id: string }>> => {
       if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+      const [current] = id ? await tx.select({ linkDomains: brand.linkDomains }).from(brand).where(eq(brand.id, id)).for("update") : [];
+      const added = current ? input.linkDomains.filter((domain) => !current.linkDomains.includes(domain)) : [];
+      // Whoever holds a key of this brand can send people there.
+      if (added.length && !proven) return { ok: false, error: "own_password_required" };
       const [row] = id
         ? await tx.update(brand).set({ ...input, updatedAt: new Date() }).where(eq(brand.id, id)).returning({ id: brand.id })
         : await tx.insert(brand).values({ ...input, createdById: memberId }).returning({ id: brand.id });
       if (!row) return { ok: false, error: "not_found" };
+      if (added.length) await audit(tx, "brand_domains_changed", memberId, `${input.name}: ${added.join(", ")}`);
       await remakeTemplates(tx, row.id);
       return { ok: true, id: row.id };
     });
@@ -153,6 +162,8 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
       host: input.smtp.host,
       port: input.smtp.port,
       username: input.username,
+      perMinute: input.perMinute,
+      dailyLimit: input.dailyLimit,
       updatedAt: now,
       ...((moved || input.password) && { password: encryptSecret(password, senderPasswordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: now }),
       ...(redirected && { chosenById: by.id }),

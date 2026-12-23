@@ -9,7 +9,8 @@
     "mailboxes": "The addresses campaigns send from, their health and daily limits.",
     "team": "Who can sign in, open invites and a log of account changes.",
     "brands": "The look, footer and mail servers of each brand you send for.",
-    "templates": "Ready designs in your brand's look, and the ones you made from them."
+    "templates": "Ready designs in your brand's look, and the ones you made from them.",
+    "mailLog": "Transactional mail of the last 90 days: when, which template, and whether the receiving server took it."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -89,7 +90,8 @@
       "issues": "{count, plural, one {# mailbox paused or failing} other {# mailboxes paused or failing}}"
     },
     "decisions": "To approve",
-    "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}"
+    "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}",
+    "mailLog": "Sending log"
   },
   "palette": {
     "open": "Search…",
@@ -268,7 +270,8 @@
         "accounts_to_check": "Accounts they let people into: check them",
         "brand_removed": "Brand deleted",
         "brand_sender_saved": "Brand sender saved",
-        "brand_sender_removed": "Brand sender removed"
+        "brand_sender_removed": "Brand sender removed",
+        "brand_domains_changed": "Link domains added to a brand"
       },
       "system": "System"
     },
@@ -1928,7 +1931,8 @@
         "replies:read": "Text of replies",
         "write": "Change contacts and leads",
         "mcp": "AI assistant (MCP)",
-        "propose": "Propose changes"
+        "propose": "Propose changes",
+        "mail:send": "Send the brand's templates"
       },
       "scopeHelp": {
         "pii:read": "Names, emails, phone numbers, companies, custom fields, notes, tasks, email subjects, AI summaries of replies, list names and team members' names. Without it they are left out; campaign and product names are always visible.",
@@ -1955,11 +1959,13 @@
       "kind": "Who the key is for",
       "kinds": {
         "api": "A tool (API)",
-        "mcp": "An AI assistant (MCP)"
+        "mcp": "An AI assistant (MCP)",
+        "mail": "For sending transactional mail"
       },
       "kindHelp": {
         "api": "For Zapier, Make or a script. Do not give it to an AI assistant: with it, the assistant can see people's real data.",
-        "mcp": "For Claude and other assistants. Opens only their server, where tokens stand for personal data."
+        "mcp": "For Claude and other assistants. Opens only their server, where tokens stand for personal data.",
+        "mail": "For the server of your site or shop: it sends the templates of one brand and opens nothing else. Do not put it in code a browser can see."
       },
       "mcp": {
         "title": "AI assistants (MCP)",
@@ -1992,7 +1998,10 @@
         "disconnectTitle": "Disconnect {client} of {name}?",
         "disconnectBody": "It stops working at once, and its proposals that wait are closed. To connect it again, sign in from the assistant.",
         "disconnected": "Assistant disconnected."
-      }
+      },
+      "noBrand": "Add a brand in Marketing first.",
+      "brand": "Brand",
+      "revokeBodyMail": "The site that uses it stops sending at once, and messages waiting in the queue do not go out. This cannot be undone."
     },
     "ocean": {
       "title": "Ocean apps",
@@ -2727,7 +2736,8 @@
       "deleteTitle": "Delete {name}?",
       "deleteBody": "Its look, footer and both senders with their server passwords are deleted. This cannot be undone.",
       "deleteConfirm": "Delete brand",
-      "deleted": "{name} deleted."
+      "deleted": "{name} deleted.",
+      "domainsProof": "Whoever has a key of this brand will be able to send people to the new addresses, so confirm it with your password."
     },
     "senders": {
       "title": "Senders",
@@ -2757,7 +2767,9 @@
         "host": "SMTP server",
         "port": "Port",
         "username": "Login",
-        "password": "Server password"
+        "password": "Server password",
+        "perMinute": "Messages a minute",
+        "dailyLimit": "Messages a day"
       },
       "fromHelp": "On a domain no cold mailbox uses.",
       "replyHelp": "Optional. Without it replies go to the sender address.",
@@ -2773,7 +2785,9 @@
       "removeFor": "Remove: {sender}",
       "removeTitle": "Remove this sender?",
       "removeConfirm": "Remove sender",
-      "removed": "Sender removed."
+      "removed": "Sender removed.",
+      "limits": "Up to {perMinute} a minute and {daily, number} a day",
+      "limitsHelp": "Keep to the limits of your SMTP service. The rest waits its turn, and a site that goes over the daily limit gets a refusal."
     },
     "templates": {
       "title": "Templates",
@@ -2935,7 +2949,47 @@
       "smtp_refused": "the server refused the message or the address",
       "variable_not_link": "A link or button is made of a value that is not a link. Set the type of that value to \"Link\", or write the address out.",
       "too_many_variables": "The message uses more than 300 variables. Remove some.",
-      "value_reserved": "This name is taken by MailOcean. Choose another one."
+      "value_reserved": "This name is taken by MailOcean. Choose another one.",
+      "link_domain_unknown": "This link passes a value to a site that is not among the brand's domains. Add the domain on the brand's page, or take the variable out of the link."
+    },
+    "log": {
+      "title": "Sending log",
+      "filters": "Log filters",
+      "brand": "Brand",
+      "status": "Status",
+      "all": "All",
+      "clear": "Clear filters",
+      "count": "{count, plural, one {# message} other {# messages}}",
+      "empty": "Nothing has gone out yet. Make a sending key in Integrations and call a template from your site.",
+      "emptyFiltered": "No messages match these filters.",
+      "time": "Accepted",
+      "template": "Template",
+      "to": "To",
+      "templateGone": "Template deleted",
+      "erased": "Address removed",
+      "statuses": {
+        "queued": "Waiting",
+        "sending": "Going out",
+        "sent": "Sent",
+        "failed": "Not sent"
+      },
+      "reasons": {
+        "address_refused": "The server refused this address.",
+        "message_refused": "The server refused the message.",
+        "sender_failed": "The brand's server did not work for a day, or the sender was removed.",
+        "unconfirmed": "The server did not confirm it. It is not sent again, so that it does not arrive twice.",
+        "key_revoked": "The site's key was revoked before it went out."
+      },
+      "retrying": "The brand's server is not answering. Still trying.",
+      "pages": "Log pages",
+      "previous": "Newer",
+      "next": "Older",
+      "page": "Page {page} of {pages}",
+      "eraseTitle": "Remove an address from the log",
+      "eraseHelp": "For somebody who asks for their data to be deleted and is not in Contacts. The entries stay without the address. A message that is still waiting goes out.",
+      "eraseEmail": "Email address",
+      "erase": "Remove address",
+      "erasedCount": "{count, plural, =0 {It is not in the log.} one {Address removed from # entry.} other {Address removed from # entries.}}"
     }
   }
 }

@@ -3,15 +3,15 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type OutgoingMail, smtpSender } from "./sending";
 
 // A real client against a server that answers, refuses or goes away at a chosen moment. Without TLS, which needs a certificate.
-const target = vi.hoisted(() => ({ port: 0 }));
+const target = vi.hoisted(() => ({ port: 0, auth: undefined as object | undefined }));
 vi.mock("nodemailer", async (original) => {
   const real = await original<typeof import("nodemailer")>();
-  const createTransport = (options: object) => real.default.createTransport({ ...options, host: "127.0.0.1", port: target.port, secure: false, requireTLS: false, ignoreTLS: true, auth: undefined } as never);
+  const createTransport = (options: object) => real.default.createTransport({ ...options, host: "127.0.0.1", port: target.port, secure: false, requireTLS: false, ignoreTLS: true, auth: target.auth, forceAuth: true } as never);
   return { ...real, default: { ...real.default, createTransport } };
 });
 vi.mock("./net-guard", async (original) => ({ ...(await original<object>()), resolvePublicHost: async () => "127.0.0.1" }));
 
-type At = "greeting" | "MAIL" | "RCPT" | "DATA" | "." | "";
+type At = "greeting" | "AUTH" | "MAIL" | "RCPT" | "DATA" | "." | "";
 let plan: { at: At; answer: string | null; slowMs?: number } = { at: "", answer: null };
 let delivered = 0;
 let server: Server;
@@ -33,7 +33,8 @@ beforeAll(async () => {
           body = false;
           delivered++;
           say(".", "250 queued");
-        } else if (/^MAIL/i.test(line)) say("MAIL", "250 ok");
+        } else if (/^AUTH/i.test(line)) say("AUTH", "235 ok");
+        else if (/^MAIL/i.test(line)) say("MAIL", "250 ok");
         else if (/^RCPT/i.test(line)) say("RCPT", "250 ok");
         else if (line === "DATA") {
           say("DATA", "354 go on");
@@ -60,6 +61,9 @@ const mail: OutgoingMail = {
 it.each<[string, At, string | null, object]>([
   ["the usual way", "", null, { ok: true }],
   ["gone before the greeting", "greeting", null, { kind: "transient" }],
+  ["a refused login", "AUTH", "535 no", { kind: "auth", code: "wrong_password" }],
+  // The password may be right: only asking again tells.
+  ["a server that cannot check logins now", "AUTH", "454 later", { kind: "transient", code: "smtp_454" }],
   ["gone at the sender", "MAIL", null, { kind: "transient" }],
   ["gone at the recipient", "RCPT", null, { kind: "transient" }],
   ["gone before the message", "DATA", null, { kind: "transient" }],
@@ -70,6 +74,7 @@ it.each<[string, At, string | null, object]>([
   ["an unknown recipient", "RCPT", "550 unknown", { kind: "bounce", code: "smtp_550" }],
 ])("%s", async (_name, at, answer, outcome) => {
   plan = { at, answer };
+  target.auth = at === "AUTH" ? { user: "u", pass: "p" } : undefined;
   expect(await smtpSender(mail)).toMatchObject(outcome);
 });
 

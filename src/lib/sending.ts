@@ -96,7 +96,7 @@ export const smtpSender = async (mail: OutgoingMail, deadlineMs = SEND_DEADLINE_
   } catch (error) {
     const e = error as { code?: string; responseCode?: number; command?: string };
     const code = e.responseCode ? `smtp_${e.responseCode}` : mapConnectionError(error);
-    if (e.code === "EAUTH") return { ok: false, kind: "auth", code: "wrong_password" };
+    if (e.code === "EAUTH" && mapConnectionError(error) === "wrong_password") return { ok: false, kind: "auth", code: "wrong_password" };
     if (e.command === "RCPT TO" && e.responseCode) return { ok: false, kind: e.responseCode >= 500 ? "bounce" : "contact", code };
     // A permanent refusal of the message itself; 4xx at DATA is usually throttling of the sender.
     if ((e.code === "EMESSAGE" || e.command === "DATA") && (e.responseCode ?? 0) >= 500) return { ok: false, kind: "contact", code };

@@ -28,13 +28,15 @@ import { useErrorText } from "@/lib/error-text";
 import { useLongTask } from "@/lib/use-long-task";
 import { createApiKeyAction, revokeApiKeyAction } from "./actions";
 
-const EXTRA = { api: ["pii:read", "replies:read", "write"], mcp: ["write"] } as const;
+const EXTRA = { api: ["pii:read", "replies:read", "write"], mcp: ["write"], mail: [] } as const;
+/** What every key of a kind has. */
+const BASE = { api: "read", mcp: "mcp", mail: "mail:send" } as const;
 type Kind = keyof typeof EXTRA;
 type Extra = (typeof EXTRA)["api"][number];
 const DAYS = ["30", "90", "365", "never"] as const;
 
 /** API keys: the working ones with what they may do, and a form for a new one. The key itself is shown once. */
-export function ApiSection({ keys }: { keys: KeyRow[] }) {
+export function ApiSection({ keys, brands }: { keys: KeyRow[]; brands: { id: string; name: string }[] }) {
   const t = useTranslations("integrations.api");
   const format = useFormatter();
   const errorText = useErrorText();
@@ -42,6 +44,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("api");
   const [extra, setExtra] = useState<Extra[]>([]);
+  const [brand, setBrand] = useState(brands[0]?.id ?? "");
   const [days, setDays] = useState<string>("90");
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
   const [own, setOwn] = useState("");
@@ -68,7 +71,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
                   <span className="font-mono text-xs text-text-secondary">…{k.last4}</span>
                   {k.expired && <Badge variant="neutral">{t("expired")}</Badge>}
                 </div>
-                <p className="text-text-secondary">{k.scopes.map((s) => t(`scopes.${s === "write" && k.scopes.includes("mcp") ? "propose" : (s as "read")}`)).join(" · ")}</p>
+                <p className="text-text-secondary">{k.scopes.map((s) => t(`scopes.${s === "write" && k.scopes.includes("mcp") ? "propose" : (s as "read")}`)).join(" · ")}{k.brand && `: ${k.brand}`}</p>
                 <p className="text-xs text-muted-foreground">
                   {t("created", { name: k.createdBy ?? "—", date: date(k.createdAt) })}
                   {" · "}
@@ -81,7 +84,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
                 label={t("revoke")}
                 ariaLabel={t("revokeNamed", { name: k.name })}
                 title={t("revokeTitle", { name: k.name })}
-                body={t("revokeBody")}
+                body={t(k.brand ? "revokeBodyMail" : "revokeBody")}
                 confirm={t("revokeConfirm")}
                 onConfirm={async () => {
                   const result = await revokeApiKeyAction(k.id);
@@ -109,7 +112,7 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
           start(async () => {
             setError(undefined);
             setMade(null);
-            const result = await createApiKeyAction({ name, scopes: [kind === "mcp" ? "mcp" : "read", ...extra], days: days === "never" ? null : (Number(days) as 30 | 90 | 365) }, own);
+            const result = await createApiKeyAction({ name, scopes: [BASE[kind], ...extra], brandId: kind === "mail" ? brand : null, days: days === "never" ? null : (Number(days) as 30 | 90 | 365) }, own);
             setOwn("");
             if (!result.ok) return setError(errorText(result.error));
             setMade({ name: name.trim(), key: result.key });
@@ -121,12 +124,13 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
         <Field id="api-key-name" label={t("name")} help={t("nameHelp")} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">{t("kind")}</legend>
-          {(["api", "mcp"] as const).map((k) => (
+          {(["api", "mail", "mcp"] as const).map((k) => (
             <div key={k} className="grid">
               <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
                 <Radio
                   name="api-key-kind"
                   checked={kind === k}
+                  disabled={k === "mail" && brands.length === 0}
                   aria-describedby={`api-kind-${k}`}
                   onChange={() => {
                     setKind(k);
@@ -136,16 +140,22 @@ export function ApiSection({ keys }: { keys: KeyRow[] }) {
                 {t(`kinds.${k}`)}
               </label>
               <p id={`api-kind-${k}`} className="pl-6 text-xs text-muted-foreground">
-                {t(`kindHelp.${k}`)}
+                {t(k === "mail" && brands.length === 0 ? "noBrand" : `kindHelp.${k}`)}
               </p>
             </div>
           ))}
         </fieldset>
+        {kind === "mail" && (
+          <div className="grid max-w-80 gap-1.5">
+            <Label htmlFor="api-key-brand">{t("brand")}</Label>
+            <Select id="api-key-brand" value={brand} onValueChange={setBrand} options={brands.map((b) => ({ value: b.id, label: b.name }))} />
+          </div>
+        )}
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">{t("access")}</legend>
           <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
             <Checkbox checked disabled readOnly />
-            {t("scopes.read")}
+            {t(kind === "mail" ? "scopes.mail:send" : "scopes.read")}
           </label>
           {EXTRA[kind].map((s) => (
             <div key={s} className="grid">

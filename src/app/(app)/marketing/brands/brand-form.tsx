@@ -7,13 +7,14 @@ import { useState, useTransition } from "react";
 import type { BrandLook } from "@/db/schema";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useErrorText } from "@/lib/error-text";
-import { BRAND_FONTS, hardToRead } from "@/lib/mailing/brand-look";
+import { BRAND_FONTS, domainsIn, hardToRead } from "@/lib/mailing/brand-look";
 import { type BrandFormInput, saveBrandAction } from "../actions";
 
 const COLOURS = ["background", "surface", "text", "accent", "buttonText"] as const;
@@ -27,8 +28,12 @@ export function BrandForm({ brandId, initial, logos }: { brandId: string | null;
   const router = useRouter();
   const toast = useToast();
   const [values, setValues] = useState(initial);
+  const [own, setOwn] = useState("");
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
+  // The server decides the same from what is stored.
+  const saved = domainsIn(initial.linkDomains);
+  const asks = brandId !== null && domainsIn(values.linkDomains).some((domain) => !saved.includes(domain));
   const set = (key: Exclude<keyof BrandFormInput, "look" | "locale">) => (e: { target: { value: string } }) => setValues({ ...values, [key]: e.target.value });
   const setLook = (change: Partial<BrandFormInput["look"]>) => setValues({ ...values, look: { ...values.look, ...change } });
   // While a colour is being typed the sample keeps the last whole one.
@@ -47,7 +52,8 @@ export function BrandForm({ brandId, initial, logos }: { brandId: string | null;
         e.preventDefault();
         start(async () => {
           setError(undefined);
-          const result = await saveBrandAction(brandId, values);
+          const result = await saveBrandAction(brandId, values, asks ? own : "");
+          setOwn("");
           if (!result.ok) return setError("field" in result && t.has(`fields.${result.field}`) ? t("invalid", { field: t(`fields.${result.field}`) }) : errorText(result.error));
           toast({ title: t("saved") });
           if (brandId === null) router.push(`/marketing/brands/${result.id}`);
@@ -122,6 +128,12 @@ export function BrandForm({ brandId, initial, logos }: { brandId: string | null;
           <Textarea id="brand-address" label={t("fields.address")} rows={3} maxLength={300} value={values.address} onChange={set("address")} />
           <Textarea id="brand-domains" label={t("fields.linkDomains")} help={t("linkDomainsHelp")} rows={3} maxLength={3000} spellCheck={false} value={values.linkDomains} onChange={set("linkDomains")} />
         </div>
+        {asks && (
+          <div className="grid gap-2">
+            <p className="max-w-prose text-sm text-text-secondary">{t("domainsProof")}</p>
+            <OwnPasswordField id="brand-own-password" value={own} onChange={setOwn} />
+          </div>
+        )}
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
