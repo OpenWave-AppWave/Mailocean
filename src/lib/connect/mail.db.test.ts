@@ -125,7 +125,7 @@ it("opens nothing but its brand's mail, and stops at once when it is revoked", a
   for (const input of [{ scopes: ["mail:send"] }, { scopes: ["mail:send", "read"], brandId: mine.id }, { scopes: ["read"], brandId: mine.id }, { scopes: ["mail:send"], brandId: randomUUID() }]) expect(await createKey(member, "", { name: "x", days: 90, ...input }, yes)).toEqual({ ok: false, error: "invalid_key_options" });
 
   const { body } = await send(mine.key, order());
-  expect(await status(mine.key, body.id)).toEqual({ status: 200, body: { id: body.id, status: "queued", sentAt: null, error: null } });
+  expect(await status(mine.key, body.id)).toEqual({ status: 200, body: { id: body.id, status: "queued", sentAt: null, error: null, bounce: null, complained: false } });
   // Another key's message, also of the same brand, looks like one that never was.
   const [unknown, foreign, sibling] = [await status(mine.key, randomUUID()), await status(theirs.key, body.id), await status((await newKey(mine.id)).key, body.id)];
   expect(unknown.status).toBe(404);
@@ -153,6 +153,20 @@ it("writes to people who unsubscribed or were erased, without remembering the er
   expect(await db.$count(contact, eq(contact.email, erased))).toBe(0);
 });
 
+it("refuses an address that refused mail for good, for a month or until a member allows it", async () => {
+  const [{ key }, other] = brands;
+  const to = { email: `dead.${tag()}@klient.example` };
+  const { body } = await send(key, order({ to }));
+  const bounced = (at: Date) => db.update(outgoingMail).set({ status: "sent", payload: null, bounce: "hard", bouncedAt: at }).where(eq(outgoingMail.id, body.id));
+  await bounced(new Date());
+  expect(await status(key, body.id)).toMatchObject({ body: { status: "sent", bounce: "hard" } });
+  expect(await send(key, order({ to }))).toMatchObject({ status: 422, ...refused("address_refused") });
+  // Another brand learns nothing about it.
+  expect((await send(other.key, order({ to }))).status).toBe(201);
+  await bounced(new Date(Date.now() - 31 * 86_400_000));
+  expect((await send(key, order({ to }))).status).toBe(201);
+});
+
 it("holds to the limits of a person, of the sender's day and of its state", async () => {
   const { id, key } = await newBrand();
   const to = { email: `often.${tag()}@klient.example` };
@@ -174,6 +188,8 @@ it("holds to the limits of a person, of the sender's day and of its state", asyn
   await set(2, { status: "failed", error: "key_revoked", payload: null });
   expect((await send(key, order())).status).toBe(201);
   await change({ dailyLimit: 100, status: "auth_failed" });
+  expect(await send(key, order())).toMatchObject({ status: 409, ...refused("sender_not_ready") });
+  await change({ status: "ok", autoPause: { at: "", reason: "rate", sent: 100, bounced: 20 } });
   expect(await send(key, order())).toMatchObject({ status: 409, ...refused("sender_not_ready") });
   await db.delete(brandSender).where(eq(brandSender.brandId, id));
   expect(await send(key, order())).toMatchObject({ status: 409, ...refused("sender_not_ready") });

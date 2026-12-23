@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { accountEvent, type AccountEventType, brand, type BrandLook, brandSender, type MailStream, mailbox, mediaAsset, sendingDomain, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
-import { testSmtp } from "@/lib/mail-connection";
+import { testImap, testSmtp } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
 import { checkDomainSoon, domainFor } from "@/lib/mailboxes";
 import { isFreeMailDomain } from "@/lib/reply-parse";
@@ -27,6 +27,7 @@ export type BrandInput = {
 export type SenderInput = { fromName: string; fromEmail: string; replyTo: string | null; smtp: MailServer; username: string; password: string | null; perMinute: number; dailyLimit: number };
 
 export const senderPasswordAad = (id: string) => `brand_sender:${id}:password`;
+export const returnsPasswordAad = (id: string) => `brand_sender:${id}:imap_password`;
 const audit = (tx: Tx, type: AccountEventType, actorId: string, detail: string) => tx.insert(accountEvent).values({ type, actorId, detail });
 
 export const brandNames = () => db.select({ id: brand.id, name: brand.name }).from(brand).orderBy(asc(sql`lower(${brand.name})`));
@@ -60,6 +61,13 @@ export async function getBrand(id: string) {
         username: brandSender.username,
         perMinute: brandSender.perMinute,
         dailyLimit: brandSender.dailyLimit,
+        returnEmail: brandSender.returnEmail,
+        imapHost: brandSender.imapHost,
+        imapPort: brandSender.imapPort,
+        imapUsername: brandSender.imapUsername,
+        returnsCheckedAt: brandSender.returnsCheckedAt,
+        returnsError: brandSender.returnsError,
+        autoPause: brandSender.autoPause,
         status: brandSender.status,
         statusDetail: brandSender.statusDetail,
         checkedAt: brandSender.checkedAt,
@@ -200,6 +208,54 @@ export async function deleteSender(memberId: string, brandId: string, stream: Ma
     return { ok: true };
   });
 }
+
+export type ReturnsInput = { returnEmail: string | null; imap: MailServer; username: string; password: string | null };
+
+/**
+ * Logs in to the mailbox bounces and complaints are read from, then saves it. They quote whole messages, so where they go
+ * always takes `allowed`, the member's own password.
+ */
+export async function saveReturns(memberId: string, brandId: string, stream: MailStream, input: ReturnsInput, allowed: Allowed, tester: typeof testImap = testImap): Promise<Result> {
+  const [current] = await db.select().from(brandSender).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream)));
+  if (!current) return { ok: false, error: "not_found" };
+  const moved = current.imapHost !== input.imap.host || current.imapPort !== input.imap.port || current.imapUsername !== input.username;
+  if (moved && !input.password) return { ok: false, error: "smtp_password_required" };
+  const password = input.password ?? decryptSecret(current.imapPassword as string, returnsPasswordAad(current.id));
+  const failure = await tester(input.imap, { username: input.username, password });
+  if (failure) return { ok: false, error: `smtp_${failure}` };
+  const now = new Date();
+  const returnEmail = input.returnEmail && normalizeEmail(input.returnEmail);
+  return changeReturns(memberId, current, allowed, `${returnEmail ?? current.fromEmail}, ${input.imap.host}:${input.imap.port}`, {
+    returnEmail,
+    imapHost: input.imap.host,
+    imapPort: input.imap.port,
+    imapUsername: input.username,
+    imapPassword: encryptSecret(password, returnsPasswordAad(current.id)),
+    returnsError: null,
+    returnsChosenById: memberId,
+    ...(moved && { imapUidValidity: null, imapLastUid: null, returnsSince: now, returnsCheckedAt: null }),
+  });
+}
+
+/** Bounces go back to the sender's own address and are not read any more. */
+export async function deleteReturns(memberId: string, brandId: string, stream: MailStream, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
+  const [current] = await db.select().from(brandSender).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream)));
+  if (!current?.imapHost) return { ok: false, error: "not_found" };
+  return changeReturns(memberId, current, allowed, "—", { returnEmail: null, imapHost: null, imapPort: null, imapUsername: null, imapPassword: null, imapUidValidity: null, imapLastUid: null, returnsSince: null, returnsCheckedAt: null, returnsError: null, returnsChosenById: null });
+}
+
+const changeReturns = (memberId: string, current: typeof brandSender.$inferSelect, allowed: Allowed, detail: string, values: Partial<typeof brandSender.$inferInsert>) =>
+  db.transaction(async (tx): Promise<Result> => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    const [row] = await tx
+      .update(brandSender)
+      .set({ ...values, updatedAt: new Date() })
+      .where(and(eq(brandSender.id, current.id), eq(brandSender.updatedAt, current.updatedAt)))
+      .returning({ id: brandSender.id });
+    if (!row) return { ok: false, error: "sender_changed" };
+    await audit(tx, "brand_returns_changed", memberId, `${current.fromEmail}: ${detail}`);
+    return { ok: true };
+  });
 
 /** Logs in with the stored password and records how it went. */
 export async function checkSender(brandId: string, stream: MailStream, tester: typeof testSmtp = testSmtp): Promise<Result> {

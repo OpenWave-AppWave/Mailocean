@@ -208,7 +208,7 @@ export async function appendToSent(server: MailServer, credentials: Credentials,
 }
 
 export type InboxCursor = { uidValidity: string | null; lastUid: number | null; since: Date };
-export type InboxHeaders = { from: string; subject: string; messageIds: string[] };
+export type InboxHeaders = { from: string; subject: string; contentType: string; messageIds: string[] };
 /** How many bytes of a message to download (0 = skip it). */
 export type InboxFilter = (h: InboxHeaders) => number;
 export type InboxHandlers = {
@@ -251,8 +251,8 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
     if (!uids.length) return handlers.progress(uidValidity, known);
     done = uids[0] - 1;
     let [picked, scanned] = [0, 0];
-    for await (const { uid, receivedAt, from: sender, subject, mentions, bytes: size } of session.heads(uids)) {
-      const limit = filter({ from: sender, subject, messageIds: mentions });
+    for await (const { uid, receivedAt, from: sender, subject, contentType, mentions, bytes: size } of session.heads(uids)) {
+      const limit = filter({ from: sender, subject, contentType, messageIds: mentions });
       if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) return handlers.progress(uidValidity, done);
       bytes += size;
       if (limit > 0) {

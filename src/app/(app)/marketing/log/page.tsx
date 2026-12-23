@@ -11,7 +11,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { brandNames } from "@/lib/mailing/brands";
 import { type LogFilter, mailLog } from "@/lib/mailing/queue";
 import { requireMember } from "@/lib/session";
-import { EraseAddress } from "./erase-address";
+import { AllowAgain, EraseAddress } from "./erase-address";
 
 // A dot next to the text, so colour never carries the meaning alone.
 const DOT = { queued: "bg-muted-foreground", sending: "bg-muted-foreground", sent: "bg-success", failed: "bg-destructive" } as const;
@@ -117,6 +117,9 @@ export default async function MailLogPage({ searchParams }: PageProps<"/marketin
                       {t(`statuses.${row.status}`)}
                     </span>
                     {row.error && <p className="text-xs text-text-secondary">{t(row.status === "queued" ? "retrying" : `reasons.${row.error}`)}</p>}
+                    {row.status === "sent" && row.bounce && <p className="text-xs text-warning">{t(`bounces.${row.bounce}`)}</p>}
+                    {row.complainedAt && <p className="text-xs text-warning">{t("complained")}</p>}
+                    {row.bounce === "hard" && row.to && <AllowAgain id={row.id} address={row.to} />}
                   </TableCell>
                 </TableRow>
               ))}

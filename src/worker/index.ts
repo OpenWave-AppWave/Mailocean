@@ -10,6 +10,7 @@ import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { purgeReports } from "@/lib/dmarc";
 import { pollAllMailboxes, pollLine, purgeGone, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
+import { pollAllReturns } from "@/lib/mailing/returns";
 import { purgeMail, runMailingTick } from "@/lib/mailing/send";
 import { sendWaitingNotices } from "@/lib/send-guard";
 import { runSendTick } from "@/lib/sending";
@@ -69,6 +70,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     cron: "*/5 * * * *",
     expireInSeconds: 1800,
     run: async (signal) => pollLine(await withoutQueryValues(pollAllMailboxes(undefined, undefined, signal))),
+  },
+  // Bounces and complaints about the brands' mail, every 5 minutes; each mailbox is capped at 120 s.
+  {
+    name: "returns-poll",
+    cron: "*/5 * * * *",
+    expireInSeconds: 900,
+    run: async (signal) => {
+      const { senders, applied } = await withoutQueryValues(pollAllReturns(undefined, signal));
+      return applied ? `read ${senders} mailboxes, applied ${applied} reports` : null;
+    },
   },
   // Warm-up between our own mailboxes every 5 minutes: arrivals first (placement, filing, answers), then due sends.
   {

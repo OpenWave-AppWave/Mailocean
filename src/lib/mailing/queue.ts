@@ -1,11 +1,12 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
-import { apiKey, brand, brandSender, mailTemplate, OUTGOING_STATUSES, outgoingMail } from "@/db/schema";
-import { db, type Tx } from "@/lib/db";
+import { z } from "zod";
+import { apiKey, type BOUNCES, brand, brandSender, mailTemplate, OUTGOING_STATUSES, outgoingMail } from "@/db/schema";
+import { db, type Executor, type Tx } from "@/lib/db";
 import { addressHash, erasedAmong } from "@/lib/erased-address";
 import { allow } from "@/lib/rate-limit";
 import { derivedKeys, encryptSecret } from "@/lib/secrets";
-import type { Allowed } from "@/lib/team";
+import type { Allowed, Result } from "@/lib/team";
 import { toSubjectLine } from "@/lib/template";
 import { startOfDay } from "@/lib/time";
 import { trimEnd } from "@/lib/trim-end";
@@ -16,6 +17,19 @@ import { fill } from "./render";
 
 export const PER_KEY_DAY = 5000;
 export const PER_RECIPIENT_HOUR = 20;
+/**
+ * The codes that mean "there is no such address". A full or disabled mailbox, a rule, relaying or a server that is out of
+ * order also refuse for good, but the next message may arrive.
+ */
+const DEAD_ADDRESS = /(?<![\d.])5\.1\.(?:1|2|3|6|10)(?![\d.]*\d)/;
+/** What a server's words say about a message: its status or its whole answer. 5.7.x is a rule of the server, such as a spam filter. */
+export const bounceKind = (words: string): (typeof BOUNCES)[number] =>
+  DEAD_ADDRESS.test(words) ? "hard" : /(?<![\d.])5\.7\.\d/.test(words) ? "soft" : /(?<![\d.])5(?:\.\d{1,3}\.\d|[0-5]\d(?![\d.]))/.test(words) ? "refused" : "soft";
+/** It may be opened again, and a member can say so earlier. */
+const REFUSED_DAYS = 30;
+/** Whether the address refused this brand's mail for good. */
+export const refusedForGood = async (brandId: string, email: string, on: Executor = db) =>
+  (await on.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.brandId, brandId), eq(outgoingMail.toEmail, email), eq(outgoingMail.bounce, "hard"), gt(outgoingMail.bouncedAt, new Date(Date.now() - REFUSED_DAYS * 86_400_000)))).limit(1)).length > 0;
 /** A mailbox's day, as in `sending.ts`. */
 export const DAY_ZONE = "Europe/Warsaw";
 const PAGE = 50;
@@ -23,7 +37,14 @@ const PAGE = 50;
 export type Payload = { to: string; name: string; subject: string; html: string; text: string };
 export const payloadAad = (id: string) => `outgoing_mail:${id}:payload`;
 /** Our own mark in the headers: a returned message is known by it even when a service gave the mail another Message-ID. */
-export const mailReference = (id: string) => `${id}.${createHmac("sha256", derivedKeys("mail-reference")[0]).update(id).digest("base64url")}`;
+const signature = (id: string, key: Buffer) => createHmac("sha256", key).update(id).digest("base64url");
+export const mailReference = (id: string) => `${id}.${signature(id, derivedKeys("mail-reference")[0])}`;
+/** The message a mark stands for; null for one somebody made up. */
+export function referredMail(mark: string): string | null {
+  const [, id, given] = /^([0-9a-f-]{36})\.([\w-]{43})$/.exec(mark) ?? [];
+  if (!id || !z.uuid().safeParse(id).success) return null;
+  return derivedKeys("mail-reference").some((key) => timingSafeEqual(Buffer.from(signature(id, key)), Buffer.from(given))) ? id : null;
+}
 
 /** The link as it will stand in the message, only to the brand's own sites: whoever fills in a value must not choose where its readers go. */
 function brandLink(value: string, domains: string[]): string | null {
@@ -46,7 +67,7 @@ const withoutBareDomains = (text: string, recipient: string, domains: string[]) 
   });
 
 export type MailRequest = { template: string; to: { email: string; name: string }; values: ReadonlyMap<string, string> };
-export type Refused = { ok: false; error: "template_not_found" | "unknown_value" | "missing_value" | "link_not_allowed" | "message_too_large" | "sender_not_ready" | "daily_limit" | "too_many_for_recipient"; name?: string };
+export type Refused = { ok: false; error: "template_not_found" | "unknown_value" | "missing_value" | "link_not_allowed" | "message_too_large" | "address_refused" | "sender_not_ready" | "daily_limit" | "too_many_for_recipient"; name?: string };
 
 /** First in the transaction, before the key: deleting a brand takes them in the same order. */
 export const holdBrandOf = (tx: Tx, keyId: string) => tx.select({ id: brand.id }).from(brand).where(eq(brand.id, sql`(select k.brand_id from ${apiKey} k where k.id = ${keyId})`)).for("key share");
@@ -81,9 +102,11 @@ export async function acceptMail(tx: Tx, keyId: string, request: MailRequest): P
   const dead = html.missing.find((name) => template.values.some((v) => v.name === name && v.type === "link"));
   if (dead) return { ok: false, error: "missing_value", name: dead };
 
+  if (await refusedForGood(template.brandId, request.to.email, tx)) return { ok: false, error: "address_refused" };
+
   // Held to the end, so that requests at the same moment count each other.
-  const [sender] = await tx.select({ id: brandSender.id, status: brandSender.status, dailyLimit: brandSender.dailyLimit }).from(brandSender).where(and(eq(brandSender.brandId, template.brandId), eq(brandSender.stream, "transactional"))).for("update");
-  if (!sender || sender.status === "auth_failed") return { ok: false, error: "sender_not_ready" };
+  const [sender] = await tx.select({ id: brandSender.id, status: brandSender.status, autoPause: brandSender.autoPause, dailyLimit: brandSender.dailyLimit }).from(brandSender).where(and(eq(brandSender.brandId, template.brandId), eq(brandSender.stream, "transactional"))).for("update");
+  if (!sender || sender.autoPause || sender.status === "auth_failed") return { ok: false, error: "sender_not_ready" };
   const now = new Date();
   const [today, dayAgo] = [startOfDay(DAY_ZONE, now), new Date(now.getTime() - 86_400_000)];
   // What takes a place in the sender's day: accepted or tried today, or still waiting since yesterday. Not what a revoked
@@ -104,8 +127,8 @@ export async function acceptMail(tx: Tx, keyId: string, request: MailRequest): P
 
 /** For the key that sent it only; anything else is the same "not found". */
 export async function mailStatus(keyId: string, id: string) {
-  const [row] = await db.select({ id: outgoingMail.id, status: outgoingMail.status, error: outgoingMail.error, at: outgoingMail.attemptedAt }).from(outgoingMail).where(and(eq(outgoingMail.id, id), eq(outgoingMail.keyId, keyId)));
-  return row ? { id: row.id, status: row.status, error: row.error, sentAt: row.status === "sent" ? row.at : null } : null;
+  const [row] = await db.select({ id: outgoingMail.id, status: outgoingMail.status, error: outgoingMail.error, at: outgoingMail.attemptedAt, bounce: outgoingMail.bounce, complainedAt: outgoingMail.complainedAt }).from(outgoingMail).where(and(eq(outgoingMail.id, id), eq(outgoingMail.keyId, keyId)));
+  return row ? { id: row.id, status: row.status, error: row.error, sentAt: row.status === "sent" ? row.at : null, bounce: row.bounce, complained: row.complainedAt !== null } : null;
 }
 
 /** A revoked key stops at once, with what it has put in the queue: it may have been revoked because somebody else had it. */
@@ -124,7 +147,7 @@ export async function mailLog({ brandId, status, page }: LogFilter) {
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(outgoingMail).where(where),
     db
-      .select({ id: outgoingMail.id, brand: brand.name, templateId: outgoingMail.templateId, template: mailTemplate.name, to: masked, status: outgoingMail.status, error: outgoingMail.error, createdAt: outgoingMail.createdAt })
+      .select({ id: outgoingMail.id, brand: brand.name, templateId: outgoingMail.templateId, template: mailTemplate.name, to: masked, status: outgoingMail.status, error: outgoingMail.error, bounce: outgoingMail.bounce, complainedAt: outgoingMail.complainedAt, createdAt: outgoingMail.createdAt })
       .from(outgoingMail)
       .innerJoin(brand, eq(brand.id, outgoingMail.brandId))
       .leftJoin(mailTemplate, eq(mailTemplate.id, outgoingMail.templateId))
@@ -135,6 +158,14 @@ export async function mailLog({ brandId, status, page }: LogFilter) {
   ]);
   return { rows, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
+
+/** The person says their address works again: mail goes to it as before. */
+export const allowAgain = (id: string, allowed: Allowed) =>
+  db.transaction(async (tx): Promise<Result> => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    const { rowCount } = await tx.update(outgoingMail).set({ bounce: "soft", bouncedAt: new Date() }).where(and(eq(outgoingMail.bounce, "hard"), sql`(${outgoingMail.brandId}, ${outgoingMail.toEmail}) = (select m.brand_id, m.to_email from ${outgoingMail} m where m.id = ${id})`));
+    return rowCount ? { ok: true } : { ok: false, error: "not_found" };
+  });
 
 /** Takes an address out of the log; `on` is the transaction that erases a contact. What still waits goes out all the same. */
 export async function forgetRecipients(emails: string[], on: Tx) {

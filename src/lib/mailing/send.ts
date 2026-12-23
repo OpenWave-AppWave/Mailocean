@@ -9,7 +9,8 @@ import { decryptSecret } from "@/lib/secrets";
 import { dkimFor, type SendOutcome, type Sender, smtpSender } from "@/lib/sending";
 import { startOfDay } from "@/lib/time";
 import { checkSender, senderPasswordAad } from "./brands";
-import { DAY_ZONE, mailReference, type Payload, payloadAad } from "./queue";
+import { guardSender } from "./guard";
+import { bounceKind, DAY_ZONE, mailReference, type Payload, payloadAad, refusedForGood } from "./queue";
 
 // The brands' queue. A message is taken in a short transaction that holds its sender, so any number of runners (the
 // worker and the web after a request) share the limits and never take the same one.
@@ -28,7 +29,7 @@ const GIVE_UP_MS = 24 * 3_600_000;
 const SILENT = 3;
 /** When a sender that stopped is tried again: often a refused login would lock the account. */
 const CHECK_AGAIN_MS = { auth_failed: 3_600_000, connection_failed: 5 * 60_000 };
-/** The next minute goes on: the worker runs one tick at a time, and other brands wait for it. */
+/** The next minute goes on: the worker runs one tick at a time, and the web must be able to stop. */
 const TICK_MS = 50_000;
 const KEPT_DAYS = 90;
 
@@ -41,7 +42,7 @@ const ofRevokedKey = sql`exists (select 1 from ${apiKey} k where k.id = "outgoin
 /** Takes the next message this sender may send now; null when there is none or a limit is reached. */
 const take = (senderId: string) =>
   db.transaction(async (tx): Promise<{ box: Box; row: Row } | null> => {
-    const [box] = await tx.select().from(brandSender).where(and(eq(brandSender.id, senderId), eq(brandSender.status, "ok"))).for("update");
+    const [box] = await tx.select().from(brandSender).where(and(eq(brandSender.id, senderId), eq(brandSender.status, "ok"), isNull(brandSender.autoPause))).for("update");
     if (!box) return null;
     const now = new Date();
     const ago = (ms: number) => new Date(now.getTime() - ms);
@@ -73,6 +74,13 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
   try {
     const payload = JSON.parse(decryptSecret(row.payload as string, payloadAad(row.id))) as Payload;
     to = payload.to;
+    // Found out while this one waited.
+    if (await refusedForGood(row.brandId, to)) {
+      // Nobody was asked, so it counts for no limit and against nobody.
+      await db.update(outgoingMail).set({ attemptedAt: null }).where(mine);
+      await finish("failed", "address_refused");
+      return true;
+    }
     const server = { host: box.host, port: box.port };
     const credentials = { username: box.username, password: decryptSecret(box.password, senderPasswordAad(box.id)) };
     const dkim = await dkimFor({ domainId: box.domainId, provider: "generic" });
@@ -84,6 +92,7 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
       smtp: server,
       imap: server,
       copyToSent: false,
+      returnTo: box.returnEmail ?? undefined,
       credentials,
       // Some services give the mail an id and a date of their own, which would break a signature over them.
       dkim: dkim && { ...dkim, skipFields: "message-id:date" },
@@ -106,10 +115,13 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
       if (await silent(box.id)) await mark(box, "connection_failed", "timeout");
       return false;
     case "bounce":
-      await finish("failed", "address_refused");
-      return true;
     case "contact":
-      await (row.attempts >= MAX_REFUSALS ? finish("failed", "message_refused") : later());
+      // A rule of the server says nothing about the address: tried again.
+      if (outcome.kind === "bounce" && bounceKind(outcome.status ?? outcome.code.replace("smtp_", "")) !== "soft") {
+        await db.update(outgoingMail).set({ bounce: bounceKind(outcome.status ?? "550"), bouncedAt: new Date() }).where(mine);
+        await finish("failed", "address_refused");
+        await guardSender(box.id);
+      } else await (row.attempts >= MAX_REFUSALS ? finish("failed", "message_refused") : later());
       return true;
     case "auth":
       await mark(box, "auth_failed", outcome.code);
@@ -129,13 +141,13 @@ async function silent(senderId: string) {
 const mark = (box: Box, status: Box["status"], statusDetail: string | null) => db.update(brandSender).set({ status, statusDetail, checkedAt: new Date() }).where(and(eq(brandSender.id, box.id), eq(brandSender.updatedAt, box.updatedAt)));
 
 /** Sends all that may go out now; every brand on its own, so that one slow server holds up nobody else. */
-export async function sendDueMail(sender: Sender = smtpSender, signal?: AbortSignal) {
+export async function sendDueMail(sender: Sender = smtpSender, signal: AbortSignal = AbortSignal.timeout(TICK_MS)) {
   const due = await db.selectDistinct({ id: outgoingMail.senderId }).from(outgoingMail).where(and(eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, new Date()), isNotNull(outgoingMail.senderId)));
   let handled = 0;
   await Promise.all(
     due.map(async ({ id }) => {
       try {
-        while (!signal?.aborted) {
+        while (!signal.aborted) {
           const taken = await withoutQueryValues(take(id as string));
           if (!taken) return;
           handled++;

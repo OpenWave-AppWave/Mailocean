@@ -326,7 +326,7 @@ async function noteIntegrationsOf(tx: Tx, memberId: string, actorId: string) {
     await tx.select({ name: appSetting.name }).from(appSetting).where(and(eq(appSetting.updatedById, memberId), eq(appSetting.name, "system_smtp"))),
     await tx.select({ email: mailbox.email }).from(mailbox).where(eq(mailbox.createdById, memberId)),
     await tx.select({ app: appConnection.app }).from(appConnection).where(and(eq(appConnection.createdById, memberId), eq(appConnection.state, "active"))),
-    await tx.select({ email: brandSender.fromEmail }).from(brandSender).where(eq(brandSender.chosenById, memberId)),
+    await tx.select({ email: brandSender.fromEmail }).from(brandSender).where(or(eq(brandSender.chosenById, memberId), eq(brandSender.returnsChosenById, memberId))),
   ];
   const names = [...keys.map((r) => SECRET_LABEL[r.name]), ...smtp.map(() => "SMTP"), ...apps.map((r) => (r.app === "hydrophone" ? "Hydrophone" : "ADTsunami"))].sort();
   // Last, so a long list of mailboxes cannot hide the others.

@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { createMember, expect, signIn, test } from "./fixtures";
-import { decodedBody, header, inbox } from "./mail";
+import { decodedBody, deliver, header, inbox, returnsPoll } from "./mail";
 
 test("a site sends an order confirmation with its key, and the team sees it in the log", async ({ page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const member = createMember("shopkeeper");
   const run = Date.now().toString(36);
   const brand = `Shop ${run}`;
+  const returns = `returns.${run}@example.test`;
   await signIn(page, member);
   await page.goto("/marketing/brands/new");
   await page.getByLabel("Brand name").fill(brand);
@@ -76,6 +77,30 @@ test("a site sends an order confirmation with its key, and the team sees it in t
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("a…@klient.example.test");
   await expect(row).toContainText("Sent");
+
+  // The customer's server sends it back later: the site and the team see it, and nothing more goes to that address.
+  await deliver({ from: "a@example.test", to: returns, subject: "Hello", text: "Makes the account." });
+  await page.goto("/marketing/brands");
+  await page.getByRole("link", { name: brand }).click();
+  await card.getByRole("button", { name: "Add a mailbox for returns" }).click();
+  for (const [label, value] of [["IMAP server", "greenmail"], ["Port", "3993"], ["Login", returns], ["Mailbox password", returns], ["Address for returns", returns], ["Your MailOcean password", member.password]]) await card.getByLabel(label, { exact: true }).fill(value);
+  await card.getByRole("button", { name: "Test and save" }).click();
+  await expect(card.getByText(`Returns to ${returns} are read from greenmail:3993`)).toBeVisible();
+  const mark = `X-MailOcean-Ref: ${header(source, "X-MailOcean-Ref")}`;
+  await deliver({
+    envelope: { from: "mailer-daemon@mx.example.test", to: returns },
+    raw: ["From: MAILER-DAEMON@mx.example.test", `To: ${returns}`, "Subject: Undelivered Mail", 'Content-Type: multipart/report; report-type=delivery-status; boundary="b"', "", "--b", "", "It does not exist.", "--b", "Content-Type: message/delivery-status", "", `Final-Recipient: rfc822; ${customer}`, "Action: failed", "Status: 5.1.1", "", "--b", "Content-Type: message/rfc822", "", mark, "Subject: Order", "", "Text", "--b--", ""].join("\r\n"),
+  });
+  returnsPoll();
+  expect(await (await request.get(`/api/v1/mail/${mail.id}`, { headers })).json()).toMatchObject({ status: "sent", bounce: "hard" });
+  expect((await send(randomUUID())).status()).toBe(422);
+  await page.goto("/marketing/log");
+  await page.getByLabel("Brand", { exact: true }).selectOption({ label: brand });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("there is no such address");
+  await row.getByRole("button", { name: "Send to a…@klient.example.test again" }).click();
+  await expect(page.getByText("The next messages to this address will go out.", { exact: true })).toBeVisible();
+
   await page.getByLabel("Email address").fill(customer);
   await page.getByRole("button", { name: "Remove address" }).click();
   await expect(page.getByText("Address removed from 1 entry.", { exact: true })).toBeVisible();

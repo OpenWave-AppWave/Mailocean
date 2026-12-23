@@ -271,7 +271,8 @@
         "brand_removed": "Brand deleted",
         "brand_sender_saved": "Brand sender saved",
         "brand_sender_removed": "Brand sender removed",
-        "brand_domains_changed": "Link domains added to a brand"
+        "brand_domains_changed": "Link domains added to a brand",
+        "brand_returns_changed": "Mailbox for a brand's returns changed"
       },
       "system": "System"
     },
@@ -2443,12 +2444,25 @@
       "silentNext": "Check in Sent or with the mailbox provider whether the messages went out, then resume it in MailOcean. MailOcean will not send these messages again.",
       "next": "Check the addresses (verification in Integrations helps), then resume it in MailOcean.",
       "open": "Open in MailOcean",
-      "footer": "You get this because you added it to MailOcean."
+      "footer": "You get this because you added it to MailOcean.",
+      "sender": {
+        "subject": "Sender {name} was paused: bounces or complaints",
+        "body": "MailOcean stopped sending from {name}, so that the SMTP service does not close the account. Sites that send through it get a refusal."
+      },
+      "complaints": "{bounced, plural, one {# person} other {# people}} marked a message as spam ({sent} last messages).",
+      "senderRate": "{bounced} of its last {sent} messages bounced.",
+      "senderNext": "Check where the addresses come from and what goes to them, then resume it on the brand's page.",
+      "senderWarning": {
+        "subject": "Sender {name}: spam reports",
+        "body": "Recipients mark messages from {name} as spam. MailOcean did not stop them, because they are transactional, but the SMTP service may close the account."
+      },
+      "senderWarningNext": "Check in the sending log which templates are reported, and whether people really expect them."
     },
     "banner": {
       "title": "Paused automatically",
       "mailbox": "mailbox: {reason, select, streak {{bounced} bounces in a row} silent {its server does not confirm sending} other {{bounced} of the last {sent} messages bounced}}. Resume it once the cause is fixed.",
-      "campaign": "campaign: {bounced} of its last {sent} messages bounced. Clean the list, then resume it."
+      "campaign": "campaign: {bounced} of its last {sent} messages bounced. Clean the list, then resume it.",
+      "sender": "brand sender: {reason, select, complaints {{bounced} spam reports} streak {{bounced} bounces in a row} other {{bounced} of the last {sent} messages bounced}}. Nothing goes out through it until you resume it."
     },
     "mailbox": {
       "rate": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Resuming starts the count afresh.",
@@ -2769,7 +2783,8 @@
         "username": "Login",
         "password": "Server password",
         "perMinute": "Messages a minute",
-        "dailyLimit": "Messages a day"
+        "dailyLimit": "Messages a day",
+        "returnEmail": "Address for returns"
       },
       "fromHelp": "On a domain no cold mailbox uses.",
       "replyHelp": "Optional. Without it replies go to the sender address.",
@@ -2787,7 +2802,31 @@
       "removeConfirm": "Remove sender",
       "removed": "Sender removed.",
       "limits": "Up to {perMinute} a minute and {daily, number} a day",
-      "limitsHelp": "Keep to the limits of your SMTP service. The rest waits its turn, and a site that goes over the daily limit gets a refusal."
+      "limitsHelp": "Keep to the limits of your SMTP service. The rest waits its turn, and a site that goes over the daily limit gets a refusal.",
+      "paused": "Paused",
+      "resume": "Resume sending",
+      "resumed": "The sender works again.",
+      "pausedBy": {
+        "rate": "Paused automatically: {count} of the last {sent} messages bounced. Check where the addresses come from. Resuming starts the count afresh.",
+        "complaints": "Paused automatically: {count, plural, one {# person} other {# people}} marked a message as spam ({sent} last messages). Check whom you write to and what. Resuming starts the count afresh.",
+        "silent": "Paused automatically: the server does not confirm sending.",
+        "streak": "Paused automatically: {count} of the last {sent} messages bounced. Check where the addresses come from. Resuming starts the count afresh."
+      },
+      "returns": {
+        "title": "Bounces and complaints",
+        "none": "Without a mailbox for returns only refusals at sending time are known. Later bounces and spam reports are lost.",
+        "saved": "Returns to {email} are read from {server}, login {login}.",
+        "add": "Add a mailbox for returns",
+        "change": "Change",
+        "removeLabel": "Remove the mailbox for returns",
+        "removeTitle": "Remove the mailbox for returns?",
+        "removeConfirm": "Remove",
+        "removed": "Mailbox for returns removed.",
+        "server": "IMAP server",
+        "password": "Mailbox password",
+        "emailHelp": "Empty: {email}. Enter another address if this one receives no mail; your SMTP service has to allow it.",
+        "savedToast": "Signed in to the mailbox and saved."
+      }
     },
     "templates": {
       "title": "Templates",
@@ -2989,7 +3028,16 @@
       "eraseHelp": "For somebody who asks for their data to be deleted and is not in Contacts. The entries stay without the address. A message that is still waiting goes out.",
       "eraseEmail": "Email address",
       "erase": "Remove address",
-      "erasedCount": "{count, plural, =0 {It is not in the log.} one {Address removed from # entry.} other {Address removed from # entries.}}"
+      "erasedCount": "{count, plural, =0 {It is not in the log.} one {Address removed from # entry.} other {Address removed from # entries.}}",
+      "bounces": {
+        "hard": "Bounced: there is no such address.",
+        "soft": "Bounced: the receiving server did not deliver it this time.",
+        "refused": "Bounced: the receiving server refused it for good."
+      },
+      "complained": "The recipient marked it as spam.",
+      "allowAgain": "Send again",
+      "allowAgainFor": "Send to {address} again",
+      "allowed": "The next messages to this address will go out."
     }
   }
 }

@@ -30,7 +30,7 @@ export async function AppFrame({ user, children }: { user: { id: string; name: s
         <ul className="grid gap-0.5 pl-3.5 text-text-secondary">
           {paused.map((p) => (
             <li key={p.id}>
-              <Link href={`/${p.kind === "mailbox" ? "mailboxes" : "campaigns"}/${p.id}`} className="font-medium text-foreground underline decoration-1 underline-offset-2">
+              <Link href={p.href} className="font-medium text-foreground underline decoration-1 underline-offset-2">
                 {p.label}
               </Link>{" "}
               {t(`guard.banner.${p.kind}`, { sent: p.pause.sent, bounced: p.pause.bounced, reason: p.pause.reason })}

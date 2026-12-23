@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, min, ne, sql } from "drizzle-orm";
 import { type AbstractIntlMessages, createTranslator } from "next-intl";
-import { type AutoPause, campaign, goneMessage, mailbox, sentMessage, UNCONFIRMED, user } from "@/db/schema";
+import { type AutoPause, brand, brandSender, campaign, goneMessage, mailbox, sentMessage, UNCONFIRMED, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { sendSystemMail, smtpWaits } from "@/lib/system-mail";
 import { startOfDay } from "@/lib/time";
@@ -21,6 +21,11 @@ const COUNTED = sql.raw(`(s.status = 'sent' or (s.status = 'failed' and s.error 
 
 export const MAILBOX_GUARD = { window: 50, minimum: 20, rate: 0.05, streak: 3 };
 export const CAMPAIGN_GUARD = { window: 100, minimum: 50, rate: 0.05 };
+
+/** What the guard can stop. */
+type Kind = "mailbox" | "campaign" | "sender";
+const TABLES = { mailbox, campaign, sender: brandSender };
+type Target = { id: string; label: string; ownerId: string | null };
 
 /**
  * Whether each of the newest counted sends bounced for good, newest first, since the guard was last reset by a resume.
@@ -105,28 +110,29 @@ const WAIT_MS = 24 * 3_600_000;
 export async function sendWaitingNotices() {
   const waiting = (await autoPaused()).filter((p) => p.pause.unsent);
   if (!waiting.length || (await smtpWaits())) return;
-  for (const { kind, id, label, ownerId, pause: { at, reason, sent, bounced } } of waiting) {
+  for (const { kind, id, label, ownerId, href, pause: { at, reason, sent, bounced } } of waiting) {
     const pause: AutoPause = { at, reason, sent, bounced };
-    const table = kind === "mailbox" ? mailbox : campaign;
+    const table = TABLES[kind];
     const [mine] = await db.update(table).set({ autoPause: pause }).where(and(eq(table.id, id), sql`${table.autoPause}->>'unsent' = 'true'`)).returning({ id: table.id });
-    if (mine && Date.now() - Date.parse(pause.at) < WAIT_MS) await notify(kind, { id, label, ownerId }, pause);
+    if (mine && Date.now() - Date.parse(pause.at) < WAIT_MS) await notify(kind, { id, label, ownerId, href }, pause);
   }
 }
 
-/** A mail to the member who added the mailbox or campaign, in their language; best effort (the banner stays anyway). */
-async function notify(kind: "mailbox" | "campaign", target: { id: string; label: string; ownerId: string }, pause: AutoPause) {
+/** A mail to the member who added the mailbox or campaign or chose the sender, in their language; best effort (the banner stays anyway). `warning`: nothing was paused. */
+export async function notify(kind: Kind, target: Target & { href?: string }, pause: AutoPause, warning = false) {
   try {
+    if (!target.ownerId) return;
     const [owner] = await db.select({ email: user.email, locale: user.locale }).from(user).where(and(eq(user.id, target.ownerId), isNull(user.deactivatedAt)));
     if (!owner) return;
     const locale = owner.locale === "en" ? "en" : "pl";
     // Untyped messages: the JSON types are too deep for the checker here (the guard test renders every key).
     const translate = createTranslator({ locale, messages: (locale === "en" ? en : pl) as AbstractIntlMessages });
     const t = (key: string, values?: Record<string, string | number>) => translate(`guard.mail.${key}` as never, values as never);
-    const url = new URL(`/${kind === "mailbox" ? "mailboxes" : "campaigns"}/${target.id}`, process.env.BETTER_AUTH_URL).href;
+    const url = new URL(target.href ?? `/${kind === "mailbox" ? "mailboxes" : "campaigns"}/${target.id}`, process.env.BETTER_AUTH_URL).href;
     const values = { name: target.label, sent: pause.sent, bounced: pause.bounced };
-    const why = t(pause.reason, values);
-    const text = pause.reason === "silent" ? "silentMailbox" : kind;
-    const next = t(pause.reason === "silent" ? "silentNext" : "next");
+    const why = t(kind === "sender" && pause.reason === "rate" ? "senderRate" : pause.reason, values);
+    const text = pause.reason === "silent" ? "silentMailbox" : warning ? "senderWarning" : kind;
+    const next = t(pause.reason === "silent" ? "silentNext" : warning ? "senderWarningNext" : kind === "sender" ? "senderNext" : "next");
     const failure = await sendSystemMail({
       to: owner.email,
       subject: t(`${text}.subject`, values),
@@ -135,8 +141,9 @@ async function notify(kind: "mailbox" | "campaign", target: { id: string; label:
     });
     if (failure === "not_configured") return;
     if (failure === "unconfirmed") {
-      const table = kind === "mailbox" ? mailbox : campaign;
-      await db.update(table).set({ autoPause: { ...pause, unsent: true } }).where(eq(table.id, target.id));
+      const table = TABLES[kind];
+      // Not when somebody resumed it meanwhile.
+      await db.update(table).set({ autoPause: { ...pause, unsent: true } }).where(and(eq(table.id, target.id), sql`${table.autoPause}->>'at' = ${pause.at}`));
     } else if (failure) console.error(`guard: notice not sent (${failure})`);
   } catch {
     console.error("guard: notice not sent (internal error)");
@@ -144,18 +151,17 @@ async function notify(kind: "mailbox" | "campaign", target: { id: string; label:
 }
 
 /** What is paused by the guard right now, for the banner every page shows. */
-export async function autoPaused() {
-  const [boxes, campaigns] = await Promise.all([
+export async function autoPaused(): Promise<(Target & { kind: Kind; href: string; pause: AutoPause })[]> {
+  const [boxes, campaigns, senders] = await Promise.all([
     db.select({ id: mailbox.id, label: mailbox.email, ownerId: mailbox.createdById, pause: mailbox.autoPause }).from(mailbox).where(and(eq(mailbox.paused, true), isNotNull(mailbox.autoPause))),
     db.select({ id: campaign.id, label: campaign.name, ownerId: campaign.createdById, pause: campaign.autoPause }).from(campaign).where(and(eq(campaign.status, "paused"), isNotNull(campaign.autoPause))),
+    db.select({ id: brandSender.id, brandId: brand.id, label: brandSender.fromEmail, ownerId: brandSender.chosenById, pause: brandSender.autoPause }).from(brandSender).innerJoin(brand, eq(brand.id, brandSender.brandId)).where(isNotNull(brandSender.autoPause)),
   ]);
-  return [...boxes.map((b) => ({ kind: "mailbox" as const, ...b })), ...campaigns.map((c) => ({ kind: "campaign" as const, ...c }))] as {
-    kind: "mailbox" | "campaign";
-    id: string;
-    label: string;
-    ownerId: string;
-    pause: AutoPause;
-  }[];
+  return [
+    ...boxes.map((b) => ({ kind: "mailbox" as const, href: `/mailboxes/${b.id}`, ...b, pause: b.pause as AutoPause })),
+    ...campaigns.map((c) => ({ kind: "campaign" as const, href: `/campaigns/${c.id}`, ...c, pause: c.pause as AutoPause })),
+    ...senders.map(({ brandId, ...s }) => ({ kind: "sender" as const, href: `/marketing/brands/${brandId}`, ...s, pause: s.pause as AutoPause })),
+  ];
 }
 
 // ---- Ramp of new mailboxes

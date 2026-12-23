@@ -271,7 +271,8 @@
         "brand_removed": "Usunięto markę",
         "brand_sender_saved": "Zapisano nadawcę marki",
         "brand_sender_removed": "Usunięto nadawcę marki",
-        "brand_domains_changed": "Dodano domeny dla linków marki"
+        "brand_domains_changed": "Dodano domeny dla linków marki",
+        "brand_returns_changed": "Zmieniono skrzynkę na zwroty marki"
       },
       "system": "System"
     },
@@ -2443,12 +2444,25 @@
       "silentNext": "Sprawdź w Wysłanych albo u dostawcy skrzynki, czy maile wyszły, potem wznów wysyłkę w MailOcean. Tych wiadomości MailOcean nie wyśle drugi raz.",
       "next": "Sprawdź adresy (pomoże weryfikacja w Integracjach), potem wznów wysyłkę w MailOcean.",
       "open": "Otwórz w MailOcean",
-      "footer": "Dostajesz tę wiadomość, bo to Ty dodałeś to w MailOcean."
+      "footer": "Dostajesz tę wiadomość, bo to Ty dodałeś to w MailOcean.",
+      "sender": {
+        "subject": "Nadawca {name} wstrzymany: odbicia lub skargi",
+        "body": "MailOcean przestał wysyłać z {name}, żeby usługa SMTP nie zamknęła konta. Strony, które przez niego wysyłają, dostają odmowę."
+      },
+      "complaints": "{bounced, plural, one {# osoba oznaczyła} few {# osoby oznaczyły} other {# osób oznaczyło}} wiadomość jako spam ({sent} ostatnich wiadomości).",
+      "senderRate": "Odbiło się {bounced} z ostatnich {sent} wiadomości.",
+      "senderNext": "Sprawdź, skąd biorą się adresy i co na nie wychodzi, potem wznów wysyłkę na stronie marki.",
+      "senderWarning": {
+        "subject": "Nadawca {name}: zgłoszenia spamu",
+        "body": "Wiadomości z {name} trafiają do spamu z rąk odbiorców. MailOcean ich nie wstrzymał, bo to maile transakcyjne, ale usługa SMTP może zamknąć konto."
+      },
+      "senderWarningNext": "Sprawdź w dzienniku wysyłki, które szablony są zgłaszane i czy ludzie naprawdę na nie czekają."
     },
     "banner": {
       "title": "Wstrzymane automatycznie",
       "mailbox": "skrzynka: {reason, select, streak {{bounced} odbicia z rzędu} silent {serwer nie potwierdza wysyłki} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Wznów ją po usunięciu przyczyny.",
-      "campaign": "kampania: odbiło się {bounced} z ostatnich {sent} wiadomości. Wyczyść listę i wznów."
+      "campaign": "kampania: odbiło się {bounced} z ostatnich {sent} wiadomości. Wyczyść listę i wznów.",
+      "sender": "nadawca marki: {reason, select, complaints {{bounced} zgłoszeń spamu} streak {{bounced} odbicia z rzędu} other {odbiło się {bounced} z ostatnich {sent} wiadomości}}. Nic z niego nie wychodzi, dopóki go nie wznowisz."
     },
     "mailbox": {
       "rate": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wznowienie zaczyna liczenie od nowa.",
@@ -2769,7 +2783,8 @@
         "username": "Login",
         "password": "Hasło do serwera",
         "perMinute": "Wiadomości na minutę",
-        "dailyLimit": "Wiadomości dziennie"
+        "dailyLimit": "Wiadomości dziennie",
+        "returnEmail": "Adres zwrotów"
       },
       "fromHelp": "W domenie, z której nie idą cold maile.",
       "replyHelp": "Opcjonalnie. Bez niego odpowiedzi trafią na adres nadawcy.",
@@ -2787,7 +2802,31 @@
       "removeConfirm": "Usuń nadawcę",
       "removed": "Usunięto nadawcę.",
       "limits": "Do {perMinute} na minutę i {daily, number} dziennie",
-      "limitsHelp": "Trzymaj się limitów swojej usługi SMTP. Nadmiar czeka na swoją kolej, a gdy strona przekroczy limit dzienny, dostanie odmowę."
+      "limitsHelp": "Trzymaj się limitów swojej usługi SMTP. Nadmiar czeka na swoją kolej, a gdy strona przekroczy limit dzienny, dostanie odmowę.",
+      "paused": "Wstrzymany",
+      "resume": "Wznów wysyłkę",
+      "resumed": "Nadawca znowu wysyła.",
+      "pausedBy": {
+        "rate": "Wstrzymany automatycznie: odbiło się {count} z ostatnich {sent} wiadomości. Sprawdź, skąd biorą się adresy. Wznowienie zaczyna liczenie od nowa.",
+        "complaints": "Wstrzymany automatycznie: {count, plural, one {# osoba oznaczyła} few {# osoby oznaczyły} other {# osób oznaczyło}} wiadomość jako spam ({sent} ostatnich wiadomości). Sprawdź, do kogo i co wysyłasz. Wznowienie zaczyna liczenie od nowa.",
+        "silent": "Wstrzymany automatycznie: serwer nie potwierdza wysyłki.",
+        "streak": "Wstrzymany automatycznie: odbiło się {count} z ostatnich {sent} wiadomości. Sprawdź, skąd biorą się adresy. Wznowienie zaczyna liczenie od nowa."
+      },
+      "returns": {
+        "title": "Odbicia i skargi",
+        "none": "Bez skrzynki na zwroty widać tylko odmowy w chwili wysyłki. Późniejsze odbicia i zgłoszenia spamu przepadają.",
+        "saved": "Zwroty na {email} czytamy z {server}, login {login}.",
+        "add": "Dodaj skrzynkę na zwroty",
+        "change": "Zmień",
+        "removeLabel": "Usuń skrzynkę na zwroty",
+        "removeTitle": "Usunąć skrzynkę na zwroty?",
+        "removeConfirm": "Usuń",
+        "removed": "Usunięto skrzynkę na zwroty.",
+        "server": "Serwer IMAP",
+        "password": "Hasło do skrzynki",
+        "emailHelp": "Puste: {email}. Podaj inny adres, jeśli ten nie odbiera poczty; Twoja usługa SMTP musi na niego pozwalać.",
+        "savedToast": "Zalogowano do skrzynki i zapisano."
+      }
     },
     "templates": {
       "title": "Szablony",
@@ -2989,7 +3028,16 @@
       "eraseHelp": "Gdy ktoś prosi o usunięcie swoich danych, a nie ma go w kontaktach. Wpisy zostaną bez adresu. Wiadomość, która jeszcze czeka, wyjdzie.",
       "eraseEmail": "Adres e-mail",
       "erase": "Usuń adres",
-      "erasedCount": "{count, plural, =0 {Nie ma go w dzienniku.} one {Usunięto adres z # wpisu.} other {Usunięto adres z # wpisów.}}"
+      "erasedCount": "{count, plural, =0 {Nie ma go w dzienniku.} one {Usunięto adres z # wpisu.} other {Usunięto adres z # wpisów.}}",
+      "bounces": {
+        "hard": "Odbita: taki adres nie istnieje.",
+        "soft": "Odbita: serwer odbiorcy nie dostarczył jej teraz.",
+        "refused": "Odbita: serwer odbiorcy odrzucił ją na stałe."
+      },
+      "complained": "Odbiorca oznaczył ją jako spam.",
+      "allowAgain": "Wysyłaj znowu",
+      "allowAgainFor": "Wysyłaj znowu na {address}",
+      "allowed": "Kolejne wiadomości na ten adres wyjdą."
     }
   }
 }
