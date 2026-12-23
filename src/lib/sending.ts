@@ -52,6 +52,8 @@ const CLAIM_BATCH = 20;
 export type OutgoingMail = {
   smtp: MailServer;
   imap: MailServer;
+  /** Where bounces go; the sender's own address when left out. */
+  returnTo?: string;
   credentials: Credentials;
   dkim?: Dkim;
   copyToSent: boolean;
@@ -66,7 +68,7 @@ export type OutgoingMail = {
  * transient: connection problems and temporary refusals of the sender: the mailbox waits and tries later.
  * uncertain: the whole message was handed over and no answer came. It may have been delivered: never send it again.
  */
-export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact" | "auth" | "sender" | "transient" | "uncertain"; code: string };
+export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact" | "auth" | "sender" | "transient" | "uncertain"; code: string; /** The server's own, finer code for a refused recipient, such as 5.1.1. */ status?: string };
 export type Sender = (mail: OutgoingMail) => Promise<SendOutcome>;
 
 /** Composes the raw message once, sends it through the guarded transport and files a copy in Sent. */
@@ -89,15 +91,15 @@ export const smtpSender = async (mail: OutgoingMail, deadlineMs = SEND_DEADLINE_
     // Ends the connection itself: closing the transport would let the message go out after we gave up on it.
     const stop = new AbortController();
     try {
-      await withDeadline(transport.sendMail({ envelope: { from: mail.from.address, to: [mail.to.address] }, raw, signal: stop.signal }), deadlineMs, () => stop.abort());
+      await withDeadline(transport.sendMail({ envelope: { from: mail.returnTo ?? mail.from.address, to: [mail.to.address] }, raw, signal: stop.signal }), deadlineMs, () => stop.abort());
     } finally {
       transport.close();
     }
   } catch (error) {
-    const e = error as { code?: string; responseCode?: number; command?: string };
+    const e = error as { code?: string; responseCode?: number; command?: string; response?: string };
     const code = e.responseCode ? `smtp_${e.responseCode}` : mapConnectionError(error);
     if (e.code === "EAUTH" && mapConnectionError(error) === "wrong_password") return { ok: false, kind: "auth", code: "wrong_password" };
-    if (e.command === "RCPT TO" && e.responseCode) return { ok: false, kind: e.responseCode >= 500 ? "bounce" : "contact", code };
+    if (e.command === "RCPT TO" && e.responseCode) return { ok: false, kind: e.responseCode >= 500 ? "bounce" : "contact", code, status: /(?<![\d.])5\.\d{1,3}\.\d{1,3}(?![\d.]*\d)/.exec(e.response ?? "")?.[0] };
     // A permanent refusal of the message itself; 4xx at DATA is usually throttling of the sender.
     if ((e.code === "EMESSAGE" || e.command === "DATA") && (e.responseCode ?? 0) >= 500) return { ok: false, kind: "contact", code };
     if (e.command === "MAIL FROM" && (e.responseCode ?? 0) >= 500) return { ok: false, kind: "sender", code };

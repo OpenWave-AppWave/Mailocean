@@ -6,7 +6,8 @@ import { MAIL_STREAMS, type MailStream } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { BRAND_FONTS, domainsIn } from "@/lib/mailing/brand-look";
-import { checkSender, deleteBrand, deleteSender, saveBrand, saveSender } from "@/lib/mailing/brands";
+import { checkSender, deleteBrand, deleteReturns, deleteSender, saveBrand, saveReturns, saveSender } from "@/lib/mailing/brands";
+import { resumeSender } from "@/lib/mailing/guard";
 import { HOSTNAME } from "@/lib/net-guard";
 import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
@@ -104,6 +105,43 @@ export async function saveSenderAction(brandId: string, kind: MailStream, input:
   const result = ownPassword
     ? await withOwnPassword(ownPassword, (by, allowed) => saveSender(by, ...target.data, values, undefined, allowed))
     : await withoutQueryValues(saveSender({ id: user.id, sessionId: session.id }, ...target.data, values));
+  refresh();
+  return result;
+}
+
+const returnsInput = senderInput.pick({ host: true, port: true, username: true, password: true }).extend({ returnEmail: optional(z.string().trim().pipe(z.email().max(254))) });
+export type ReturnsFormInput = z.input<typeof returnsInput>;
+
+/** Logs in to the mailbox before saving: up to 20 s, called through `runLong`. */
+export async function saveReturnsAction(brandId: string, kind: MailStream, input: ReturnsFormInput, ownPassword: string) {
+  const { user } = await requireMember();
+  const target = z.tuple([id, stream]).safeParse([brandId, kind]);
+  if (!target.success) return { ok: false, error: "not_found" } as const;
+  const parsed = returnsInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "sender_invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") } as const;
+  if (!mayTest(user.id)) return { ok: false, error: "rate_limited" } as const;
+  if (parsed.data.password && !allow(`mailbox-login-hour:${user.id}`, 250, 3_600_000)) return { ok: false, error: "rate_limited" } as const;
+  const { host, port, password, username, returnEmail } = parsed.data;
+  const result = await withOwnPassword(ownPassword, (by, allowed) => saveReturns(by.id, ...target.data, { returnEmail, imap: { host, port }, username, password: password || null }, allowed));
+  refresh();
+  return result;
+}
+
+export async function deleteReturnsAction(brandId: string, kind: MailStream) {
+  const { user, session } = await requireMember();
+  const target = z.tuple([id, stream]).safeParse([brandId, kind]);
+  if (!target.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(deleteReturns(user.id, ...target.data, (tx) => stillSignedIn(tx, user.id, session.id)));
+  refresh();
+  return result;
+}
+
+/** After the guard stopped it and a member looked into it. */
+export async function resumeSenderAction(brandId: string, kind: MailStream) {
+  const { user, session } = await requireMember();
+  const target = z.tuple([id, stream]).safeParse([brandId, kind]);
+  if (!target.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(resumeSender(user.id, ...target.data, (tx) => stillSignedIn(tx, user.id, session.id)));
   refresh();
   return result;
 }

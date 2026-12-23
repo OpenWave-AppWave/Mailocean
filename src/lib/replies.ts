@@ -4,7 +4,7 @@ import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
 import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
-import { db, type Executor, type Tx } from "@/lib/db";
+import { connectionLost, databaseUnavailable, db, type Executor, type Tx, errorCode } from "@/lib/db";
 import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
@@ -35,20 +35,6 @@ const BOUNCE_WINDOW_MS = 48 * 3_600_000;
 const FLOOD_LIMIT = 5;
 
 export const imapFetcher: Fetcher = async (box, cursor, filter, handlers) => fetchInbox({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), cursor, filter, handlers);
-
-const errorCode = (error: unknown): string => {
-  const e = error as { code?: unknown; cause?: unknown } | null;
-  if (typeof e?.code === "string") return e.code;
-  return e?.cause ? errorCode(e.cause) : "";
-};
-// 40P01 and 40001: two transactions in each other's way, one of them has to come again.
-// 08P01 is a query the driver could not send, so it is the message. SQLSTATE 08 (connection), 53 (resources), 57 (shutdown) and socket errors: the database, not the message.
-const databaseUnavailable = (error: unknown) => /^(08(?!P01)|53|57|40P01|40001)|^E(CONNREFUSED|CONNRESET|PIPE|TIMEDOUT)$|^ENOTFOUND$/.test(errorCode(error)) || connectionLost(error);
-/** The driver's own words for a connection it lost, or could not get in time, come without a code. */
-const connectionLost = (error: unknown): boolean => {
-  const e = error as { message?: unknown; cause?: unknown } | null;
-  return /^(Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error)/.test(String(e?.message ?? "")) || (Boolean(e?.cause) && connectionLost(e?.cause));
-};
 
 // Real replies may carry attachments: the text is near the top, so a cut message still parses.
 const CONTACT_LIMIT = 2 * 1024 * 1024;

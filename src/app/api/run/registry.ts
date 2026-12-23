@@ -5,7 +5,7 @@ import { handoverWindowAction } from "@/app/(app)/crm/actions";
 import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
 import { clearSmtpAction, connectAppAction, disconnectAppAction, saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, testConnectionAction } from "@/app/(app)/integrations/actions";
 import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMailboxAction, testMailboxAction, updateMailboxAction } from "@/app/(app)/mailboxes/actions";
-import { saveSenderAction, testSenderAction } from "@/app/(app)/marketing/actions";
+import { saveReturnsAction, saveSenderAction, testSenderAction } from "@/app/(app)/marketing/actions";
 import { testTemplateAction } from "@/app/(app)/marketing/templates/actions";
 import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
 
@@ -37,6 +37,7 @@ export const LONG_ACTIONS = {
   testMailbox: testMailboxAction,
   updateMailbox: updateMailboxAction,
   saveSender: saveSenderAction,
+  saveReturns: saveReturnsAction,
   testSender: testSenderAction,
   testTemplate: testTemplateAction,
   searchApollo: searchApolloAction,

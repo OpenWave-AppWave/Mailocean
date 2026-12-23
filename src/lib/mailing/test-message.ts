@@ -24,6 +24,7 @@ export async function sendTestMessage(brandId: string, stream: MailStream, to: s
       const mail = {
         from: { name: sender.fromName, address: sender.fromEmail },
         to,
+        envelope: { from: sender.returnEmail ?? sender.fromEmail, to },
         ...(sender.replyTo && { replyTo: sender.replyTo }),
         subject: toSubjectLine(`[Test] ${subject.out}`),
         html: html.out,

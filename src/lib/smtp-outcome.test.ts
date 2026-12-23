@@ -71,7 +71,8 @@ it.each<[string, At, string | null, object]>([
   ["gone after the message", ".", null, { kind: "uncertain" }],
   ["later, after the message", ".", "451 try later", { kind: "transient", code: "smtp_451" }],
   ["refused after the message", ".", "554 no", { kind: "contact", code: "smtp_554" }],
-  ["an unknown recipient", "RCPT", "550 unknown", { kind: "bounce", code: "smtp_550" }],
+  ["an unknown recipient", "RCPT", "550 5.1.1 unknown", { ok: false, kind: "bounce", code: "smtp_550", status: "5.1.1" }],
+  ["a recipient refused by a rule", "RCPT", "550 5.7.1 relaying denied", { kind: "bounce", status: "5.7.1" }],
 ])("%s", async (_name, at, answer, outcome) => {
   plan = { at, answer };
   target.auth = at === "AUTH" ? { user: "u", pass: "p" } : undefined;

@@ -89,7 +89,10 @@ it("keeps to the speed and the daily limit of the sender, whoever asks", async (
 });
 
 it.each([
-  [{ ok: false, kind: "bounce", code: "smtp_550" }, { status: "failed", error: "address_refused" }],
+  [{ ok: false, kind: "bounce", code: "smtp_550", status: "5.1.1" }, { status: "failed", error: "address_refused", bounce: "hard" }],
+  // Refused without a reason, or because the mailbox is full: this message only.
+  [{ ok: false, kind: "bounce", code: "smtp_550" }, { status: "failed", error: "address_refused", bounce: "refused" }],
+  [{ ok: false, kind: "bounce", code: "smtp_552", status: "5.2.2" }, { status: "failed", error: "address_refused", bounce: "refused" }],
   [{ ok: false, kind: "uncertain", code: "timeout" }, { status: "sent", error: "unconfirmed" }],
 ] as [SendOutcome, object][])("%o ends the message, which is never tried again", async (outcome, expected) => {
   const { id } = await queue(await setUp());
@@ -112,6 +115,24 @@ it("tries a refused message a few times, later each time", async () => {
   await sendDueMail(sender);
   expect(await row(id)).toMatchObject({ status: "failed", error: "message_refused", attempts: 5, payload: null });
   expect(seen).toHaveLength(5);
+});
+
+it("does not hold a rule of the server, such as refused relaying, against the address", async () => {
+  const { id } = await queue(await setUp());
+  await sendDueMail(says({ ok: false, kind: "bounce", code: "smtp_550", status: "5.7.1" }).sender);
+  expect(await row(id)).toMatchObject({ status: "queued", bounce: null });
+});
+
+it("does not send what waits for an address that turned out to be dead", async () => {
+  const to = await setUp();
+  const first = await queue(to);
+  const { seen, sender } = says({ ok: false, kind: "bounce", code: "smtp_550", status: "5.1.1" });
+  await sendDueMail(sender);
+  const id = randomUUID();
+  await db.insert(outgoingMail).values({ id, ...to, toEmail: first.email, payload: encryptSecret(JSON.stringify({ to: first.email, name: "", subject: "s", html: "h", text: "t" }), payloadAad(id)) });
+  await sendDueMail(sender);
+  expect(seen).toHaveLength(1);
+  expect(await row(id)).toMatchObject({ status: "failed", error: "address_refused", payload: null, attemptedAt: null });
 });
 
 it("stops at a server that does not answer or refuses the login, without holding up other brands", async () => {

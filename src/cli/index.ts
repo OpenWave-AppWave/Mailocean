@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
 import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
+import { pollAllReturns } from "@/lib/mailing/returns";
 import { runMailingTick } from "@/lib/mailing/send";
 import { runSendTick } from "@/lib/sending";
 import { createMember, memberName } from "@/lib/team";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       mailing-tick\n       reply-poll\n       warmup-tick [--any-time]\n       warmup-start\n       personalize-tick";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       mailing-tick\n       returns-poll\n       reply-poll\n       warmup-tick [--any-time]\n       warmup-start\n       personalize-tick";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -59,6 +60,14 @@ async function main(): Promise<number> {
       }
     }
     console.log(JSON.stringify(positionals[0] === "send-tick" ? await runSendTick() : { handled: await runMailingTick() }));
+    return 0;
+  }
+  if (positionals[0] === "returns-poll") {
+    if (!process.env.ENCRYPTION_KEYS) {
+      console.error("ENCRYPTION_KEYS is not set");
+      return 1;
+    }
+    console.log(JSON.stringify(await pollAllReturns()));
     return 0;
   }
   if (positionals[0] === "reply-poll") {

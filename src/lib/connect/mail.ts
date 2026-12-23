@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OUTGOING_ERRORS, OUTGOING_STATUSES } from "@/db/schema";
+import { BOUNCES, OUTGOING_ERRORS, OUTGOING_STATUSES } from "@/db/schema";
 import { isValidEmail, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { acceptMail, holdBrandOf, mailStatus, PER_KEY_DAY, PER_RECIPIENT_HOUR, type Refused } from "@/lib/mailing/queue";
@@ -21,7 +21,8 @@ const REFUSED: Record<Refused["error"], { status: 404 | 409 | 422; message: (nam
   missing_value: { status: 422, message: (name) => `The value ${name} is missing` },
   link_not_allowed: { status: 422, message: (name) => `${name}: links start with https:// and lead to the brand's own domains, set on the brand's page. A value of type text cannot hold a link` },
   message_too_large: { status: 422, message: () => "The values make the message too large" },
-  sender_not_ready: { status: 409, message: () => "The brand has no working sender for transactional mail" },
+  address_refused: { status: 422, message: () => "This address refused mail for good. When the person says it works again, a member allows it in the sending log" },
+  sender_not_ready: { status: 409, message: () => "The brand has no working sender for transactional mail, or it was stopped because of bounces or complaints" },
   daily_limit: { status: 422, message: () => `Today's limit of the brand's sender, or of ${PER_KEY_DAY} messages a day for one key, is reached` },
   too_many_for_recipient: { status: 422, message: () => `This person got ${PER_RECIPIENT_HOUR} messages of this brand within an hour` },
 };
@@ -59,7 +60,7 @@ const readStatus = defineRoute({
   scope: MAIL_SCOPE,
   summary: "How a message this key sent is doing. sender_failed on a queued one means that it will be tried again; unconfirmed: handed over, but the server did not confirm it; key_revoked: the key was revoked while it waited",
   params: z.object({ id: z.uuid().toLowerCase() }),
-  response: z.object({ id: z.string(), status: z.enum(OUTGOING_STATUSES), sentAt: z.iso.datetime().nullable(), error: z.enum(OUTGOING_ERRORS).nullable() }),
+  response: z.object({ id: z.string(), status: z.enum(OUTGOING_STATUSES), sentAt: z.iso.datetime().nullable(), error: z.enum(OUTGOING_ERRORS).nullable(), /** "hard": there is no such address; "refused": refused for good, maybe not because of the address; "soft": not delivered this time. */ bounce: z.enum(BOUNCES).nullable(), complained: z.boolean() }),
   run: async ({ principal, params }) => {
     const row = await answers.run(principal.id, () => mailStatus(principal.id, params.id));
     return row ? { ok: true, value: { ...row, sentAt: row.sentAt?.toISOString() ?? null } } : { ok: false, status: 404, code: "not_found", message: "No such record" };

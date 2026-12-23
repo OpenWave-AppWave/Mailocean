@@ -47,7 +47,7 @@ function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; sub
     for (const [i, m] of messages.entries()) {
       const uid = i + 1;
       if (uid <= (cursor.lastUid ?? 0)) continue;
-      const headers = { from: m.from, subject: m.subject ?? "", messageIds: m.ids ?? [] };
+      const headers = { from: m.from, subject: m.subject ?? "", contentType: "", messageIds: m.ids ?? [] };
       asked.push(headers);
       const limit = filter(headers);
       if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt: new Date(Date.now() + 60 * 60_000), truncated: false });

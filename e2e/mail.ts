@@ -73,6 +73,7 @@ export const repliesFrom = (address: string) => {
   return Number(compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-At", "-c", `select count(*) from reply where from_email = '${address.replace(/'/g, "''")}'`).trim());
 };
 
+export const returnsPoll = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "returns-poll").trim().split("\n").at(-1) ?? "{}");
 export const replyPoll = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "reply-poll").trim().split("\n").at(-1) ?? "{}");
 
 /** Sends a message into GreenMail as an outside sender would (plain SMTP on the loopback). */

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
-import type { MailStream } from "@/db/schema";
+import type { AutoPause, MailStream } from "@/db/schema";
 import { DnsSummary } from "@/app/(app)/domains/dns-summary";
 import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
 import { Field } from "@/components/field";
@@ -18,9 +18,9 @@ import type { DnsCheck } from "@/lib/domain-auth";
 import { errorText as errorTextOf } from "@/lib/error-text";
 import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
-import { deleteSenderAction, type SenderFormInput } from "../actions";
+import { deleteReturnsAction, deleteSenderAction, resumeSenderAction, type ReturnsFormInput, type SenderFormInput } from "../actions";
 
-export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; perMinute: number; dailyLimit: number; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null };
+export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; perMinute: number; dailyLimit: number; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null; autoPause: AutoPause | null; returnEmail: string | null; imapHost: string | null; imapPort: number | null; imapUsername: string | null; returnsError: string | null };
 
 /** "smtp_timeout" names the server's problem; other codes have a sentence of their own. */
 function useSenderError() {
@@ -42,10 +42,11 @@ export function SenderCard({ brandId, stream, saved, chosenBy }: { brandId: stri
           <h3 id={`sender-${stream}`} className="text-base font-medium">
             {t(`${stream}.title`)}
           </h3>
-          <Badge variant={!saved ? "neutral" : saved.status === "ok" ? "success" : "warning"}>{!saved ? t("none") : saved.status === "ok" ? t("ok") : t("broken")}</Badge>
+          <Badge variant={!saved ? "neutral" : saved.status === "ok" && !saved.autoPause ? "success" : "warning"}>{t(!saved ? "none" : saved.autoPause ? "paused" : saved.status === "ok" ? "ok" : "broken")}</Badge>
         </div>
         <p className="text-sm text-text-secondary">{t(`${stream}.help`)}</p>
       </div>
+      {saved?.autoPause && <Paused brandId={brandId} stream={stream} pause={saved.autoPause} />}
       <Replaceable
         name={t(`${stream}.title`)}
         saved={saved !== null}
@@ -76,7 +77,146 @@ export function SenderCard({ brandId, stream, saved, chosenBy }: { brandId: stri
       >
         {({ done, cancel }) => <SenderForm brandId={brandId} stream={stream} saved={saved} done={done} cancel={cancel} />}
       </Replaceable>
+      {saved && <Returns brandId={brandId} stream={stream} saved={saved} />}
     </section>
+  );
+}
+
+/** Why the guard stopped the sender, and the way back. */
+function Paused({ brandId, stream, pause }: { brandId: string; stream: MailStream; pause: AutoPause }) {
+  const t = useTranslations("marketing.senders");
+  const errorText = useSenderError();
+  const router = useRouter();
+  const toast = useToast();
+  const [error, setError] = useState<string>();
+  const [pending, start] = useLongTask();
+  return (
+    <div className="grid justify-items-start gap-3 bg-warning/10 px-3 py-2 text-sm text-warning">
+      <p>{t(`pausedBy.${pause.reason}`, { sent: pause.sent, count: pause.bounced })}</p>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        pending={pending}
+        onClick={() =>
+          start(async () => {
+            setError(undefined);
+            const result = await resumeSenderAction(brandId, stream);
+            router.refresh();
+            if (!result.ok) return setError(errorText(result.error));
+            toast({ title: t("resumed") });
+          })
+        }
+      >
+        {t("resume")}
+      </Button>
+      <FormMessage error={error} />
+    </div>
+  );
+}
+
+/** The mailbox bounces and complaints are read from; without one only refusals at sending time are known. */
+function Returns({ brandId, stream, saved }: { brandId: string; stream: MailStream; saved: SavedSender }) {
+  const t = useTranslations("marketing.senders");
+  const errorText = useSenderError();
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string>();
+  const [removing, startRemove] = useLongTask();
+  return (
+    <div role="group" aria-labelledby={`returns-${stream}`} className="grid gap-3 border-t border-border pt-4 text-sm">
+      <div className="grid gap-1">
+        <h4 id={`returns-${stream}`} className="font-medium">
+          {t("returns.title")}
+        </h4>
+        <p className="text-text-secondary [overflow-wrap:anywhere]">
+          {saved.imapHost ? t("returns.saved", { email: saved.returnEmail ?? saved.fromEmail, server: `${saved.imapHost}:${saved.imapPort}`, login: saved.imapUsername ?? "" }) : t("returns.none")}
+        </p>
+        {saved.returnsError && <p className="text-warning">{errorText(`smtp_${saved.returnsError}`)}</p>}
+      </div>
+      {open ? (
+        <ReturnsForm brandId={brandId} stream={stream} saved={saved} close={() => setOpen(false)} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="secondary" size="sm" disabled={removing} onClick={() => setOpen(true)}>
+            {t(saved.imapHost ? "returns.change" : "returns.add")}
+          </Button>
+          {saved.imapHost && (
+            <RemoveDialog
+              trigger={t("remove")}
+              triggerLabel={t("returns.removeLabel")}
+              title={t("returns.removeTitle")}
+              body={t("returns.none")}
+              confirm={t("returns.removeConfirm")}
+              disabled={removing}
+              onConfirm={() =>
+                startRemove(async () => {
+                  setError(undefined);
+                  const result = await deleteReturnsAction(brandId, stream);
+                  router.refresh();
+                  if (!result.ok) return setError(errorText(result.error));
+                  toast({ title: t("returns.removed") });
+                })
+              }
+            />
+          )}
+          <FormMessage className="basis-full" error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReturnsForm({ brandId, stream, saved, close }: { brandId: string; stream: MailStream; saved: SavedSender; close: () => void }) {
+  const t = useTranslations("marketing.senders");
+  const cancel = useTranslations("common")("cancel");
+  const errorText = useSenderError();
+  const router = useRouter();
+  const toast = useToast();
+  const initial: ReturnsFormInput = { returnEmail: saved.returnEmail ?? "", host: saved.imapHost ?? "", port: String(saved.imapPort ?? 993), username: saved.imapUsername ?? "", password: "" };
+  const [values, setValues] = useState(initial);
+  const [own, setOwn] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useLongTask();
+  const set = (key: keyof ReturnsFormInput) => (e: { target: { value: string } }) => setValues({ ...values, [key]: e.target.value });
+  const moved = (["host", "port", "username"] as const).some((key) => String(values[key]).trim() !== String(initial[key])) || !saved.imapHost;
+  const field = (name: string) => `returns-${stream}-${name}`;
+  return (
+    <form
+      method="post"
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          setError(undefined);
+          const result = await runLong("saveReturns", brandId, stream, values, own);
+          setOwn("");
+          if (!result.ok) return setError("field" in result && t.has(`fields.${result.field}`) ? t("invalid", { field: t(`fields.${result.field}`) }) : errorText(result.error));
+          close();
+          toast({ title: t("returns.savedToast") });
+          router.refresh();
+        });
+      }}
+    >
+      <Field id={field("email")} type="email" autoFocus label={t("fields.returnEmail")} help={t("returns.emailHelp", { email: saved.fromEmail })} maxLength={254} value={values.returnEmail} onChange={set("returnEmail")} />
+      <div className="grid items-start gap-4 @md/main:grid-cols-[1fr_8rem]">
+        <Field id={field("host")} label={t("returns.server")} required maxLength={253} value={values.host} onChange={set("host")} autoComplete="off" />
+        <Field id={field("port")} type="number" inputMode="numeric" min={1} max={65535} label={t("fields.port")} required value={String(values.port)} onChange={set("port")} />
+      </div>
+      <Field id={field("login")} label={t("fields.username")} required maxLength={254} value={values.username} onChange={set("username")} autoComplete="off" />
+      <Field id={field("password")} type="password" label={t("returns.password")} help={moved ? undefined : t("passwordKeep")} required={moved} maxLength={500} value={values.password} onChange={set("password")} autoComplete="new-password" />
+      <OwnPasswordField id={field("own")} value={own} onChange={setOwn} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" pending={pending}>
+          {t("save")}
+        </Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={close}>
+          {cancel}
+        </Button>
+      </div>
+      <FormMessage error={error} />
+    </form>
   );
 }
 

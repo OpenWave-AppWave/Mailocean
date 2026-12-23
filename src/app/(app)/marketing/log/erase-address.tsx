@@ -7,7 +7,7 @@ import { FormMessage } from "@/components/form-message";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useErrorText } from "@/lib/error-text";
-import { eraseFromLogAction } from "./actions";
+import { allowAgainAction, eraseFromLogAction } from "./actions";
 
 /** For somebody who asks to be forgotten and is no contact here. */
 export function EraseAddress() {
@@ -48,5 +48,31 @@ export function EraseAddress() {
         <FormMessage error={error} />
       </form>
     </section>
+  );
+}
+
+/** Mail goes to an address again that refused it for good, when the person says that it works. */
+export function AllowAgain({ id, address }: { id: string; address: string }) {
+  const t = useTranslations("marketing.log");
+  const errorText = useErrorText("marketing");
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="-ml-2"
+      pending={pending}
+      aria-label={t("allowAgainFor", { address })}
+      onClick={() =>
+        start(async () => {
+          const result = await allowAgainAction(id);
+          toast(result.ok ? { title: t("allowed") } : { title: errorText(result.error), variant: "error" });
+        })
+      }
+    >
+      {t("allowAgain")}
+    </Button>
   );
 }

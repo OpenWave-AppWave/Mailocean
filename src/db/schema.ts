@@ -94,6 +94,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "brand_sender_saved",
   "brand_sender_removed",
   "brand_domains_changed",
+  "brand_returns_changed",
   // Connections with the other Ocean apps; the detail is the app.
   "connection_code_created",
   "connection_opened",
@@ -160,7 +161,8 @@ export const sendingDomain = pgTable("sending_domain", {
 });
 
 /** What the sending guard saw when it paused a mailbox or campaign (feature 025). */
-export type AutoPause = { at: string; reason: "rate" | "streak" | "silent"; sent: number; bounced: number; /** The mail about it waits for the system mail server to be confirmed. */ unsent?: true };
+/** `bounced` counts complaints when they are the reason. */
+export type AutoPause = { at: string; reason: "rate" | "streak" | "silent" | "complaints"; sent: number; bounced: number; /** The mail about it waits for the system mail server to be confirmed. */ unsent?: true };
 
 export const MAILBOX_PROVIDERS = ["gmail", "google_workspace", "generic", "microsoft"] as const;
 export const MAILBOX_STATUSES = ["ok", "auth_failed", "connection_failed"] as const;
@@ -472,6 +474,24 @@ export const brandSender = pgTable(
     checkedAt: timestamp("checked_at").defaultNow().notNull(),
     perMinute: integer("per_minute").notNull().default(40),
     dailyLimit: integer("daily_limit").notNull().default(2000),
+    // Where bounces and complaints go: the address they are sent to (null: the sender's own) and the mailbox they are read from.
+    returnEmail: text("return_email"),
+    imapHost: text("imap_host"),
+    imapPort: integer("imap_port"),
+    imapUsername: text("imap_username"),
+    // Encrypted with AAD "brand_sender:<id>:imap_password".
+    imapPassword: text("imap_password"),
+    imapUidValidity: text("imap_uid_validity"),
+    imapLastUid: bigint("imap_last_uid", { mode: "number" }),
+    returnsSince: timestamp("returns_since"),
+    returnsChosenById: text("returns_chosen_by_id").references(() => user.id, { onDelete: "set null" }),
+    returnsCheckedAt: timestamp("returns_checked_at"),
+    returnsError: text("returns_error"),
+    // Why the guard stopped the sender; empty while it sends. Resuming starts the count afresh from `guardSince`.
+    autoPause: jsonb("auto_pause").$type<AutoPause>(),
+    guardSince: timestamp("guard_since"),
+    // The last notice about spam reports that did not stop it.
+    complaintsToldAt: timestamp("complaints_told_at"),
     // Who chose where the mail and the answers go; named to the team when they lose access.
     chosenById: text("chosen_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -482,6 +502,7 @@ export const brandSender = pgTable(
     index("brand_sender_domain_idx").on(table.domainId),
     check("brand_sender_stream_check", sql`${table.stream} in ('marketing', 'transactional')`),
     check("brand_sender_status_check", sql`${table.status} in ('ok', 'auth_failed', 'connection_failed')`),
+    check("brand_sender_returns_check", sql`num_nonnulls(${table.imapHost}, ${table.imapPort}, ${table.imapUsername}, ${table.imapPassword}, ${table.returnsSince}) in (0, 5)`),
     check("brand_sender_limits_check", sql`${table.perMinute} between 1 and 600 and ${table.dailyLimit} between 1 and 100000`),
   ],
 );
@@ -533,6 +554,8 @@ export const OUTGOING_STATUSES = ["queued", "sending", "sent", "failed"] as cons
 /** Why a message did not go out, or (`unconfirmed`) may not have. Never the server's own words: they may name the person. */
 export const OUTGOING_ERRORS = ["address_refused", "message_refused", "sender_failed", "unconfirmed", "key_revoked"] as const;
 
+export const BOUNCES = ["hard", "refused", "soft"] as const;
+
 /** Mail of the brands, waiting and sent. Kept 90 days. */
 export const outgoingMail = pgTable(
   "outgoing_mail",
@@ -555,6 +578,11 @@ export const outgoingMail = pgTable(
     nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
     /** The last time it was taken to be sent, whatever came of it: every attempt counts for the limits. */
     attemptedAt: timestamp("attempted_at"),
+    /** "hard": there is no such address, so nothing more goes to it for a while. "refused": for good, but maybe not because of the address. */
+    bounce: text("bounce", { enum: BOUNCES }),
+    bouncedAt: timestamp("bounced_at"),
+    /** Reported as spam. */
+    complainedAt: timestamp("complained_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [

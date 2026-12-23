@@ -22,10 +22,10 @@ const LATER = new Set(["UNAVAILABLE", "INUSE", "OVERQUOTA", "THROTTLED"]);
 /** Messages with trouble looked at in one run: each costs new connections. The next run goes on after them. */
 const MAX_TROUBLES = 5;
 
-export type Head = { uid: number; receivedAt: Date | null; from: string; subject: string; messageId: string; mentions: string[]; bytes: number };
+export type Head = { uid: number; receivedAt: Date | null; from: string; subject: string; /** Lower case, its beginning. */ contentType: string; messageId: string; mentions: string[]; bytes: number };
 type Reader<T> = (uid: number) => Promise<T | null>;
 
-const FIELDS = new Set(["from", "subject", "message-id", "in-reply-to", "references"]);
+const FIELDS = new Set(["from", "subject", "content-type", "message-id", "in-reply-to", "references"]);
 const IDS = /<[^<>\s@\u0000-\u001f]{1,200}@[^<>\s\u0000-\u001f]{1,200}>/g;
 
 /** The fields we need, without looking into the others: a list of thousands of recipients is skipped as lines. */
@@ -48,6 +48,7 @@ export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receive
   return {
     from: senderOf(parsed).address.toLowerCase(),
     subject: parsed.subject ?? "",
+    contentType: lines("content-type").join(" ").slice(13, 300).trim().toLowerCase(),
     messageId: lines("message-id").join(" ").match(IDS)?.[0] ?? "",
     mentions: lines("in-reply-to", "references").join(" ").match(IDS) ?? [],
     bytes: raw.length,
