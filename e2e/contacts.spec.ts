@@ -40,7 +40,7 @@ test("a Windows-1250 semicolon CSV is imported with mapping, merging, blocklist 
   await expect(summary.getByText("Added").locator("..")).toContainText("3");
   await expect(summary.getByText("Invalid address", { exact: true }).locator("..")).toContainText("1");
   await expect(summary.getByRole("row", { name: /^5 to-nie-adres not a valid email address$/ })).toBeVisible();
-  await expect(summary.getByRole("row", { name: new RegExp(`^7 stop\\.${r}@gmail\\.com address or domain is blocklisted$`) })).toBeVisible();
+  await expect(summary.getByRole("row", { name: new RegExp(`^7 stop\\.${r}@gmail\\.com address or domain is blocklisted, or the person was erased on request$`) })).toBeVisible();
 
   await page.getByRole("link", { name: "Show the list's contacts" }).click();
   await expect(page.getByRole("heading", { name: "3 contacts" })).toBeVisible();
