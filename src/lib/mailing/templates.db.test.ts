@@ -68,6 +68,12 @@ it("refuses a variable without a value, a repeated name or key, and a transactio
   // Whoever fills it would choose where readers go: only a declared link may, and nothing we know of a contact.
   expect(await save({ key: "k", values: [value], doc: button }, "transactional")).toEqual({ ok: false, error: "variable_not_link", name: "orderNumber" });
   expect(await save({ doc: JSON.parse(JSON.stringify(button).replace("orderNumber", "company")) })).toEqual({ ok: false, error: "variable_not_link", name: "company" });
+  // Its value would go to a site that is not the brand's.
+  const passing = (host: string) => ({ type: "doc", content: [{ type: "button", attrs: { href: `https://${host}/?u={{orderNumber}}` }, content: [{ type: "text", text: "Ok" }] }] });
+  expect(await save({ key: "k", values: [value], doc: passing("other.example.com") }, "transactional")).toEqual({ ok: false, error: "link_domain_unknown", name: "other.example.com" });
+  const written = (text: string) => ({ type: "doc", content: [para(text)] });
+  for (const text of ["https://other.example.com/?u={{orderNumber}}", "Zobacz http://other.example.com/a/{{orderNumber}}."]) expect(await save({ key: "k", values: [value], doc: written(text) }, "transactional")).toMatchObject({ error: "link_domain_unknown", name: "other.example.com" });
+  expect(await saveTemplate(actor, { brandId: await brand({ linkDomains: ["shop.example.com"] }), kind: "transactional" }, input({ key: "k", values: [value], doc: passing("shop.example.com") }), yes)).toMatchObject({ ok: true });
   expect(await save({ key: "k", values: [{ ...value, name: "unsubscribeUrl" }] }, "transactional")).toMatchObject({ error: "value_reserved" });
   expect(await save({ doc: { type: "doc", content: [{ type: "paragraph", content: ["{", "{@x}", "}"].map((text) => ({ type: "text", text })) }] } })).toEqual({ ok: false, error: "variable_broken", name: "x" });
   expect(await save({ name: "Order", key: "order", subject: "Nr {{orderNumber}}", values: [value] }, "transactional")).toMatchObject({ ok: true });

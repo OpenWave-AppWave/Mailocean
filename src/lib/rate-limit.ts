@@ -9,7 +9,7 @@ type Pool = { fresh: Map<string, Window>; held: Map<string, Window>; sweptAt: nu
  * The kinds of keys (the part before the first colon) a stranger can make as many of as they like. Each has a pool of its
  * own, so filling one cannot touch another. Everything else is keyed by member or connection and shares `other`.
  */
-export const PUBLIC_KINDS = ["signin-fail", "signin-device", "reset-ip", "reset-email", "reset-use", "ocean-pair", "ocean-events", "ocean-files", "zernio-webhook-fail", "mail-image"] as const;
+export const PUBLIC_KINDS = ["signin-fail", "signin-device", "reset-ip", "reset-email", "reset-use", "ocean-pair", "ocean-events", "ocean-files", "zernio-webhook-fail", "mail-image", "mail-to"] as const;
 /** Windows one pool holds at most. All pools full take about 25 MB (measured in the test). */
 export const MAX_KEYS = 20_000;
 const HELD_AT = 3;

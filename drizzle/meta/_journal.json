@@ -365,6 +365,13 @@
       "when": 1798049765111,
       "tag": "0051_mail_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798053853882,
+      "tag": "0052_outgoing_mail",
+      "breakpoints": true
     }
   ]
 }

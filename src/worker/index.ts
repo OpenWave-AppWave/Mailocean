@@ -10,6 +10,7 @@ import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { purgeReports } from "@/lib/dmarc";
 import { pollAllMailboxes, pollLine, purgeGone, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
+import { purgeMail, runMailingTick } from "@/lib/mailing/send";
 import { sendWaitingNotices } from "@/lib/send-guard";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
@@ -50,6 +51,16 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       await withoutQueryValues(sendWaitingNotices());
       const s = await withoutQueryValues(runSendTick(undefined, undefined, signal));
       return s.sent + s.bounced + s.failed + s.stopped ? `sent ${s.sent}, bounced ${s.bounced}, failed ${s.failed}, stopped ${s.stopped}` : null;
+    },
+  },
+  // The brands' mail that did not go out right after its request, every minute; each brand on its own.
+  {
+    name: "mailing-tick",
+    cron: "* * * * *",
+    expireInSeconds: 900,
+    run: async (signal) => {
+      const handled = await withoutQueryValues(runMailingTick(undefined, signal));
+      return handled ? `handled ${handled}` : null;
     },
   },
   // Replies, auto-replies and bounces every 5 minutes; each mailbox poll is capped at 120 s, three at a time.
@@ -141,6 +152,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       await withoutQueryValues(purgeSkipped());
       await withoutQueryValues(purgeGone());
       await withoutQueryValues(purgeReports());
+      await withoutQueryValues(purgeMail());
       await withoutQueryValues(purgeProposals());
       await withoutQueryValues(retryAllErasures());
       await withoutQueryValues(purgePairing());

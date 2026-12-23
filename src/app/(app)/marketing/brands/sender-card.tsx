@@ -20,7 +20,7 @@ import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
 import { deleteSenderAction, type SenderFormInput } from "../actions";
 
-export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null };
+export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; perMinute: number; dailyLimit: number; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null };
 
 /** "smtp_timeout" names the server's problem; other codes have a sentence of their own. */
 function useSenderError() {
@@ -58,6 +58,7 @@ export function SenderCard({ brandId, stream, saved, chosenBy }: { brandId: stri
                   {saved.fromName} &lt;{saved.fromEmail}&gt;
                 </p>
                 <p className="text-text-secondary">{t("server", { server: `${saved.host}:${saved.port}`, login: saved.username })}</p>
+                <p className="text-text-secondary">{t("limits", { perMinute: saved.perMinute, daily: saved.dailyLimit })}</p>
                 {saved.replyTo && <p className="text-text-secondary">{t("repliesTo", { email: saved.replyTo })}</p>}
                 {chosenBy && <p className="text-xs text-muted-foreground">{t("chosenBy", { name: chosenBy })}</p>}
               </div>
@@ -135,7 +136,7 @@ function SenderForm({ brandId, stream, saved, done, cancel }: { brandId: string;
   const errorText = useSenderError();
   const router = useRouter();
   const toast = useToast();
-  const initial: SenderFormInput = { fromName: saved?.fromName ?? "", fromEmail: saved?.fromEmail ?? "", replyTo: saved?.replyTo ?? "", host: saved?.host ?? "", port: String(saved?.port ?? 587), username: saved?.username ?? "", password: "" };
+  const initial: SenderFormInput = { fromName: saved?.fromName ?? "", fromEmail: saved?.fromEmail ?? "", replyTo: saved?.replyTo ?? "", host: saved?.host ?? "", port: String(saved?.port ?? 587), username: saved?.username ?? "", password: "", perMinute: String(saved?.perMinute ?? 40), dailyLimit: String(saved?.dailyLimit ?? 2000) };
   const [values, setValues] = useState(initial);
   const [own, setOwn] = useState("");
   const [error, setError] = useState<string>();
@@ -173,6 +174,11 @@ function SenderForm({ brandId, stream, saved, done, cancel }: { brandId: string;
       </div>
       <Field id={field("login")} label={t("fields.username")} required maxLength={254} value={values.username} onChange={set("username")} autoComplete="off" />
       <Field id={field("password")} type="password" label={t("fields.password")} help={moved ? undefined : t("passwordKeep")} required={moved} maxLength={500} value={values.password} onChange={set("password")} autoComplete="new-password" />
+      <div className="grid items-start gap-4 @md/main:grid-cols-2">
+        <Field id={field("minute")} type="number" inputMode="numeric" min={1} max={600} label={t("fields.perMinute")} required value={String(values.perMinute)} onChange={set("perMinute")} />
+        <Field id={field("daily")} type="number" inputMode="numeric" min={1} max={100000} label={t("fields.dailyLimit")} required value={String(values.dailyLimit)} onChange={set("dailyLimit")} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t("limitsHelp")}</p>
       {asks && <OwnPasswordField id={field("own")} value={own} onChange={setOwn} />}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" pending={pending}>

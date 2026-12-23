@@ -166,16 +166,19 @@ export function* nodes(node: MailNode): Generator<MailNode> {
 }
 
 /**
- * Every text and link of a message, for its variables. `links`: those that are a whole link. A variable cut in two by
- * formatting is reported by its text.
+ * Every text and link of a message, for its variables. `links`: those that are a whole link; `hosts`: the sites that get
+ * a value in their link. A variable cut in two by formatting is reported by its text.
  */
-export function contentVariables(doc: MailNode, ...lines: string[]): { variables: Variable[]; links: string[]; broken: string[]; tooMany: boolean } {
+export function contentVariables(doc: MailNode, ...lines: string[]): { variables: Variable[]; links: string[]; hosts: string[]; broken: string[]; tooMany: boolean } {
   const variables = lines.flatMap(variablesIn);
   const links: string[] = [];
+  const hosts: string[] = [];
   const address = (href: string) => {
-    variables.push(...variablesIn(href));
+    const inside = variablesIn(href);
+    variables.push(...inside);
     const whole = wholeLink(href);
     if (whole) links.push(whole);
+    else if (inside.length) hosts.push(/^(?:https:\/\/|mailto:[^@]+@)([^/?#]+)/i.exec(href)?.[1].toLowerCase() ?? "");
   };
   const broken = lines.filter((line) => /\{\{|\}\}/.test(line.replace(VARIABLE, "")));
   for (const node of nodes(doc)) {
@@ -183,9 +186,11 @@ export function contentVariables(doc: MailNode, ...lines: string[]): { variables
     for (const mark of node.marks ?? []) if (mark.type === "link") address(mark.attrs.href);
     if (node.text === undefined) continue;
     variables.push(...variablesIn(node.text));
+    // Written out in the text, where mail programs make a link of it by themselves.
+    for (const m of node.text.matchAll(/https?:\/\/([^\s/?#{}]{1,253})[^\s{}]{0,500}\{\{/gi)) hosts.push(m[1].toLowerCase());
     if (/\{\{|\}\}/.test(node.text.replace(VARIABLE, ""))) broken.push(node.text.slice(0, 80));
   }
-  return { variables, links, broken, tooMany: variables.length > MAX_VARIABLES };
+  return { variables, links, hosts, broken, tooMany: variables.length > MAX_VARIABLES };
 }
 
 /** The library images a message shows. */

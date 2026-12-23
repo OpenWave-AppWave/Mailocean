@@ -9,6 +9,7 @@ import { type ContactFilter, defaultDir } from "@/lib/contact-filter";
 import { deleteTokensOf } from "@/lib/connect/tokens";
 import { checkDomains } from "@/lib/email-check";
 import { cityOf, targetsOf } from "@/lib/enrichment";
+import { forgetRecipients } from "@/lib/mailing/queue";
 import { startOfDay } from "@/lib/time";
 import { type Actor, memberOf, originOf, shownOrigin, type ShownOrigin } from "@/lib/origin";
 import { isUniqueViolation, type Result } from "@/lib/team";
@@ -581,6 +582,7 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
     // What AI assistants know the person by stands for no one from now on.
     if (deleted.length) {
       await deleteTokensOf(tx, deleted);
+      await forgetRecipients(deleted.map((d) => d.email), tx);
       const theirs = sql`${oceanProposal.subjectId} = any(${sql.param(deleted.map((d) => d.id))})`;
       await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(theirs).orderBy(oceanProposal.id).for("update");
       // Somebody asked for this in another way than the one the member took: the wish counts all the same.

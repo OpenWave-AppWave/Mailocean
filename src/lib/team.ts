@@ -6,6 +6,7 @@ import { z } from "zod";
 import { account, accountEvent, apiKey, appConnection, appSecret, appSetting, brandSender, connectionCode, invite, mailbox, oauthGrant, oceanProposal, passwordReset, session, user } from "@/db/schema";
 import { SECRET_LABEL } from "@/lib/app-secrets";
 import { db, type Tx } from "@/lib/db";
+import { dropQueued } from "@/lib/mailing/queue";
 import { normalized } from "@/lib/ocean/normalized";
 import { revokeGrantsOf } from "@/lib/oauth-grants";
 import { allow, giveBack } from "@/lib/rate-limit";
@@ -344,7 +345,8 @@ async function revokeKeysOf(tx: Tx, memberId: string, actorId: string) {
     .update(apiKey)
     .set({ revokedAt: new Date() })
     .where(and(eq(apiKey.createdById, memberId), isNull(apiKey.revokedAt)))
-    .returning({ name: apiKey.name, last4: apiKey.last4 });
+    .returning({ id: apiKey.id, name: apiKey.name, last4: apiKey.last4 });
+  await dropQueued(tx, keys.map((k) => k.id));
   if (keys.length) await tx.insert(accountEvent).values(keys.map((k) => ({ type: "api_key_revoked" as const, actorId, detail: `${k.name} ••••${k.last4}` })));
 }
 

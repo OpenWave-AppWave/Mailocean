@@ -6,6 +6,7 @@ import { requireMember } from "@/lib/session";
 import { aiModelStatus, secretStatus, unreadableSecrets } from "@/lib/app-secrets";
 import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
+import { brandNames } from "@/lib/mailing/brands";
 import { withoutQueryValues } from "@/lib/db";
 import { redirectUri } from "@/lib/microsoft";
 import { listGrants, oauthPossible } from "@/lib/oauth-grants";
@@ -31,12 +32,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [keys, unreadable, apiKeys, assistants, connections, model, models, smtp, verifier, t, format] = await Promise.all([
+  const [keys, unreadable, apiKeys, assistants, connections, brands, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
     unreadableSecrets(),
     withoutQueryValues(listKeys()),
     withoutQueryValues(listGrants()),
     withoutQueryValues(listConnections()),
+    brandNames(),
     aiModelStatus(),
     listModels(),
     smtpStatus(),
@@ -191,7 +193,7 @@ export default async function IntegrationsPage() {
         })}
       >
         <div className="surface-panel p-4">
-          <ApiSection keys={apiKeys} />
+          <ApiSection keys={apiKeys} brands={brands} />
         </div>
         <div className="surface-panel grid gap-5 p-4">
           <McpSection signIn={oauthPossible()} assistants={assistants} address={new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href} />

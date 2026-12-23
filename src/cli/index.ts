@@ -4,11 +4,12 @@ import { db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
 import { personalizeTick } from "@/lib/personalization";
 import { pollAllMailboxes } from "@/lib/replies";
+import { runMailingTick } from "@/lib/mailing/send";
 import { runSendTick } from "@/lib/sending";
 import { createMember, memberName } from "@/lib/team";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 
-const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       reply-poll\n       warmup-tick [--any-time]\n       warmup-start\n       personalize-tick";
+const USAGE = "usage: create-member --email <email> --name <name> [--password-stdin]\n       send-tick\n       mailing-tick\n       reply-poll\n       warmup-tick [--any-time]\n       warmup-start\n       personalize-tick";
 
 function promptHidden(label: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -49,15 +50,15 @@ async function main(): Promise<number> {
     allowPositionals: true,
     options: { email: { type: "string" }, name: { type: "string" }, "password-stdin": { type: "boolean" }, "any-time": { type: "boolean" } },
   });
-  if (positionals[0] === "send-tick") {
-    // The worker runs this every minute; on demand it helps operations and tests.
+  if (positionals[0] === "send-tick" || positionals[0] === "mailing-tick") {
+    // The worker runs both every minute; on demand they help operations and tests.
     for (const name of ["ENCRYPTION_KEYS", "BETTER_AUTH_URL"]) {
       if (!process.env[name]) {
         console.error(`${name} is not set`);
         return 1;
       }
     }
-    console.log(JSON.stringify(await runSendTick()));
+    console.log(JSON.stringify(positionals[0] === "send-tick" ? await runSendTick() : { handled: await runMailingTick() }));
     return 0;
   }
   if (positionals[0] === "reply-poll") {

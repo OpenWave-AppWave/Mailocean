@@ -5,7 +5,7 @@ import { z } from "zod";
 import { MAIL_STREAMS, type MailStream } from "@/db/schema";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
-import { BRAND_FONTS } from "@/lib/mailing/brand-look";
+import { BRAND_FONTS, domainsIn } from "@/lib/mailing/brand-look";
 import { checkSender, deleteBrand, deleteSender, saveBrand, saveSender } from "@/lib/mailing/brands";
 import { HOSTNAME } from "@/lib/net-guard";
 import { withOwnPassword } from "@/lib/own-password";
@@ -45,20 +45,22 @@ const brandInput = z.object({
   linkDomains: z
     .string()
     .max(3000)
-    .transform((text) => [...new Set(text.toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter(Boolean))])
+    .transform(domainsIn)
     // A name with a top-level domain, so no IP address.
     .pipe(z.array(z.string().max(253).regex(HOSTNAME).regex(/\.[a-z][a-z0-9-]*$/)).max(10)),
 });
 export type BrandFormInput = z.input<typeof brandInput>;
 
-export async function saveBrandAction(brandId: string | null, input: BrandFormInput) {
+export async function saveBrandAction(brandId: string | null, input: BrandFormInput, ownPassword = "") {
   const { user, session } = await requireMember();
   const target = z.uuid().nullable().safeParse(brandId);
   if (!target.success) return { ok: false, error: "not_found" } as const;
   const parsed = brandInput.safeParse(input);
   // The last name on the way: a wrong line of a list ends in its number.
   if (!parsed.success) return { ok: false, error: "brand_invalid", field: String(parsed.error.issues[0]?.path.findLast((part) => typeof part === "string") ?? "") } as const;
-  const result = await withoutQueryValues(saveBrand(user.id, target.data, parsed.data, (tx) => stillSignedIn(tx, user.id, session.id)));
+  const result = ownPassword
+    ? await withOwnPassword(ownPassword, (by, allowed) => saveBrand(by.id, target.data, parsed.data, allowed, true))
+    : await withoutQueryValues(saveBrand(user.id, target.data, parsed.data, (tx) => stillSignedIn(tx, user.id, session.id)));
   refresh();
   return result;
 }
@@ -80,6 +82,8 @@ const senderInput = z.object({
   port: z.coerce.number().int().min(1).max(65535),
   username: line(254),
   password: z.string().max(500).regex(/^[^\p{Cc}]*$/u),
+  perMinute: z.coerce.number().int().min(1).max(600),
+  dailyLimit: z.coerce.number().int().min(1).max(100_000),
 });
 export type SenderFormInput = z.input<typeof senderInput>;
 

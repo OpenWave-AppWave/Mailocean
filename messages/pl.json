@@ -9,7 +9,8 @@
     "mailboxes": "Adresy, z których wychodzą kampanie, ich stan i dzienne limity.",
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
     "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz.",
-    "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz."
+    "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz.",
+    "mailLog": "Maile transakcyjne z ostatnich 90 dni: kiedy, jaki szablon i czy doszły do serwera odbiorcy."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -89,7 +90,8 @@
       "issues": "{count, plural, one {# skrzynka wstrzymana lub z błędem} few {# skrzynki wstrzymane lub z błędem} many {# skrzynek wstrzymanych lub z błędem} other {# skrzynki wstrzymane lub z błędem}}"
     },
     "decisions": "Do potwierdzenia",
-    "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}"
+    "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}",
+    "mailLog": "Dziennik wysyłki"
   },
   "palette": {
     "open": "Szukaj…",
@@ -268,7 +270,8 @@
         "accounts_to_check": "Konta, do których ta osoba dawała dostęp: sprawdź je",
         "brand_removed": "Usunięto markę",
         "brand_sender_saved": "Zapisano nadawcę marki",
-        "brand_sender_removed": "Usunięto nadawcę marki"
+        "brand_sender_removed": "Usunięto nadawcę marki",
+        "brand_domains_changed": "Dodano domeny dla linków marki"
       },
       "system": "System"
     },
@@ -1928,7 +1931,8 @@
         "replies:read": "Treść odpowiedzi",
         "write": "Zmiany kontaktów i leadów",
         "mcp": "Asystent AI (MCP)",
-        "propose": "Proponowanie zmian"
+        "propose": "Proponowanie zmian",
+        "mail:send": "Wysyłka szablonów marki"
       },
       "scopeHelp": {
         "pii:read": "Imiona i nazwiska, e-maile, telefony, firmy, pola własne, notatki, zadania, tematy maili, streszczenia odpowiedzi od AI, nazwy list oraz nazwiska członków zespołu. Bez tej zgody są pomijane; nazwy kampanii i produktów widać zawsze.",
@@ -1955,11 +1959,13 @@
       "kind": "Dla kogo jest klucz",
       "kinds": {
         "api": "Dla narzędzia (API)",
-        "mcp": "Dla asystenta AI (MCP)"
+        "mcp": "Dla asystenta AI (MCP)",
+        "mail": "Do wysyłki maili transakcyjnych"
       },
       "kindHelp": {
         "api": "Dla Zapiera, Make albo skryptu. Nie dawaj go asystentowi AI: z tym kluczem asystent może zobaczyć prawdziwe dane osób.",
-        "mcp": "Dla Claude i innych asystentów. Otwiera tylko ich serwer, na którym dane osobowe zastępują tokeny."
+        "mcp": "Dla Claude i innych asystentów. Otwiera tylko ich serwer, na którym dane osobowe zastępują tokeny.",
+        "mail": "Dla serwera Twojej strony lub sklepu: wysyła szablony jednej marki i nie otwiera niczego innego. Nie wstawiaj go do kodu, który widzi przeglądarka."
       },
       "mcp": {
         "title": "Asystenci AI (MCP)",
@@ -1992,7 +1998,10 @@
         "disconnectTitle": "Odłączyć {client}?",
         "disconnectBody": "Przestanie działać od razu, a jego oczekujące propozycje zostaną zamknięte. Żeby połączyć go ponownie, zaloguj się z poziomu asystenta.",
         "disconnected": "Asystent odłączony."
-      }
+      },
+      "noBrand": "Najpierw dodaj markę w Marketingu.",
+      "brand": "Marka",
+      "revokeBodyMail": "Strona, która go używa, od razu przestanie wysyłać, a wiadomości czekające w kolejce nie wyjdą. Tego nie można cofnąć."
     },
     "ocean": {
       "title": "Aplikacje Ocean",
@@ -2727,7 +2736,8 @@
       "deleteTitle": "Usunąć markę {name}?",
       "deleteBody": "Znikną jej wygląd, stopka i obaj nadawcy razem z hasłami do serwerów. Nie da się tego cofnąć.",
       "deleteConfirm": "Usuń markę",
-      "deleted": "Usunięto markę {name}."
+      "deleted": "Usunięto markę {name}.",
+      "domainsProof": "Kto ma klucz tej marki, będzie mógł kierować ludzi pod nowe adresy, więc potwierdź to swoim hasłem."
     },
     "senders": {
       "title": "Nadawcy",
@@ -2757,7 +2767,9 @@
         "host": "Serwer SMTP",
         "port": "Port",
         "username": "Login",
-        "password": "Hasło do serwera"
+        "password": "Hasło do serwera",
+        "perMinute": "Wiadomości na minutę",
+        "dailyLimit": "Wiadomości dziennie"
       },
       "fromHelp": "W domenie, z której nie idą cold maile.",
       "replyHelp": "Opcjonalnie. Bez niego odpowiedzi trafią na adres nadawcy.",
@@ -2773,7 +2785,9 @@
       "removeFor": "Usuń: {sender}",
       "removeTitle": "Usunąć tego nadawcę?",
       "removeConfirm": "Usuń nadawcę",
-      "removed": "Usunięto nadawcę."
+      "removed": "Usunięto nadawcę.",
+      "limits": "Do {perMinute} na minutę i {daily, number} dziennie",
+      "limitsHelp": "Trzymaj się limitów swojej usługi SMTP. Nadmiar czeka na swoją kolej, a gdy strona przekroczy limit dzienny, dostanie odmowę."
     },
     "templates": {
       "title": "Szablony",
@@ -2935,7 +2949,47 @@
       "smtp_refused": "serwer odrzucił wiadomość albo adres",
       "variable_not_link": "Link albo przycisk prowadzi pod wartość, która nie jest linkiem. Ustaw jej rodzaj „Link” albo wpisz adres wprost.",
       "too_many_variables": "W treści jest ponad 300 zmiennych. Usuń część.",
-      "value_reserved": "Tej nazwy używa MailOcean. Wybierz inną."
+      "value_reserved": "Tej nazwy używa MailOcean. Wybierz inną.",
+      "link_domain_unknown": "Ten link przekazuje wartość stronie, której nie ma wśród domen marki. Dodaj domenę na stronie marki albo usuń zmienną z linku."
+    },
+    "log": {
+      "title": "Dziennik wysyłki",
+      "filters": "Filtry dziennika",
+      "brand": "Marka",
+      "status": "Stan",
+      "all": "Wszystkie",
+      "clear": "Wyczyść filtry",
+      "count": "{count, plural, one {# wiadomość} few {# wiadomości} many {# wiadomości} other {# wiadomości}}",
+      "empty": "Nic jeszcze nie wyszło. Zrób w Integracjach klucz do wysyłki i zawołaj szablon ze swojej strony.",
+      "emptyFiltered": "Nie ma wiadomości z takimi filtrami.",
+      "time": "Przyjęto",
+      "template": "Szablon",
+      "to": "Do kogo",
+      "templateGone": "Szablon usunięty",
+      "erased": "Adres usunięty",
+      "statuses": {
+        "queued": "Czeka",
+        "sending": "Wychodzi",
+        "sent": "Wysłana",
+        "failed": "Nie wyszła"
+      },
+      "reasons": {
+        "address_refused": "Serwer odrzucił ten adres.",
+        "message_refused": "Serwer odrzucił wiadomość.",
+        "sender_failed": "Serwer marki nie działał przez dobę albo nadawcę usunięto.",
+        "unconfirmed": "Serwer nie potwierdził, że ją przyjął. Nie ponawiamy, żeby nie przyszła dwa razy.",
+        "key_revoked": "Klucz strony odwołano, zanim wyszła."
+      },
+      "retrying": "Serwer marki nie odpowiada. Próbujemy dalej.",
+      "pages": "Strony dziennika",
+      "previous": "Nowsze",
+      "next": "Starsze",
+      "page": "Strona {page} z {pages}",
+      "eraseTitle": "Usuń adres z dziennika",
+      "eraseHelp": "Gdy ktoś prosi o usunięcie swoich danych, a nie ma go w kontaktach. Wpisy zostaną bez adresu. Wiadomość, która jeszcze czeka, wyjdzie.",
+      "eraseEmail": "Adres e-mail",
+      "erase": "Usuń adres",
+      "erasedCount": "{count, plural, =0 {Nie ma go w dzienniku.} one {Usunięto adres z # wpisu.} other {Usunięto adres z # wpisów.}}"
     }
   }
 }

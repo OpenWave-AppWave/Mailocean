@@ -18,7 +18,7 @@ const own = async () => true;
 let actor: string;
 
 const input = (over: Partial<BrandInput> = {}): BrandInput => ({ name: `Brand ${tag()}`, website: null, logoId: null, look: DEFAULT_LOOK, locale: "pl", company: null, address: null, privacyUrl: null, linkDomains: [], ...over });
-const sender = (domain: string, over: Partial<SenderInput> = {}): SenderInput => ({ fromName: "Shop", fromEmail: `News@${domain}`, replyTo: null, smtp: { host: "smtp.provider.example", port: 587 }, username: "login", password: "server-pass", ...over });
+const sender = (domain: string, over: Partial<SenderInput> = {}): SenderInput => ({ fromName: "Shop", fromEmail: `News@${domain}`, replyTo: null, smtp: { host: "smtp.provider.example", port: 587 }, username: "login", password: "server-pass", perMinute: 40, dailyLimit: 2000, ...over });
 const box = (email: string) => ({ email, displayName: "Ola", provider: "generic" as const, password: "p", smtp: { host: "s.example", port: 465 }, imap: { host: "i.example", port: 993 }, username: "ola", dailyLimit: 30, minIntervalMinutes: 5, signature: null });
 async function newBrand(over: Partial<BrandInput> = {}) {
   const made = await saveBrand(actor, null, input(over));
@@ -44,6 +44,17 @@ describe("brands", () => {
     expect(await saveBrand(actor, id, input({ name: `${name} 2` }))).toEqual({ ok: true, id });
     await saveSender(await signedIn(actor), id, "marketing", sender(`${tag()}.example.test`), works, own);
     expect((await listBrands()).find((b) => b.id === id)).toMatchObject({ name: `${name} 2`, senders: [{ stream: "marketing", status: "ok" }] });
+  });
+
+  it("adds a domain for links only with the member's own password, and writes it down", async () => {
+    const id = await newBrand({ linkDomains: ["shop.example.com"] });
+    const wider = input({ name: `Wider ${tag()}`, linkDomains: ["shop.example.com", "new.example.com"] });
+    expect(await saveBrand(actor, id, wider)).toEqual({ ok: false, error: "own_password_required" });
+    expect((await getBrand(id))?.linkDomains).toEqual(["shop.example.com"]);
+    expect(await saveBrand(actor, id, wider, own, true)).toEqual({ ok: true, id });
+    expect(await db.$count(accountEvent, and(eq(accountEvent.type, "brand_domains_changed"), eq(accountEvent.detail, `${wider.name}: new.example.com`)))).toBe(1);
+    // Fewer domains, or the same ones, ask for nothing.
+    expect(await saveBrand(actor, id, { ...wider, linkDomains: ["new.example.com"] })).toEqual({ ok: true, id });
   });
 
   it("takes only an image as the logo, which then cannot be deleted from the library", async () => {
