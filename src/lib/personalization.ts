@@ -8,7 +8,7 @@ import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
 import { eachAlone } from "@/lib/each-alone";
-import { APIFY_SOURCES, type EnrichmentDeps, ensureEnrichment, FRESH_DAYS, type PersonalizationSource, runEnrichment, targetsOf } from "@/lib/enrichment";
+import { APIFY_SOURCES, type EnrichmentDeps, ensureEnrichment, FRESH_DAYS, type PersonalizationSource, RETRY_FAILED_HOURS, runEnrichment, targetsOf } from "@/lib/enrichment";
 import { aiLineUsage } from "@/lib/template";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -74,8 +74,11 @@ export async function estimate(campaignId: string, scope: Scope) {
     .from(enrichment)
     .where(
       and(
-        inArray(enrichment.status, ["ok", "empty", "failed"]),
-        gte(enrichment.fetchedAt, sql`now() - make_interval(days => ${FRESH_DAYS})`),
+        // As `ensureEnrichment` reuses it: a lookup that failed is paid for again the next day.
+        or(
+          and(inArray(enrichment.status, ["ok", "empty"]), gte(enrichment.fetchedAt, sql`now() - make_interval(days => ${FRESH_DAYS})`)),
+          and(eq(enrichment.status, "failed"), gte(enrichment.fetchedAt, sql`now() - make_interval(hours => ${RETRY_FAILED_HOURS})`)),
+        ),
         sql`${enrichment.contactId} in (select "contact"."id" from ${contact} where ${audienceWhere(campaignId)})`,
       ),
     );
@@ -86,16 +89,22 @@ export async function estimate(campaignId: string, scope: Scope) {
     const company = t.linkedinCompany ?? t.company;
     const posts = (sources.includes("linkedin_person") && t.linkedinPerson) || (sources.includes("linkedin_company") && company);
     const has = { website: t.website, linkedin_person: t.linkedinPerson, linkedin_company: company, google_maps: t.mapsQuery, linkedin_posts: posts };
+    const reused = (source: string) => known.has(`${person.id}:${source}`);
+    // Posts of another profile or company are fetched again, and which it is shows only once those are looked up.
+    const samePosts = sources.every((source) => !source.startsWith("linkedin_") || !has[source] || reused(source));
     for (const source of neededSources(sources)) {
-      if (has[source] && !known.has(`${person.id}:${source}`)) lookups[source] = (lookups[source] ?? 0) + 1;
+      if (has[source] && !(reused(source) && (source !== "linkedin_posts" || samePosts))) lookups[source] = (lookups[source] ?? 0) + 1;
     }
   }
   const maxUsd = Object.entries(lookups).reduce((sum, [source, n]) => sum + n * APIFY_SOURCES[source as keyof typeof APIFY_SOURCES].price, people.length * AI_PRICE);
   return { contacts: people.length, lookups, maxUsd: Math.ceil(maxUsd * 100) / 100, apify: await apifyConfigured() };
 }
 
+/** What the member saw when they agreed to pay. */
+export type Confirmed = { contacts: number; maxUsd: number };
+
 /** Queues lines: the missing ones, or all of them (lines written by a member stay), or one contact's line. */
-export async function requestLines(campaignId: string, scope: Scope | { contactId: string }): Promise<Result<{ queued: number }>> {
+export async function requestLines(campaignId: string, scope: Scope | { contactId: string }, confirmed?: Confirmed): Promise<Result<{ queued: number }>> {
   const pending = { status: "pending" as const, line: null, setBy: null, error: null, attempts: 0, updatedAt: new Date() };
   if (typeof scope === "object") {
     const [inAudience] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, scope.contactId), audienceWhere(campaignId)));
@@ -106,6 +115,8 @@ export async function requestLines(campaignId: string, scope: Scope | { contactI
       .onConflictDoUpdate({ target: [personalization.campaignId, personalization.contactId], set: pending });
     return { ok: true, queued: 1 };
   }
+  const now = confirmed && (await estimate(campaignId, scope));
+  if (confirmed && (!now || now.contacts > confirmed.contacts || now.maxUsd > confirmed.maxUsd)) return { ok: false, error: "estimate_changed" };
   // The member saw the estimate and confirmed: contacts joining later may now get lines automatically.
   await db.update(campaign).set({ personalizationConfirmedAt: new Date() }).where(eq(campaign.id, campaignId));
   const inserted = await db.execute(

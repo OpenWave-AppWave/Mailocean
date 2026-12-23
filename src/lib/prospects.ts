@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
@@ -142,14 +142,18 @@ const MAPS_TIMEOUT_SECS = 1800;
 /** Searches one member may have running at once; each is capped by its own price limit at Apify. */
 export const MAX_RUNNING_MAPS = 5;
 
-export async function startMapsSearch(actorId: string, input: MapsInput, apify: ApifyClient = apifyClient()) {
-  // A run past its timeout (plus a margin) is over even if nobody collected it: it no longer blocks the member.
-  const stale = await db
+/** A run past its timeout (plus a margin) is over even if nobody collected it: it no longer blocks the member. */
+async function endOverdue(apify: ApifyClient, whose?: SQL) {
+  const over = await db
     .update(mapsSearch)
     .set({ status: "failed", finishedAt: new Date() })
-    .where(and(eq(mapsSearch.createdById, actorId), eq(mapsSearch.status, "running"), lt(mapsSearch.createdAt, sql`now() - make_interval(secs => ${MAPS_TIMEOUT_SECS + 900})`)))
+    .where(and(whose, eq(mapsSearch.status, "running"), lt(mapsSearch.createdAt, sql`now() - make_interval(secs => ${MAPS_TIMEOUT_SECS + 900})`)))
     .returning({ datasetId: mapsSearch.datasetId });
-  await deleteDatasets(apify, stale.map((r) => r.datasetId));
+  await deleteDatasets(apify, over.map((r) => r.datasetId));
+}
+
+export async function startMapsSearch(actorId: string, input: MapsInput, apify: ApifyClient = apifyClient()) {
+  await endOverdue(apify, eq(mapsSearch.createdById, actorId));
   const maxUsd = mapsMaxUsd(input);
   // Reserved before Apify is paid: counted and inserted under a per-member lock, so parallel starts cannot pass the cap.
   const row = await db.transaction(async (tx) => {
@@ -182,6 +186,8 @@ export async function startMapsSearch(actorId: string, input: MapsInput, apify: 
     return { ok: true as const, id: row.id };
   } catch (error) {
     console.error(`maps-search: could not start (${error instanceof ApifyError ? error.message : error instanceof Error ? error.name : "unknown"})`);
+    // Only a refusal says that nothing runs. Without one the search may be going and paid for: it keeps its place until its time is up.
+    if (!(error instanceof ApifyError) || error.status >= 500) return { ok: false as const, error: "maps_unclear" };
     await db.update(mapsSearch).set({ status: "failed", finishedAt: new Date() }).where(eq(mapsSearch.id, row.id));
     // 402: the Apify plan has no memory left for one more run while others are going.
     return { ok: false as const, error: error instanceof ApifyError && error.status === 402 ? "maps_apify_busy" : "maps_failed" };
@@ -252,6 +258,7 @@ export async function refreshMapsSearch(id: string, apify: ApifyClient = apifyCl
 export async function collectMapsSearches(apify: ApifyClient = apifyClient()) {
   const running = await db.select({ id: mapsSearch.id }).from(mapsSearch).where(eq(mapsSearch.status, "running"));
   await eachAlone("maps-collect", running, ({ id }) => refreshMapsSearch(id, apify));
+  await endOverdue(apify);
   return running.length;
 }
 

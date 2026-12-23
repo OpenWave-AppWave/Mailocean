@@ -1069,6 +1069,7 @@
       "send_transient": "Chwilowy problem z serwerem poczty. Spróbuj ponownie za kilka minut.",
       "apify_not_configured": "LinkedIn i Google Maps wymagają klucza Apify: dodaj go w Integracjach → Szukanie leadów.",
       "personalize_rate_limited": "Za dużo zleceń generowania w tej godzinie. Spróbuj później.",
+      "estimate_changed": "Od tamtej chwili przybyło osób albo wzrósł koszt. Sprawdź nową kwotę i potwierdź ponownie.",
       "invalid_line": "Zdanie ma od 1 do 300 znaków.",
       "unsupported_file": "Ten typ pliku nie jest obsługiwany. Dodaj PNG, JPG, GIF albo PDF.",
       "file_too_large": "Plik jest za duży: obrazek do 500 KB, PDF do 2 MB.",
@@ -2061,6 +2062,7 @@
       "apollo_failed": "Apollo nie odpowiedziało. Spróbuj później.",
       "maps_running": "Masz już 5 trwających wyszukiwań w Maps: poczekaj, aż któreś się skończy.",
       "maps_failed": "Nie udało się uruchomić wyszukiwania w Maps (kredyt lub limity Apify?).",
+      "maps_unclear": "Nie wiadomo, czy wyszukiwanie ruszyło: Apify nie odpowiedziało. Zajmuje miejsce przez 45 minut. Zanim zaczniesz od nowa, sprawdź uruchomienia w Apify.",
       "maps_apify_busy": "Apify nie ma wolnej pamięci na kolejne uruchomienie, dopóki trwają inne: poczekaj, aż któreś się skończy, albo podnieś plan w Apify."
     },
     "apollo": {

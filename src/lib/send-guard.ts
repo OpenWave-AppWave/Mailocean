@@ -13,7 +13,7 @@ import pl from "../../messages/pl.json";
  * A hard bounce: refused with a 5xx at send time, or a bounce report with a permanent status within 48 h of the send
  * (unknown or late ones may be forged by the recipient).
  */
-const HARD = sql.raw(
+export const HARD = sql.raw(
   `((s.status = 'failed' and s.error like 'smtp_5%') or exists (select 1 from reply r where r.sent_message_id = s.id and r.kind = 'bounce' and r.body = 'Delivery status: permanent' and r.received_at <= s.sent_at + interval '48 hours'))`,
 );
 /** Sends that reached a receiver or were refused for good; other failures (logins, timeouts) say nothing about lists. */
@@ -174,9 +174,9 @@ export async function rampedLimit(box: { id: string; dailyLimit: number; warmupS
 /** First campaign send of every mailbox that has sent (or of one), for lists that show each ramp. */
 export async function firstSends(boxId?: string) {
   const first = new Map<string, Date>();
-  // Also to contacts deleted since: a deletion does not start the ramp again.
+  // Also to contacts deleted since: a deletion does not start the ramp again. Tests (no address) do not begin it.
   for (const table of [sentMessage, goneMessage]) {
-    const rows = await db.select({ id: table.mailboxId, at: min(table.sentAt) }).from(table).where(boxId ? eq(table.mailboxId, boxId) : isNotNull(table.mailboxId)).groupBy(table.mailboxId);
+    const rows = await db.select({ id: table.mailboxId, at: min(table.sentAt) }).from(table).where(and(boxId ? eq(table.mailboxId, boxId) : isNotNull(table.mailboxId), table === goneMessage ? ne(goneMessage.emailHash, "") : undefined)).groupBy(table.mailboxId);
     for (const { id, at } of rows) if (id && at && !(first.get(id) && (first.get(id) as Date) <= new Date(at))) first.set(id, new Date(at));
   }
   return first;

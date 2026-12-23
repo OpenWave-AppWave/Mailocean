@@ -12,7 +12,7 @@ export type PersonalizationSource = (typeof PERSONALIZATION_SOURCES)[number];
 type ContactRow = typeof contact.$inferSelect;
 
 export const FRESH_DAYS = 30;
-const RETRY_FAILED_HOURS = 24;
+export const RETRY_FAILED_HOURS = 24;
 const RUN_STALE_MS = 30 * 60_000;
 // Own fetch gives at least this much text, or the page goes to the browser crawler.
 const MIN_TEXT = 200;

@@ -99,9 +99,9 @@ export function Personalization({
       if (estimate) setConfirm({ scope, estimate });
     });
 
-  const run = (scope: "missing" | "all") =>
+  const run = ({ scope, estimate }: NonNullable<typeof confirm>) =>
     startBusy(async () => {
-      const result = await requestLinesAction(campaignId, scope);
+      const result = await requestLinesAction(campaignId, scope, { contacts: estimate.contacts, maxUsd: estimate.maxUsd });
       setConfirm(null);
       if (!result.ok) return setMessage({ error: te(result.error) });
       setMessage({ success: t("queued", { count: result.queued }) });
@@ -195,7 +195,7 @@ export function Personalization({
               disabled={busy || (confirm?.estimate.contacts ?? 0) === 0}
               onClick={(event) => {
                 event.preventDefault();
-                if (confirm) run(confirm.scope);
+                if (confirm) run(confirm);
               }}
             >
               {t("confirm")}

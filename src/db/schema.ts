@@ -595,7 +595,8 @@ export const sentMessage = pgTable(
 
 /**
  * What is left of the messages to a deleted contact: enough to recognise "remove me" as an answer to one, and to count the
- * mailbox's sends. No address, only its keyed hash (`erased-address.ts`). Kept for a year.
+ * mailbox's sends. No address, only its keyed hash (`erased-address.ts`); empty for a test, which went to no contact
+ * (`countOutside`). Kept for a year.
  */
 export const goneMessage = pgTable(
   "gone_message",

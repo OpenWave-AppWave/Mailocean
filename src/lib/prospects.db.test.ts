@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contact, contactListMember, mapsSearch, suppression } from "@/db/schema";
 import type { Apollo } from "@/lib/apollo";
-import type { ApifyClient } from "@/lib/apify";
+import { type ApifyClient, ApifyError } from "@/lib/apify";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { areasGeolocation } from "@/lib/maps-areas";
-import { addApolloPeople, addMapsPlaces, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
+import { addApolloPeople, addMapsPlaces, collectMapsSearches, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -132,5 +132,18 @@ describe("lead finder", { timeout: 60_000 }, () => {
     await db.update(mapsSearch).set({ createdAt: new Date(Date.now() - 31 * 86_400_000) }).where(inArray(mapsSearch.id, [first.id]));
     await purgeMapsSearches(null);
     expect(await db.select().from(mapsSearch).where(eq(mapsSearch.id, first.id))).toHaveLength(0);
+
+    // Refused, nothing runs; without an answer it may, so its place stays taken.
+    const other = await createMember(`maps.${tag()}@db-test.example`, "Maps", "db-test-password-1234");
+    if (!other.ok) throw new Error(other.error);
+    const going = () => db.$count(mapsSearch, and(eq(mapsSearch.createdById, other.userId), eq(mapsSearch.status, "running")));
+    const failing = (error: Error): ApifyClient => ({ ...apify, startRun: () => Promise.reject(error) });
+    expect(await startMapsSearch(other.userId, input, failing(new ApifyError(400)))).toEqual({ ok: false, error: "maps_failed" });
+    expect(await going()).toBe(0);
+    expect(await startMapsSearch(other.userId, input, failing(new DOMException("timed out", "TimeoutError")))).toEqual({ ok: false, error: "maps_unclear" });
+    expect(await going()).toBe(1);
+    await db.update(mapsSearch).set({ createdAt: new Date(Date.now() - 3_600_000) }).where(eq(mapsSearch.createdById, other.userId));
+    await collectMapsSearches(apify);
+    expect(await going()).toBe(0);
   });
 });
