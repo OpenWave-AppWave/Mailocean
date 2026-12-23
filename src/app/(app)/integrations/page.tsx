@@ -1,8 +1,9 @@
+import { ChevronRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { PEER_APPS } from "@/db/schema";
 import { requireMember } from "@/lib/session";
-import { aiModelStatus, secretStatus } from "@/lib/app-secrets";
+import { aiModelStatus, secretStatus, unreadableSecrets } from "@/lib/app-secrets";
 import { listConnections } from "@/lib/connect/connections";
 import { listKeys } from "@/lib/connect/keys";
 import { withoutQueryValues } from "@/lib/db";
@@ -17,7 +18,7 @@ import { AiModelForm } from "./ai-model";
 import { ApiKeyCard } from "./api-keys";
 import { OceanApp } from "./ocean-apps";
 import { McpSection } from "./mcp-section";
-import { SmtpConfirm, SmtpForm } from "./smtp-form";
+import { SmtpConfirm, SmtpServer } from "./smtp-form";
 import { smtpStatus } from "@/lib/system-mail";
 import { verifierError } from "@/lib/verification";
 import type { SecretName } from "@/lib/app-secrets";
@@ -30,8 +31,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function IntegrationsPage() {
   await requireMember();
-  const [keys, apiKeys, assistants, connections, model, models, smtp, verifier, t, format] = await Promise.all([
+  const [keys, unreadable, apiKeys, assistants, connections, model, models, smtp, verifier, t, format] = await Promise.all([
     secretStatus(),
+    unreadableSecrets(),
     withoutQueryValues(listKeys()),
     withoutQueryValues(listGrants()),
     withoutQueryValues(listConnections()),
@@ -55,14 +57,28 @@ export default async function IntegrationsPage() {
           set: k.set,
           last4: k.last4,
           changed: k.updatedAt ? dated(k.updatedBy, k.updatedAt) : null,
-          warning:
-            k.name === "millionverifier" && k.set && verifier
+          warning: unreadable.has(k.name)
+            ? t("keys.unreadable")
+            : k.name === "millionverifier" && k.set && verifier
               ? t(`keys.verifierErrors.${verifier.error}`, { date: format.dateTime(new Date(verifier.at), { dateStyle: "medium", timeStyle: "short" }) })
               : null,
         }}
       />
     );
   };
+
+  // Needed again only when the app is registered anew: folded away once both are saved.
+  const microsoftSet = keys.every((k) => k.set || !k.name.startsWith("microsoft_"));
+  const microsoftSteps = (
+    <>
+      <ol className="grid max-w-[68ch] list-decimal gap-1.5 pl-5 text-sm">
+        {["1", "2", "3", "4", "5", "6"].map((step) => (
+          <li key={step}>{t(`microsoft.steps.${step}`)}</li>
+        ))}
+      </ol>
+      <CopyField label={t("microsoft.redirect")} value={redirectUri()} />
+    </>
+  );
 
   return (
     <div className="grid max-w-work gap-10">
@@ -117,12 +133,17 @@ export default async function IntegrationsPage() {
       </Group>
 
       <Group id="microsoft" title={t("microsoft.title")} intro={t("microsoft.intro")}>
-        <ol className="grid max-w-[68ch] list-decimal gap-1.5 pl-5 text-sm">
-          {["1", "2", "3", "4", "5", "6"].map((step) => (
-            <li key={step}>{t(`microsoft.steps.${step}`)}</li>
-          ))}
-        </ol>
-        <CopyField label={t("microsoft.redirect")} value={redirectUri()} />
+        {microsoftSet ? (
+          <details className="group/steps">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-text-secondary select-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open/steps:rotate-90" />
+              {t("microsoft.how")}
+            </summary>
+            <div className="grid gap-3 pt-3">{microsoftSteps}</div>
+          </details>
+        ) : (
+          microsoftSteps
+        )}
         <ul className="grid gap-3">
           {card("microsoft_client_id")}
           {card("microsoft_client_secret")}
@@ -134,17 +155,19 @@ export default async function IntegrationsPage() {
         title={t("smtp.title")}
         intro={t("smtp.intro")}
         status={
-          <Badge variant={!smtp ? "neutral" : smtp.trusted ? "success" : "warning"}>{!smtp ? t("smtp.off") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}</Badge>
+          <Badge variant={!smtp ? "neutral" : smtp.trusted && smtp.readable ? "success" : "warning"}>{!smtp ? t("smtp.off") : !smtp.readable ? t("smtp.broken") : smtp.trusted ? t("smtp.on") : t("smtp.confirm.badge")}</Badge>
         }
       >
-        {smtp?.updatedAt && <p className="text-xs text-muted-foreground">{dated(smtp.updatedBy, smtp.updatedAt)}</p>}
         {smtp && !smtp.trusted && (
           <div className="surface-panel p-4">
             <SmtpConfirm host={smtp.host} seen={smtp.updatedAt.toISOString()} />
           </div>
         )}
         <div className="surface-panel p-4">
-          <SmtpForm trusted={smtp?.trusted === true} saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName }} />
+          <SmtpServer
+            changed={smtp && dated(smtp.updatedBy, smtp.updatedAt)}
+            saved={smtp && { host: smtp.host, port: smtp.port, username: smtp.username, fromEmail: smtp.fromEmail, fromName: smtp.fromName, trusted: smtp.trusted, readable: smtp.readable }}
+          />
         </div>
       </Group>
 

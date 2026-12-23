@@ -174,11 +174,16 @@ test("a Microsoft 365 address connects through Microsoft sign-in, with clear err
   await card("Microsoft app (client) ID").getByLabel("New Microsoft app (client) ID key").fill("00000000-0000-4000-8000-00000000e2e0");
   await card("Microsoft app (client) ID").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app (client) ID").getByRole("button", { name: "Save and verify" }).click();
-  await expect(card("Microsoft app (client) ID").getByText("Saved and verified.")).toBeVisible();
+  await expect(card("Microsoft app (client) ID").getByText("Saved in the panel: ••••e2e0")).toBeVisible();
   await card("Microsoft app secret").getByLabel("New Microsoft app secret key").fill("e2e-not-a-real-secret-value"); // gitleaks:allow (made-up)
   await card("Microsoft app secret").getByLabel("Your MailOcean password").fill(member.password);
   await card("Microsoft app secret").getByRole("button", { name: "Save and verify" }).click();
-  await expect(card("Microsoft app secret").getByText("Saved and verified.")).toBeVisible();
+  await expect(card("Microsoft app secret").getByText("Saved in the panel: ••••alue")).toBeVisible();
+  // Both saved: the steps are folded away, still there for the next time.
+  const redirect = page.getByRole("region", { name: "Microsoft 365 setup" }).getByLabel("Redirect URI");
+  await expect(redirect).toBeHidden();
+  await page.getByText("How to register the app at Microsoft").click();
+  await expect(redirect).toBeVisible();
 
   try {
     await page.goto("/mailboxes/new");
@@ -210,7 +215,8 @@ test("a Microsoft 365 address connects through Microsoft sign-in, with clear err
   } finally {
     await page.goto("/integrations");
     for (const name of ["Microsoft app (client) ID", "Microsoft app secret"]) {
-      await card(name).getByRole("button", { name: "Remove from the panel" }).click();
+      await card(name).getByRole("button", { name: `Remove: ${name}` }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Remove key" }).click();
       await expect(card(name).getByText("Not set")).toBeVisible();
     }
   }

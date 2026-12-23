@@ -48,6 +48,11 @@ describe("system SMTP server", () => {
     expect(await smtpStatus()).toMatchObject({ ...settings, updatedBy: "Mailer" });
     expect(JSON.stringify(await smtpStatus())).not.toContain("password");
 
+    expect(await smtpStatus()).toMatchObject({ readable: true });
+    await db.update(appSetting).set({ value: JSON.stringify({ ...JSON.parse(row.value), password: "broken" }) }).where(eq(appSetting.name, "system_smtp"));
+    expect(await smtpStatus()).toMatchObject({ readable: false });
+    await db.update(appSetting).set({ value: row.value }).where(eq(appSetting.name, "system_smtp"));
+
     // Same server and login: the stored password is reused.
     expect(await saveSmtp({ ...settings, fromName: "Zespół", password: "" }, await signedIn(member), OWN, tester)).toEqual({ ok: true });
     expect(seen.at(-1)?.credentials).toEqual({ username: "token-user", password: "secret-1" });

@@ -5,6 +5,7 @@ import { decodedBody, inbox, sql } from "./mail";
 // GreenMail (compose.dev.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
 // its private address, port 3465 and self-signed certificate through.
 test("a member who forgot the password gets a one-time link over the system SMTP server", async ({ page, browser }) => {
+  sql("delete from app_setting where name = 'system_smtp'");
   const admin = createMember("smtp-admin");
   await signIn(page, admin);
   await page.goto("/integrations");
@@ -20,8 +21,9 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   await smtp.getByLabel("Password", { exact: true }).fill("greenmail-pass-123");
   await smtp.getByLabel("Your MailOcean password").fill(admin.password);
   await smtp.getByRole("button", { name: "Test and save" }).click();
-  await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
+  await expect(smtp.getByText("greenmail:3465")).toBeVisible();
+  await expect(smtp.locator("input")).toHaveCount(0);
 
   // With system mail set up, invites go out by email too.
   const invitee = `invitee.${Date.now()}@example.com`;
@@ -96,6 +98,8 @@ test("the mail server stops with the password of whoever set it, until somebody 
   await page.goto("/integrations");
   const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
   const save = async (from: string) => {
+    const change = smtp.getByRole("button", { name: "Change: System mail (SMTP)" });
+    if (await change.isVisible()) await change.click();
     await smtp.getByLabel("SMTP server").fill("greenmail");
     await smtp.getByLabel("Port").fill("3465");
     await smtp.getByLabel("Login").fill("jan");
@@ -103,7 +107,8 @@ test("the mail server stops with the password of whoever set it, until somebody 
     await smtp.getByLabel("Sender address").fill(from);
     await smtp.getByLabel("Your MailOcean password").fill(setter.password);
     await smtp.getByRole("button", { name: "Test and save" }).click();
-    await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible({ timeout: 40_000 });
+    await expect(smtp.getByText(`<${from}>`)).toBeVisible({ timeout: 40_000 });
+    await expect(change).toBeVisible();
   };
   await save("no-reply@mailocean.test");
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();

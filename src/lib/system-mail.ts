@@ -26,6 +26,16 @@ async function load(): Promise<Stored | null> {
   return row ? (JSON.parse(row.value) as Stored) : null;
 }
 
+/** Whether the stored password still opens: not after its key left `ENCRYPTION_KEYS`. */
+function readable(password: string) {
+  try {
+    decryptSecret(password, AAD);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What the panel shows: the settings without the password, and who saved them. */
 export async function smtpStatus() {
   const [row] = await db
@@ -34,8 +44,8 @@ export async function smtpStatus() {
     .leftJoin(user, eq(user.id, appSetting.updatedById))
     .where(eq(appSetting.name, NAME));
   if (!row) return null;
-  const { host, port, username, fromEmail, fromName, trusted } = JSON.parse(row.value) as Stored;
-  return { host, port, username, fromEmail, fromName, trusted: trusted === true, updatedAt: row.updatedAt, updatedBy: row.updatedBy, updatedById: row.updatedById };
+  const { host, port, username, fromEmail, fromName, trusted, password } = JSON.parse(row.value) as Stored;
+  return { host, port, username, fromEmail, fromName, trusted: trusted === true, readable: readable(password), updatedAt: row.updatedAt, updatedBy: row.updatedBy, updatedById: row.updatedById };
 }
 
 /** A server is saved, but nobody answers for it now: mail that can wait does, until somebody confirms it. */

@@ -1748,7 +1748,7 @@
         "apify": "LinkedIn, Google Maps and website data for personalisation, and the Google Maps lead search.",
         "apollo": "People search in the lead finder (API key with People Search and Bulk People Enrichment).",
         "spamhaus": "Optional: blocklist checks in domain health.",
-        "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes: the Application (client) ID of the app registered in Microsoft Entra (see the steps below).",
+        "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes: the Application (client) ID of the app registered in Microsoft Entra (see the steps above).",
         "microsoft_client_secret": "The client secret's value of that app (Certificates & secrets). Secrets expire: replace it here before the date Entra shows.",
         "millionverifier": "Optional: checks that addresses exist before the first message (new contacts and contacts about to be mailed, again after 90 days)."
       },
@@ -1760,9 +1760,9 @@
       "label": "New {name} key",
       "placeholder": "Paste the key",
       "save": "Save and verify",
-      "saved": "Saved and verified.",
-      "remove": "Remove from the panel",
-      "removed": "Removed.",
+      "saved": "{name}: saved and verified.",
+      "remove": "Remove",
+      "removed": "{name}: removed.",
       "errors": {
         "key_invalid": "{name} refused this key.",
         "key_unverified": "{name} could not be reached to check the key. Try again in a moment.",
@@ -1776,6 +1776,19 @@
         "invalid_key": "MillionVerifier rejected the key ({date}): save a new one.",
         "unreachable": "MillionVerifier did not answer ({date}); the check will be retried.",
         "failed": "MillionVerifier could not check addresses ({date}); the check will be retried."
+      },
+      "removeFor": "Remove: {name}",
+      "removeTitle": "Remove the saved key: {name}?",
+      "removeConfirm": "Remove key",
+      "unreadable": "The saved key cannot be read, so it does not work. Save it again.",
+      "removeBody": {
+        "openai": "Replies get no category, AI drafts are not written, and personalised opening lines are no longer made: messages that need one are not sent.",
+        "apify": "Personalisation uses only company websites, and the Google Maps search stops working. Results of searches still running are not collected.",
+        "apollo": "People search in the lead finder stops working. Saved contacts stay.",
+        "spamhaus": "Domain health no longer checks whether a domain is on the Spamhaus blocklist.",
+        "microsoft_client_id": "Microsoft 365 and Outlook.com mailboxes soon stop sending and receiving, and no new ones can be connected.",
+        "microsoft_client_secret": "Microsoft 365 and Outlook.com mailboxes soon stop sending and receiving, and no new ones can be connected.",
+        "millionverifier": "First messages go out without checking that the address exists, so more of them may bounce."
       }
     },
     "model": {
@@ -1801,11 +1814,12 @@
         "1": "Open entra.microsoft.com → Applications → App registrations → New registration. Name: MailOcean.",
         "2": "Supported account types: “Accounts in any organizational directory and personal Microsoft accounts”.",
         "3": "Redirect URI: platform “Web”, the address below.",
-        "4": "After saving, copy the “Application (client) ID” into the card above.",
-        "5": "Certificates & secrets → New client secret; copy its Value (shown once) into the card above.",
+        "4": "After saving, copy the “Application (client) ID” into the card below.",
+        "5": "Certificates & secrets → New client secret; copy its Value (shown once) into the card below.",
         "6": "API permissions → Add → Microsoft Graph → Delegated: offline_access, openid, email, IMAP.AccessAsUser.All, SMTP.Send. For your own organisation you can “Grant admin consent” right away."
       },
-      "redirect": "Redirect URI"
+      "redirect": "Redirect URI",
+      "how": "How to register the app at Microsoft"
     },
     "smtp": {
       "title": "System mail (SMTP)",
@@ -1834,7 +1848,8 @@
         "subject": "MailOcean test message",
         "body": "This is a test from MailOcean. System mail (password reset links) goes out through this server.",
         "heading": "System mail works",
-        "footer": "Sent from MailOcean › Integrations › System mail."
+        "footer": "Sent from MailOcean › Integrations › System mail.",
+        "failed": "The test was not sent: {reason}."
       },
       "removeTitle": "Remove the system mail server?",
       "removeBody": "Password reset and invites by email stop until you save a server again. All open invites and reset links end.",
@@ -1853,7 +1868,11 @@
         "check": "Password reset links and invites go through this server. If your team did not plan this change, check it now and change the passwords of the people involved.",
         "button": "Open Integrations",
         "footer": "Sent to every active member of your team through the previous mail server."
-      }
+      },
+      "removeFor": "Remove the system mail server",
+      "summary": "Login: {login}. Sender: {sender}",
+      "unreadable": "The saved password cannot be read, so system mail is not sent. Enter it again.",
+      "broken": "Not working"
     },
     "groups": {
       "nav": "Integration groups",
@@ -2635,5 +2654,10 @@
     "home": "Go to MailOcean",
     "onlyYours": "Connect only if you started this yourself in {client} just now. If someone sent you this link, cancel.",
     "untilHour": "It works for about an hour. It never sends mail and never touches campaigns or settings."
+  },
+  "replaceable": {
+    "change": "Change",
+    "changeFor": "Change: {name}",
+    "cancel": "Cancel"
   }
 }
