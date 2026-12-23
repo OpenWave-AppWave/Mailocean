@@ -119,7 +119,13 @@ describe("updateMailbox", () => {
     const moved = { ...settings, smtp: { host: "smtp.attacker.test", port: 465 } };
     expect(await updateMailbox(await signedIn(actor), created.id, { ...moved, password: null }, spy)).toEqual({ ok: false, error: "password_required" });
     expect(seen).toEqual([]);
-    expect(await updateMailbox(await signedIn(actor), created.id, { ...settings, username: "ola2", password: null }, spy)).toEqual({ ok: true });
+    // Whoever runs another server accepts any password, so that alone proves nothing: a session is not enough.
+    const ownOnly = { ok: false, error: "own_password_required" };
+    for (const change of [{ smtp: moved.smtp }, { imap: { host: "imap.attacker.test", port: 993 } }, { smtp: { ...settings.smtp, port: 587 } }, { username: "ola2" }]) expect(await updateMailbox(await signedIn(actor), created.id, { ...settings, ...change, password: "typed" }, spy)).toEqual(ownOnly);
+    expect(seen).toEqual([]);
+    expect(await updateMailbox(await signedIn(actor), created.id, { ...settings, username: "ola2", password: null }, spy, async () => false)).toEqual({ ok: false, error: "unauthorized" });
+    seen.length = 0;
+    expect(await updateMailbox(await signedIn(actor), created.id, { ...settings, username: "ola2", password: null }, spy, async () => true)).toEqual({ ok: true });
     expect(seen).toEqual(["smtp.example.test:original-pass"]);
     const [row] = await db.select().from(mailbox).where(eq(mailbox.id, created.id));
     expect(row.smtpHost).toBe("smtp.example.test");
@@ -249,7 +255,7 @@ describe("mailbox list filters and bulk changes", () => {
 
     // Another login must prove the address again: a queued warm-up start is dropped with the old login.
     await db.update(mailbox).set({ warmupRequestedAt: new Date() }).where(eq(mailbox.id, celina));
-    expect(await updateMailbox(await signedIn(actor), celina, { ...settings, username: "someone-else", password: null }, works)).toEqual({ ok: true });
+    expect(await updateMailbox(await signedIn(actor), celina, { ...settings, username: "someone-else", password: null }, works, async () => true)).toEqual({ ok: true });
     const [after] = await db.select({ enabled: mailbox.warmupEnabled, requested: mailbox.warmupRequestedAt }).from(mailbox).where(eq(mailbox.id, celina));
     expect(after).toEqual({ enabled: false, requested: null });
     await db.update(mailbox).set({ warmupEnabled: false, warmupRequestedAt: null }).where(eq(mailbox.domainId, domainId));

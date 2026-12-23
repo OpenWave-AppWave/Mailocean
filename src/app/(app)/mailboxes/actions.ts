@@ -23,6 +23,7 @@ import { type FoundServers,
 import { withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { toStorable } from "@/lib/contact-import";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { requestWarmup, saveWarmup, stopWarmup, WARMUP_LIMITS } from "@/lib/warmup";
@@ -154,7 +155,8 @@ export async function testMailboxAction(mailboxId: string) {
   return result;
 }
 
-export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }) {
+/** `ownPassword`: the member's, needed when the server or the login changes. */
+export async function updateMailboxAction(mailboxId: string, input: SettingsInput & { password: string }, ownPassword = "") {
   const { user, session } = await requireMember();
   const parsedId = id.safeParse(mailboxId);
   const settings = settingsInput.safeParse(input);
@@ -166,7 +168,10 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   if (settings.data.dailyLimit > DAILY_CAP[current.provider]) return { ok: false, error: "limit_too_high" } as const;
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
   if (password.data && !underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
-  const result = await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, { ...toSettings(settings.data), password: password.data || null }));
+  const values = { ...toSettings(settings.data), password: password.data || null };
+  const result = ownPassword
+    ? await withOwnPassword(ownPassword, (by, allowed) => updateMailbox(by, parsedId.data, values, undefined, allowed))
+    : await withoutQueryValues(updateMailbox({ id: user.id, sessionId: session.id }, parsedId.data, values));
   revalidatePath("/", "layout");
   return result;
 }

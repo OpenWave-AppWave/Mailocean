@@ -394,6 +394,7 @@
       "limit_too_high": "Limit dzienny przekracza maksimum dostawcy.",
       "invalid_settings": "Sprawdź pola formularza.",
       "password_required": "Podaj hasło. Jest wymagane przy dodawaniu skrzynki i przy zmianie serwera SMTP lub IMAP.",
+      "own_password_required": "Inny serwer albo login wymaga Twojego hasła do MailOcean.",
       "servers_unknown": "Nie udało się znaleźć serwerów SMTP i IMAP tej domeny: dopisz je w pliku.",
       "servers_pair": "Podaj oba serwery, SMTP i IMAP, albo żaden.",
       "import_hour_limit": "Wykorzystano godzinny limit testów połączeń. Spróbuj ponownie za godzinę.",

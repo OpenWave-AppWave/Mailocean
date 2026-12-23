@@ -178,6 +178,13 @@ describe("reading", () => {
     const link = unsubscribeToken(randomUUID());
     await db.update(reply).set({ body: `Kto to? https://mail.example/u/${link} HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F${link}&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna` }).where(eq(reply.id, row.id));
     expect((await call(keys.text, `/replies/${row.id}`)).body.text).toBe("Kto to? https://mail.example/u/[…] HTTPS://x.example/?url=https%3A%2F%2Fmail.example%2Fu%2F[…]&d=1 https://acme.pl/u/oferta-specjalna-2026.wersja-ostateczna");
+    // As long as a stored text gets, of what the pattern almost takes.
+    for (const unit of ["a", "a.", `${"a".repeat(20)}.`, "%2F", "%252Fa-"]) {
+      await db.update(reply).set({ body: unit.repeat(20_000 / unit.length) }).where(eq(reply.id, row.id));
+      const start = performance.now();
+      expect((await call(keys.text, `/replies/${row.id}`)).status).toBe(200);
+      expect(performance.now() - start, unit).toBeLessThan(300);
+    }
   });
 
   it("describes campaigns, their progress and results, and itself without a key", async () => {

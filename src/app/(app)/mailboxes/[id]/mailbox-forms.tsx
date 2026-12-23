@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type FormEvent, startTransition as startUndo, useOptimistic, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { useToast } from "@/components/toast";
 import {
   AlertDialog,
@@ -26,6 +27,9 @@ export function EditMailboxForm({ id, cap, initial, connection = true }: { id: s
   const t = useTranslations();
   const router = useRouter();
   const [values, setValues] = useState(initial);
+  const [own, setOwn] = useState("");
+  // Another server or login would get the mail from now on; the answer says so too.
+  const moved = (["username", "smtpHost", "smtpPort", "imapHost", "imapPort"] as const).some((key) => values[key] !== initial[key]);
   const [message, setMessage] = useState<{ error?: string; success?: string }>({});
   const [pending, setPending] = useState(false);
 
@@ -33,7 +37,8 @@ export function EditMailboxForm({ id, cap, initial, connection = true }: { id: s
     event.preventDefault();
     setPending(true);
     setMessage({});
-    const result = await runLong("updateMailbox", id, values);
+    const result = await runLong("updateMailbox", id, values, moved ? own : "");
+    setOwn("");
     setPending(false);
     if (!result.ok) return setMessage({ error: errorText(t, result.error) });
     setValues({ ...values, password: "" });
@@ -51,6 +56,7 @@ export function EditMailboxForm({ id, cap, initial, connection = true }: { id: s
         passwordRequired={false}
         connection={connection}
       />
+      {moved && <OwnPasswordField id="mailbox-own-password" value={own} onChange={setOwn} />}
       <div className="flex flex-wrap items-center gap-3">
         <Button pending={pending} type="submit">
           {pending ? t("common.saving") : t("common.save")}

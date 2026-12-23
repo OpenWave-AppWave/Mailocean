@@ -151,6 +151,12 @@ export function repliesAfter(filter: { category?: (typeof REPLY_CATEGORIES)[numb
     .limit(limit);
 }
 
+/**
+ * What may be the token of an unsubscribe link, each half 22 characters long. It starts at a word's start or after an
+ * encoded slash: tried from every character instead, a long word of a stranger would hold the process for seconds.
+ */
+const LINK_TOKEN = /(?:(%(?:25)*2F)|(?<![\w-]))([\w-]{16,32}\.[\w-]{16,32})/gi;
+
 export async function replyById(id: string) {
   const [row] = await db
     .select({ ...replyColumns, body: reply.body })
@@ -159,5 +165,5 @@ export async function replyById(id: string) {
     .where(and(eq(reply.id, id), eq(reply.kind, "reply")));
   // The quoted footer holds a link that blocks the person: reading must not be enough for that. Known by its signature, since
   // mail systems rewrite links (Safe Links: `%2Fu%2F<token>`).
-  return row ? { ...row, body: row.body.replace(/(%(?:25)*2F)?([\w-]{16,}\.[\w-]{16,})/gi, (all, slash: string | undefined, token: string) => (verifyUnsubscribeToken(token) ? `${slash ?? ""}[…]` : all)) } : null;
+  return row ? { ...row, body: row.body.replace(LINK_TOKEN, (all, slash: string | undefined, token: string) => (verifyUnsubscribeToken(token) ? `${slash ?? ""}[…]` : all)) } : null;
 }

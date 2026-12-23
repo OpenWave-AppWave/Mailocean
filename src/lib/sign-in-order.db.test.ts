@@ -286,7 +286,7 @@ describe("what somebody in the account left behind", () => {
     const tries = {
       key: (by: Awaited<ReturnType<typeof signedIn>>) => setSecret("openai", "sk-key-of-a-thief", by, async () => (await end(), new Response("{}"))),
       "a new mailbox": (by: Awaited<ReturnType<typeof signedIn>>) => connectMailbox(by, box(), during),
-      "a mailbox's server": (by: Awaited<ReturnType<typeof signedIn>>) => updateMailbox(by, own.id, { ...settings, smtp: { host: "smtp2.thief.example", port: 465 }, password: "q" }, during),
+      "a mailbox's server": (by: Awaited<ReturnType<typeof signedIn>>) => updateMailbox(by, own.id, { ...settings, smtp: { host: "smtp2.thief.example", port: 465 }, password: "q" }, during, (tx) => stillSignedIn(tx, by.id, by.sessionId)),
     };
     for (const [name, attempt] of Object.entries(tries)) {
       expect(await attempt(await signedIn(memberId)), name).toEqual({ ok: false, error: "unauthorized" });

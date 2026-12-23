@@ -394,6 +394,7 @@
       "limit_too_high": "The daily limit is above the provider's maximum.",
       "invalid_settings": "Check the form fields.",
       "password_required": "Enter the password. It is required when adding a mailbox and when its SMTP or IMAP server changes.",
+      "own_password_required": "Another server or login needs your MailOcean password.",
       "servers_unknown": "The SMTP and IMAP servers could not be found for this domain: add them to the file.",
       "servers_pair": "Give both the SMTP and the IMAP server, or neither.",
       "import_hour_limit": "An hour's limit of connection tests is used up. Try again in an hour.",
