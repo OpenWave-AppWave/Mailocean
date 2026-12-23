@@ -8,7 +8,7 @@ import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { purgeProposals } from "@/lib/decisions";
 import { addressHash, keepAway } from "@/lib/erased-address";
-import { connectMailbox } from "@/lib/mailboxes";
+import { connectMailbox, readsReplies } from "@/lib/mailboxes";
 import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
 import { firstSends } from "@/lib/send-guard";
 import { createMember } from "@/lib/team";
@@ -362,6 +362,8 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     expect(await usedToday(boxes[0], new Date())).toBe(1);
     expect((await sentTodayByMailbox()).get(boxes[0])).toBe(1);
     expect((await firstSends(boxes[0])).size).toBe(0);
+    // Nobody answers a test, so the mailbox is not read for it.
+    expect((await db.select({ reads: readsReplies }).from(mailbox).where(eq(mailbox.id, boxes[0])))[0].reads).toBe(false);
   });
 
   it("spends the daily new-contact budget across mailboxes within one tick", async () => {
