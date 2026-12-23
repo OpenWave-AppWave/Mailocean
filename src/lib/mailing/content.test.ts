@@ -17,7 +17,7 @@ const cleaned = (raw: unknown) => {
 
 it("allows only links that cannot run code or hide where they lead", () => {
   for (const good of ["https://shop.example.com/o?id=1", "https://shop.example.com/o/{{orderNumber}}", "{{orderUrl}}", "mailto:hi@example.com", "tel:+48600100200", "{{orderUrl|https://example.com}}", "mailto:hi@example.com?subject=Nr%20{{number}}&body=x"]) expect(isLinkAllowed(good), good).toBe(true);
-  for (const bad of ["javascript:alert(1)", " javascript:alert(1)", "JaVaScRiPt:x", "data:text/html,x", "http://example.com", "//example.com", "/orders", "https://a@b.example", "https://localhost", "https://{{host}}/x", "https://shop.{{x}}.example/", "{{a}}{{b}}", "{{a}}/x", "mailto:hi@shop.{{x}}", "mailto:hi@shop.example{{x}}", "mailto:{{x}}@shop.example", "mailto:hi@shop.example?bcc={{x}}", "mailto:hi@shop.example?subject=a&cc=b@c.example", "mailto:hi@localhost", "tel:+48{{x}}", "{{a|javascript:x}}", 'https://e.example/"onclick', "https://e.example/\nx", "", "#"]) expect(isLinkAllowed(bad), bad).toBe(false);
+  for (const bad of ["javascript:alert(1)", " javascript:alert(1)", "JaVaScRiPt:x", "data:text/html,x", "http://example.com", "//example.com", "/orders", "https://a@b.example", "https://localhost", "https://{{host}}/x", "https://shop.{{x}}.example/", "{{a}}{{b}}", "{{a}}/x", "mailto:hi@shop.{{x}}", "mailto:hi@shop.example{{x}}", "mailto:{{x}}@shop.example", "mailto:hi@shop.example?bcc={{x}}", "mailto:hi@shop.example?subject=a?b&bcc={{x}}", "mailto:hi@shop.example?subject=a&cc=b@c.example", "mailto:hi@localhost", "tel:+48{{x}}", "{{a|javascript:x}}", 'https://e.example/"onclick', "https://e.example/\nx", "", "#"]) expect(isLinkAllowed(bad), bad).toBe(false);
 });
 
 it("rebuilds a document from known elements and drops everything else about them", () => {
@@ -77,8 +77,8 @@ it("escapes a value for the place it stands in, in HTML and in plain text", () =
 it("does not let written-out braces become a place for a value", () => {
   const made = render(cleaned(doc({ type: "paragraph", content: [{ type: "text", text: "{" }, { type: "text", text: "{@x}" }, { type: "text", text: "}" }] })), { company: "{{@y}}" });
   expect([...placesIn(made.html)].sort()).toEqual(["firstName", "unsubscribeUrl"]);
-  // Plain text has no way to write them differently: `makeContent` refuses such a message.
-  expect([...placesIn(made.text)].sort()).toEqual(["unsubscribeUrl", "x", "y"]);
+  // Plain text of the document keeps them, and `makeContent` refuses such a message; the brand's own lines are parted.
+  expect([...placesIn(made.text)].sort()).toEqual(["unsubscribeUrl", "x"]);
 });
 
 it("stops when values would make a message endless", () => {

@@ -97,7 +97,8 @@ export async function deleteMedia(id: string): Promise<Result> {
     await db.delete(mediaAsset).where(eq(mediaAsset.id, id));
   } catch (error) {
     const e = error as { code?: string; cause?: { code?: string } };
-    if ((e.code ?? e.cause?.code) === "23503") return { ok: false, error: "media_in_use" };
+    // Postgres 18 calls a refusal by "on delete restrict" 23001, older ones 23503.
+    if (["23001", "23503"].includes(e.code ?? e.cause?.code ?? "")) return { ok: false, error: "media_in_use" };
     throw error;
   }
   return { ok: true };

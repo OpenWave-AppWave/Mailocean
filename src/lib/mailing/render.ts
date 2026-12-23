@@ -209,7 +209,7 @@ function text({ doc, brand, stream }: Input) {
     }
   };
   const t = TEXTS[brand.locale];
-  const footer = [stream === "marketing" && `${t.why}\n${t.unsubscribe}: {{@${UNSUBSCRIBE}}}`, [brand.company, brand.address].filter(Boolean).join("\n")].filter(Boolean);
+  const footer = [stream === "marketing" && `${t.why}\n${t.unsubscribe}: {{@${UNSUBSCRIBE}}}`, [brand.company, brand.address].filter(Boolean).join("\n").replace(/\{(?=\{)/g, "{ ")].filter(Boolean);
   return `${[...(doc.content ?? []).map(block).filter(Boolean), ...(footer.length ? ["--", ...footer] : [])].join("\n\n")}\n`;
 }
 

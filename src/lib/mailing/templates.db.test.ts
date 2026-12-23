@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { GET } from "@/app/i/[id]/route";
-import { mailTemplate, mediaAsset } from "@/db/schema";
+import { mailTemplate, mailTemplateImage, mediaAsset } from "@/db/schema";
 import { db } from "@/lib/db";
 import { deleteMedia } from "@/lib/media";
 import { createMember } from "@/lib/team";
@@ -102,6 +102,15 @@ it("opens to readers only the pictures placed in mail, and keeps those in the li
     const [put, gone] = await Promise.all([saveTemplate(actor, { brandId, kind: "marketing" }, input({ doc: picture(racing) }), yes), deleteMedia(racing)]);
     expect([put.ok, gone.ok].filter(Boolean)).toHaveLength(1);
   }
+  // The deletion has already seen no use when the other side commits its own.
+  const [late, template] = [await image(), await saved(brandId)];
+  let deletion: ReturnType<typeof deleteMedia> | undefined;
+  await db.transaction(async (tx) => {
+    await tx.insert(mailTemplateImage).values({ templateId: template, mediaId: late });
+    deletion = deleteMedia(late);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(await deletion).toEqual({ ok: false, error: "media_in_use" });
 });
 
 it("makes saved templates again when the brand changes its look, and drops them with the brand", async () => {

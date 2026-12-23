@@ -53,7 +53,8 @@ export function isLinkAllowed(href: string): boolean {
   if (/^tel:/i.test(first)) return /^tel:\+?[0-9().-]{3,30}$/i.test(href);
   if (/^mailto:/i.test(first)) {
     if (!/^mailto:[^@?&{}]+@[^@?&{}]+\.[^@?&{}]+(\?.*)?$/i.test(first) || (pieces.length > 1 && !first.includes("?"))) return false;
-    return [...new URLSearchParams(href.split("?")[1] ?? "").keys()].every((key) => key === "subject" || key === "body");
+    // All after the first "?": a second one does not start anything new.
+    return [...new URLSearchParams(/\?(.*)$/.exec(href)?.[1]).keys()].every((key) => key === "subject" || key === "body");
   }
   // Whoever fills a variable must not choose the site: the host stands before the first one.
   if (pieces.length > 1 && !/^https:\/\/[^/?#]+[/?#]/i.test(first)) return false;
