@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { campaign, campaignContact, campaignStep } from "@/db/schema";
 import {
   audienceSize,
+  begunByMailbox,
   createCampaign,
   deleteCampaign,
   deleteProduct,
@@ -214,6 +215,14 @@ describe("assigning a mailbox from its page", () => {
     expect(await setCampaignMailbox(id, box, true)).toEqual({ ok: true });
     expect(await assigned()).toBe(true);
     expect((await getCampaign(id))?.mailboxIds.sort()).toEqual([box, other].sort());
+    // Conversations it has begun, for the note about who takes them over.
+    for (const [n, nextStep] of [0, 1].entries()) {
+      const person = await createContact(actor, { email: `rozmowa${n}.${tag()}@example.com`, listIds: [] }, valid);
+      if (!person.ok) throw new Error(person.error);
+      await db.insert(campaignContact).values({ campaignId: id, contactId: person.id, mailboxId: box, nextStep });
+    }
+    expect(await begunByMailbox(id)).toEqual({ [box]: 1, [other]: 0 });
+    expect((await mailboxCampaigns(box)).find((c) => c.id === id)?.begun).toBe(1);
     expect(await setCampaignMailbox(id, box, false)).toEqual({ ok: true });
     expect((await getCampaign(id))?.mailboxIds).toEqual([other]);
     expect(await setCampaignMailbox(id, "00000000-0000-4000-8000-000000000000", true)).toEqual({ ok: false, error: "not_found" });

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { setMailboxCampaignAction } from "../actions";
 
-type Campaign = { id: string; name: string; status: "draft" | "active" | "paused"; assigned: boolean };
+type Campaign = { id: string; name: string; status: "draft" | "active" | "paused"; assigned: boolean; begun: number };
 
 /** The campaigns this mailbox sends for, with adding it to another one and taking it out. */
 export function MailboxCampaigns({ mailboxId, campaigns }: { mailboxId: string; campaigns: Campaign[] }) {
@@ -42,9 +42,14 @@ export function MailboxCampaigns({ mailboxId, campaigns }: { mailboxId: string; 
                 </Link>
                 <span className="text-xs text-muted-foreground">{tc(c.status)}</span>
               </span>
-              <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => change(c.id, false)} aria-label={t("removeFrom", { name: c.name })}>
+              <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => change(c.id, false)} aria-label={t("removeFrom", { name: c.name })} aria-describedby={c.begun > 0 ? `begun-${c.id}` : undefined}>
                 {t("remove")}
               </Button>
+              {c.begun > 0 && (
+                <p id={`begun-${c.id}`} className="w-full text-xs text-text-secondary">
+                  {t("takenOver", { count: c.begun })}
+                </p>
+              )}
             </li>
           ))}
         </ul>

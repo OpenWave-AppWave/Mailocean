@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import {
   campaign,
   campaignContact,
@@ -136,6 +136,18 @@ export async function saveAudience(id: string, listIds: string[], mailboxIds: st
   return { ok: true };
 }
 
+/** Conversations a mailbox began and has not finished: taken out of the campaign, it leaves them to another one. */
+const begunSql = (mailboxId: SQL) => sql<number>`(select count(*)::int from ${campaignContact} cc where cc.campaign_id = "campaign"."id" and cc.mailbox_id = ${mailboxId} and cc.status = 'active' and cc.next_step > 0)`;
+
+export async function begunByMailbox(campaignId: string) {
+  const rows = await db
+    .select({ id: campaignMailbox.mailboxId, begun: begunSql(sql`"campaign_mailbox"."mailbox_id"`) })
+    .from(campaignMailbox)
+    .innerJoin(campaign, eq(campaign.id, campaignMailbox.campaignId))
+    .where(eq(campaign.id, campaignId));
+  return Object.fromEntries(rows.map((r) => [r.id, r.begun]));
+}
+
 /** Every campaign, marking those that send from this mailbox (feature 021: assigning from the mailbox page). */
 export async function mailboxCampaigns(mailboxId: string) {
   return db
@@ -144,6 +156,8 @@ export async function mailboxCampaigns(mailboxId: string) {
       name: campaign.name,
       status: campaign.status,
       assigned: sql<boolean>`exists (select 1 from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id" and cm.mailbox_id = ${mailboxId})`,
+      // What another mailbox of the campaign would take over; none when this is the only one.
+      begun: sql<number>`case when exists (select 1 from ${campaignMailbox} cm where cm.campaign_id = "campaign"."id" and cm.mailbox_id <> ${mailboxId}) then ${begunSql(sql`${mailboxId}`)} else 0 end`,
     })
     .from(campaign)
     .orderBy(asc(sql`lower(${campaign.name})`));

@@ -583,6 +583,7 @@
       "addLabel": "Dodaj do kampanii",
       "add": "Dodaj",
       "remove": "Usuń",
+      "takenOver": "Po usunięciu rozpoczęte rozmowy ({count}) przejmie inna skrzynka tej kampanii: dalszy ciąg pójdzie z innego adresu i z innym podpisem. Jeśli mają się skończyć, wstrzymaj kampanię.",
       "removeFrom": "Usuń z kampanii {name}",
       "failed": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie."
     },
@@ -1234,6 +1235,7 @@
       "total": "Razem do wysłania (bez duplikatów, nieprawidłowych i zablokowanych): {count}",
       "mailboxes": "Skrzynki nadawcze",
       "mailboxesHelp": "Kontakty są rozdzielane między skrzynki; każdy kontakt dostaje całą sekwencję z jednej skrzynki.",
+      "takenOver": "Rozpoczęte rozmowy ({count}) przejmie inna skrzynka tej kampanii: dalszy ciąg pójdzie z innego adresu i z innym podpisem. Jeśli mają się skończyć, wstrzymaj kampanię.",
       "noMailboxes": "Nie ma jeszcze skrzynek.",
       "perDay": "{count}/dzień",
       "paused": "wstrzymana",

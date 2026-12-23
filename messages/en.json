@@ -583,6 +583,7 @@
       "addLabel": "Add to campaign",
       "add": "Add",
       "remove": "Remove",
+      "takenOver": "Once it is removed, another mailbox of this campaign takes over the conversations already begun ({count}): they go on from another address, with another signature. To end them, pause the campaign.",
       "removeFrom": "Remove from {name}",
       "failed": "Could not save. Refresh the page and try again."
     },
@@ -1234,6 +1235,7 @@
       "total": "Total to email (without duplicates, invalid and blocked addresses): {count}",
       "mailboxes": "Sending mailboxes",
       "mailboxesHelp": "Contacts are spread across the mailboxes; each contact gets the whole sequence from one mailbox.",
+      "takenOver": "Another mailbox of this campaign takes over the conversations already begun ({count}): they go on from another address, with another signature. To end them, pause the campaign.",
       "noMailboxes": "No mailboxes yet.",
       "perDay": "{count}/day",
       "paused": "paused",

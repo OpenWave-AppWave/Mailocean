@@ -107,11 +107,13 @@ type Options = {
   mailboxes: { id: string; email: string; displayName: string; paused: boolean; status: string; dailyLimit: number }[];
 };
 
-export function AudienceForm({ campaignId, options, initial, size }: { campaignId: string; options: Options; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
+/** `begun`: by mailbox, the conversations it has started and not finished. */
+export function AudienceForm({ campaignId, options, begun, initial, size }: { campaignId: string; options: Options; begun: Record<string, number>; initial: { listIds: string[]; mailboxIds: string[] }; size: number }) {
   const t = useTranslations("campaigns.audience");
   const { value: values, setValue: setValues, error, submit } = useSavedForm({ id: "audience", label: t("title"), initial, save: (value) => saveAudienceAction(campaignId, value), project: sortedIds });
   const toggle = (key: "listIds" | "mailboxIds", id: string, on: boolean) =>
     setValues({ ...values, [key]: on ? [...values[key], id] : values[key].filter((x) => x !== id) });
+  const left = Object.entries(begun).reduce((sum, [id, n]) => sum + (values.mailboxIds.includes(id) ? 0 : n), 0);
   return (
     <form className="grid gap-5" onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -129,6 +131,9 @@ export function AudienceForm({ campaignId, options, initial, size }: { campaignI
         <p className="text-sm font-medium tabular-nums">{t("total", { count: size })}</p>
       </fieldset>
       <MailboxPicker mailboxes={options.mailboxes} selected={values.mailboxIds} onChange={(mailboxIds) => setValues({ ...values, mailboxIds })} />
+      <p role="status" className="text-sm empty:hidden">
+        {left > 0 && values.mailboxIds.length > 0 && t("takenOver", { count: left })}
+      </p>
       <SectionError code={error} />
     </form>
   );
