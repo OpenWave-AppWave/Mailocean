@@ -87,3 +87,11 @@ describe("returnDate", () => {
     expect(returnDate("Jestem poza biurem.\n\nW dniu 14.12.2026 Ola napisała:\n> Spotkajmy się 20.12", received)).toBeNull();
   });
 });
+
+it("cuts a dated quote header of any program, and not what people write themselves", () => {
+  const said = "Proszę o ofertę.";
+  for (const header of ["wt., 3 cze 2025 o 10:12 Jan Kowalski <jan@x.pl> napisał(a):", "wt., 3 cze 2025 o 10:12 Jan Kowalski <jan@x.pl>\nnapisał(a):", "Am 03.06.2025 um 10:12 schrieb Jan Kowalski:\n\n> Dzień dobry"])
+    expect(stripQuoted(`${said}\n\n${header}\nDzień dobry`)).toBe(said);
+  expect(stripQuoted("Tak, zadzwońcie jutro o 10:30\nwt., 3 cze 2025 o 10:12 Jan <jan@x.pl> napisał(a):\n> Dzień dobry")).toBe("Tak, zadzwońcie jutro o 10:30");
+  for (const own of ["Cena 12.50 jest dobra, a szef napisał:\nZamawiamy 10 sztuk.", "Dzwoniłem o 10:12.\nAnna napisała:\nZamawiamy 10 sztuk.", "Our CEO at 10:30 wrote the following:\nWe accept the offer."]) expect(stripQuoted(own)).toBe(own);
+});

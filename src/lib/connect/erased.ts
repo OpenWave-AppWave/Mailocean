@@ -63,7 +63,7 @@ export async function retryAllErasures() {
 
 /** One decision per app for a member: delete the contact here too, or keep it. The caller holds the contact. */
 export async function askToErase(tx: Tx, connection: { id: string; app: PeerApp }, contactId: string, version: Date) {
-  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), eq(oceanProposal.state, "pending")));
+  const [waiting] = await tx.select({ id: oceanProposal.id }).from(oceanProposal).where(and(eq(oceanProposal.subjectId, contactId), eq(oceanProposal.kind, "erasure"), eq(oceanProposal.sourceId, connection.id), inArray(oceanProposal.state, ["pending", "expired"])));
   if (waiting) return;
   await tx.insert(oceanProposal).values({ source: "connection", sourceId: connection.id, sourceName: connection.app === "adtsunami" ? "ADTsunami" : "Hydrophone", kind: "erasure", subjectType: "contact", subjectId: contactId, subjectVersion: version.toISOString(), params: {}, expiresAt: new Date(Date.now() + WAIT_MS) });
 }
@@ -80,12 +80,16 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
   const type = connection.app === "hydrophone" ? scope : "lead";
   if (ref.type !== type || (type === "lead" && scope === "deal")) return { ok: false, status: 422, code: "invalid", message: "The scope does not fit the record" };
   const of = eq(externalRef.connectionId, connection.id);
-  const [link] = await tx.select({ localType: externalRef.localType, localId: externalRef.localId }).from(externalRef).where(and(of, eq(externalRef.remoteType, type), eq(externalRef.remoteId, ref.id)));
+  const [link] = await tx.select({ localType: externalRef.localType, localId: externalRef.localId, formerIds: externalRef.formerIds }).from(externalRef).where(and(of, eq(externalRef.remoteType, type), eq(externalRef.remoteId, ref.id)));
   const known = peer?.type === "contact" && UUID.test(peer.id) && (await wasSent(tx, connection, peer.id)) ? peer.id : null;
   // The record the other app names comes first: the link moves when two contacts became one person there.
   const contactId = known ?? (link?.localId || null);
   // The contact first, like every other change of a lead and its erasure.
-  const [person] = !contactId ? [] : await tx.select({ updatedAt: contact.updatedAt }).from(contact).where(eq(contact.id, contactId)).for("no key update");
+  // The lead may have stood for somebody else here before; each of them is a question of its own. In the order of ids, like every deletion.
+  const former = scope === "deal" ? [] : (link?.formerIds ?? []).filter((id) => id !== contactId);
+  const asked = [...former, ...(contactId ? [contactId] : [])];
+  const people = asked.length ? await tx.select({ id: contact.id, updatedAt: contact.updatedAt }).from(contact).where(inArray(contact.id, asked)).orderBy(contact.id).for("no key update") : [];
+  const person = people.find(({ id }) => id === contactId);
   const gone = { erasedAt: new Date(), url: null, status: null, statusAt: null };
   // Also for one nobody here knows: what brings it may still be on its way (K37).
   const [fresh] = await tx
@@ -93,6 +97,11 @@ export async function applyErased(tx: Tx, connection: typeof appConnection.$infe
     .values({ connectionId: connection.id, remoteType: type, remoteId: ref.id, localType: "contact", localId: contactId ?? "", ...gone })
     .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: gone, setWhere: isNull(externalRef.erasedAt) })
     .returning({ id: externalRef.remoteId });
+  // Once, also when the present contact was deleted here before.
+  if (former.length) {
+    for (const { id, updatedAt } of people) if (id !== contactId) await askToErase(tx, connection, id, updatedAt);
+    await tx.update(externalRef).set({ formerIds: [] }).where(and(of, eq(externalRef.remoteType, type), eq(externalRef.remoteId, ref.id)));
+  }
   if (scope === "deal" || !contactId || !person) return done;
   // A person's deals went with them.
   const cleared = connection.app === "hydrophone" ? await tx.update(externalRef).set(gone).where(and(of, eq(externalRef.localType, "contact"), eq(externalRef.localId, contactId), isNull(externalRef.erasedAt))).returning({ id: externalRef.remoteId }) : [];

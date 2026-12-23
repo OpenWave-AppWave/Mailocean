@@ -44,12 +44,13 @@ export async function verifierFor(): Promise<Verifier | null> {
 }
 
 /** Invalid and disposable addresses are marked invalid: they leave audiences and are never mailed. */
-async function record(contactId: string, verdict: Verdict) {
+async function record(contactId: string, email: string, verdict: Verdict) {
   const bad = verdict === "invalid" || verdict === "disposable";
   await db
     .update(contact)
     .set({ verification: verdict, verifiedAt: new Date(), ...(bad && { emailStatus: "invalid" as const, updatedAt: new Date() }) })
-    .where(eq(contact.id, contactId));
+    // The address may have been changed while it was checked.
+    .where(and(eq(contact.id, contactId), eq(contact.email, email)));
   return !bad;
 }
 
@@ -110,7 +111,7 @@ export async function verifyPending(verifier?: Verifier | null, signal?: AbortSi
       }
       await noteError(null);
       summary.checked++;
-      if (!(await record(row.id, result))) summary.invalid++;
+      if (!(await record(row.id, row.email, result))) summary.invalid++;
     }
   };
   await Promise.all(Array.from({ length: LANES }, lane));
@@ -132,5 +133,5 @@ export async function verifyBeforeSend(person: { id: string; email: string; veri
     return true;
   }
   await noteError(null);
-  return record(person.id, result);
+  return record(person.id, person.email, result);
 }

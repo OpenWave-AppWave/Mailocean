@@ -1,24 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appConnection, campaignContact, contact, externalRef, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
+import { appConnection, campaignContact, campaignMailbox, contact, externalRef, mailbox, oceanProposal, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
 import { deleteCampaign, createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
-import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
+import { addSuppressions, addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
+import { purgeProposals } from "@/lib/decisions";
 import { addressHash, keepAway } from "@/lib/erased-address";
 import { connectMailbox } from "@/lib/mailboxes";
-import {
-  campaignStats,
-  describeUnsubscribe,
-  launchCampaign,
-  type OutgoingMail,
-  pauseCampaign,
-  runSendTick,
-  type Sender,
-  sentTodayByMailbox,
-  unsubscribe,
-} from "@/lib/sending";
+import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sentTodayByMailbox, unsubscribe } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
 import { signedIn } from "@/test/signed-in";
@@ -211,6 +202,37 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     expect(ours(sent, emails)).toEqual([]);
   });
 
+  it("an opt-out by the link stays the person's own when a member had blocked them before", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    await addSuppressions(actor, [{ kind: "email", value: emails[0] }]);
+    const token = /\/u\/(\S+)/.exec(ours(sent, emails)[0].message.text)?.[1] as string;
+    expect(await unsubscribe(token)).toEqual({ ok: true });
+    expect(await db.select({ by: suppression.createdById, origin: suppression.originKind }).from(suppression).where(eq(suppression.value, emails[0]))).toEqual([{ by: null, origin: null }]);
+  });
+
+  it("somebody another app deleted gets nothing while a member has not decided", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const [person] = await db.select().from(contact).where(eq(contact.email, emails[0]));
+    const [asked] = await db.insert(oceanProposal).values({ source: "connection", sourceId: randomUUID(), sourceName: "ADTsunami", kind: "erasure", subjectType: "contact", subjectId: person.id, params: {}, expiresAt: new Date(Date.now() + DAY) }).returning();
+    const { sent, sender } = fakeSender();
+    for (const state of ["pending", "expired"] as const) {
+      await db.update(oceanProposal).set({ state }).where(eq(oceanProposal.id, asked.id));
+      await runSendTick(sender, new Date(Date.now() + MIN));
+      expect(ours(sent, emails), state).toEqual([]);
+    }
+    // A year later the question still stands, and can be answered.
+    await db.update(oceanProposal).set({ expiresAt: new Date(Date.now() - 200 * DAY) }).where(eq(oceanProposal.id, asked.id));
+    await purgeProposals();
+    expect(await db.$count(oceanProposal, eq(oceanProposal.id, asked.id))).toBe(1);
+    await db.update(oceanProposal).set({ state: "rejected" }).where(eq(oceanProposal.id, asked.id));
+    await runSendTick(sender, new Date(Date.now() + 2 * MIN));
+    expect(ours(sent, emails)).toHaveLength(1);
+  });
+
   it("a campaign that has sent stays, so that a later request to unsubscribe is recognised", async () => {
     const { id, emails } = await setup(1, { mailboxes: 1 });
     await launchCampaign(id, "pl");
@@ -311,6 +333,21 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     const t0 = new Date(Date.now() + MIN);
     await Promise.all([runSendTick(sender, t0), runSendTick(sender, t0), runSendTick(sender, t0)]);
     expect(ours(sent, emails).map((m) => m.to.address).sort()).toEqual([...emails].sort());
+  });
+
+  it("goes on from another mailbox when the campaign no longer uses the one that began", async () => {
+    const { id, emails, boxes } = await setup(1);
+    await launchCampaign(id, "pl");
+    const { sent, sender } = fakeSender();
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    const [first] = ours(sent, emails);
+    const [began] = await db.select({ id: mailbox.id }).from(mailbox).where(and(inArray(mailbox.id, boxes), eq(mailbox.email, first.from.address)));
+    // As after the mailbox was removed and connected again: the enrolment is its own, the campaign does not list it.
+    await db.delete(campaignMailbox).where(and(eq(campaignMailbox.campaignId, id), eq(campaignMailbox.mailboxId, began.id)));
+    await runSendTick(sender, new Date(Date.now() + 2 * DAY + 5 * MIN));
+    const [, second] = ours(sent, emails);
+    expect(second.from.address).not.toBe(first.from.address);
+    expect(second.message.headers["In-Reply-To"]).toBe(first.message.messageId);
   });
 
   it("spends the daily new-contact budget across mailboxes within one tick", async () => {

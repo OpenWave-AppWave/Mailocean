@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { audienceOptions } from "@/lib/campaigns";
+import { audienceOptions, begunByMailbox } from "@/lib/campaigns";
 import { requireMember } from "@/lib/session";
 import { AudienceForm } from "../campaign-forms";
 import { loadCampaign, loadReadiness } from "../data";
@@ -8,14 +8,14 @@ import { loadCampaign, loadReadiness } from "../data";
 export default async function CampaignAudiencePage({ params }: PageProps<"/campaigns/[id]/audience">) {
   await requireMember();
   const { id } = await params;
-  const [data, readiness, options, t] = await Promise.all([loadCampaign(id), loadReadiness(id), audienceOptions(), getTranslations("campaigns.audience")]);
+  const [data, readiness, options, begun, t] = await Promise.all([loadCampaign(id), loadReadiness(id), audienceOptions(), begunByMailbox(id), getTranslations("campaigns.audience")]);
   if (!data) notFound();
   return (
     <section aria-labelledby="audience" className="surface-panel grid gap-3 p-5">
       <h3 id="audience" className="text-base font-medium">
         {t("title")}
       </h3>
-      <AudienceForm campaignId={id} options={options} initial={{ listIds: data.listIds, mailboxIds: data.mailboxIds }} size={readiness?.audience ?? 0} />
+      <AudienceForm campaignId={id} options={options} begun={begun} initial={{ listIds: data.listIds, mailboxIds: data.mailboxIds }} size={readiness?.audience ?? 0} />
     </section>
   );
 }

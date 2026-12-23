@@ -83,7 +83,7 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     const [linked] = await tx
       .insert(externalRef)
       .values({ connectionId: connection.id, remoteType: "lead", remoteId: data.ref.id, localType: "contact", localId: saved.id })
-      .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: { localId: saved.id }, setWhere: isNull(externalRef.erasedAt) })
+      .onConflictDoUpdate({ target: [externalRef.connectionId, externalRef.remoteType, externalRef.remoteId], set: { localId: saved.id, formerIds: sql`case when ${externalRef.localId} in (${saved.id}, '') then ${externalRef.formerIds} else array_remove(${externalRef.formerIds}, ${saved.id}) || ${externalRef.localId} end` }, setWhere: isNull(externalRef.erasedAt) })
       .returning({ localId: externalRef.localId });
     if (!linked) return refused(409, "erased_here", "This person was erased here");
     const url = new URL(`/contacts/${saved.id}`, process.env.BETTER_AUTH_URL ?? "http://localhost:3000").href;

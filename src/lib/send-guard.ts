@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, min, ne, sql } from "drizzle-orm";
 import { type AbstractIntlMessages, createTranslator } from "next-intl";
-import { type AutoPause, campaign, mailbox, sentMessage, UNCONFIRMED, user } from "@/db/schema";
+import { type AutoPause, campaign, goneMessage, mailbox, sentMessage, UNCONFIRMED, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { sendSystemMail, smtpWaits } from "@/lib/system-mail";
 import { startOfDay } from "@/lib/time";
@@ -168,14 +168,18 @@ export const RAMP = { start: 10, warmStart: 20, step: 5, warmedDays: 14 };
  * warm-up) and adds 5 a day, up to its own daily limit. Days count in Warsaw, like the limit itself.
  */
 export async function rampedLimit(box: { id: string; dailyLimit: number; warmupStartedAt: Date | null }, at: Date) {
-  const [first] = await db.select({ at: min(sentMessage.sentAt) }).from(sentMessage).where(eq(sentMessage.mailboxId, box.id));
-  return rampFor(box, first?.at ? new Date(first.at) : null, at);
+  return rampFor(box, (await firstSends(box.id)).get(box.id) ?? null, at);
 }
 
-/** First campaign send of every mailbox that has sent, for lists that show each ramp. */
-export async function firstSends() {
-  const rows = await db.select({ id: sentMessage.mailboxId, at: min(sentMessage.sentAt) }).from(sentMessage).groupBy(sentMessage.mailboxId);
-  return new Map(rows.flatMap((r) => (r.id && r.at ? [[r.id, new Date(r.at)] as const] : [])));
+/** First campaign send of every mailbox that has sent (or of one), for lists that show each ramp. */
+export async function firstSends(boxId?: string) {
+  const first = new Map<string, Date>();
+  // Also to contacts deleted since: a deletion does not start the ramp again.
+  for (const table of [sentMessage, goneMessage]) {
+    const rows = await db.select({ id: table.mailboxId, at: min(table.sentAt) }).from(table).where(boxId ? eq(table.mailboxId, boxId) : isNotNull(table.mailboxId)).groupBy(table.mailboxId);
+    for (const { id, at } of rows) if (id && at && !(first.get(id) && (first.get(id) as Date) <= new Date(at))) first.set(id, new Date(at));
+  }
+  return first;
 }
 
 export function rampFor(box: { dailyLimit: number; warmupStartedAt: Date | null }, firstSend: Date | null, at: Date) {

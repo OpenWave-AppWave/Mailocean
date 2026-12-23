@@ -3,22 +3,23 @@ import { and, eq, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
-import { campaignContact, contact, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
+import { campaignContact, contact, goneMessage, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
 import { dmarcSummary, storeReport } from "@/lib/dmarc";
 import { returnDate } from "@/lib/reply-parse";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence, saveValueMessage } from "@/lib/campaigns";
-import { addSuppressions, createContact, createList } from "@/lib/contacts";
+import { addSuppressions, createContact, createList, deleteContacts, updateContact } from "@/lib/contacts";
 import { leadBoard } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { readHead } from "@/lib/imap-session";
 import type { InboxHeaders } from "@/lib/mail-connection";
-import { connectMailbox, getMailbox, listMailboxes } from "@/lib/mailboxes";
+import { connectMailbox, deleteMailbox, getMailbox, listMailboxes, readsReplies } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollAllMailboxes, pollLine, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { sendMemberReply } from "@/lib/member-reply";
 import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
 import { sampleJpeg, samplePng } from "@/test/media-samples";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
+import { firstSends } from "@/lib/send-guard";
 import { createMember } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
 
@@ -241,7 +242,7 @@ describe("pollMailbox", () => {
       return { paused: box.paused, bodies: bodies.map((b) => b.body) };
     };
     expect(await bounceAll(false)).toMatchObject({ paused: true });
-    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: unknown") });
+    expect(await bounceAll(true)).toEqual({ paused: false, bodies: Array(3).fill("Delivery status: permanent (late)") });
   });
 
   it("files replies past five a day as handled and never classifies them", async () => {
@@ -314,6 +315,157 @@ it("a person with Polish letters in their domain can unsubscribe by mail", async
   expect(await db.select().from(suppression).where(eq(suppression.value, `jan@${ascii}`))).toHaveLength(1);
 });
 
+describe("a wish to be left alone", () => {
+  const answer = (from: string, text: string, to?: string, more: object = {}) => raw({ from, to: "x@y", subject: "Re: Pytanie", ...(to && { inReplyTo: to }), text, ...more });
+  const blocked = async (email: string) => (await db.$count(suppression, eq(suppression.value, email))) === 1;
+  const noAi: Classifier = async () => ({ ok: false, error: "ai_not_configured" });
+
+  it("written plainly counts at once, without the AI, and a member can take it back", async () => {
+    const email = `wprost.${tag()}@example.com`;
+    const { campaignId, boxId, sent } = await sentCampaign([email]);
+    const source = await answer(email, `Proszę mnie wypisać.\n\nW dniu 11.12 Sales pisze:\n> Dzień dobry`, sent[0].messageId);
+    expect(await pollMailbox(boxId, fakeInbox([{ from: email, source }]).fetcher)).toBe(1);
+    const [stored] = await db.select().from(reply).where(eq(reply.contactId, sent[0].contactId));
+    expect(stored).toMatchObject({ category: "unsubscribe", categorySetBy: "rule", verified: true, handled: false });
+    expect(await blocked(email)).toBe(true);
+    expect(await enrolmentOf(campaignId, email)).toEqual({ status: "stopped", reason: "replied" });
+    expect(await setReplyCategory(stored.id, "other")).toEqual({ ok: true });
+    expect(await blocked(email)).toBe(false);
+  });
+
+  it("only from the person we wrote to, not from a machine or a stranger; an unclear one waits, and the sequence stands", async () => {
+    const [boss, away, forged, unclear] = ["szef", "urlop", "podrobiony", "niejasny"].map((who) => `${who}.${tag()}@example.com`);
+    const { campaignId, boxId, sent } = await sentCampaign([boss, away, forged, unclear]);
+    const to = async (email: string) => sent.find((s) => s.toEmail === email)?.messageId as string;
+    const colleague = `kolega.${tag()}@example.com`;
+    const messages = [
+      { from: colleague, source: await answer(colleague, "Proszę mnie wypisać", await to(boss)) },
+      { from: away, source: await answer(away, "Proszę mnie wypisać", await to(away), { headers: { "Auto-Submitted": "auto-replied" } }) },
+      // Not in our thread: the address may be forged.
+      { from: forged, source: await answer(forged, "Proszę mnie wypisać") },
+      { from: unclear, source: await answer(unclear, "Nie teraz, może w marcu", await to(unclear)) },
+    ];
+    for (const m of messages) Object.assign(m, { ids: [sent[0].messageId] });
+    expect(await pollMailbox(boxId, fakeInbox(messages).fetcher)).toBe(4);
+    await classifyPending(noAi);
+    const stored = await db.select({ from: reply.fromEmail, category: reply.category, by: reply.categorySetBy }).from(reply).where(eq(reply.mailboxId, boxId));
+    expect(new Map(stored.map((r) => [r.from, [r.category, r.by]]))).toEqual(new Map([[colleague, [null, null]], [away, [null, null]], [forged, ["unsubscribe", "rule"]], [unclear, [null, null]]]));
+    for (const email of [boss, away, forged, unclear]) expect(await blocked(email), email).toBe(false);
+    // Whoever answered gets nothing more, with or without the AI.
+    for (const email of [boss, forged, unclear]) expect(await enrolmentOf(campaignId, email), email).toEqual({ status: "stopped", reason: "replied" });
+    expect(await enrolmentOf(campaignId, away)).toMatchObject({ status: "active" });
+    // And what nobody understood waits in the inbox for a person.
+    expect((await listReplies({ campaignId, category: "unclassified" })).map((r) => r.fromEmail).sort()).toEqual([colleague, unclear].sort());
+  });
+
+  it("is kept after the contact was deleted, and the deletion gives the mailbox no new sends", async () => {
+    const [asks, chats] = [`usuniety.${tag()}@example.com`, `rozmowny.${tag()}@example.com`];
+    const { boxId, sent } = await sentCampaign([asks, chats]);
+    const used = await usedToday(boxId, new Date());
+    await deleteContacts(actor, sent.map((s) => s.contactId), false);
+    expect(await usedToday(boxId, new Date())).toBe(used);
+    expect((await firstSends(boxId)).get(boxId)).toBeDefined();
+    const of = (email: string) => sent.find((s) => s.toEmail === email)?.messageId as string;
+    const messages = [
+      { from: asks, ids: [of(asks)], source: await answer(asks, "Proszę o wypisanie z listy", of(asks)) },
+      // Somebody else asks: it is not the deleted person's wish.
+      { from: "kolega@example.com", ids: [of(chats)], source: await answer("kolega@example.com", "Proszę o wypisanie z listy", of(chats)) },
+    ];
+    expect((await db.select({ reads: readsReplies }).from(mailbox).where(eq(mailbox.id, boxId)))[0].reads).toBe(true);
+    expect(await pollMailbox(boxId, fakeInbox(messages).fetcher)).toBe(0);
+    expect(await createContact(actor, { email: asks, listIds: [] }, valid)).toEqual({ ok: false, error: "erased_before" });
+    expect(await createContact(actor, { email: chats, listIds: [] }, valid)).toMatchObject({ ok: true });
+    expect(JSON.stringify(await db.select().from(goneMessage).where(eq(goneMessage.mailboxId, boxId)))).not.toContain("example.com");
+  });
+
+  it("reaches the mailbox that was removed and connected again", async () => {
+    const email = `ponownie.${tag()}@example.com`;
+    const { boxId, sent } = await sentCampaign([email]);
+    const earlier = await answer(email, "Jaka cena?", sent[0].messageId);
+    expect(await pollMailbox(boxId, fakeInbox([{ from: email, ids: [sent[0].messageId], source: earlier }]).fetcher)).toBe(1);
+    const [stored] = await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId));
+    // One without a Message-ID is known by the mailbox and its number there.
+    await db.update(reply).set({ messageId: `<1.7@imap.${boxId}>` }).where(eq(reply.contactId, sent[0].contactId));
+    const other = await sentCampaign([`podrobione.${tag()}@example.com`]);
+    for (const uuid of [randomUUID(), randomUUID()]) await db.insert(reply).values({ mailboxId: other.boxId, contactId: other.sent[0].contactId, messageId: `<1.7@imap.${uuid}>`, fromEmail: "x@example.com", subject: "", body: "", kind: "reply", receivedAt: new Date() });
+    const [made] = await db.select().from(mailbox).where(eq(mailbox.id, other.boxId));
+    await deleteMailbox(actor, made.id);
+    expect(await connectMailbox(await signedIn(actor), { email: made.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }))).toMatchObject({ ok: true });
+    const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
+    expect(await deleteMailbox(actor, boxId)).toEqual({ ok: true });
+    const again = await connectMailbox(await signedIn(actor), { email: box.email, provider: "generic", password: "p", displayName: "Sales", smtp: { host: "smtp.example.test", port: 465 }, imap: { host: "imap.example.test", port: 993 }, username: "u", dailyLimit: 100, minIntervalMinutes: 1, signature: null }, async () => ({ smtp: null, imap: null }));
+    if (!again.ok) throw new Error(again.error);
+    expect(await usedToday(again.id, new Date())).toBe(1);
+    expect(await db.select({ key: reply.messageId }).from(reply).where(eq(reply.contactId, sent[0].contactId))).toEqual([{ key: `<1.7@imap.${again.id}>` }]);
+    await db.update(reply).set({ messageId: stored.key }).where(eq(reply.contactId, sent[0].contactId));
+    // The answer it had read before comes again from the server, and is known.
+    const wish = await answer(email, "Nie pisz do mnie więcej", undefined);
+    expect(await pollMailbox(again.id, fakeInbox([{ from: email, ids: [sent[0].messageId], source: earlier }, { from: email, source: wish }]).fetcher)).toBe(1);
+    // In a mail of its own, so only its address speaks for it: a member decides.
+    expect(await db.select({ category: reply.category, verified: reply.verified }).from(reply).where(and(eq(reply.mailboxId, again.id), eq(reply.category, "unsubscribe")))).toEqual([{ category: "unsubscribe", verified: false }]);
+    expect(await db.$count(reply, eq(reply.contactId, sent[0].contactId))).toBe(2);
+  });
+
+  it("from the address we wrote to blocks it and the one the contact has now; a bounce says nothing about the new one", async () => {
+    const [old, now] = [`stary.${tag()}@example.com`, `nowy.${tag()}@example.com`];
+    const { boxId, sent } = await sentCampaign([old]);
+    expect(await updateContact(sent[0].contactId, { email: now, listIds: [] }, valid)).toEqual({ ok: true });
+    const bounce = await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text: `Status: 5.1.1\n\nMessage-ID: ${sent[0].messageId}` });
+    const wish = await answer(old, "Proszę mnie usunąć z listy", sent[0].messageId);
+    expect(await pollMailbox(boxId, fakeInbox([{ from: "mailer-daemon@mx.example", source: bounce }, { from: old, ids: [sent[0].messageId], source: wish }]).fetcher)).toBe(2);
+    expect((await db.select({ status: contact.emailStatus }).from(contact).where(eq(contact.email, now)))[0].status).toBe("valid");
+    expect([await blocked(old), await blocked(now)]).toEqual([true, true]);
+  });
+
+  it("is not lost when storing it breaks off half way", async () => {
+    const email = `przerwane.${tag()}@example.com`;
+    const { campaignId, boxId, sent } = await sentCampaign([email]);
+    const { fetcher } = fakeInbox([{ from: email, ids: [sent[0].messageId], source: await answer(email, "Proszę mnie wypisać", sent[0].messageId) }]);
+    const name = `break_${tag()}`;
+    // The database goes away right after the answer was written.
+    await db.execute(sql.raw(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'gone' using errcode = '57P01'; end $$`));
+    await db.execute(sql.raw(`create trigger ${name} before update on campaign_contact for each row execute function ${name}()`));
+    try {
+      await expect(pollMailbox(boxId, fetcher)).rejects.toThrow();
+    } finally {
+      await db.execute(sql.raw(`drop function ${name}() cascade`));
+    }
+    expect(await db.$count(reply, eq(reply.mailboxId, boxId))).toBe(0);
+    expect(await pollMailbox(boxId, fetcher)).toBe(1);
+    expect(await enrolmentOf(campaignId, email)).toEqual({ status: "stopped", reason: "replied" });
+    expect(await blocked(email)).toBe(true);
+  });
+});
+
+it("a poll of the old server leaves no trace on a mailbox connected to another one meanwhile", async () => {
+  const { boxId } = await sentCampaign([`zamiana.${tag()}@example.com`]);
+  const during: Fetcher = async (_box, _cursor, _filter, handlers) => {
+    await db.update(mailbox).set({ imapHost: "imap.nowy.test" }).where(eq(mailbox.id, boxId));
+    await handlers.progress("9", 900);
+  };
+  await expect(pollMailbox(boxId, during)).rejects.toThrow();
+  expect((await db.select({ uid: mailbox.imapLastUid, failures: mailbox.repliesFailures, status: mailbox.status }).from(mailbox).where(eq(mailbox.id, boxId)))[0]).toEqual({ uid: null, failures: 0, status: "ok" });
+});
+
+it("an answer whose transaction lost to another one is read again, and a late bounce keeps its address invalid", async () => {
+  const [first, second] = [`zakleszczony.${tag()}@example.com`, `pozny.${tag()}@example.com`];
+  const { boxId, sent } = await sentCampaign([first, second]);
+  const { fetcher } = fakeInbox([{ from: first, source: await raw({ from: first, to: "x@y", subject: "Re", text: "Tak" }) }]);
+  const store = vi.spyOn(db, "transaction").mockRejectedValueOnce(Object.assign(new Error("deadlock detected"), { code: "40P01" }));
+  await expect(pollMailbox(boxId, fetcher)).rejects.toThrow();
+  store.mockRestore();
+  expect(await pollMailbox(boxId, fetcher)).toBe(1);
+  expect(await skippedMessages(boxId)).toBe(0);
+
+  const late = sent.find((s) => s.toEmail === second)!;
+  await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 5 * 86_400_000) }).where(eq(sentMessage.id, late.id));
+  const report = await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text: `Status: 5.1.1\n\nMessage-ID: ${late.messageId}` });
+  await db.update(mailbox).set({ imapLastUid: null }).where(eq(mailbox.id, boxId));
+  await pollMailbox(boxId, fakeInbox([{ from: "mailer-daemon@mx.example", source: report }]).fetcher);
+  await updateContact(late.contactId, { email: second, listIds: [] }, valid);
+  expect((await db.select({ status: contact.emailStatus }).from(contact).where(eq(contact.id, late.contactId)))[0].status).toBe("invalid");
+});
+
 describe("classification", () => {
   it("applies AI and member categories: leads and unsubscribes", async () => {
     const d = `lead-${tag()}.example`;
@@ -323,7 +475,7 @@ describe("classification", () => {
     for (const email of [hot, cold]) {
       const [c] = await db.select().from(contact).where(eq(contact.email, email));
       const s = sent.find((m) => m.contactId === c.id) as (typeof sent)[number];
-      messages.push({ from: email, ids: [s.messageId], source: await raw({ from: email, to: "x@y", subject: "Re", inReplyTo: s.messageId, text: email === hot ? "Zadzwońmy" : "Proszę mnie usunąć" }) });
+      messages.push({ from: email, ids: [s.messageId], source: await raw({ from: email, to: "x@y", subject: "Re", inReplyTo: s.messageId, text: email === hot ? "Zadzwońmy" : "Dajcie mi już spokój" }) });
     }
     await pollMailbox(boxId, fakeInbox(messages).fetcher);
     const seen: string[] = [];
@@ -332,7 +484,7 @@ describe("classification", () => {
       return input.replyText.includes("Zadzwońmy") ? { ok: true, value: { category: "meeting", summary: "Chce rozmowy." } } : { ok: false, error: "ai_failed" };
     };
     await classifyPending(fake);
-    expect(seen).toEqual(expect.arrayContaining(["Zadzwońmy", "Proszę mnie usunąć"]));
+    expect(seen).toEqual(expect.arrayContaining(["Zadzwońmy", "Dajcie mi już spokój"]));
     expect((await leadBoard()).map((l) => l.email)).toContain(hot);
 
     const [coldReply] = await db.select().from(reply).where(eq(reply.fromEmail, cold));
@@ -440,6 +592,23 @@ describe("member replies", () => {
     expect(failed).toEqual({ status: "failed", error: "wrong_password" });
     expect(await sendMemberReply({ id, replyId: t.stored.id, body: "Odpowiedź", memberId: actor }, delivered)).toEqual({ ok: true });
 
+    // An opt-out that comes while the answer is prepared: reserving the row is the last thing before the check.
+    const late = randomUUID();
+    const insert = db.insert.bind(db);
+    const spy = vi.spyOn(db, "insert").mockImplementation(((table: Parameters<typeof db.insert>[0]) => {
+      const query = insert(table);
+      if (table !== memberMessage) return query;
+      return { values: (row: never) => ({ onConflictDoNothing: () => ({ returning: async (columns: never) => {
+        await insert(suppression).values({ kind: "email", value: t.email });
+        return (query.values(row).onConflictDoNothing() as unknown as { returning: (c: never) => Promise<unknown> }).returning(columns);
+      } }) }) };
+    }) as never);
+    const before = outbox.length;
+    expect(await sendMemberReply({ id: late, replyId: t.stored.id, body: "Za późno", memberId: actor }, delivered)).toEqual({ ok: false, error: "blocked" });
+    spy.mockRestore();
+    expect(outbox.length).toBe(before);
+    await db.delete(suppression).where(eq(suppression.value, t.email));
+
     // A timeout may have delivered it: the same draft is never sent again automatically.
     const unclear = randomUUID();
     const timeout: Sender = async () => ({ ok: false, kind: "uncertain", code: "timeout" });
@@ -447,6 +616,12 @@ describe("member replies", () => {
     const sentBefore = outbox.length;
     expect(await sendMemberReply({ id: unclear, replyId: t.stored.id, body: "Druga", memberId: actor }, delivered)).toEqual({ ok: false, error: "send_uncertain" });
     expect(outbox.length).toBe(sentBefore);
+    // It may have arrived, so it counts, and an answer to it belongs to the thread.
+    expect(await usedToday(t.boxId, new Date())).toBe(3);
+    const [mine] = await db.select().from(memberMessage).where(eq(memberMessage.id, unclear));
+    const back = await raw({ from: t.email, to: "x@y", subject: "Re: Pytanie", inReplyTo: mine.messageId, text: "Dotarło." });
+    await pollMailbox(t.boxId, fakeInbox([...t.inbox, { from: t.email, ids: [mine.messageId], source: back }]).fetcher);
+    expect(await db.select({ verified: reply.verified }).from(reply).where(and(eq(reply.fromEmail, t.email), eq(reply.body, "Dotarło.\n")))).toEqual([{ verified: true }]);
 
     await addSuppressions(actor, [{ kind: "domain", value: t.email.split("@")[1] }]);
     expect(await sendMemberReply({ id: randomUUID(), replyId: t.stored.id, body: "Jeszcze raz", memberId: actor }, delivered)).toEqual({ ok: false, error: "blocked" });
@@ -630,11 +805,9 @@ describe("a mailbox that cannot be read", () => {
     const email = `zerwane.${tag()}@example.com`;
     const { boxId } = await sentCampaign([email]);
     const { fetcher } = fakeInbox([{ from: email, source: await raw({ from: email, to: "x@y", subject: "Re: Pytanie", text: "Proszę mnie usunąć" }) }]);
-    const insert = vi.spyOn(db, "insert").mockImplementationOnce(() => {
-      throw new Error("Failed query", { cause: new Error(message) });
-    });
+    const store = vi.spyOn(db, "transaction").mockRejectedValueOnce(new Error("Failed query", { cause: new Error(message) }));
     await expect(pollMailbox(boxId, fetcher)).rejects.toThrow();
-    insert.mockRestore();
+    store.mockRestore();
     expect((await db.select({ failures: mailbox.repliesFailures, uid: mailbox.imapLastUid }).from(mailbox).where(eq(mailbox.id, boxId)))[0]).toEqual({ failures: 0, uid: null });
     expect(await skippedMessages(boxId)).toBe(0);
     expect(await pollMailbox(boxId, fetcher)).toBe(1);

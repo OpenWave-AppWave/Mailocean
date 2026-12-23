@@ -29,6 +29,11 @@ const originColumns = () => ({
   originId: uuid("origin_id"),
   originName: text("origin_name"),
 });
+/** `mailboxEmail`: of a mailbox that was removed. Connected again, it gets back what was its own (`mailboxes.ts`). */
+const mailboxColumns = () => ({
+  mailboxId: uuid("mailbox_id").references((): AnyPgColumn => mailbox.id, { onDelete: "set null" }),
+  mailboxEmail: text("mailbox_email"),
+});
 const originCheck = (name: string, t: { originKind: AnyPgColumn; originId: AnyPgColumn; originName: AnyPgColumn }) =>
   check(name, sql`num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 3 or (num_nulls(${t.originKind}, ${t.originId}, ${t.originName}) = 0 and ${t.originKind} in ('api_key', 'connection', 'mcp'))`);
 
@@ -520,7 +525,7 @@ export const campaignContact = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     status: text("status", { enum: ENROLMENT_STATUSES }).notNull().default("active"),
     stopReason: text("stop_reason", { enum: STOP_REASONS }),
     nextStep: integer("next_step").notNull().default(0),
@@ -562,7 +567,7 @@ export const sentMessage = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     stepId: uuid("step_id").references(() => campaignStep.id, { onDelete: "set null" }),
     variantId: uuid("variant_id").references(() => campaignVariant.id, { onDelete: "set null" }),
     stepIndex: integer("step_index").notNull(),
@@ -573,6 +578,8 @@ export const sentMessage = pgTable(
     // "sending" is written before the SMTP call, so a step can never go out twice.
     status: text("status", { enum: ["sending", "sent", "failed"] }).notNull(),
     error: text("error"),
+    /** Where it went: the contact's address may be another one by now. */
+    toEmail: text("to_email"),
     sentAt: timestamp("sent_at").defaultNow().notNull(),
   },
   (table) => [
@@ -584,6 +591,21 @@ export const sentMessage = pgTable(
     // One send (in progress or done) per enrolment and step: overlapping ticks cannot send a step twice.
     uniqueIndex("sent_message_step_once_idx").on(table.campaignContactId, table.stepIndex).where(sql`${table.status} <> 'failed'`),
   ],
+);
+
+/**
+ * What is left of the messages to a deleted contact: enough to recognise "remove me" as an answer to one, and to count the
+ * mailbox's sends. No address, only its keyed hash (`erased-address.ts`). Kept for a year.
+ */
+export const goneMessage = pgTable(
+  "gone_message",
+  {
+    messageId: text("message_id").primaryKey(),
+    emailHash: text("email_hash").notNull(),
+    ...mailboxColumns(),
+    sentAt: timestamp("sent_at").notNull(),
+  },
+  (table) => [index("gone_message_mailbox_idx").on(table.mailboxId, table.sentAt)],
 );
 
 /** Keyed hashes of addresses whose people were erased (`erased-address.ts`): no import, app or search brings them back. */
@@ -621,7 +643,7 @@ export const reply = pgTable(
   "reply",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
@@ -637,7 +659,8 @@ export const reply = pgTable(
     kind: text("kind", { enum: REPLY_KINDS }).notNull(),
     category: text("category", { enum: REPLY_CATEGORIES }),
     summary: text("summary"),
-    categorySetBy: text("category_set_by", { enum: ["ai", "member"] }),
+    // "rule": a plain request to be left alone, recognised without the AI (`opt-out.ts`).
+    categorySetBy: text("category_set_by", { enum: ["ai", "member", "rule"] }),
     classifiedAt: timestamp("classified_at"),
     classifyAttempts: integer("classify_attempts").notNull().default(0),
     handled: boolean("handled").notNull().default(false),
@@ -671,7 +694,7 @@ export const memberMessage = pgTable(
     contactId: uuid("contact_id")
       .notNull()
       .references(() => contact.id, { onDelete: "cascade" }),
-    mailboxId: uuid("mailbox_id").references(() => mailbox.id, { onDelete: "set null" }),
+    ...mailboxColumns(),
     campaignId: uuid("campaign_id").references(() => campaign.id, { onDelete: "set null" }),
     sentById: text("sent_by_id").references(() => user.id, { onDelete: "set null" }),
     messageId: text("message_id").notNull().unique(),
@@ -1074,6 +1097,8 @@ export const externalRef = pgTable(
     remoteId: text("remote_id").notNull(),
     localType: text("local_type").notNull(),
     localId: text("local_id").notNull(),
+    /** Contacts this record stood for before (the lead's address was changed there): its erasure means them too. */
+    formerIds: text("former_ids").array().notNull().default(sql`'{}'`),
     url: text("url"),
     /** The last `record.status`. */
     status: jsonb("status"),

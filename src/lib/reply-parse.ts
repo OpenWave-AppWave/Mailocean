@@ -99,6 +99,22 @@ const QUOTE_HEADERS = [
   /^\s*(From|Od):\s.+$/i,
   /^\s*_{10,}\s*$/,
 ];
+/**
+ * "wt., 3 cze 2025 o 10:12 Jan <jan@x.pl> napisał(a):", "Am 3.6.2025 um 10:12 schrieb Jan:", also broken into two lines by
+ * the sender's program. People write like that themselves ("at 10:30 my boss wrote:"), so a quote has to follow or an
+ * address to stand there.
+ */
+const WROTE = /\b(?:wrote|schrieb|napisał\(a\)|napisała?)(?: .{1,100})?:\s*$/i;
+function quotes(lines: string[], i: number) {
+  for (const last of [i, i + 1]) {
+    const header = lines.slice(i, last + 1).join(" ");
+    if (header.length > 400 || !/\d{1,2}[:.]\d{2}/.test(lines[i]) || !WROTE.test(lines[last] ?? "")) continue;
+    // A header of its own, under a line somebody wrote.
+    if (last > i && /\d{1,2}[:.]\d{2}/.test(lines[last])) continue;
+    if (/<[^<>\s]{1,200}@[^<>\s]{1,200}>/.test(header) || lines.slice(last + 1, last + 4).find((line) => line.trim())?.startsWith(">")) return true;
+  }
+  return false;
+}
 
 /** The new text of a reply: cut at the first quoted-history marker, trailing whitespace removed. */
 export function stripQuoted(text: string): string {
@@ -106,7 +122,7 @@ export function stripQuoted(text: string): string {
   let end = lines.length;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (QUOTE_HEADERS.some((re) => re.test(line))) {
+    if (QUOTE_HEADERS.some((re) => re.test(line)) || quotes(lines, i)) {
       end = i;
       break;
     }

@@ -96,7 +96,8 @@ const replyFields = {
   contactId: z.string(),
   campaign: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   category: z.enum(REPLY_CATEGORIES).nullable(),
-  categorySetBy: z.enum(["ai", "member"]).nullable(),
+  /** "rule": a plain request to be left alone, recognised without AI. */
+  categorySetBy: z.enum(["ai", "member", "rule"]).nullable(),
   handled: z.boolean(),
   /** False: the sender could not be authenticated, so the address may be forged. */
   verified: z.boolean(),

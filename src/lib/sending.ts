@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, like, lte, notInArray, or, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import {
   campaign,
   campaignContact,
   campaignMailbox,
   contact,
+  goneMessage,
   mailbox,
   memberMessage,
+  oceanProposal,
   personalization,
   sendingDomain,
   sentMessage,
@@ -173,20 +175,16 @@ export async function enrolAudience(campaignId: string) {
 
 type MailboxRow = typeof mailbox.$inferSelect;
 
-/** Messages a mailbox sent (or is sending) since local midnight: campaign steps and hand-written replies. */
+/** Messages a mailbox sent (or is sending) since local midnight: campaign steps and hand-written replies, also to contacts deleted since. */
 export async function usedToday(boxId: string, at: Date) {
   const since = startOfDay(MAILBOX_DAY_ZONE, at);
-  const [[campaignSends], [handWritten]] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(sentMessage)
-      .where(and(eq(sentMessage.mailboxId, boxId), inArray(sentMessage.status, ["sending", "sent"]), gte(sentMessage.sentAt, since))),
-    db
-      .select({ total: count() })
-      .from(memberMessage)
-      .where(and(eq(memberMessage.mailboxId, boxId), inArray(memberMessage.status, ["sending", "sent"]), gte(memberMessage.sentAt, since))),
+  const [campaigns, byHand, gone] = await Promise.all([
+    db.$count(sentMessage, and(eq(sentMessage.mailboxId, boxId), inArray(sentMessage.status, ["sending", "sent"]), gte(sentMessage.sentAt, since))),
+    // One without an answer from the server may have gone out.
+    db.$count(memberMessage, and(eq(memberMessage.mailboxId, boxId), or(inArray(memberMessage.status, ["sending", "sent"]), like(memberMessage.error, "uncertain%")), gte(memberMessage.sentAt, since))),
+    db.$count(goneMessage, and(eq(goneMessage.mailboxId, boxId), gte(goneMessage.sentAt, since))),
   ]);
-  return campaignSends.total + handWritten.total;
+  return campaigns + byHand + gone;
 }
 
 export async function dkimFor(box: { domainId: string; provider: string }): Promise<Dkim | undefined> {
@@ -401,11 +399,11 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
   // above waited for other servers: whoever unsubscribed, was blocked, erased or stopped since gets nothing.
   const [still] = await db
     .update(sentMessage)
-    .set({ stepId: rendered.step.id, variantId: rendered.variant.id, messageId: message.messageId, inReplyTo: message.inReplyTo, subject: message.subject, body: message.text })
+    .set({ stepId: rendered.step.id, variantId: rendered.variant.id, messageId: message.messageId, inReplyTo: message.inReplyTo, subject: message.subject, body: message.text, toEmail: person.person.email })
     .where(
       and(
         eq(sentMessage.id, messageRowId),
-        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql})`,
+        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql} and not ${erasureAsked})`,
       ),
     )
     .returning({ id: sentMessage.id });
@@ -439,7 +437,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
 
   await finishRow({ status: "failed", error: outcome.code, sentAt: done });
   if (outcome.kind === "bounce") {
-    await db.update(contact).set({ emailStatus: "invalid", updatedAt: done }).where(eq(contact.id, person.person.id));
+    await db.update(contact).set({ emailStatus: "invalid", updatedAt: done }).where(and(eq(contact.id, person.person.id), eq(contact.email, person.person.email)));
     await db.update(campaignContact).set({ status: "stopped", stopReason: "bounced" }).where(eq(campaignContact.id, enrolment.id));
     await db.update(mailbox).set({ nextSendAt: nextFree }).where(eq(mailbox.id, box.id));
     await guardAfterBounce({ mailboxId: box.id, campaignId: c.id });
@@ -491,6 +489,9 @@ function lineGate(gates: LineGates) {
   );
 }
 
+/** Another app deleted this person and asks whether we do: until a member decides, nothing goes to them. */
+const erasureAsked = sql`exists (select 1 from ${oceanProposal} p where p.subject_id = "contact"."id"::text and p.kind = 'erasure' and p.state in ('pending', 'expired'))`;
+
 async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: string[], gates: LineGates, at: Date) {
   const openIds = open.map((c) => c.id);
   for (let tries = 0; tries < 3; tries++) {
@@ -507,9 +508,15 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
             eq(campaignContact.status, "active"),
             lte(campaignContact.nextSendAt, at),
             inArray(campaignContact.campaignId, openIds),
-            or(eq(campaignContact.mailboxId, box.id), isNull(campaignContact.mailboxId)),
+            // Also what a mailbox began that the campaign no longer uses.
+            or(
+              eq(campaignContact.mailboxId, box.id),
+              isNull(campaignContact.mailboxId),
+              sql`not exists (select 1 from ${campaignMailbox} m where m.campaign_id = "campaign_contact"."campaign_id" and m.mailbox_id = "campaign_contact"."mailbox_id")`,
+            ),
             withBudget.length ? or(sql`${campaignContact.nextStep} > 0`, inArray(campaignContact.campaignId, withBudget)) : sql`${campaignContact.nextStep} > 0`,
             lineGate(gates),
+            sql`not ${erasureAsked}`,
           ),
         )
         .orderBy(sql`${campaignContact.nextStep} = 0`, asc(campaignContact.nextSendAt))
@@ -652,20 +659,24 @@ export async function describeUnsubscribe(token: string) {
  */
 export async function unsubscribe(token: string): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
-    // Locked: an erasure at the same moment takes the address away, and then only its hash may be used.
+    // The contact first, like everything that changes what follows from its answers; the link is read again then, because an
+    // erasure at the same moment takes the address away and leaves its hash.
+    const found = await linkTarget(token, tx);
+    const [person] = found?.contactId ? await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, found.contactId)).for("no key update") : [];
     const row = await linkTarget(token, tx, true);
     if (!row) return { ok: false, error: "invalid_link" };
     if (row.emailHash) await keepAway([{ hash: row.emailHash, unsubscribed: true }], tx);
-    if (!row.contactId || !row.email) return { ok: true };
-    // The contact's own opt-out must outlive a reply category change.
-    await tx
-      .insert(suppression)
-      .values({ kind: "email", value: normaliseEmail(row.email) })
-      .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null }, setWhere: isNotNull(suppression.replyId) });
+    if (!row.contactId || !row.email || !person) return { ok: true };
     await tx
       .update(campaignContact)
       .set({ status: "stopped", stopReason: "unsubscribed" })
       .where(and(eq(campaignContact.contactId, row.contactId), eq(campaignContact.status, "active")));
+    // Also the address they have now. Their own wish takes over whatever entry was there: it must outlive a change of a
+    // reply's category, and a member lifting a block of their own must see that the person asked for it.
+    await tx
+      .insert(suppression)
+      .values([...new Set([normaliseEmail(row.email), person.email])].sort().map((value) => ({ kind: "email" as const, value })))
+      .onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null, createdById: null, originKind: null, originId: null, originName: null, createdAt: sql`case when num_nonnulls(${suppression.replyId}, ${suppression.createdById}, ${suppression.originKind}) = 0 then ${suppression.createdAt} else now() end` } });
     return { ok: true };
   });
 }
