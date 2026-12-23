@@ -155,9 +155,20 @@ test("sending mailboxes are picked by domain and search, and assigned from the m
   await campaigns.getByLabel("Your MailOcean password").fill(member.password);
   await campaigns.getByRole("button", { name: "Add" }).click();
   await campaigns.getByRole("link", { name }).click();
-  const whole = page.getByRole("region", { name: "Recipients and mailboxes" }).getByLabel(`Whole domain ${domain}`);
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}/);
+  await openCampaignPage(page, "audience");
+  const whole = audience.getByLabel(`Whole domain ${domain}`);
   await expect(whole).toBeChecked();
-  await expect(page.getByLabel("Your MailOcean password")).toHaveCount(0);
+  // Taking them out needs nothing, putting them back does.
+  await whole.uncheck();
+  await expect(audience.getByLabel("Your MailOcean password")).toHaveCount(0);
+  await saveChanges(page);
+  await page.reload();
+  await whole.check();
+  await audience.getByLabel("Your MailOcean password").fill(member.password);
+  await saveChanges(page);
+  await page.reload();
+  await expect(whole).toBeChecked();
 });
 
 test("a sequence is saved as a template and reused, the campaign is duplicated, and the template deleted", async ({ page }) => {

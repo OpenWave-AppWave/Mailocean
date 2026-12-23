@@ -80,10 +80,11 @@ test("a mailbox can be edited, tested, paused and removed, and its domain shows 
 
   await page.getByLabel("SMTP server").fill("smtp.attacker.example");
   // Another server asks who it is first; an ordinary change does not (above).
-  await page.getByLabel("Your MailOcean password").fill("not-the-right-one");
+  const settings = page.getByRole("region", { name: "Settings" });
+  await settings.getByLabel("Your MailOcean password").fill("not-the-right-one");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toContainText("The current password is wrong.");
-  await page.getByLabel("Your MailOcean password").fill(member.password);
+  await settings.getByLabel("Your MailOcean password").fill(member.password);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(formAlert(page)).toContainText("required when adding a mailbox and when its SMTP or IMAP server changes");
   await page.reload();
