@@ -3,8 +3,8 @@ import { normaliseEmail } from "@/lib/contact-import";
 import { isBounceSender } from "@/lib/reply-parse";
 import { htmlToText } from "@/lib/web-fetch";
 
-/** The converter keeps lists and links, but above this 2 MB of table cells held the worker for 20 seconds. */
-const MAX_RICH_HTML = 500_000;
+/** The converter keeps lists and links, but takes longer than linear: 2 MB of table cells held the worker for 20 seconds, 500 KB for half of one. */
+const MAX_RICH_HTML = 200_000;
 
 type Address = AddressObject["value"][number];
 /**

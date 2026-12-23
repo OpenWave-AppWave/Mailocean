@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   // Server Action arguments include mailbox passwords and API keys: never print them in development logs.
   logging: { serverFunctions: false },
   // Library uploads (feature 020): PDFs up to 2 MB plus multipart overhead.
-  experimental: { serverActions: { bodySizeLimit: "3mb" } },
+  // The proxy keeps a copy of every body, also of strangers: no more than the largest one we take.
+  experimental: { serverActions: { bodySizeLimit: "3mb" }, proxyClientMaxBodySize: "3mb" },
   poweredByHeader: false,
   async headers() {
     return [

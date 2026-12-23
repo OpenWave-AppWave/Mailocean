@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaign, enrichment, personalization, suppression } from "@/db/schema";
+import { campaign, contact, enrichment, personalization, suppression } from "@/db/schema";
 import type { ApifyClient } from "@/lib/apify";
 import { createCampaign, getCampaign, getReadiness, previewCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { purgeEnrichment } from "@/lib/enrichment";
+import { ensureEnrichment, purgeEnrichment } from "@/lib/enrichment";
 import { connectMailbox } from "@/lib/mailboxes";
 import { estimate, listLines, personalizeTick, requestLines, saveSettings, setLine, type Writer } from "@/lib/personalization";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender } from "@/lib/sending";
@@ -268,4 +268,34 @@ describe("personalization", { timeout: 60_000 }, () => {
     await purgeEnrichment();
     expect(await db.select().from(enrichment).where(mine)).toHaveLength(0);
   });
+});
+
+it("campaigns with different LinkedIn sources want the same posts, and none takes away a lookup on its way", async () => {
+  const email = `li.${tag()}@${tag()}.example`;
+  await createContact(actor, { email, custom: { osoba: "linkedin.com/in/anna", firma: "linkedin.com/company/acme" }, listIds: [] }, valid);
+  const [person] = await db.select().from(contact).where(eq(contact.email, email));
+  const row = async (source: "linkedin_person" | "linkedin_company" | "linkedin_posts", set?: Partial<typeof enrichment.$inferInsert>) => {
+    const where = and(eq(enrichment.contactId, person.id), eq(enrichment.source, source));
+    if (set) await db.update(enrichment).set(set).where(where);
+    return (await db.select({ status: enrichment.status, target: enrichment.target, mark: enrichment.error }).from(enrichment).where(where))[0];
+  };
+  const both = async () => {
+    await ensureEnrichment([person], ["linkedin_person"]);
+    await ensureEnrichment([person], ["linkedin_company"]);
+  };
+  await ensureEnrichment([person], ["linkedin_person"]);
+  await row("linkedin_person", { status: "ok" });
+  await ensureEnrichment([person], ["linkedin_person"]);
+  expect(await row("linkedin_posts", { status: "running", error: "paid" })).toMatchObject({ target: "in/anna" });
+  await both();
+  await row("linkedin_company", { status: "ok", data: { universalName: "acme" } });
+  await both();
+  expect(await row("linkedin_posts")).toEqual({ status: "running", target: "in/anna", mark: "paid" });
+  // Once it is here, one lookup covers what both want, and it stays.
+  await row("linkedin_posts", { status: "ok" });
+  await both();
+  expect(await row("linkedin_posts", { status: "running", error: "second" })).toMatchObject({ target: "in/anna company/acme" });
+  await row("linkedin_posts", { status: "ok" });
+  await both();
+  expect(await row("linkedin_posts")).toEqual({ status: "ok", target: "in/anna company/acme", mark: "second" });
 });

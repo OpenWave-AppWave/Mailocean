@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import { campaignContact, contact, mailbox, memberMessage, reply, sendingDomain, sentMessage, suppression, valueDraft } from "@/db/schema";
 import { dmarcSummary, storeReport } from "@/lib/dmarc";
@@ -91,6 +91,7 @@ async function sentCampaign(contacts: string[], stopOnCompanyReply = false) {
   // One message per tick per mailbox; skip the gap by moving the clock.
   for (let i = 0; i < contacts.length; i++) await runSendTick(ok, new Date(Date.now() + (i + 1) * 5 * 60_000));
   const sent = await db.select().from(sentMessage).where(eq(sentMessage.campaignId, created.id));
+  expect(sent.map((s) => s.status)).toEqual(contacts.map(() => "sent"));
   return { campaignId: created.id, boxId: box.id, sent };
 }
 
@@ -209,6 +210,16 @@ describe("pollMailbox", () => {
     const [person] = await db.select().from(contact).where(eq(contact.email, email));
     expect(person.emailStatus).toBe("invalid");
     expect(await enrolmentOf(campaignId, email)).toEqual({ status: "stopped", reason: "bounced" });
+  });
+
+  it("counts a bounce that does not quote our message, and stores nothing of it", async () => {
+    const email = `cudzy@stray-${tag()}.example`;
+    const { boxId } = await sentCampaign([email]);
+    const source = await raw({ from: "MAILER-DAEMON@mx.example", to: "x@y", subject: "Undelivered", text: `Final-Recipient: rfc822; ${email}\nStatus: 5.1.1` });
+    const counted: string[] = [];
+    expect(await pollMailbox(boxId, fakeInbox([{ from: "mailer-daemon@mx.example", source }]).fetcher, (what) => void counted.push(what))).toBe(0);
+    expect(counted).toEqual(["strayBounces"]);
+    expect((await db.select({ status: contact.emailStatus }).from(contact).where(eq(contact.email, email)))[0].status).toBe("valid");
   });
 
   it("pauses a mailbox for timely permanent reports, but not for ones days after the send", async () => {
@@ -615,6 +626,20 @@ describe("a mailbox that cannot be read", () => {
     expect(await skippedMessages(box)).toBe(1);
   });
 
+  it.each(["Connection terminated unexpectedly", "timeout exceeded when trying to connect"])("a database that goes away while an answer is stored loses nothing: %s", async (message) => {
+    const email = `zerwane.${tag()}@example.com`;
+    const { boxId } = await sentCampaign([email]);
+    const { fetcher } = fakeInbox([{ from: email, source: await raw({ from: email, to: "x@y", subject: "Re: Pytanie", text: "Proszę mnie usunąć" }) }]);
+    const insert = vi.spyOn(db, "insert").mockImplementationOnce(() => {
+      throw new Error("Failed query", { cause: new Error(message) });
+    });
+    await expect(pollMailbox(boxId, fetcher)).rejects.toThrow();
+    insert.mockRestore();
+    expect((await db.select({ failures: mailbox.repliesFailures, uid: mailbox.imapLastUid }).from(mailbox).where(eq(mailbox.id, boxId)))[0]).toEqual({ failures: 0, uid: null });
+    expect(await skippedMessages(boxId)).toBe(0);
+    expect(await pollMailbox(boxId, fetcher)).toBe(1);
+  });
+
   it("shows as not read after three failures, or an hour without any poll", async () => {
     const { boxId: box } = await sentCampaign([`cisza.${tag()}@example.com`]);
     const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
@@ -645,7 +670,7 @@ describe("a mailbox that cannot be read", () => {
     }, async () => ({ ok: false, error: "ai_not_configured" }));
     const { due, read, failed, leftOut } = run.providers.generic ?? { due: 0, read: 0, failed: 0, leftOut: 0 };
     expect({ failed, leftOut, sum: read + failed }).toEqual({ failed: 1, leftOut: 1, sum: due });
-    expect(pollLine({ mailboxes: 3, working: 2, providers: { gmail: { due: 1, read: 1, failed: 0, leftOut: 0 }, microsoft: { due: 1, read: 0, failed: 1, leftOut: 2 } }, stored: 4, classified: 5 })).toBe("gmail due 1, read 1, failed 0, left out 0; microsoft due 1, read 0, failed 1, left out 2; stored 4, classified 5");
+    expect(pollLine({ mailboxes: 3, working: 2, providers: { gmail: { due: 1, read: 1, failed: 0, leftOut: 0, strayBounces: 3 }, microsoft: { due: 1, read: 0, failed: 1, leftOut: 2, strayBounces: 0 } }, stored: 4, classified: 5 })).toBe("gmail due 1, read 1, failed 0, left out 0, bounces without our message 3; microsoft due 1, read 0, failed 1, left out 2, bounces without our message 0; stored 4, classified 5");
     const nothing = { providers: {}, stored: 0, classified: 0 };
     expect(pollLine({ mailboxes: 0, working: 0, ...nothing })).toBe("nothing to read, no mailboxes; stored 0, classified 0");
     expect(pollLine({ mailboxes: 2, working: 0, ...nothing })).toContain("none of 2 has status ok");

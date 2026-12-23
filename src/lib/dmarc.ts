@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 export const isReportSubject = (subject: string) => /^\s*report domain:/i.test(subject);
 
 // Reports are small (kilobytes); anything bigger unpacked is not one, or is a zip bomb.
-const MAX_XML = 10 * 1024 * 1024;
+const MAX_XML = 2 * 1024 * 1024;
 
 /** The XML inside a report attachment: gzip, zip (first file) or plain XML; null for anything else. */
 export function unpackReport(content: Buffer): string | null {
@@ -88,7 +88,9 @@ export function parseAggregate(xml: string): AggregateReport | null {
   const reportId = tag(metadata, "report_id");
   if (!domain || !orgName || !reportId || Number.isNaN(begin.getTime()) || Number.isNaN(end.getTime())) return null;
   const rows: DmarcRow[] = [];
-  for (let found = element(xml, "record"); found && rows.length < MAX_ROWS; found = element(xml, "record", found.end)) {
+  let read = 0;
+  // Those left out count too: a report full of them would be read to its end.
+  for (let found = element(xml, "record"); found && read++ < MAX_ROWS; found = element(xml, "record", found.end)) {
     const record = found.inner;
     const row = block(record, "row");
     const evaluated = block(row, "policy_evaluated");

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appConnection, campaignContact, contact, externalRef, mailbox, sentMessage, suppression, unsubscribeLink } from "@/db/schema";
-import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
+import { deleteCampaign, createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addToList, createContact, createList, deleteContacts } from "@/lib/contacts";
 import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
@@ -209,6 +209,20 @@ describe("runSendTick", { timeout: 30_000 }, () => {
       verifying.during = null;
     }
     expect(ours(sent, emails)).toEqual([]);
+  });
+
+  it("a campaign that has sent stays, so that a later request to unsubscribe is recognised", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    await runSendTick(fakeSender({ contact: emails }).sender, new Date(Date.now() + MIN));
+    // Nothing went out: it may go.
+    const other = await setup(1, { mailboxes: 1 });
+    expect(await deleteCampaign(id)).toEqual({ ok: true });
+    await launchCampaign(other.id, "pl");
+    await runSendTick(fakeSender().sender, new Date(Date.now() + MIN));
+    expect(await deleteCampaign(other.id)).toEqual({ ok: false, error: "campaign_sent" });
+    expect(await deleteCampaign(id)).toEqual({ ok: false, error: "not_found" });
+    expect((await campaignStats(other.id)).sent).toBe(1);
   });
 
   it("a link in delivered mail still works after the person was erased, for good", async () => {

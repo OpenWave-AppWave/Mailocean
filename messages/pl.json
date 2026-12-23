@@ -559,6 +559,8 @@
         "invalid_limit": "Niepoprawny limit dzienny (1–2000)",
         "one_server": "Podaj oba serwery albo żaden"
       },
+      "confirmServers": "Te serwery wskazuje DNS domeny. Sprawdź nazwy i połącz.",
+      "confirmQueue": "{count, plural, one {# skrzynka ma} few {# skrzynki mają} many {# skrzynek ma} other {# skrzynki ma}} serwery wskazane tylko w DNS domeny. Hasło jeszcze tam nie trafiło: sprawdź nazwy w wierszach i połącz.",
       "microsoftQueue": "{count, plural, one {# skrzynka Microsoft 365 czeka} few {# skrzynki Microsoft 365 czekają} many {# skrzynek Microsoft 365 czeka} other {# skrzynki Microsoft 365 czekają}} na logowanie: użyj „Zaloguj przez Microsoft” w jej wierszu.",
       "microsoftSignIn": "Zaloguj przez Microsoft"
     },
@@ -1057,6 +1059,7 @@
       "ai_not_configured": "Brak klucza OpenAI na serwerze.",
       "generic": "Coś poszło nie tak. Spróbuj ponownie.",
       "not_ready": "Kampania nie jest gotowa do uruchomienia.",
+      "campaign_sent": "Ta kampania już wysyłała, więc nie można jej usunąć: bez niej MailOcean nie rozpozna późniejszych próśb o wypisanie. Możesz ją zatrzymać.",
       "send_bounce": "Serwer odrzucił adres odbiorcy.",
       "send_auth": "Logowanie do skrzynki nie powiodło się. Połącz ją ponownie.",
       "mailbox_unavailable": "Ta skrzynka jest wstrzymana, nie działa albo wyczerpała dzienny limit.",

@@ -32,6 +32,12 @@ describe("targetsOf", () => {
   });
 });
 
+describe("a LinkedIn address made to break the lookup", () => {
+  it.each(["a%00b", "a%0Ab", "a%20b", "a%2Fb", "a%3Fb", "a%23b", "a%25b", "a%ZZ", "%E2%80%8B"])("%s names nobody", (name) => {
+    expect(targetsOf(person({ customFields: { linkedin: `https://www.linkedin.com/in/${name}` } })).linkedinPerson).toBeNull();
+  });
+});
+
 describe("Apify sources", () => {
   it("matches items back to their targets and keeps compact data", () => {
     const people = APIFY_SOURCES.linkedin_person.collect(

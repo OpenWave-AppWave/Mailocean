@@ -22,13 +22,18 @@ const COUNTED = sql.raw(`(s.status = 'sent' or (s.status = 'failed' and s.error 
 export const MAILBOX_GUARD = { window: 50, minimum: 20, rate: 0.05, streak: 3 };
 export const CAMPAIGN_GUARD = { window: 100, minimum: 50, rate: 0.05 };
 
-/** Hard-bounce flags of the newest counted sends, newest first, since the guard was last reset by a resume. */
+/**
+ * Whether each of the newest counted sends bounced for good, newest first, since the guard was last reset by a resume.
+ * Anybody can write a bounce report for a message they got, and one person may have got several: the reports about one
+ * contact count once. Several dead addresses of one company count each. A refusal at send time always counts.
+ */
 async function recent(column: "mailbox_id" | "campaign_id", id: string, limit: number) {
   const owner = column === "mailbox_id" ? sql.raw(`(select guard_since from mailbox where id = s.mailbox_id)`) : sql.raw(`(select guard_since from campaign where id = s.campaign_id)`);
   const result = await db.execute(
-    sql`select ${HARD} as hard from ${sentMessage} s where s.${sql.raw(column)} = ${id} and ${COUNTED} and s.sent_at > coalesce(${owner}, '-infinity') order by s.sent_at desc limit ${limit}`,
+    sql`select ${HARD} as hard, s.status = 'failed' as refused, s.contact_id as contact from ${sentMessage} s where s.${sql.raw(column)} = ${id} and ${COUNTED} and s.sent_at > coalesce(${owner}, '-infinity') order by s.sent_at desc limit ${limit}`,
   );
-  return (result.rows as { hard: boolean }[]).map((r) => r.hard);
+  const reported = new Set<string>();
+  return (result.rows as { hard: boolean; refused: boolean; contact: string }[]).map(({ hard, refused, contact }) => hard && (refused || (!reported.has(contact) && Boolean(reported.add(contact)))));
 }
 
 /** Decides from the newest sends first: a rate over the window, or (mailboxes only) a streak of hard bounces. */
