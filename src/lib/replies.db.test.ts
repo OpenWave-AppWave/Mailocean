@@ -20,6 +20,7 @@ import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-messag
 import { sampleJpeg, samplePng } from "@/test/media-samples";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -60,7 +61,7 @@ async function sentCampaign(contacts: string[], stopOnCompanyReply = false) {
   if (!list.ok) throw new Error("setup");
   for (const email of contacts) await createContact(actor, { email, firstName: "Ola", listIds: [list.id] }, valid);
   const box = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `sales.${tag()}@firma-${tag()}.example`,
       provider: "generic",

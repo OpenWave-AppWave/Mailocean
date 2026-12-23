@@ -3,7 +3,7 @@ import { describeMediaAction } from "@/app/(app)/campaigns/media/actions";
 import { importChunkAction, saveContactAction } from "@/app/(app)/contacts/actions";
 import { handoverWindowAction } from "@/app/(app)/crm/actions";
 import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
-import { connectAppAction, disconnectAppAction, saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, testConnectionAction } from "@/app/(app)/integrations/actions";
+import { clearSmtpAction, connectAppAction, disconnectAppAction, saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, testConnectionAction } from "@/app/(app)/integrations/actions";
 import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMailboxAction, testMailboxAction, updateMailboxAction } from "@/app/(app)/mailboxes/actions";
 import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
 
@@ -25,6 +25,7 @@ export const LONG_ACTIONS = {
   sendReply: sendReplyAction,
   saveModel: saveModelAction,
   saveSecret: saveSecretAction,
+  clearSmtp: clearSmtpAction,
   saveSmtp: saveSmtpAction,
   sendSmtpTest: sendSmtpTestAction,
   checkDomain: checkDomainAction,

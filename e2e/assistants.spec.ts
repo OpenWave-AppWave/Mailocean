@@ -89,7 +89,7 @@ test("cancelling tells the assistant, a new password does not lose the way, and 
   await expect(page.getByRole("heading", { name: "Connect Claude Code to MailOcean?" })).toBeVisible();
 
   // A temporary password must be changed first; the sign-in then goes on.
-  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-c", `update "user" set must_change_password = true where email = '${member.email}'`], { stdio: "ignore" });
+  execFileSync("docker", ["compose", "exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-c", `update "user" set must_change_password = true where email = '${member.email}'; insert into account_event (type, target_user_id) select 'temporary_password_set', id from "user" where email = '${member.email}'`], { stdio: "ignore" });
   await page.goto(url);
   const password = newPassword();
   await page.getByLabel("New password", { exact: true }).fill(password);

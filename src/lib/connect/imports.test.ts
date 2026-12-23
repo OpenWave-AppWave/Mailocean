@@ -6,8 +6,9 @@ import { expect, it } from "vitest";
 const ALLOWED: Record<string, string[]> = {
   "@/db/schema": ["piiToken", "piiTokenRef", "mailbox", "accountEvent", "apiKey", "appConnection", "connectionCode", "externalRef", "oceanOutbox", "PEER_APPS", "campaign", "campaignMailbox", "campaignStep", "contact", "contactList", "contactListMember", "oauthGrant", "oceanInbox", "oceanProposal", "product", "reply", "session", "suppression", "user", "CAMPAIGN_STATUSES", "EMAIL_STATUSES", "LEAD_STATUSES", "ORIGIN_KINDS", "REPLY_CATEGORIES", "STOP_REASONS", "VERIFICATIONS"],
   "@/lib/db": ["db", "withoutQueryValues"],
+  "@/lib/each-alone": ["eachAlone"],
   "@/lib/net-guard": ["resolvePublicHost"],
-  "@/lib/team": ["actorIsActive", "isUniqueViolation"],
+  "@/lib/team": ["actorIsActive", "isUniqueViolation", "stillSignedIn"],
   // The assistants members signed in: only whose token it is, never ending or making one.
   "@/lib/oauth-grants": ["authenticateGrant", "oauthPossible", "origin"],
   "@/lib/rate-limit": ["allow", "clientIp", "secondsLeft"],

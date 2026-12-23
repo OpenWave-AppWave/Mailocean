@@ -32,11 +32,12 @@ test("messages with very long headers do not keep a mailbox from being read", as
   await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry?");
   await saveChanges(page);
   await launchCampaign(page);
-  for (const address of [first, second]) {
+  // One message a tick; both joined at the same moment, so either may be the first.
+  for (let i = 0; i < 2; i++) {
     sql(`update mailbox set next_send_at = null where email = '${sender}'`);
     sendTick();
-    await expect.poll(async () => (await inbox(address).catch(() => [])).length).toBe(1);
   }
+  for (const address of [first, second]) await expect.poll(async () => (await inbox(address).catch(() => [])).length).toBe(1);
   const idOf = async (address: string) => header((await inbox(address))[0].source, "Message-ID") ?? "";
   replyPoll();
 

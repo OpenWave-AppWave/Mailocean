@@ -122,7 +122,11 @@ Otwórz http://localhost:3000. Stan aplikacji jest pod `/api/health`. Lokalnie `
 1. **Integracje**, pogrupowane według zastosowania:
    - **AI:** klucz OpenAI, którego potrzebują funkcje AI;
    - opcjonalnie **Szukanie leadów** (Apollo, Apify) i **Dostarczalność** (MillionVerifier, Spamhaus DQS);
-   - **Poczta systemowa:** serwer SMTP do zaproszeń i resetu hasła.
+   - **Poczta systemowa:** serwer SMTP do zaproszeń i resetu hasła. Idą przez niego wszystkie linki do zmiany hasła,
+     dlatego przy zapisie podajesz swoje hasło do MailOcean, a zespół dostaje wiadomość o każdej zmianie przez poprzedni
+     serwer. Gdy osoba, która go zapisała lub potwierdziła, straci dostęp albo zmieni hasło, poczta systemowa stoi, dopóki
+     ktoś aktywny nie potwierdzi serwera w Integracjach. Jeśli nikt nie może się zalogować, utwórz osobę poleceniem
+     `create-member`, zaloguj się na nią i potwierdź lub zmień serwer.
 
    Każdy klucz jest sprawdzany u dostawcy przed zapisem i przechowywany w postaci zaszyfrowanej.
 2. **Skrzynki Microsoft 365 (opcjonalnie):**

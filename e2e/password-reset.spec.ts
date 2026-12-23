@@ -1,20 +1,23 @@
 import { createMember, expect, newPassword, newUserPage, signIn, test } from "./fixtures";
-import { decodedBody, inbox } from "./mail";
+import { decodedBody, inbox, sql } from "./mail";
 
 // GreenMail (compose.dev.yaml) stands in for the transactional SMTP service; INSECURE_MAIL_TEST_HOSTS lets
 // its private address, port 3465 and self-signed certificate through.
 test("a member who forgot the password gets a one-time link over the system SMTP server", async ({ page, browser }) => {
-  await signIn(page, createMember("smtp-admin"));
+  const admin = createMember("smtp-admin");
+  await signIn(page, admin);
   await page.goto("/integrations");
   const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
   await smtp.getByLabel("SMTP server").fill("greenmail");
   await smtp.getByLabel("Port").fill("3465");
   await smtp.getByLabel("Login").fill("jan");
   await smtp.getByLabel("Password", { exact: true }).fill("wrong-password-123");
+  await smtp.getByLabel("Your MailOcean password").fill(admin.password);
   await smtp.getByLabel("Sender address").fill("no-reply@mailocean.test");
   await smtp.getByRole("button", { name: "Test and save" }).click();
   await expect(smtp.getByText(/^Not saved: wrong login or password/)).toBeVisible();
   await smtp.getByLabel("Password", { exact: true }).fill("greenmail-pass-123");
+  await smtp.getByLabel("Your MailOcean password").fill(admin.password);
   await smtp.getByRole("button", { name: "Test and save" }).click();
   await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible();
   await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
@@ -80,4 +83,63 @@ test("a member who forgot the password gets a one-time link over the system SMTP
   await signIn(other, forgetful, { expectSuccess: false });
   await expect(other.locator("form").getByRole("alert")).toHaveText("Invalid email or password.");
   await signIn(other, { email: forgetful.email, password: fresh });
+});
+
+// In this file, because the application has one such server: the tests of a file run one after another.
+test("the mail server stops with the password of whoever set it, until somebody confirms it", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  sql("delete from app_setting where name = 'system_smtp'");
+  const [setter, other] = [createMember("setter"), createMember("other")];
+  await signIn(page, setter);
+  await page.goto("/integrations");
+  const smtp = page.getByRole("region", { name: "System mail (SMTP)" });
+  const save = async (from: string) => {
+    await smtp.getByLabel("SMTP server").fill("greenmail");
+    await smtp.getByLabel("Port").fill("3465");
+    await smtp.getByLabel("Login").fill("jan");
+    await smtp.getByLabel("Password", { exact: true }).fill("greenmail-pass-123");
+    await smtp.getByLabel("Sender address").fill(from);
+    await smtp.getByLabel("Your MailOcean password").fill(setter.password);
+    await smtp.getByRole("button", { name: "Test and save" }).click();
+    await expect(smtp.getByText("Signed in to the server and saved.")).toBeVisible({ timeout: 40_000 });
+  };
+  await save("no-reply@mailocean.test");
+  await expect(smtp.getByText("Set up", { exact: true })).toBeVisible();
+  // Another sender: the team hears of it through the server it had, in Polish until a member chooses a language.
+  await save("elsewhere@mailocean.test");
+  await expect.poll(async () => (await inbox(other.email).catch(() => [])).map((m) => m.subject), { timeout: 30_000 }).toContain("MailOcean: zmienił się serwer poczty systemowej");
+  await save("no-reply@mailocean.test");
+
+  await page.goto("/account");
+  const chosen = newPassword();
+  await page.getByLabel("Current password").fill(setter.password);
+  await page.getByLabel("New password", { exact: true }).fill(chosen);
+  await page.getByLabel("Repeat new password").fill(chosen);
+  // Invites made since the server was saved end with it: not those of specs running next to this one.
+  sql("update app_setting set updated_at = now() where name = 'system_smtp'");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed. Your other sessions and open invites have ended.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Confirm it in Integrations" })).toBeVisible();
+
+  const visitor = await newUserPage(browser);
+  await visitor.goto("/sign-in");
+  await expect(visitor.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Forgot your password?" })).toHaveCount(0);
+
+  const teammate = await newUserPage(browser);
+  await signIn(teammate, other);
+  await teammate.goto("/");
+  await teammate.getByRole("link", { name: "System mail is stopped: confirm the server" }).click();
+  const theirs = teammate.getByRole("region", { name: "System mail (SMTP)" });
+  await expect(theirs.getByText("To confirm", { exact: true })).toBeVisible();
+  const own = theirs.getByLabel("Your MailOcean password").first();
+  await own.fill("not-the-right-one");
+  await theirs.getByRole("button", { name: "Confirm the server" }).click();
+  await expect(theirs.getByText("The current password is wrong.")).toBeVisible();
+  await own.fill(other.password);
+  await theirs.getByRole("button", { name: "Confirm the server" }).click();
+  await expect(theirs.getByText("Set up", { exact: true })).toBeVisible();
+
+  await visitor.goto("/sign-in");
+  await expect(visitor.getByRole("link", { name: "Forgot your password?" })).toBeVisible();
 });

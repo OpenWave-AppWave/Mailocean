@@ -6,6 +6,7 @@ import { isValidEmail, MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import
 import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
 import { db } from "@/lib/db";
+import { eachAlone } from "@/lib/each-alone";
 import { areasGeolocation } from "@/lib/maps-areas";
 import { MAX_MAPS_PLACES, mapsMaxUsd, mapsPerSearch } from "@/lib/maps-cost";
 
@@ -250,7 +251,7 @@ export async function refreshMapsSearch(id: string, apify: ApifyClient = apifyCl
 /** Runs nobody opened: collected in the background so results are kept and members are not blocked. */
 export async function collectMapsSearches(apify: ApifyClient = apifyClient()) {
   const running = await db.select({ id: mapsSearch.id }).from(mapsSearch).where(eq(mapsSearch.status, "running"));
-  for (const { id } of running) await refreshMapsSearch(id, apify);
+  await eachAlone("maps-collect", running, ({ id }) => refreshMapsSearch(id, apify));
   return running.length;
 }
 

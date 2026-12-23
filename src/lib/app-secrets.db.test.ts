@@ -6,6 +6,7 @@ import { aiModel, clearSecret, DEFAULT_MODEL, importFromEnv, secret, secretStatu
 import { db } from "@/lib/db";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 // Only the Spamhaus key and the model change here: other DB test files read whether Apify or Apollo are
 // configured, and inject their AI. The shared database is put back as it was afterwards.
@@ -38,9 +39,9 @@ describe("API keys", () => {
     delete process.env.SPAMHAUS_DQS_KEY;
     expect((await secretStatus()).find((s) => s.name === "spamhaus")).toMatchObject({ set: false, last4: null });
 
-    expect(await setSecret("spamhaus", "not a key", member)).toEqual({ ok: false, error: "key_invalid" });
+    expect(await setSecret("spamhaus", "not a key", await signedIn(member))).toEqual({ ok: false, error: "key_invalid" });
     const key = "panelkeyabcdefghijklmnwxyz";
-    expect(await setSecret("spamhaus", key, member)).toEqual({ ok: true });
+    expect(await setSecret("spamhaus", key, await signedIn(member))).toEqual({ ok: true });
     expect(await secret("spamhaus")).toBe(key);
     expect((await secretStatus()).find((s) => s.name === "spamhaus")).toMatchObject({ set: true, last4: "wxyz", updatedBy: "Keeper" });
 
@@ -51,7 +52,7 @@ describe("API keys", () => {
     expect(() => decryptSecret(row.value, "app_secret:openai:value")).toThrow();
 
     // A replacement and the removal are kept in the team history, with the last four characters only.
-    expect(await setSecret("spamhaus", "secondpanelkeyabcdefgh1234", member)).toEqual({ ok: true });
+    expect(await setSecret("spamhaus", "secondpanelkeyabcdefgh1234", await signedIn(member))).toEqual({ ok: true });
     expect(await clearSecret("spamhaus", member)).toEqual({ ok: true });
     const events = await db.select({ type: accountEvent.type, detail: accountEvent.detail }).from(accountEvent).where(eq(accountEvent.actorId, member)).orderBy(accountEvent.createdAt);
     expect(events).toEqual([

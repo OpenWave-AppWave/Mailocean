@@ -121,10 +121,13 @@ export function parseSuppressionLine(line: string): { kind: "email" | "domain"; 
 }
 const isDomain = (v: string) => v.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(v);
 
-/** One CSV cell for Excel: quoted, and neutralised when Excel would read it as a formula (OWASP CSV injection). */
+// A formula where a cell starts, also a cell the reader makes itself: with other separators than ours, the quotes no longer
+// hold the text together.
+const FORMULA = /(?<=(?:^|[;\t\r\n,])[\s"]*)[=+\-@]/g;
+
+/** One CSV cell: quoted; what a spreadsheet would run as a formula gets a `'` before it. */
 export function csvCell(value: string | null | undefined): string {
-  const text = value ?? "";
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  const safe = (value ?? "").replace(FORMULA, "'$&").replace(/^[\t\r]/, "'$&");
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

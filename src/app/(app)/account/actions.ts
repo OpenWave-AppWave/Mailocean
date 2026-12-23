@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { withoutQueryValues } from "@/lib/db";
 import { validateNewPassword } from "@/lib/passwords";
-import { requireMember } from "@/lib/session";
+import { requireMember, signInAgain } from "@/lib/session";
 import { changeOwnPassword, memberName, updateProfile } from "@/lib/team";
 
 export type FormState = { ok?: boolean; error?: string };
@@ -26,5 +26,7 @@ export async function changePasswordAction(_state: FormState, form: FormData): P
   const passwordError = await validateNewPassword(next);
   if (passwordError) return { error: passwordError };
   const result = await withoutQueryValues(changeOwnPassword(user.id, session.token, current, next));
-  return result.ok ? { ok: true } : { error: result.error };
+  if (!result.ok) return { error: result.error };
+  await signInAgain(user.email, next);
+  return { ok: true };
 }

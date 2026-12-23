@@ -1,10 +1,10 @@
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { accountEvent, apiKey, session, user } from "@/db/schema";
-import { db, type Tx } from "@/lib/db";
+import { accountEvent, apiKey, user } from "@/db/schema";
+import { db } from "@/lib/db";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
-import { actorIsActive, type Result } from "@/lib/team";
+import { actorIsActive, type Result, stillSignedIn } from "@/lib/team";
 
 /** Scopes a member can give a key. `replies:read` is MailOcean's own: the text people wrote back. */
 export const KEY_SCOPES = ["read", "pii:read", "replies:read", "write", "mcp"] as const;
@@ -23,16 +23,6 @@ const keyInput = z.object({
 export type KeyInput = z.input<typeof keyInput>;
 
 const working = (now: Date) => and(isNull(apiKey.revokedAt), or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, now)));
-
-/**
- * Locks the member's row, then looks at the session again: a password reset under way either ended this session already or
- * waits for the lock and takes back whatever is made here.
- */
-export async function stillSignedIn(tx: Tx, memberId: string, sessionId: string): Promise<boolean> {
-  if (!(await actorIsActive(tx, memberId))) return false;
-  const [open] = await tx.select({ id: session.id }).from(session).where(and(eq(session.id, sessionId), eq(session.userId, memberId), gt(session.expiresAt, new Date())));
-  return Boolean(open);
-}
 
 /** Makes a key. The key itself is in this answer only. */
 export async function createKey(memberId: string, sessionId: string, input: unknown): Promise<Result<{ key: string }>> {

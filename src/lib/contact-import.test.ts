@@ -66,6 +66,10 @@ describe("csv export", () => {
     expect(csvCell("Zażółć; gęślą")).toBe(`"Zażółć; gęślą"`);
     expect(csvCell(null)).toBe(`""`);
   });
+  // LibreOffice and Excel split on the separator of their language: each part is a cell there, and ran as a formula.
+  it.each([["Jan;=1+1;x", "Jan;'=1+1;x"], ["Jan,=1+1", "Jan,'=1+1"], ["a\n=2+2", "a\n'=2+2"], ["a\t@SUM(A1)", "a\t'@SUM(A1)"], ['a; "=1+1"', `a; ""'=1+1""`], ["a\r\n+1", "a\r\n'+1"], ["a - b; c=d", "a - b; c=d"], ["\tcmd", "'\tcmd"]])("neutralises a formula inside a cell %j", (value, safe) => {
+    expect(csvCell(value)).toBe(`"${safe}"`);
+  });
   it("starts with a BOM and separates with semicolons", () => {
     expect(toCsv([["a", "b"]])).toBe('\uFEFF"a";"b"\r\n');
   });

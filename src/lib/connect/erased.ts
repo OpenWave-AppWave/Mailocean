@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { appConnection, contact, externalRef, oceanOutbox, oceanProposal } from "@/db/schema";
 import { db, type Executor, type Tx } from "@/lib/db";
+import { eachAlone } from "@/lib/each-alone";
 import type { EventData } from "@/lib/ocean/contract";
 import { LEASE_MS } from "@/lib/ocean/delivery";
 import type { Outcome } from "./inbox";
@@ -57,7 +58,7 @@ export async function retryErasures(on: Pick<Executor, "select" | "update">, { i
 
 /** Daily, for every app that is connected. */
 export async function retryAllErasures() {
-  for (const connection of await db.select().from(appConnection).where(eq(appConnection.state, "active"))) await retryErasures(db, connection);
+  await eachAlone("erasures", await db.select().from(appConnection).where(eq(appConnection.state, "active")), (connection) => retryErasures(db, connection));
 }
 
 /** One decision per app for a member: delete the contact here too, or keep it. The caller holds the contact. */

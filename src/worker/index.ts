@@ -9,6 +9,7 @@ import { personalizeTick } from "@/lib/personalization";
 import { collectMapsSearches, purgeMapsSearches } from "@/lib/prospects";
 import { pollAllMailboxes, pollLine, purgeSkipped } from "@/lib/replies";
 import { cleanUpOauth } from "@/lib/oauth-grants";
+import { sendWaitingNotices } from "@/lib/send-guard";
 import { runSendTick } from "@/lib/sending";
 import { runWarmupTick, startRequestedWarmups } from "@/lib/warmup";
 import { verifyPending } from "@/lib/verification";
@@ -44,6 +45,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
     cron: "* * * * *",
     expireInSeconds: 900,
     run: async (signal) => {
+      await withoutQueryValues(sendWaitingNotices());
       const s = await withoutQueryValues(runSendTick(undefined, undefined, signal));
       return s.sent + s.bounced + s.failed + s.stopped ? `sent ${s.sent}, bounced ${s.bounced}, failed ${s.failed}, stopped ${s.stopped}` : null;
     },

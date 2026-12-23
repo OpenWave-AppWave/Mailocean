@@ -19,6 +19,7 @@ import {
 } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -55,7 +56,7 @@ function fakeSender(rules: { bounce?: string[]; auth?: string[]; sender?: string
 
 async function newMailbox() {
   const result = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `sender.${tag()}@${tag()}.example`,
       provider: "generic",

@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { connectMailbox } from "@/lib/mailboxes";
 import { abPValue, statsRange, statsReport, variantStats } from "@/lib/stats";
 import { createMember } from "@/lib/team";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -28,7 +29,7 @@ afterAll(async () => {
 /** A campaign with an A/B first step, a follow-up and three enrolled contacts; sends and replies are written directly. */
 async function scenario() {
   const box = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `stats.${tag()}@firma-${tag()}.example`,
       provider: "generic",

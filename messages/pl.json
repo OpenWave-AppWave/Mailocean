@@ -139,7 +139,9 @@
     "smtp_password_required": "Podaj hasło: zmienił się serwer albo login.",
     "key_name_invalid": "Podaj nazwę klucza (do 60 znaków).",
     "invalid_key_options": "Wybierz, co klucz może robić.",
-    "text_too_long": "Ten tekst jest za długi. Wklej najwyżej 20 000 znaków."
+    "text_too_long": "Ten tekst jest za długi. Wklej najwyżej 20 000 znaków.",
+    "smtp_changed": "Ktoś w międzyczasie zmienił serwer. Sprawdź, co jest teraz zapisane, i potwierdź jeszcze raz.",
+    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe."
   },
   "signIn": {
     "title": "Zaloguj się",
@@ -185,14 +187,15 @@
       "actionsFor": "Akcje dla {name}",
       "deactivatedTitle": "Dezaktywowani ({count})",
       "deactivatedRecent": "Ostatnio dezaktywowani: {shown} z {count}.",
-      "showAllDeactivated": "Pokaż wszystkich ({count})"
+      "showAllDeactivated": "Pokaż wszystkich ({count})",
+      "needsPassword": "Hasło tymczasowe już nie działa: nadaj nowe"
     },
     "temporaryPassword": {
       "action": "Ustaw hasło tymczasowe",
       "title": "Hasło tymczasowe dla {name}",
-      "body": "Wszystkie sesje tej osoby zostaną zakończone, a jej klucze API i połączeni asystenci AI przestaną działać. Przy logowaniu będzie musiała ustawić nowe hasło.",
+      "body": "Wszystkie sesje tej osoby zostaną zakończone, a jej klucze API, otwarte zaproszenia i asystenci AI przestaną działać. W ciągu {hours} godzin musi się zalogować i ustawić nowe hasło.",
       "confirm": "Ustaw hasło",
-      "result": "Przekaż to hasło osobie {name}. Widać je tylko teraz."
+      "result": "Przekaż to hasło: {name}. Widać je tylko teraz, działa przez {hours} godziny."
     },
     "deactivate": {
       "action": "Dezaktywuj",
@@ -201,7 +204,9 @@
       "confirm": "Dezaktywuj"
     },
     "reactivate": {
-      "action": "Przywróć"
+      "action": "Przywróć",
+      "title": "Przywrócić konto: {name}?",
+      "body": "Ta osoba znowu zaloguje się dawnym hasłem. Jeśli może je znać ktoś jeszcze, zaraz potem nadaj jej hasło tymczasowe."
     },
     "invites": {
       "title": "Otwarte zaproszenia",
@@ -249,10 +254,16 @@
         "connection_changed": "Zmieniono połączenie",
         "connection_closed": "Rozłączono aplikację",
         "assistant_connected": "Połączono asystenta AI",
-        "assistant_disconnected": "Odłączono asystenta AI"
+        "assistant_disconnected": "Odłączono asystenta AI",
+        "integrations_to_check": "Zapisane przez tę osobę integracje i skrzynki: sprawdź je",
+        "smtp_unconfirmed": "Serwer poczty czeka na potwierdzenie",
+        "smtp_confirmed": "Potwierdzono serwer poczty",
+        "temporary_password_ended": "Hasło tymczasowe przestało działać",
+        "accounts_to_check": "Konta, do których ta osoba dawała dostęp: sprawdź je"
       },
       "system": "System"
-    }
+    },
+    "ownPassword": "Twoje hasło do MailOcean"
   },
   "account": {
     "title": "Konto",
@@ -262,14 +273,15 @@
     "currentPassword": "Obecne hasło",
     "newPassword": "Nowe hasło",
     "repeatPassword": "Powtórz nowe hasło",
-    "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje zostaną zakończone.",
+    "passwordHelp": "Co najmniej 12 znaków. Pozostałe sesje i wysłane przez Ciebie zaproszenia wygasną.",
     "changePassword": "Zmień hasło",
-    "passwordChanged": "Hasło zmienione. Inne sesje zostały zakończone.",
+    "passwordChanged": "Hasło zmienione. Pozostałe sesje i otwarte zaproszenia wygasły.",
     "languageHelp": "Dotyczy całego interfejsu na wszystkich urządzeniach.",
     "menu": "Menu konta",
     "page": "Konto",
     "signOut": "Wyloguj",
-    "workingKeys": "Twoje działające klucze API: {keys}, połączeni asystenci AI: {assistants}. Zmiana hasła ich nie wyłącza. <link>Sprawdź je</link>"
+    "workingKeys": "Twoje działające klucze API: {keys}, połączeni asystenci AI: {assistants}. Zmiana hasła ich nie wyłącza. <link>Sprawdź je</link>",
+    "mailWaits": "Poczta systemowa (linki do zmiany hasła, zaproszenia) czeka na Twoje potwierdzenie: odpowiadasz za jej serwer, więc zatrzymała się razem ze starym hasłem. <link>Potwierdź go w Integracjach</link>."
   },
   "invite": {
     "title": "Dołącz do MailOcean",
@@ -373,7 +385,8 @@
       "connection_failed": "nie udało się połączyć",
       "sender_refused": "serwer odrzuca tę skrzynkę jako nadawcę (limit lub blokada konta)",
       "oauth_expired": "logowanie Microsoft wygasło albo zostało cofnięte (połącz ponownie z Microsoft); możliwe też, że SMTP AUTH jest wyłączony dla tej skrzynki",
-      "not_configured": "poczta systemowa nie jest skonfigurowana"
+      "not_configured": "poczta systemowa nie jest skonfigurowana",
+      "unconfirmed": "poczta systemowa czeka: ktoś z zespołu musi potwierdzić serwer w Integracjach"
     },
     "errors": {
       "already_connected": "Ta skrzynka jest już podłączona.",
@@ -1608,6 +1621,10 @@
         "title": "Utwórz kampanię",
         "body": "Kroki sekwencji, kontakty i skrzynka, z której wysyłasz."
       }
+    },
+    "mail": {
+      "unconfirmed": "Poczta systemowa stoi: potwierdź serwer",
+      "changed": "Poczta systemowa idzie przez {host}, ustawia: {name}"
     }
   },
   "crm": {
@@ -1803,6 +1820,24 @@
         "body": "To test z MailOcean. Poczta systemowa (linki do resetu hasła) wychodzi przez ten serwer.",
         "heading": "Poczta systemowa działa",
         "footer": "Wysłane z MailOcean › Integracje › Poczta systemowa."
+      },
+      "removeTitle": "Usunąć serwer poczty systemowej?",
+      "removeBody": "Reset hasła i zaproszenia e-mailem nie będą działać, dopóki znowu nie zapiszesz serwera. Otwarte zaproszenia i linki do zmiany hasła, które powstały od jego zapisania, wygasną.",
+      "removeConfirm": "Usuń serwer",
+      "ownPassword": "Twoje hasło do MailOcean",
+      "ownPasswordHelp": "Przez ten serwer idą wszystkie linki do zmiany hasła, dlatego sprawdzamy, że to Ty.",
+      "confirm": {
+        "badge": "Do potwierdzenia",
+        "why": "Przez {host} nic teraz nie wychodzi. Osoba, która zapisała lub potwierdziła ten serwer, straciła dostęp albo zmieniła hasło. Czy to nadal serwer Twojego zespołu? Potwierdź go swoim hasłem. Jeśli go nie znasz, zapisz poniżej inny.",
+        "submit": "Potwierdź serwer"
+      },
+      "notice": {
+        "subject": "MailOcean: zmienił się serwer poczty systemowej",
+        "changed": "{name}, {when}: ustawiono inny serwer poczty systemowej, {host}.",
+        "removed": "{name}, {when}: usunięto serwer poczty systemowej.",
+        "check": "Przez ten serwer idą linki do zmiany hasła i zaproszenia. Jeśli zespół nie planował tej zmiany, sprawdź ją teraz i zmień hasła osób, których dotyczy.",
+        "button": "Otwórz Integracje",
+        "footer": "Wysłane do wszystkich aktywnych osób w zespole przez poprzedni serwer poczty."
       }
     },
     "groups": {
@@ -2139,7 +2174,7 @@
     "sent": "Jeśli ten adres należy do konta MailOcean, link jest w drodze. Działa raz, przez 1 godzinę. Sprawdź też spam.",
     "toSignIn": "Wróć do logowania",
     "resetTitle": "Ustaw nowe hasło",
-    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Klucze API utworzone z tego konta i połączeni z niego asystenci AI przestaną działać.",
+    "resetSubtitle": "Zalogujemy Cię, a wszystkie inne sesje tego konta zostaną zakończone. Klucze API, otwarte zaproszenia i asystenci AI połączeni z tego konta przestaną działać.",
     "newPassword": "Nowe hasło",
     "repeat": "Powtórz nowe hasło",
     "save": "Zapisz i zaloguj",

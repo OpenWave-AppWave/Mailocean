@@ -7,6 +7,7 @@ import { toStorable } from "@/lib/contact-import";
 import { blockedSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { db } from "@/lib/db";
+import { eachAlone } from "@/lib/each-alone";
 import { APIFY_SOURCES, type EnrichmentDeps, ensureEnrichment, FRESH_DAYS, type PersonalizationSource, runEnrichment, targetsOf } from "@/lib/enrichment";
 import { aiLineUsage } from "@/lib/template";
 
@@ -221,7 +222,7 @@ export async function personalizeTick(deps: PersonalizeDeps = {}) {
   }
   const byCampaign = new Map<string, typeof pending>();
   for (const row of pending) byCampaign.set(row.c.id, [...(byCampaign.get(row.c.id) ?? []), row]);
-  for (const rows of byCampaign.values()) await ensureEnrichment(rows.map((r) => r.person), sourcesOf(rows[0].c));
+  await eachAlone("personalize: campaign sources", [...byCampaign.values()], (rows) => ensureEnrichment(rows.map((r) => r.person), sourcesOf(rows[0].c)));
 
   const enriched = await runEnrichment(deps);
 
@@ -295,12 +296,12 @@ async function queueJoined() {
     .select({ id: campaign.id })
     .from(campaign)
     .where(and(eq(campaign.status, "active"), isNotNull(campaign.personalizationConfirmedAt)));
-  for (const { id } of active) {
-    if ((await campaignLineUsage(id)) === "none") continue;
+  await eachAlone("personalize: joined contacts", active, async ({ id }) => {
+    if ((await campaignLineUsage(id)) === "none") return;
     await db.execute(
       sql`insert into ${personalization} (campaign_id, contact_id) select cc.campaign_id, cc.contact_id from ${campaignContact} cc where cc.campaign_id = ${id} and cc.status = 'active' on conflict do nothing`,
     );
-  }
+  });
 }
 
 /** Waiting lines of contacts who were blocked, became invalid, are in talks with sales or left the campaign's lists: nothing more is fetched for them. */

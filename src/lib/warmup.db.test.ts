@@ -8,6 +8,7 @@ import type { OutgoingMail, Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { type Inspector, requestWarmup, runWarmupTick, saveWarmup, startRequestedWarmups, stopWarmup, warmupQuota, warmupStatus } from "@/lib/warmup";
 import { warmupMessage as composeWarmup, warmupReply } from "@/lib/warmup-content";
+import { signedIn } from "@/test/signed-in";
 
 const tag = () => randomBytes(4).toString("hex");
 let actor: string;
@@ -34,7 +35,7 @@ async function enable(ids: string[], limits: { dailyMax: number; replyRate: numb
 
 async function addMailbox(domain: string) {
   const box = await connectMailbox(
-    actor,
+    await signedIn(actor),
     {
       email: `warm.${tag()}@${domain}`,
       provider: "generic",

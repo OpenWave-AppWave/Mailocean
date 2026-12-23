@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { connectMailbox } from "@/lib/mailboxes";
 import { createMember } from "@/lib/team";
 import { searchAll, searchQuery } from "./search";
+import { signedIn } from "@/test/signed-in";
 
 const tag = randomBytes(4).toString("hex");
 let ids: { contact: string; campaign: string; mailbox: string };
@@ -19,7 +20,7 @@ beforeAll(async () => {
   await db.insert(contact).values({ email: `other.${tag}@search.example.test`, firstName: "100%", lastName: `Sure${tag}`, createdById: member.userId });
   const [k] = await db.insert(campaign).values({ name: `Spring ${tag}`, createdById: member.userId }).returning({ id: campaign.id });
   const box = await connectMailbox(
-    member.userId,
+    await signedIn(member.userId),
     {
       email: `sales.${tag}@${tag}.example.test`,
       provider: "generic",

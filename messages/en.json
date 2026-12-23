@@ -139,7 +139,9 @@
     "smtp_password_required": "Enter the password: the server or login changed.",
     "key_name_invalid": "Enter a name for the key (up to 60 characters).",
     "invalid_key_options": "Choose what the key may do.",
-    "text_too_long": "This text is too long. Paste up to 20,000 characters."
+    "text_too_long": "This text is too long. Paste up to 20,000 characters.",
+    "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
+    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one."
   },
   "signIn": {
     "title": "Sign in",
@@ -185,14 +187,15 @@
       "actionsFor": "Actions for {name}",
       "deactivatedTitle": "Deactivated ({count})",
       "deactivatedRecent": "Most recently deactivated: {shown} of {count}.",
-      "showAllDeactivated": "Show all ({count})"
+      "showAllDeactivated": "Show all ({count})",
+      "needsPassword": "Temporary password no longer works: set a new one"
     },
     "temporaryPassword": {
       "action": "Set temporary password",
       "title": "Temporary password for {name}",
-      "body": "All of their sessions end and their API keys and connected AI assistants stop working. They must set a new password when they sign in.",
+      "body": "All of their sessions end. Their API keys, open invites and AI assistants stop working. They must set a new password when they sign in, within {hours} hours.",
       "confirm": "Set password",
-      "result": "Give this password to {name}. It is shown only now."
+      "result": "Give this password to {name}. It is shown only now and works for {hours} hours."
     },
     "deactivate": {
       "action": "Deactivate",
@@ -201,7 +204,9 @@
       "confirm": "Deactivate"
     },
     "reactivate": {
-      "action": "Reactivate"
+      "action": "Reactivate",
+      "title": "Reactivate {name}?",
+      "body": "They can sign in again with their old password. If somebody else may know it, set a temporary password right after this."
     },
     "invites": {
       "title": "Open invites",
@@ -249,10 +254,16 @@
         "connection_changed": "Connection changed",
         "connection_closed": "App disconnected",
         "assistant_connected": "AI assistant connected",
-        "assistant_disconnected": "AI assistant disconnected"
+        "assistant_disconnected": "AI assistant disconnected",
+        "integrations_to_check": "Integrations and mailboxes they saved: check them",
+        "smtp_unconfirmed": "Mail server waits to be confirmed",
+        "smtp_confirmed": "Mail server confirmed",
+        "temporary_password_ended": "Temporary password ended",
+        "accounts_to_check": "Accounts they let people into: check them"
       },
       "system": "System"
-    }
+    },
+    "ownPassword": "Your MailOcean password"
   },
   "account": {
     "title": "Account",
@@ -262,14 +273,15 @@
     "currentPassword": "Current password",
     "newPassword": "New password",
     "repeatPassword": "Repeat new password",
-    "passwordHelp": "At least 12 characters. Your other sessions end.",
+    "passwordHelp": "At least 12 characters. Your other sessions and the invites you sent end.",
     "changePassword": "Change password",
-    "passwordChanged": "Password changed. Your other sessions have ended.",
+    "passwordChanged": "Password changed. Your other sessions and open invites have ended.",
     "languageHelp": "Applies to the whole interface on all your devices.",
     "menu": "Account menu",
     "page": "Account",
     "signOut": "Sign out",
-    "workingKeys": "You made {keys, plural, one {# working API key} other {# working API keys}} and connected {assistants, plural, one {# AI assistant} other {# AI assistants}}. Changing your password does not stop them. <link>Check them</link>"
+    "workingKeys": "You made {keys, plural, one {# working API key} other {# working API keys}} and connected {assistants, plural, one {# AI assistant} other {# AI assistants}}. Changing your password does not stop them. <link>Check them</link>",
+    "mailWaits": "System mail (reset links, invites) waits for you: you set its server, so it stopped with your old password. <link>Confirm it in Integrations</link>."
   },
   "invite": {
     "title": "Join MailOcean",
@@ -373,7 +385,8 @@
       "connection_failed": "could not connect",
       "sender_refused": "the server refuses this mailbox as a sender (limit or account block)",
       "oauth_expired": "the Microsoft sign-in expired or was revoked (reconnect with Microsoft); SMTP AUTH may also be off for this mailbox",
-      "not_configured": "system mail is not set up"
+      "not_configured": "system mail is not set up",
+      "unconfirmed": "system mail waits: a member must confirm the server in Integrations"
     },
     "errors": {
       "already_connected": "This mailbox is already connected.",
@@ -1608,6 +1621,10 @@
         "title": "Create a campaign",
         "body": "Sequence steps, contacts and the mailbox you send from."
       }
+    },
+    "mail": {
+      "unconfirmed": "System mail is stopped: confirm the server",
+      "changed": "System mail goes through {host}, set by {name}"
     }
   },
   "crm": {
@@ -1803,6 +1820,24 @@
         "body": "This is a test from MailOcean. System mail (password reset links) goes out through this server.",
         "heading": "System mail works",
         "footer": "Sent from MailOcean › Integrations › System mail."
+      },
+      "removeTitle": "Remove the system mail server?",
+      "removeBody": "Password reset and invites by email stop until you save a server again. Open invites and reset links made since it was saved end.",
+      "removeConfirm": "Remove server",
+      "ownPassword": "Your MailOcean password",
+      "ownPasswordHelp": "Every password reset link goes through this server, so we check that it is you.",
+      "confirm": {
+        "badge": "To confirm",
+        "why": "Nothing is sent through {host} now. The person who saved or confirmed it lost access or changed their password. Is it still your team's server? Confirm it with your password. If you do not know it, save another one below.",
+        "submit": "Confirm the server"
+      },
+      "notice": {
+        "subject": "MailOcean: the system mail server changed",
+        "changed": "{name} set another system mail server on {when}: {host}.",
+        "removed": "{name} removed the system mail server on {when}.",
+        "check": "Password reset links and invites go through this server. If your team did not plan this change, check it now and change the passwords of the people involved.",
+        "button": "Open Integrations",
+        "footer": "Sent to every active member of your team through the previous mail server."
       }
     },
     "groups": {
@@ -2139,7 +2174,7 @@
     "sent": "If this address belongs to a MailOcean account, a link is on its way. It works once, for 1 hour. Check spam too.",
     "toSignIn": "Back to sign-in",
     "resetTitle": "Set a new password",
-    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys made from this account and AI assistants connected from it stop working.",
+    "resetSubtitle": "You will be signed in, and every other session of this account ends. API keys, open invites and AI assistants connected from this account stop working.",
     "newPassword": "New password",
     "repeat": "Repeat new password",
     "save": "Save and sign in",

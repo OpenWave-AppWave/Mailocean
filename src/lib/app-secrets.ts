@@ -3,7 +3,7 @@ import { accountEvent, appSecret, appSetting, SECRET_NAMES, user } from "@/db/sc
 import { db } from "@/lib/db";
 import { readJson } from "@/lib/read-capped";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
-import type { Result } from "@/lib/team";
+import { type Result, type SignedIn, stillSignedIn } from "@/lib/team";
 
 export { SECRET_NAMES };
 export type SecretName = (typeof SECRET_NAMES)[number];
@@ -20,7 +20,7 @@ export const SECRET_ENV: Record<SecretName, string> = {
 };
 
 // Provider names are the same in every language; they label history entries.
-const LABEL: Record<SecretName, string> = {
+export const SECRET_LABEL: Record<SecretName, string> = {
   openai: "OpenAI",
   apify: "Apify",
   apollo: "Apollo",
@@ -119,20 +119,23 @@ const CHECKS: Record<SecretName, Check> = {
 export const verifyKey = (name: SecretName, value: string, f: typeof fetch = fetch) => CHECKS[name](value, f);
 
 /** Verifies a key with its provider and saves it encrypted. */
-export async function setSecret(name: SecretName, value: string, memberId: string, f: typeof fetch = fetch): Promise<Result> {
+export async function setSecret(name: SecretName, value: string, by: SignedIn, f: typeof fetch = fetch): Promise<Result> {
   const verdict = await verifyKey(name, value, f);
   if (verdict !== "ok") return { ok: false, error: verdict === "invalid" ? "key_invalid" : "key_unverified" };
-  const row = { value: encryptSecret(value, aad(name)), last4: value.slice(-4), updatedById: memberId, updatedAt: new Date() };
-  await db.transaction(async (tx) => {
+  const row = { value: encryptSecret(value, aad(name)), last4: value.slice(-4), updatedById: by.id, updatedAt: new Date() };
+  const saved = await db.transaction(async (tx) => {
+    if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
     const [previous] = await tx.select({ last4: appSecret.last4 }).from(appSecret).where(eq(appSecret.name, name)).for("update");
     await tx
       .insert(appSecret)
       .values({ name, ...row })
       .onConflictDoUpdate({ target: appSecret.name, set: row });
     // Lasting trace in the team history (append-only), without the key.
-    const detail = `${LABEL[name]} ••••${row.last4}${previous ? ` ← ••••${previous.last4}` : ""}`;
-    await tx.insert(accountEvent).values({ type: "api_key_saved", actorId: memberId, detail });
+    const detail = `${SECRET_LABEL[name]} ••••${row.last4}${previous ? ` ← ••••${previous.last4}` : ""}`;
+    await tx.insert(accountEvent).values({ type: "api_key_saved", actorId: by.id, detail });
+    return true;
   });
+  if (!saved) return { ok: false, error: "unauthorized" };
   changed(name);
   return { ok: true };
 }
@@ -141,7 +144,7 @@ export async function setSecret(name: SecretName, value: string, memberId: strin
 export async function clearSecret(name: SecretName, memberId: string): Promise<Result> {
   const removed = await db.transaction(async (tx) => {
     const [row] = await tx.delete(appSecret).where(eq(appSecret.name, name)).returning({ last4: appSecret.last4 });
-    if (row) await tx.insert(accountEvent).values({ type: "api_key_removed", actorId: memberId, detail: `${LABEL[name]} ••••${row.last4}` });
+    if (row) await tx.insert(accountEvent).values({ type: "api_key_removed", actorId: memberId, detail: `${SECRET_LABEL[name]} ••••${row.last4}` });
     return Boolean(row);
   });
   changed(name);
@@ -215,7 +218,7 @@ export async function importFromEnv(env: Record<string, string | undefined> = pr
       const last4 = value.slice(-4);
       const [row] = await tx.insert(appSecret).values({ name, value: encryptSecret(value, aad(name)), last4 }).onConflictDoNothing().returning({ name: appSecret.name });
       if (!row) continue;
-      await tx.insert(accountEvent).values({ type: "api_key_saved", detail: `${LABEL[name]} ••••${last4} ← env` });
+      await tx.insert(accountEvent).values({ type: "api_key_saved", detail: `${SECRET_LABEL[name]} ••••${last4} ← env` });
       moved.push(name);
     }
     const model = env.OPENAI_MODEL?.trim();

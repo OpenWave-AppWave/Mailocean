@@ -122,7 +122,11 @@ Open http://localhost:3000. The app reports its status at `/api/health`. Locally
 1. **Integrations**, grouped by purpose:
    - **AI:** an OpenAI key, which the AI features need;
    - optionally **Lead finder** (Apollo, Apify) and **Deliverability** (MillionVerifier, Spamhaus DQS);
-   - **System mail:** the SMTP server for invites and password resets.
+   - **System mail:** the SMTP server for invites and password resets. Every password reset link goes through it, so
+     saving it asks for your MailOcean password, and the team gets a mail about each change through the previous server.
+     When the person who saved or confirmed it loses access or changes their password, system mail stops until an active
+     member confirms the server in Integrations. If nobody can sign in, create a member with `create-member`, sign in as
+     that member, and confirm or replace the server.
 
    Every key is checked with its provider before it is saved, and stored encrypted.
 2. **Microsoft 365 mailboxes (optional):**
