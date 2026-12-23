@@ -392,6 +392,8 @@ export async function getContact(id: string) {
       originKind: contact.originKind,
       originName: contact.originName,
       newsletterOnly: contact.newsletterOnly,
+      coldAllowedAt: contact.coldAllowedAt,
+      coldAllowedBy: sql<string | null>`(select u.name from ${user} u where u.id = "contact"."cold_allowed_by_id")`,
       importFile: contactImport.fileName,
     })
     .from(contact)
@@ -626,7 +628,7 @@ export async function deleteContacts(actorId: string, ids: string[], block: bool
 }
 
 /** Somebody we know only as a newsletter's subscriber may get cold mail from now on: one person at a time, a member's decision. */
-export const allowColdMail = async (id: string) => (await db.update(contact).set({ newsletterOnly: false }).where(and(eq(contact.id, id), eq(contact.newsletterOnly, true))).returning({ id: contact.id })).length > 0;
+export const allowColdMail = async (id: string, memberId: string) => (await db.update(contact).set({ newsletterOnly: false, coldAllowedById: memberId, coldAllowedAt: new Date() }).where(and(eq(contact.id, id), eq(contact.newsletterOnly, true))).returning({ id: contact.id })).length > 0;
 
 export async function addToList(listId: string, ids: string[]) {
   if (ids.length === 0) return 0;

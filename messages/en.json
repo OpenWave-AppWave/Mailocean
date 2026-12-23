@@ -1044,7 +1044,9 @@
       "title": "Allow this person in campaigns?",
       "body": "A consent to a newsletter does not cover sales messages. Allow it only when you have another basis, such as a talk about your offer.",
       "confirm": "Allow",
-      "allowed": "Campaigns may now write to this person."
+      "allowed": "Campaigns may now write to this person.",
+      "allowedLabel": "Allowed in campaigns",
+      "allowedBy": "{name}, {date}"
     }
   },
   "campaigns": {
@@ -3240,14 +3242,14 @@
           "senderStopped": "The newsletter sender has stopped. Check its server or why it was paused.",
           "dns": "The sender's domain does not have correct SPF, DKIM and DMARC records yet.",
           "footer": "Fill in the company name and address in the footer.",
-          "brandStopped": "All sending of this brand is stopped. Resume it."
+          "brandStopped": "All sending of this brand is stopped. Resume it.",
+          "returns": "The sender has no working mailbox for returned mail. Without it we cannot learn that a list is bad."
         },
         "toBrand": "Go to the brand",
         "summary": "<b>{count, plural, one {# person} other {# people}}</b> will get this newsletter from <b>{sender}</b>. Everyone once at most, also when they are on several lists.",
         "takesMinutes": "It takes at least {minutes, plural, one {# minute} other {# minutes}}.",
         "takesDays": "The sender sends up to {limit, number} messages a day, so it takes {days, plural, other {# days}}.",
-        "portions": "Imported addresses this brand never wrote to get it in portions of 300 every half an hour.",
-        "noReturns": "This sender has no mailbox for returned mail, so you will not see some of the bounces.",
+        "portions": "Imported addresses this brand never wrote to get it in portions of 300 every half an hour, each only after the returned mail of the one before was read.",
         "when": "When",
         "now": "Now",
         "later": "At a chosen time",
@@ -3292,7 +3294,8 @@
         "failed": "Not sent"
       },
       "clicksHelp": "Everyone counts once. We do not count opened messages, nor clicks that look like a mail scanner. People left out had unsubscribed, been blocked or deleted before their message, or the sending was stopped.",
-      "link": "Link"
+      "link": "Link",
+      "unheard": "The next portion waits: nobody has read the returned mail since the last one. Check that mailbox on the brand's page. People who confirmed their sign-up do not wait."
     }
   },
   "signup": {

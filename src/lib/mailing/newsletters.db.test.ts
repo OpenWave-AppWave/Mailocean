@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { GET, HEAD } from "@/app/c/[token]/route";
 import { POST } from "@/app/api/unsubscribe/[token]/route";
@@ -11,10 +11,10 @@ import { addressHash, keepAway } from "@/lib/erased-address";
 import type { OutgoingMail, SendOutcome } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { DEFAULT_LOOK } from "./brand-look";
-import { deleteBrand, deleteSender, saveBrand, saveSender } from "./brands";
+import { deleteBrand, deleteReturns, deleteSender, saveBrand, saveSender } from "./brands";
 import { recordClick } from "./clicks";
 import { createNewsletter, getNewsletter, newsletterReadiness, newsletterResults, pauseNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "./newsletters";
-import { applyReport } from "./returns";
+import { applyReport, pollAllReturns } from "./returns";
 import { purgeMail, runMailingTick, sendDueMail } from "./send";
 import { addSubscribers, createMailingList } from "./subscribers";
 import { saveTemplate } from "./templates";
@@ -41,6 +41,7 @@ async function setUp(people = 2) {
   const [sender] = await db.select().from(brandSender).where(eq(brandSender.brandId, brand.id));
   const ok = { status: "ok" as const };
   await db.update(sendingDomain).set({ dnsCheck: { spf: ok, dkim: ok, dmarc: ok } as never }).where(eq(sendingDomain.id, sender.domainId));
+  await db.update(brandSender).set({ imapHost: "imap.example.test", imapPort: 993, imapUsername: "u", imapPassword: "x", returnsSince: new Date(), returnsReadAt: new Date() }).where(eq(brandSender.id, sender.id));
   const list = async (name: string) => {
     const made = await createMailingList(actor, brand.id, name, yes);
     if (!made.ok) throw new Error(made.error);
@@ -107,16 +108,20 @@ it("goes once to everyone on its lists, with links and headers of their own", as
   expect(message.text).toContain("https://sklep.example/oferta?a=1&b=2");
 });
 
-it("does not start without a sender's DNS records, a footer or people, or for a stopped brand", async () => {
+it("does not start without a sender's DNS records, its returns mailbox or people, or for a stopped brand", async () => {
   const { id, brandId, senderId, listId } = await setUp(1);
   const missing = async () => (await newsletterReadiness(id))?.missing;
   expect(await missing()).toEqual([]);
+  await db.update(brandSender).set({ returnsError: "wrong_password" }).where(eq(brandSender.id, senderId));
+  expect(await missing()).toEqual(["returns"]);
+  await deleteReturns(actor, brandId, "marketing", yes);
+  expect([await missing(), await start(id, 1)]).toEqual([["returns"], { ok: false, error: "newsletter_not_ready" }]);
   await stopBrand(actor, brandId, true, yes);
   await db.update(brandSender).set({ autoPause: { reason: "rate", sent: 100, bounced: 10, at: new Date().toISOString() } as never }).where(eq(brandSender.id, senderId));
   await db.update(subscription).set({ status: "unsubscribed", unsubscribedAt: new Date() }).where(eq(subscription.listId, listId));
   const [{ domainId }] = await db.select({ domainId: brandSender.domainId }).from(brandSender).where(eq(brandSender.id, senderId));
   await db.update(sendingDomain).set({ dnsCheck: { spf: { status: "ok" }, dkim: { status: "ok" }, dmarc: { status: "missing" } } as never }).where(eq(sendingDomain.id, domainId));
-  expect(await missing()).toEqual(["people", "senderStopped", "dns", "brandStopped"]);
+  expect(await missing()).toEqual(["people", "senderStopped", "returns", "dns", "brandStopped"]);
   expect(await start(id, 0)).toEqual({ ok: false, error: "newsletter_not_ready" });
 });
 
@@ -188,7 +193,7 @@ it("the mail program's own button unsubscribes and shows in the results; another
 });
 
 it("a spam report ends newsletters; one from before a newer sign-up does not", async () => {
-  const { id, senderId, listId } = await setUp(2);
+  const { id, senderId, listId, emails } = await setUp(2);
   await start(id, 2);
   const { sender } = says();
   await sendDueMail(sender);
@@ -198,6 +203,9 @@ it("a spam report ends newsletters; one from before a newer sign-up does not", a
   const active = await db.select({ id: subscription.contactId }).from(subscription).where(and(eq(subscription.listId, listId), eq(subscription.status, "active")));
   expect(active.map((a) => a.id)).toEqual([second.contactId]);
   expect((await newsletterResults(id)).totals.complained).toBe(2);
+  // Cold mail stops for both, as after an unsubscribe.
+  const blocks = await db.select({ by: suppression.createdById, newsletter: suppression.newsletter }).from(suppression).where(inArray(suppression.value, emails));
+  expect(blocks).toEqual(Array(2).fill({ by: null, newsletter: true }));
 });
 
 it("what comes back from its server after a stop goes nowhere", async () => {
@@ -239,19 +247,30 @@ it("pauses, goes on, stops for good, and a scheduled one becomes a draft again",
   expect((await newsletterResults(id)).totals).toMatchObject({ sent: 1, skipped: 1, waiting: 0 });
 });
 
-it("addresses the brand never wrote to go out in portions; confirmed ones do not wait", async () => {
-  const { id, brandId, senderId, listId, emails } = await setUp(3);
+it("the next portion to addresses the brand never wrote to waits until the returns of the last one were read; confirmed ones do not", async () => {
+  const { id, brandId, senderId, listId, emails } = await setUp(4);
   const [{ id: confirmed }] = await db.select({ id: contact.id }).from(contact).where(eq(contact.email, emails[0]));
   await db.update(subscription).set({ confirmedAt: new Date() }).where(and(eq(subscription.listId, listId), eq(subscription.contactId, confirmed)));
-  await start(id, 3);
+  await start(id, 4);
   await db.insert(outgoingMail).values(Array.from({ length: 299 }, () => ({ id: randomUUID(), brandId, senderId, status: "sent" as const, unproven: true, attemptedAt: new Date(Date.now() - 5 * 60_000) })));
   const { seen, sender } = says();
   await sendDueMail(sender);
   expect(seen.length).toBe(2);
   expect(seen.some((m) => m.to.address === emails[0])).toBe(true);
-  await db.update(outgoingMail).set({ attemptedAt: new Date(Date.now() - 31 * 60_000) }).where(and(eq(outgoingMail.brandId, brandId), isNull(outgoingMail.newsletterId)));
+  // An hour later, but the mailbox could not be read since: "we do not know" is not "none came back".
+  const before = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  await db.update(outgoingMail).set({ attemptedAt: before(60) }).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "sent")));
+  await db.update(brandSender).set({ returnsReadAt: before(65) }).where(eq(brandSender.id, senderId));
+  await pollAllReturns(async () => Promise.reject(new Error("down")));
   await sendDueMail(sender);
-  expect(seen.length).toBe(3);
+  expect([seen.length, (await newsletterResults(id)).totals.unheard]).toEqual([2, true]);
+  // Only a part of the mailbox was read: the rest may be the bounces.
+  await pollAllReturns(async () => false);
+  await sendDueMail(sender);
+  expect(seen.length).toBe(2);
+  await pollAllReturns(async () => true);
+  await sendDueMail(sender);
+  expect([seen.length, (await newsletterResults(id)).totals.unheard]).toEqual([4, false]);
 });
 
 it("a message handed over without an answer is not sent again, and old rows keep their numbers without addresses", async () => {
@@ -276,7 +295,7 @@ it("a subscriber is no recipient of cold mail until a member decides it for them
   await saveAudience(campaign.id, [list.id], []);
   const state = async () => [await audienceSize(campaign.id), (await getReadiness(campaign.id))?.leftOut];
   expect(await state()).toEqual([0, 3]);
-  expect(await allowColdMail(ids[0])).toBe(true);
+  expect(await allowColdMail(ids[0], actor)).toBe(true);
   expect(await state()).toEqual([1, 2]);
   // The team's own import brings them for cold mail.
   const started = await startImport(actor, { fileName: "leads.csv", listId: list.id });

@@ -88,7 +88,7 @@ export const deleteMailingList = (memberId: string, id: string, allowed: Allowed
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const [found] = await tx.select({ brandId: mailingList.brandId }).from(mailingList).where(eq(mailingList.id, id));
-    if (found) await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("update");
+    if (found) await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("no key update");
     const people = await tx.$count(subscription, eq(subscription.listId, id));
     const [row] = await tx.delete(mailingList).where(eq(mailingList.id, id)).returning({ name: mailingList.name });
     if (!row) return { ok: false, error: "not_found" };

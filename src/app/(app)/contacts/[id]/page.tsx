@@ -75,6 +75,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                 file: contact.importFile ?? "",
               }),
             },
+            ...(contact.coldAllowedAt ? [{ key: "cold", label: t("newsletterOnly.allowedLabel"), value: t("newsletterOnly.allowedBy", { name: contact.coldAllowedBy ?? "—", date: format.dateTime(contact.coldAllowedAt, { dateStyle: "medium", timeStyle: "short" }) }) }] : []),
             ...basis.map((b, i) => ({
               key: `basis-${i}`,
               label: t("facts.basis"),

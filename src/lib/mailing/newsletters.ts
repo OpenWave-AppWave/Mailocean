@@ -44,11 +44,11 @@ export async function createNewsletter(memberId: string, from: { templateId: str
   });
 }
 
-/** The newsletter as a draft, held to the end. Its brand first, as everywhere: its look may change at the same moment. */
+/** The newsletter as a draft, held to the end. Its brand first, as everywhere: its look may change at the same moment. The weaker lock lets the brand's transactional mail in. */
 async function holdDraft(tx: Tx, id: string) {
   const [found] = await tx.select({ brandId: newsletter.brandId }).from(newsletter).where(eq(newsletter.id, id));
   if (!found) return null;
-  await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("update");
+  await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("no key update");
   const [row] = await tx.select().from(newsletter).where(and(eq(newsletter.id, id), eq(newsletter.status, "draft"))).for("update");
   return row ?? null;
 }
@@ -92,7 +92,7 @@ export async function getNewsletter(id: string) {
 /** Everything that stops a start, and what the member confirms: how many people, from which address. */
 export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
   const [row] = await on
-    .select({ savedAt: newsletter.updatedAt, stoppedAt: brand.stoppedAt, company: brand.company, address: brand.address, sender: brandSender.fromEmail, senderId: brandSender.id, status: brandSender.status, autoPause: brandSender.autoPause, returns: brandSender.returnEmail, perMinute: brandSender.perMinute, dailyLimit: brandSender.dailyLimit, dns: sendingDomain.dnsCheck })
+    .select({ savedAt: newsletter.updatedAt, stoppedAt: brand.stoppedAt, company: brand.company, address: brand.address, sender: brandSender.fromEmail, senderId: brandSender.id, status: brandSender.status, autoPause: brandSender.autoPause, imapHost: brandSender.imapHost, returnsError: brandSender.returnsError, perMinute: brandSender.perMinute, dailyLimit: brandSender.dailyLimit, dns: sendingDomain.dnsCheck })
     .from(newsletter)
     .innerJoin(brand, eq(brand.id, newsletter.brandId))
     .leftJoin(brandSender, and(eq(brandSender.brandId, brand.id), eq(brandSender.stream, "marketing")))
@@ -106,11 +106,13 @@ export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
   const missing = [
     !lists ? "lists" : !recipients && "people",
     !row.senderId ? "sender" : (row.status !== "ok" || row.autoPause) && "senderStopped",
+    // Without it nobody hears that a list is bad.
+    row.senderId && (!row.imapHost || row.returnsError) && "returns",
     row.senderId && !(dns?.spf.status === "ok" && dns.dkim.status === "ok" && dns.dmarc.status === "ok") && "dns",
     !(row.company && row.address) && "footer",
     row.stoppedAt && "brandStopped",
   ].filter((what) => typeof what === "string");
-  return { missing, recipients, savedAt: row.savedAt, senderId: row.senderId, sender: row.sender, returns: Boolean(row.returns), perMinute: row.perMinute ?? 1, dailyLimit: row.dailyLimit ?? 1 };
+  return { missing, recipients, savedAt: row.savedAt, senderId: row.senderId, sender: row.sender, perMinute: row.perMinute ?? 1, dailyLimit: row.dailyLimit ?? 1 };
 }
 
 // ---- Start and stop
@@ -273,8 +275,11 @@ export async function newsletterResults(id: string) {
         bounced: of(sql`${outgoingMail.bounce} in ('hard', 'refused')`),
         complained: of(sql`${outgoingMail.complainedAt} is not null`),
         unsubscribed: of(sql`${outgoingMail.unsubscribedAt} is not null`),
+        // The next portion waits because nobody has read the returns since the last one.
+        unheard: sql<boolean>`coalesce(bool_or(${outgoingMail.status} = 'queued' and ${outgoingMail.unproven} and (${brandSender.imapHost} is null or ${brandSender.returnsError} is not null or coalesce(${brandSender.returnsReadAt}, ${brandSender.returnsSince}) < now() - interval '30 minutes')), false)`,
       })
       .from(outgoingMail)
+      .leftJoin(brandSender, eq(brandSender.id, outgoingMail.senderId))
       .where(eq(outgoingMail.newsletterId, id)),
     db.select({ position: mailLink.position, url: mailLink.url }).from(mailLink).where(eq(mailLink.newsletterId, id)).orderBy(mailLink.position),
     clicksOf(id),

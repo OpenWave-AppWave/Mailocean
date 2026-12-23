@@ -249,7 +249,7 @@ curl https://mail.example.com/api/v1/mail \
 
 - Everyone gets a newsletter once at most, also on several lists and after a restart. A message handed to the server without an answer counts as sent.
 - A person who unsubscribes, or is blocked or deleted, after the start gets nothing more: each message is checked right before it leaves.
-- Addresses from a file, a member or a site that the brand never wrote to get it in portions of 300 every half an hour, so that a list full of dead addresses stops the sender early. People who confirmed their sign-up do not wait.
+- Addresses from a file, a member or a site that the brand never wrote to get it in portions of 300 every half an hour, each only after the returned mail of the one before was read, so that a list full of dead addresses stops the sender early. That is why the sender needs a mailbox for returned mail. People who confirmed their sign-up do not wait.
 - Links lead through `/c/…` on MailOcean's address, which counts a click without cookies and without keeping an IP address. Clicks that look like a mail scanner are left out.
 - Somebody known only as a subscriber is left out of cold campaigns. A member can allow one person at a time on the contact's page; the team's own import, Lead finder and a connected ADTsunami do so as well.
 - **Stop all sending** on a brand's page holds everything that brand sends, transactional mail included.

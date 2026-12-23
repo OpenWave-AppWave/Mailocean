@@ -249,7 +249,7 @@ curl https://mail.example.com/api/v1/mail \
 
 - Każdy dostaje newsletter najwyżej raz, także gdy jest na kilku listach i po restarcie. Wiadomość przekazana serwerowi bez odpowiedzi liczy się jako wysłana.
 - Kto wypisze się, zostanie zablokowany albo usunięty po starcie, nic już nie dostanie: sprawdzamy to tuż przed każdą wiadomością.
-- Adresy z pliku, od członka zespołu lub ze strony, do których marka jeszcze nie pisała, dostają go porcjami po 300 co pół godziny. Dzięki temu lista pełna martwych adresów szybko zatrzyma nadawcę. Osoby, które potwierdziły zapis, nie czekają.
+- Adresy z pliku, od członka zespołu lub ze strony, do których marka jeszcze nie pisała, dostają go porcjami po 300 co pół godziny, każdą dopiero po odczytaniu zwrotów z poprzedniej. Dlatego nadawca musi mieć skrzynkę zwrotów. Dzięki temu lista pełna martwych adresów szybko zatrzyma nadawcę. Osoby, które potwierdziły zapis, nie czekają.
 - Linki prowadzą przez `/c/…` pod adresem MailOcean. Kliknięcie liczy się bez ciasteczek i bez zapisywania adresu IP. Pomijamy te, które wyglądają na skaner poczty.
 - Osobę znaną tylko z zapisu na newsletter pomijają kampanie sprzedażowe. Członek zespołu może dopuścić ją pojedynczo na karcie kontaktu; robi to też własny import zespołu, wyszukiwarka leadów i połączone ADTsunami.
 - **Zatrzymaj całą wysyłkę** na stronie marki wstrzymuje wszystko, co ona wysyła, razem z mailami transakcyjnymi.

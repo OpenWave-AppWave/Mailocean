@@ -140,9 +140,9 @@ export async function bulkContactsAction(input: {
 
 /** One person at a time: a consent to a newsletter is none to cold mail, so somebody has to decide it for them. */
 export async function allowColdMailAction(contactId: string) {
-  await requireMember();
+  const { user } = await requireMember();
   const parsed = id.safeParse(contactId);
-  const done = parsed.success && (await withoutQueryValues(allowColdMail(parsed.data)));
+  const done = parsed.success && (await withoutQueryValues(allowColdMail(parsed.data, user.id)));
   refresh();
   return done ? ({ ok: true } as const) : ({ ok: false, error: "not_found" } as const);
 }

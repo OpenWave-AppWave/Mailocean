@@ -1044,7 +1044,9 @@
       "title": "Dopuścić tę osobę do kampanii?",
       "body": "Zgoda na newsletter nie obejmuje maili sprzedażowych. Dopuść ją tylko wtedy, gdy masz do tego inną podstawę, na przykład rozmowę o ofercie.",
       "confirm": "Dopuść",
-      "allowed": "Kampanie mogą teraz pisać do tej osoby."
+      "allowed": "Kampanie mogą teraz pisać do tej osoby.",
+      "allowedLabel": "Dopuszczona do kampanii",
+      "allowedBy": "{name}, {date}"
     }
   },
   "campaigns": {
@@ -3240,14 +3242,14 @@
           "senderStopped": "Nadawca newsletterów stoi. Sprawdź jego serwer lub powód wstrzymania.",
           "dns": "Domena nadawcy nie ma jeszcze poprawnych wpisów SPF, DKIM i DMARC.",
           "footer": "Uzupełnij nazwę i adres firmy w stopce.",
-          "brandStopped": "Cała wysyłka tej marki jest zatrzymana. Wznów ją."
+          "brandStopped": "Cała wysyłka tej marki jest zatrzymana. Wznów ją.",
+          "returns": "Nadawca nie ma działającej skrzynki zwrotów. Bez niej nie dowiemy się, że lista jest zła."
         },
         "toBrand": "Przejdź do marki",
         "summary": "Newsletter dostanie <b>{count, plural, one {# osoba} few {# osoby} other {# osób}}</b> od <b>{sender}</b>. Każda najwyżej raz, także gdy jest na kilku listach.",
         "takesMinutes": "Potrwa to co najmniej {minutes, plural, one {# minutę} few {# minuty} other {# minut}}.",
         "takesDays": "Nadawca wysyła do {limit, number} wiadomości dziennie, więc potrwa to {days, plural, other {# dni}}.",
-        "portions": "Adresy z importu, do których ta marka jeszcze nie pisała, dostaną go porcjami po 300 co pół godziny.",
-        "noReturns": "Ten nadawca nie ma skrzynki zwrotów, więc części odbić nie zobaczysz.",
+        "portions": "Adresy z importu, do których ta marka jeszcze nie pisała, dostaną go porcjami po 300 co pół godziny, każdą dopiero po odczytaniu zwrotów z poprzedniej.",
         "when": "Kiedy",
         "now": "Teraz",
         "later": "O wybranej godzinie",
@@ -3292,7 +3294,8 @@
         "failed": "Nie wyszły"
       },
       "clicksHelp": "Każda osoba liczy się raz. Nie liczymy otwarć wiadomości ani kliknięć, które wyglądają na skaner poczty. Pominięci wypisali się, zostali zablokowani lub usunięci przed wysyłką albo wysyłka została zatrzymana.",
-      "link": "Link"
+      "link": "Link",
+      "unheard": "Następna porcja czeka: od ostatniej nikt nie odczytał skrzynki zwrotów. Sprawdź ją na stronie marki. Osoby, które potwierdziły zapis, nie czekają."
     }
   },
   "signup": {

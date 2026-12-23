@@ -43,7 +43,7 @@ async function save(actorId: string, listId: string, email: string, fields: Omit
   if (created.ok) return void summary.added++;
   if (created.error === "already_exists" && "existingId" in created) {
     await addToList(listId, [created.existingId]);
-    await allowColdMail(created.existingId);
+    await allowColdMail(created.existingId, actorId);
     // The existing contact learns its Apollo id (if it had none), so searches mark the person as saved.
     const apolloId = fields.custom?.apollo_id;
     if (apolloId) {

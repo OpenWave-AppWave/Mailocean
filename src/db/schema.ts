@@ -316,6 +316,9 @@ export const contact = pgTable(
     /** They said "no" to our mail themselves. A member may lift the block for cold mail; onto a newsletter list only their own sign-up brings them back. */
     /** Known only as a newsletter's subscriber: no cold mail, unless a member allows it for this person. */
     newsletterOnly: boolean("newsletter_only").notNull().default(false),
+    /** Who allowed it on the contact's page. */
+    coldAllowedById: text("cold_allowed_by_id").references(() => user.id, { onDelete: "set null" }),
+    coldAllowedAt: timestamp("cold_allowed_at"),
     declinedAt: timestamp("declined_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
     // Null for a contact an outside caller added, and, with an empty origin, for somebody who signed up to a newsletter.
@@ -499,6 +502,8 @@ export const brandSender = pgTable(
     returnsSince: timestamp("returns_since"),
     returnsChosenById: text("returns_chosen_by_id").references(() => user.id, { onDelete: "set null" }),
     returnsCheckedAt: timestamp("returns_checked_at"),
+    /** Everything that had come back until then was read, and the guard has seen it. */
+    returnsReadAt: timestamp("returns_read_at"),
     returnsError: text("returns_error"),
     // Why the guard stopped the sender; empty while it sends. Resuming starts the count afresh from `guardSince`.
     autoPause: jsonb("auto_pause").$type<AutoPause>(),

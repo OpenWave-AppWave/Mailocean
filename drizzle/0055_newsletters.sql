@@ -47,7 +47,10 @@ CREATE TABLE "newsletter_list" (
 ALTER TABLE "account_event" DROP CONSTRAINT "account_event_type_check";--> statement-breakpoint
 ALTER TABLE "outgoing_mail" DROP CONSTRAINT "outgoing_mail_payload_check";--> statement-breakpoint
 ALTER TABLE "brand" ADD COLUMN "stopped_at" timestamp;--> statement-breakpoint
+ALTER TABLE "brand_sender" ADD COLUMN "returns_read_at" timestamp;--> statement-breakpoint
 ALTER TABLE "contact" ADD COLUMN "newsletter_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "contact" ADD COLUMN "cold_allowed_by_id" text;--> statement-breakpoint
+ALTER TABLE "contact" ADD COLUMN "cold_allowed_at" timestamp;--> statement-breakpoint
 ALTER TABLE "outgoing_mail" ADD COLUMN "newsletter_id" uuid;--> statement-breakpoint
 ALTER TABLE "outgoing_mail" ADD COLUMN "contact_id" uuid;--> statement-breakpoint
 ALTER TABLE "outgoing_mail" ADD COLUMN "unproven" boolean DEFAULT false NOT NULL;--> statement-breakpoint
@@ -65,6 +68,7 @@ ALTER TABLE "newsletter_list" ADD CONSTRAINT "newsletter_list_list_id_mailing_li
 CREATE INDEX "newsletter_brand_idx" ON "newsletter" USING btree ("brand_id");--> statement-breakpoint
 CREATE INDEX "newsletter_image_media_idx" ON "newsletter_image" USING btree ("media_id");--> statement-breakpoint
 CREATE INDEX "newsletter_list_list_idx" ON "newsletter_list" USING btree ("list_id");--> statement-breakpoint
+ALTER TABLE "contact" ADD CONSTRAINT "contact_cold_allowed_by_id_user_id_fk" FOREIGN KEY ("cold_allowed_by_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "outgoing_mail" ADD CONSTRAINT "outgoing_mail_newsletter_id_newsletter_id_fk" FOREIGN KEY ("newsletter_id") REFERENCES "public"."newsletter"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "outgoing_mail" ADD CONSTRAINT "outgoing_mail_contact_id_contact_id_fk" FOREIGN KEY ("contact_id") REFERENCES "public"."contact"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "outgoing_mail_newsletter_idx" ON "outgoing_mail" USING btree ("newsletter_id","contact_id");--> statement-breakpoint

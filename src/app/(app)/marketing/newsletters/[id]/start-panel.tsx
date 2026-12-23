@@ -14,7 +14,7 @@ import type { newsletterReadiness } from "@/lib/mailing/newsletters";
 import { startNewsletterAction } from "../actions";
 
 export type Readiness = NonNullable<Awaited<ReturnType<typeof newsletterReadiness>>>;
-const ON_BRAND_PAGE = ["sender", "senderStopped", "dns", "footer", "brandStopped"];
+const ON_BRAND_PAGE = ["sender", "senderStopped", "returns", "dns", "footer", "brandStopped"];
 
 /** The last step: who gets it, from whom and when, confirmed with the member's own password. */
 export function StartPanel({ id, brandId, readiness, unsaved }: { id: string; brandId: string; readiness: Readiness; unsaved: boolean }) {
@@ -26,7 +26,7 @@ export function StartPanel({ id, brandId, readiness, unsaved }: { id: string; br
   const [own, setOwn] = useState("");
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  const { missing, recipients, savedAt, sender, returns, perMinute, dailyLimit } = readiness;
+  const { missing, recipients, savedAt, sender, perMinute, dailyLimit } = readiness;
   const days = Math.ceil(recipients / dailyLimit);
   const minutes = Math.ceil(recipients / perMinute);
   return (
@@ -68,7 +68,6 @@ export function StartPanel({ id, brandId, readiness, unsaved }: { id: string; br
           <p className="text-sm">{t.rich("summary", { count: recipients, sender: sender ?? "", b: (chunks) => <strong className="font-medium">{chunks}</strong> })}</p>
           <p className="text-sm text-text-secondary">
             {days > 1 ? t("takesDays", { days, limit: dailyLimit }) : t("takesMinutes", { minutes })} {t("portions")}
-            {!returns && ` ${t("noReturns")}`}
           </p>
           <SegmentedControl label={t("when")} value={when} onValueChange={(value) => setWhen(value as "now" | "later")} items={(["now", "later"] as const).map((value) => ({ value, label: t(value) }))} />
           {when === "later" && <Field id="start-at" type="datetime-local" label={t("at")} help={t("atHelp")} required value={at} onChange={(e) => setAt(e.target.value)} className="w-56" />}

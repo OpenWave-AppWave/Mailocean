@@ -115,7 +115,7 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
 
 /** Deletes a brand with its senders; the servers' passwords go with them. */
 /** A newsletter that starts at this moment holds it as well, so one of the two sees the other. */
-const holdBrand = (tx: Tx, id: string) => tx.select({ id: brand.id }).from(brand).where(eq(brand.id, id)).for("update");
+const holdBrand = (tx: Tx, id: string) => tx.select({ id: brand.id }).from(brand).where(eq(brand.id, id)).for("no key update");
 
 export async function deleteBrand(memberId: string, id: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
@@ -241,7 +241,7 @@ export async function saveReturns(memberId: string, brandId: string, stream: Mai
     imapPassword: encryptSecret(password, returnsPasswordAad(current.id)),
     returnsError: null,
     returnsChosenById: memberId,
-    ...(moved && { imapUidValidity: null, imapLastUid: null, returnsSince: now, returnsCheckedAt: null }),
+    ...(moved && { imapUidValidity: null, imapLastUid: null, returnsSince: now, returnsCheckedAt: null, returnsReadAt: null }),
   });
 }
 
@@ -249,7 +249,7 @@ export async function saveReturns(memberId: string, brandId: string, stream: Mai
 export async function deleteReturns(memberId: string, brandId: string, stream: MailStream, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   const [current] = await db.select().from(brandSender).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream)));
   if (!current?.imapHost) return { ok: false, error: "not_found" };
-  return changeReturns(memberId, current, allowed, "—", { returnEmail: null, imapHost: null, imapPort: null, imapUsername: null, imapPassword: null, imapUidValidity: null, imapLastUid: null, returnsSince: null, returnsCheckedAt: null, returnsError: null, returnsChosenById: null });
+  return changeReturns(memberId, current, allowed, "—", { returnEmail: null, imapHost: null, imapPort: null, imapUsername: null, imapPassword: null, imapUidValidity: null, imapLastUid: null, returnsSince: null, returnsCheckedAt: null, returnsReadAt: null, returnsError: null, returnsChosenById: null });
 }
 
 const changeReturns = (memberId: string, current: typeof brandSender.$inferSelect, allowed: Allowed, detail: string, values: Partial<typeof brandSender.$inferInsert>) =>

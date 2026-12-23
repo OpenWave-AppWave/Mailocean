@@ -41,7 +41,10 @@ type Box = typeof brandSender.$inferSelect;
 /** It was on its way when its key was revoked, and came back to the queue. */
 const ofRevokedKey = sql`exists (select 1 from ${apiKey} k where k.id = "outgoing_mail"."key_id" and k.revoked_at is not null)`;
 
-/** To addresses the brand never wrote to and nobody confirmed, such as those of a file: a part, then time to hear from the servers. */
+/**
+ * To addresses the brand never wrote to and nobody confirmed, such as those of a file: a part, then time to hear from the
+ * servers. It counts back from the last time the returns were read: while nobody can read them, the next part waits.
+ */
 const PORTION = 300;
 const PORTION_MS = 30 * 60_000;
 /** A newsletter waits for a sender that stopped; one that found no way out for three days is given up. */
@@ -59,13 +62,15 @@ const take = (senderId: string) =>
     const today = startOfDay(DAY_ZONE, now);
     const since = (from: Date, extra = sql``) => sql<number>`(count(*) filter (where ${outgoingMail.attemptedAt} >= ${sql.param(from, outgoingMail.attemptedAt)} ${extra}))::int`;
     const [used] = await tx
-      .select({ inFlight: since(ago(IN_FLIGHT_MS), sql`and ${outgoingMail.status} = 'sending'`), minute: since(ago(60_000)), day: since(today), unproven: since(ago(PORTION_MS), sql`and ${outgoingMail.unproven}`) })
+      .select({ inFlight: since(ago(IN_FLIGHT_MS), sql`and ${outgoingMail.status} = 'sending'`), minute: since(ago(60_000)), day: since(today) })
       .from(outgoingMail)
-      .where(and(eq(outgoingMail.senderId, senderId), gte(outgoingMail.attemptedAt, new Date(Math.min(today.getTime(), now.getTime() - PORTION_MS)))));
+      .where(and(eq(outgoingMail.senderId, senderId), gte(outgoingMail.attemptedAt, new Date(Math.min(today.getTime(), now.getTime() - IN_FLIGHT_MS)))));
     if (used.inFlight >= AT_ONCE || used.minute >= box.perMinute) return null;
+    const heard = new Date((box.returnsReadAt?.getTime() ?? PORTION_MS) - PORTION_MS);
+    const portionFull = !box.imapHost || (await tx.$count(outgoingMail, and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.unproven, true), gte(outgoingMail.attemptedAt, heard)))) >= PORTION;
     // On a full day only those that have their place in it already: a message that failed for now must not wait for midnight.
     const placed = used.day >= box.dailyLimit ? gte(outgoingMail.attemptedAt, today) : undefined;
-    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), not(heldBack), used.unproven >= PORTION ? eq(outgoingMail.unproven, false) : undefined, placed)).orderBy(sql`${outgoingMail.kind} = 'confirmation'`, asc(outgoingMail.unproven), asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
+    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), not(heldBack), portionFull ? eq(outgoingMail.unproven, false) : undefined, placed)).orderBy(sql`${outgoingMail.kind} = 'confirmation'`, asc(outgoingMail.unproven), asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
     if (!next) return null;
     const [row] = await tx.update(outgoingMail).set({ status: "sending", attempts: sql`${outgoingMail.attempts} + 1`, attemptedAt: now, messageId: null }).where(eq(outgoingMail.id, next.id)).returning();
     return { box, row };

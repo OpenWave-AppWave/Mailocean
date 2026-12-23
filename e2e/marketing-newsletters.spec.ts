@@ -17,6 +17,11 @@ test("a newsletter goes to a list, a click counts, and the mail program's own bu
   for (const [label, value] of [["Sender name", "Harbour"], ["Sender address", `hello@${domain}`], ["SMTP server", "greenmail"], ["Port", "3465"], ["Login", "jan"], ["Server password", "greenmail-pass-123"], ["Your MailOcean password", member.password]]) await card.getByLabel(label).fill(value);
   await card.getByRole("button", { name: "Test and save" }).click();
   await expect(card.getByText("Working", { exact: true })).toBeVisible();
+  // Without a mailbox for returns nobody would hear that a list is bad.
+  await card.getByRole("button", { name: "Add a mailbox for returns" }).click();
+  for (const [label, value] of [["IMAP server", "greenmail"], ["Port", "3993"], ["Login", "jan"], ["Mailbox password", "greenmail-pass-123"], ["Your MailOcean password", member.password]]) await card.getByLabel(label, { exact: true }).fill(value);
+  await card.getByRole("button", { name: "Test and save" }).click();
+  await expect(card.getByText("are read from greenmail:3993")).toBeVisible();
 
   await page.goto("/marketing/subscribers");
   await page.getByLabel("List name").fill(`News ${run}`);

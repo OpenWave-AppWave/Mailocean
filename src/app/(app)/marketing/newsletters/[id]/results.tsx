@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { FormMessage } from "@/components/form-message";
+import { StatusLine } from "@/components/status-line";
 import { useToast } from "@/components/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -80,6 +81,7 @@ export function Results({ id, name, status, shown, startsAt, finishedAt, results
           </div>
         </div>
         <FormMessage error={error} />
+        {status === "active" && totals.unheard && <StatusLine tone="stale" items={[t("unheard")]} />}
         <dl className="grid grid-cols-2 gap-5 @md:grid-cols-3 @2xl:grid-cols-4">
           {(["people", "sent", "waiting", "clicked", "unsubscribed", "bounced", "complained", "skipped", "failed"] as const)
             .filter((key) => !["waiting", "skipped", "failed"].includes(key) || totals[key] > 0)

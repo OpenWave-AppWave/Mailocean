@@ -230,7 +230,7 @@ const MAX_POLL_BYTES = 25 * 1024 * 1024;
  * Walks new INBOX messages since the cursor: the head of each, the source only for those the filter wants, one at a time,
  * saving progress after each so a failure never loses or repeats finished work. A message that cannot be read while others
  * can is reported and passed over (`imap-session.ts`). A changed UIDVALIDITY (rebuilt folder) rescans from `since`.
- * Bounded by count, bytes and a deadline.
+ * Bounded by count, bytes and a deadline. False: there is more for the next run.
  */
 export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers, connect = () => connectedClient(server, credentials)) {
   let uidValidity = "";
@@ -246,14 +246,21 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
     const box = await session.open("INBOX");
     uidValidity = String(box.uidValidity);
     const known = cursor.uidValidity === uidValidity ? cursor.lastUid : null;
-    const uids = (await (known === null ? session.find(1, cursor.since) : session.find(known + 1))).slice(0, MAX_SCANNED);
+    const found = await (known === null ? session.find(1, cursor.since) : session.find(known + 1));
+    const uids = found.slice(0, MAX_SCANNED);
     // Only what was seen moves the cursor: an empty answer may also be a damaged one.
-    if (!uids.length) return handlers.progress(uidValidity, known);
+    if (!uids.length) {
+      await handlers.progress(uidValidity, known);
+      return true;
+    }
     done = uids[0] - 1;
     let [picked, scanned] = [0, 0];
     for await (const { uid, receivedAt, from: sender, subject, contentType, mentions, bytes: size } of session.heads(uids)) {
       const limit = filter({ from: sender, subject, contentType, messageIds: mentions });
-      if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) return handlers.progress(uidValidity, done);
+      if (bytes >= MAX_POLL_BYTES || (limit > 0 && ++picked > MAX_PICKED)) {
+        await handlers.progress(uidValidity, done);
+        return false;
+      }
       bytes += size;
       if (limit > 0) {
         const source = await session.source(uid, limit);
@@ -267,9 +274,10 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
       if (limit > 0 || ++scanned % SAVE_EVERY === 0) await handlers.progress(uidValidity, uid);
     }
     await handlers.progress(uidValidity, uids[uids.length - 1]);
+    return uids.length === found.length;
   };
   try {
-    await withDeadline(read(), POLL_DEADLINE_MS, () => session.close());
+    return await withDeadline(read(), POLL_DEADLINE_MS, () => session.close());
   } finally {
     session.close();
   }

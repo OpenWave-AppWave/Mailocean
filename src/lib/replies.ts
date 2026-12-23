@@ -22,7 +22,7 @@ import type { Result } from "@/lib/team";
 import { offerValue, VALUE_CATEGORIES, type ValueOpener, valuePendingSql, withdrawValue } from "@/lib/value-message";
 
 type MailboxRow = typeof mailbox.$inferSelect;
-export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter, handlers: InboxHandlers) => Promise<void>;
+export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter, handlers: InboxHandlers) => Promise<boolean | void>;
 export type Classifier = typeof classifyReply;
 
 const MAX_BODY = 20_000;
