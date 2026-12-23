@@ -10,6 +10,7 @@ import { enrolmentBasis } from "@/lib/connect/enroll";
 import { handoverStates } from "@/lib/connect/handover";
 import { shownOrigin } from "@/lib/origin";
 import { requireMember } from "@/lib/session";
+import { NewsletterOnly } from "./newsletter-only";
 import { LeadPanel } from "../../crm/lead-panel";
 import { ContactForm, DeleteContact } from "../contact-form";
 import { ContactStatus } from "../status-badge";
@@ -74,6 +75,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                 file: contact.importFile ?? "",
               }),
             },
+            ...(contact.coldAllowedAt ? [{ key: "cold", label: t("newsletterOnly.allowedLabel"), value: t("newsletterOnly.allowedBy", { name: contact.coldAllowedBy ?? "—", date: format.dateTime(contact.coldAllowedAt, { dateStyle: "medium", timeStyle: "short" }) }) }] : []),
             ...basis.map((b, i) => ({
               key: `basis-${i}`,
               label: t("facts.basis"),
@@ -91,6 +93,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               : []),
           ]}
         />
+        {contact.newsletterOnly && <NewsletterOnly contactId={contact.id} />}
       </div>
       <ContactForm
         contactId={contact.id}

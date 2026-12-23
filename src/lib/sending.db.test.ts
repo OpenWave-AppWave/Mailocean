@@ -234,6 +234,18 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     expect(ours(sent, emails)).toHaveLength(1);
   });
 
+  it("somebody known only as a newsletter's subscriber gets nothing, also when a campaign had them already", async () => {
+    const { id, emails } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    await db.update(contact).set({ newsletterOnly: true }).where(eq(contact.email, emails[0]));
+    const { sent, sender } = fakeSender();
+    await runSendTick(sender, new Date(Date.now() + MIN));
+    expect(ours(sent, emails)).toEqual([]);
+    await db.update(contact).set({ newsletterOnly: false }).where(eq(contact.email, emails[0]));
+    await runSendTick(sender, new Date(Date.now() + 2 * MIN));
+    expect(ours(sent, emails)).toHaveLength(1);
+  });
+
   it("a campaign that has sent stays, so that a later request to unsubscribe is recognised", async () => {
     const { id, emails } = await setup(1, { mailboxes: 1 });
     await launchCampaign(id, "pl");

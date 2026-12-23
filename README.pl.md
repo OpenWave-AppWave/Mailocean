@@ -14,7 +14,7 @@ Jeden obraz Dockera uruchamia aplikację webową i worker w tle, na bazie Postgr
 
 MailOcean to narzędzie w stylu Instantly albo Lemlist dla zespołu, który prowadzi sprzedaż B2B z własnych domen. Z każdej skrzynki wysyła dziennie kilka wiadomości w zwykłym tekście, które wyglądają jak napisane przez człowieka. Rozkłada wysyłkę na wiele skrzynek i zatrzymuje sekwencję, gdy kontakt odpowie. Wynikiem są odpowiedzi: trafiają do wspólnej skrzynki, AI je sortuje, a leady przechodzą do prostego CRM.
 
-To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subskrybentów, którzy sami się zapisali.
+Wysyła też newslettery i maile transakcyjne Twoich marek, przez serwery SMTP oddzielone od skrzynek do cold maili. Odbiorcy też się nie mieszają: zgoda na newsletter nie jest zgodą na cold maile.
 
 ## Funkcje
 
@@ -51,10 +51,11 @@ To nie jest narzędzie do newsletterów. Nie robi masowych wysyłek HTML do subs
   - Wysyłka zatrzymuje się sama, gdy rośnie odsetek bounce'ów.
   - Adres odbiorcy jest weryfikowany przed wysłaniem pierwszego kroku.
   - Każda wiadomość ma link do wypisu, a wypis działa we wszystkich kampaniach. Zwykłe „proszę mnie wypisać” w odpowiedzi też się liczy, bez AI.
-- **Email marketing** (w budowie; wysyłka newsletterów będzie następna)
+- **Email marketing**
   - Marki z logo, kolorami, stopką i nadawcami SMTP, oddzielone od skrzynek do cold maili.
   - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
   - Subskrybenci z dowodem zgody: formularz zapisu potwierdzany mailem, plik albo Twoja strona przez API.
+  - Newslettery do jednej lub kilku list, od razu albo o wybranej godzinie, z pauzą, zatrzymaniem i wynikami: kliknięcia w każdy link, wypisy, odbicia i zgłoszenia spamu. Otwarć nie liczymy.
   - Maile transakcyjne Twoich stron przez API: szablony z wartościami, wysyłka w kilka sekund, dziennik.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
@@ -239,6 +240,19 @@ curl https://mail.example.com/api/v1/mail \
 - Taki mail dostają też osoby wypisane z newsletterów i cold maili, więc wysyłaj tak tylko to, co ktoś sam wywołał albo musi wiedzieć.
 - Adres strony albo samo `nazwa.pl` w wartości typu tekst nie stanie się linkiem: pierwsze jest odrzucane, w drugim po kropkach pojawia się spacja.
 - Odwołany klucz przestaje działać od razu, razem z wiadomościami, które ma jeszcze w kolejce. Przepada też z kontem osoby, która go utworzyła: zanim dezaktywujesz konto, wymień jej klucze. `Idempotency-Key` liczy się w ramach klucza, więc zapytanie powtórzone innym kluczem wyśle mail drugi raz.
+
+## Wysyłka newslettera
+
+1. W **Newsletterach** utwórz szkic z szablonu marki, wybierz listy i napisz treść.
+2. Część **Wysyłka** pokazuje, czego jeszcze brakuje. Domena nadawcy musi mieć poprawne SPF, DKIM i DMARC, a marka nazwę i adres firmy w stopce.
+3. Sprawdź liczbę osób i potwierdź własnym hasłem. Jeśli liczba zmieni się przed potwierdzeniem, aplikacja zapyta jeszcze raz.
+
+- Każdy dostaje newsletter najwyżej raz, także gdy jest na kilku listach i po restarcie. Wiadomość przekazana serwerowi bez odpowiedzi liczy się jako wysłana.
+- Kto wypisze się, zostanie zablokowany albo usunięty po starcie, nic już nie dostanie: sprawdzamy to tuż przed każdą wiadomością.
+- Adresy z pliku, od członka zespołu lub ze strony, do których marka jeszcze nie pisała, dostają go porcjami po 300 co pół godziny, każdą dopiero po odczytaniu zwrotów z poprzedniej. Dlatego nadawca musi mieć skrzynkę zwrotów. Dzięki temu lista pełna martwych adresów szybko zatrzyma nadawcę. Osoby, które potwierdziły zapis, nie czekają.
+- Linki prowadzą przez `/c/…` pod adresem MailOcean. Kliknięcie liczy się bez ciasteczek i bez zapisywania adresu IP. Pomijamy te, które wyglądają na skaner poczty.
+- Osobę znaną tylko z zapisu na newsletter pomijają kampanie sprzedażowe. Członek zespołu może dopuścić ją pojedynczo na karcie kontaktu; robi to też własny import zespołu, wyszukiwarka leadów i połączone ADTsunami.
+- **Zatrzymaj całą wysyłkę** na stronie marki wstrzymuje wszystko, co ona wysyła, razem z mailami transakcyjnymi.
 
 ## Co zatrzymuje wypisanie
 

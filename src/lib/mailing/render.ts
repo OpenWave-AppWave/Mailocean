@@ -6,7 +6,7 @@ import { imageId, type MailNode, type Mark, parts, type Variable } from "./conte
 // variables stay in it as marked places and are filled per recipient (`fill`), each escaped for where it stands.
 
 export type RenderBrand = { name: string; look: BrandLook; logo: { id: string; alt: string } | null; website: string | null; company: string | null; address: string | null; locale: "pl" | "en" };
-type Input = { doc: MailNode; subject: string; preheader: string; brand: RenderBrand; stream: MailStream; /** Where readers, or a preview, load a library picture. */ imageUrl: (id: string) => string };
+type Input = { doc: MailNode; subject: string; preheader: string; brand: RenderBrand; stream: MailStream; /** Where readers, or a preview, load a library picture. */ imageUrl: (id: string) => string; /** The number of a link whose clicks are counted. */ track?: (url: string) => number };
 
 const TEXTS = {
   pl: { unsubscribe: "Wypisz mnie", why: "Dostajesz tę wiadomość, bo zapisałeś(-aś) się na nasz newsletter." },
@@ -16,7 +16,10 @@ const TEXTS = {
 export const UNSUBSCRIBE = "unsubscribeUrl";
 export const CONFIRM = "confirmUrl";
 /** Links we make ourselves, to our own address; no template may declare a value with such a name. */
-export const OWN_LINKS: readonly string[] = [UNSUBSCRIBE, CONFIRM];
+const OWN_LINKS: readonly string[] = [UNSUBSCRIBE, CONFIRM];
+/** The place of a counted link: every reader has one of their own. */
+export const clickPlace = (position: number) => `click_${position}`;
+export const isOwnLink = (name: string) => OWN_LINKS.includes(name) || /^click_\d+$/.test(name);
 
 /** Braces too: written out by somebody, they must not become a place for a value. */
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/\{/g, "&#123;").replace(/\}/g, "&#125;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -53,7 +56,7 @@ export function fill(made: string, values: ReadonlyMap<string, string>, format: 
       return fallback ?? "";
     }
     // Checked where values come in as well; here so that no value can ever become a script link.
-    if (kind === "@" && !OWN_LINKS.includes(name) && !/^https:\/\//i.test(value)) {
+    if (kind === "@" && !isOwnLink(name) && !/^https:\/\//i.test(value)) {
       missing.add(name);
       return "";
     }
@@ -71,14 +74,16 @@ const WIDTH = 600;
 const attrs = (node: MailNode) => (node.attrs ?? {}) as { align?: string; level?: number; start?: number; src?: string; alt?: string; width?: number; href?: string };
 const align = (node: MailNode) => (attrs(node).align ? `text-align:${attrs(node).align};` : "");
 
-function html({ doc, subject, preheader, brand, stream, imageUrl }: Input) {
+function html({ doc, subject, preheader, brand, stream, imageUrl, track }: Input) {
   const { look } = brand;
+  // One with a value in it leads everyone somewhere else, so it stays as it is.
+  const linked = (href: string) => (track && /^https?:\/\//i.test(href) && parts(href).every((p) => typeof p === "string") ? `{{@${clickPlace(track(href))}}}` : inLink(href));
   const font = `font-family:${escape(BRAND_FONTS[look.font as keyof typeof BRAND_FONTS] ?? BRAND_FONTS.sans).replace(/&#39;/g, "'")}`;
   const body = `${font};font-size:16px;line-height:1.6;color:${look.text}`;
   const HEADINGS = { 1: "font-size:28px;line-height:1.25", 2: "font-size:21px;line-height:1.3", 3: "font-size:17px;line-height:1.4" } as const;
 
   const mark = (inner: string, m: Mark) => {
-    if (m.type === "link") return `<a href="${inLink(m.attrs.href)}" style="color:${look.accent};text-decoration:underline">${inner}</a>`;
+    if (m.type === "link") return `<a href="${linked(m.attrs.href)}" style="color:${look.accent};text-decoration:underline">${inner}</a>`;
     if (m.type === "bold") return `<strong>${inner}</strong>`;
     if (m.type === "italic") return `<em>${inner}</em>`;
     return `<span style="text-decoration:${m.type === "strike" ? "line-through" : "underline"}">${inner}</span>`;
@@ -110,12 +115,12 @@ function html({ doc, subject, preheader, brand, stream, imageUrl }: Input) {
       case "image": {
         const width = Math.min(a.width ?? room, room);
         const img = `<img src="${escape(imageUrl(imageId(a.src) ?? ""))}" alt="${escape(a.alt ?? "")}" width="${width}" style="display:inline-block;width:${width}px;max-width:100%;height:auto;border:0;border-radius:${look.radius}px">`;
-        return `<div style="margin:0 0 16px;${align(node)}${font};font-size:14px;color:${look.text}">${a.href ? `<a href="${inLink(a.href)}">${img}</a>` : img}</div>`;
+        return `<div style="margin:0 0 16px;${align(node)}${font};font-size:14px;color:${look.text}">${a.href ? `<a href="${linked(a.href)}">${img}</a>` : img}</div>`;
       }
       case "button": {
         // The colour is on the cell and the padding on the link: Outlook ignores one of them on either.
         const label = inline(node.content);
-        return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="${a.align ?? "left"}"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${look.accent}" style="background:${look.accent};border-radius:${look.radius}px"><a href="${inLink(a.href ?? "")}" style="display:inline-block;padding:13px 26px;${font};font-size:16px;line-height:1.25;font-weight:bold;color:${look.buttonText};text-decoration:none;border-radius:${look.radius}px">${label}</a></td></tr></table></td></tr></table>`;
+        return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="${a.align ?? "left"}"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${look.accent}" style="background:${look.accent};border-radius:${look.radius}px"><a href="${linked(a.href ?? "")}" style="display:inline-block;padding:13px 26px;${font};font-size:16px;line-height:1.25;font-weight:bold;color:${look.buttonText};text-decoration:none;border-radius:${look.radius}px">${label}</a></td></tr></table></td></tr></table>`;
       }
       case "columns": {
         const columns = node.content ?? [];
@@ -159,7 +164,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
 <tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="${WIDTH}" cellpadding="0" cellspacing="0" style="width:100%;max-width:${WIDTH}px">
 <tr><td class="mo-pad" bgcolor="${look.surface}" style="background:${look.surface};border-radius:${look.radius}px;padding:32px 40px 20px;text-align:left">
-<div style="margin:0 0 24px">${home ? `<a href="${escape(home)}" style="text-decoration:none">${mast}</a>` : mast}</div>
+<div style="margin:0 0 24px">${home ? `<a href="${linked(home)}" style="text-decoration:none">${mast}</a>` : mast}</div>
 ${blocks(doc.content)}
 </td></tr>
 ${footer.length ? `<tr><td class="mo-pad" style="padding:20px 40px 0;text-align:left">${footer.join("\n")}</td></tr>\n` : ""}</table>

@@ -11,7 +11,8 @@
     "brands": "The look, footer and mail servers of each brand you send for.",
     "templates": "Ready designs in your brand's look, and the ones you made from them.",
     "mailLog": "Transactional mail of the last 90 days: when, which template, and whether the receiving server took it.",
-    "subscribers": "People who agreed to newsletters, with the proof of their consent and the sign-up form."
+    "subscribers": "People who agreed to newsletters, with the proof of their consent and the sign-up form.",
+    "newsletters": "Messages to subscribers: writing, sending and results."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -93,7 +94,8 @@
     "decisions": "To approve",
     "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}",
     "mailLog": "Sending log",
-    "subscribers": "Subscribers"
+    "subscribers": "Subscribers",
+    "newsletters": "Newsletters"
   },
   "palette": {
     "open": "Search…",
@@ -275,7 +277,11 @@
         "brand_sender_removed": "Brand sender removed",
         "brand_domains_changed": "Link domains added to a brand",
         "brand_returns_changed": "Mailbox for a brand's returns changed",
-        "mailing_list_removed": "Newsletter list deleted"
+        "mailing_list_removed": "Newsletter list deleted",
+        "newsletter_started": "Newsletter started",
+        "newsletter_stopped": "Newsletter stopped",
+        "brand_stopped": "Brand's sending stopped",
+        "brand_resumed": "Brand's sending resumed"
       },
       "system": "System"
     },
@@ -791,7 +797,8 @@
         "apollo": "Apollo",
         "maps": "Google Maps",
         "import": "CSV import",
-        "manual": "Added by hand"
+        "manual": "Added by hand",
+        "newsletter": "Newsletter sign-up"
       },
       "engagement": "Contact so far",
       "anyEngagement": "Any",
@@ -1030,7 +1037,17 @@
       "basis": "Basis for mailing"
     },
     "basis": "{by} in {app}, {date}, campaign “{campaign}”",
-    "signedUp": "their own sign-up"
+    "signedUp": "their own sign-up",
+    "newsletterOnly": {
+      "note": "We know this person only from a newsletter sign-up, so sales campaigns leave them out.",
+      "allow": "Allow in campaigns",
+      "title": "Allow this person in campaigns?",
+      "body": "A consent to a newsletter does not cover sales messages. Allow it only when you have another basis, such as a talk about your offer.",
+      "confirm": "Allow",
+      "allowed": "Campaigns may now write to this person.",
+      "allowedLabel": "Allowed in campaigns",
+      "allowedBy": "{name}, {date}"
+    }
   },
   "campaigns": {
     "title": "Campaigns",
@@ -1152,7 +1169,8 @@
         "brokenMailboxes": "Paused or failing mailboxes: {count}",
         "missingValues": "No value for {name} and no fallback: {count, plural, one {# contact} other {# contacts}}",
         "personalization": "{count, plural, =0 {Every recipient has an AI line requested} one {# recipient has no AI line yet: use Generate in Personalization} other {# recipients have no AI line yet: use Generate in Personalization}}",
-        "personalizationFailed": "{count, plural, one {# AI line failed} other {# AI lines failed}} and the template has no fallback: these contacts wait until you write their line"
+        "personalizationFailed": "{count, plural, one {# AI line failed} other {# AI lines failed}} and the template has no fallback: these contacts wait until you write their line",
+        "newsletterOnly": "Newsletter only, no sales messages: {count, plural, one {# person left out} other {# people left out}}"
       }
     },
     "sequence": {
@@ -1270,7 +1288,8 @@
       "clearShown": "Unselect shown",
       "selected": "{count, plural, =0 {No mailbox selected} one {# mailbox selected} other {# mailboxes selected}}, up to {perDay} emails a day",
       "wholeDomain": "Whole domain {domain}",
-      "noMatch": "No mailbox matches."
+      "noMatch": "No mailbox matches.",
+      "leftOut": "{count, plural, one {# person who only signed up for a newsletter is left out} other {# people who only signed up for a newsletter are left out}}: that consent does not cover sales messages. You can allow each of them on their own page."
     },
     "schedule": {
       "title": "Schedule",
@@ -2756,7 +2775,12 @@
       "deleteBody": "Its look, footer, templates, both senders with their passwords, sending keys and subscriber lists with the recorded consents go. This cannot be undone.",
       "deleteConfirm": "Delete brand",
       "deleted": "{name} deleted.",
-      "domainsProof": "Whoever has a key of this brand will be able to send people to the new addresses, so confirm it with your password."
+      "domainsProof": "Whoever has a key of this brand will be able to send people to the new addresses, so confirm it with your password.",
+      "stopAll": "Stop all sending",
+      "resumeAll": "Resume sending",
+      "stoppedAll": "Everything this brand sends has stopped.",
+      "resumedAll": "The brand sends again.",
+      "stoppedNote": "All sending of this brand is stopped. Newsletters wait. Transactional messages wait a day at most, then they are given up."
     },
     "senders": {
       "title": "Senders",
@@ -3005,7 +3029,20 @@
       "consent_day_invalid": "Enter the day of the consent, today at the latest.",
       "consent_text_needed": "Enter what these people agreed to, and where.",
       "consent_not_stated": "Confirm that you have these consents.",
-      "people_invalid": "Check the addresses and try again."
+      "people_invalid": "Check the addresses and try again.",
+      "newsletter_not_draft": "This newsletter has already started. Reload the page.",
+      "newsletter_not_ready": "Something is still missing. Reload the page and check the list.",
+      "newsletter_not_active": "This newsletter is no longer going out. Reload the page.",
+      "audience_changed": "The number of recipients has just changed. Check the new one and confirm again.",
+      "newsletter_time_invalid": "Enter a time in the future, 60 days ahead at most.",
+      "newsletter_name_invalid": "Enter the newsletter's name, up to 80 characters.",
+      "newsletter_subject_invalid": "Enter a subject.",
+      "newsletter_preheader_invalid": "Shorten the preview text.",
+      "newsletter_doc_invalid": "The message is too long. Shorten it.",
+      "newsletter_listIds_invalid": "Choose the lists again.",
+      "newsletter_on_its_way": "This brand has a newsletter on its way or scheduled. Stop it first.",
+      "too_many_newsletters": "This brand has 200 drafts. Delete one first.",
+      "newsletter_changed": "This newsletter has just changed. Reload the page, check it and confirm again."
     },
     "log": {
       "title": "Sending log",
@@ -3026,7 +3063,8 @@
         "queued": "Waiting",
         "sending": "Going out",
         "sent": "Sent",
-        "failed": "Not sent"
+        "failed": "Not sent",
+        "skipped": "Left out"
       },
       "reasons": {
         "address_refused": "The server refused this address.",
@@ -3160,6 +3198,104 @@
         "code": "Code for your site",
         "codeHelp": "Paste it again after you change the words of the consent."
       }
+    },
+    "newsletters": {
+      "title": "Newsletters",
+      "name": "Name",
+      "nameExample": "News for January",
+      "nameHelp": "Only the team sees it.",
+      "brand": "Brand",
+      "status": "Status",
+      "when": "Start",
+      "sent": "Sent",
+      "sentOf": "{sent, number} of {people, number}",
+      "of": "Newsletter of {brand}",
+      "new": "New newsletter",
+      "newHelp": "Start from a template. Changes in the newsletter do not change the template.",
+      "template": "Template",
+      "create": "Create draft",
+      "noTemplate": "No newsletter template yet",
+      "noTemplateHelp": "Choose a ready template for your brand, then write a newsletter with it.",
+      "toTemplates": "Go to templates",
+      "lists": "Lists",
+      "noLists": "This brand has no list yet. Add one in Subscribers.",
+      "listPeople": "{count, plural, one {# person} other {# people}}",
+      "delete": "Delete draft",
+      "deleteTitle": "Delete the draft {name}?",
+      "deleteBody": "This cannot be undone.",
+      "deleted": "Draft deleted.",
+      "statuses": {
+        "draft": "Draft",
+        "scheduled": "Scheduled",
+        "active": "Going out",
+        "paused": "Paused",
+        "stopped": "Stopped",
+        "sent": "Sent"
+      },
+      "start": {
+        "title": "Sending",
+        "notReady": "Before you send:",
+        "missing": {
+          "lists": "Choose a list and save the draft.",
+          "people": "Nobody on the chosen lists gets newsletters.",
+          "sender": "Add a sender for newsletters.",
+          "senderStopped": "The newsletter sender has stopped. Check its server or why it was paused.",
+          "dns": "The sender's domain does not have correct SPF, DKIM and DMARC records yet.",
+          "footer": "Fill in the company name and address in the footer.",
+          "brandStopped": "All sending of this brand is stopped. Resume it.",
+          "returns": "The sender has no working mailbox for returned mail. Without it we cannot learn that a list is bad."
+        },
+        "toBrand": "Go to the brand",
+        "summary": "<b>{count, plural, one {# person} other {# people}}</b> will get this newsletter from <b>{sender}</b>. Everyone once at most, also when they are on several lists.",
+        "takesMinutes": "It takes at least {minutes, plural, one {# minute} other {# minutes}}.",
+        "takesDays": "The sender sends up to {limit, number} messages a day, so it takes {days, plural, other {# days}}.",
+        "portions": "Imported addresses this brand never wrote to get it in portions of 300 every half an hour, each only after the returned mail of the one before was read.",
+        "when": "When",
+        "now": "Now",
+        "later": "At a chosen time",
+        "at": "Day and time",
+        "atHelp": "Polish time. It goes to the people who are on the lists now and do not unsubscribe until then.",
+        "send": "{count, plural, one {Send to # person} other {Send to # people}}",
+        "schedule": "{count, plural, one {Schedule for # person} other {Schedule for # people}}",
+        "saveFirst": "Save the changes first.",
+        "started": "The newsletter is going out.",
+        "scheduled": "Newsletter scheduled."
+      },
+      "results": "Results",
+      "startsAt": "starts {at}",
+      "startedAt": "since {at}",
+      "fromTo": "{from} to {to}",
+      "pause": "Pause",
+      "resume": "Resume",
+      "stop": "Stop",
+      "stopTitle": "Stop it for good?",
+      "stopBody": "{count, plural, =0 {Nobody is waiting any more.} one {# person will not get this newsletter.} other {# people will not get this newsletter.}} It cannot be resumed.",
+      "cancel": "Cancel sending",
+      "cancelTitle": "Cancel the scheduled sending?",
+      "cancelBody": "The newsletter becomes a draft again, and nobody gets it until you start it again.",
+      "copy": "Use again",
+      "copyOf": "{name} (copy)",
+      "csv": "Download CSV",
+      "done": {
+        "pause": "Paused.",
+        "resume": "Resumed.",
+        "stop": "Stopped.",
+        "cancel": "Cancelled. The newsletter is a draft again."
+      },
+      "totals": {
+        "people": "Recipients",
+        "sent": "Sent",
+        "waiting": "Waiting",
+        "clicked": "Clicked",
+        "unsubscribed": "Unsubscribed",
+        "bounced": "Bounced",
+        "complained": "Marked as spam",
+        "skipped": "Left out",
+        "failed": "Not sent"
+      },
+      "clicksHelp": "Everyone counts once. We do not count opened messages, nor clicks that look like a mail scanner. People left out had unsubscribed, been blocked or deleted before their message, or the sending was stopped.",
+      "link": "Link",
+      "unheard": "The next portion waits: nobody has read the returned mail since the last one. Check that mailbox on the brand's page. People who confirmed their sign-up do not wait."
     }
   },
   "signup": {

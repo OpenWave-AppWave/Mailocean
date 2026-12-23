@@ -3,7 +3,7 @@ import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
 import { isValidEmail, MAX_VALUE_LENGTH, normaliseEmail, toStorable } from "@/lib/contact-import";
-import { addToList, blockedAddresses, createContact } from "@/lib/contacts";
+import { addToList, allowColdMail, blockedAddresses, createContact } from "@/lib/contacts";
 import { checkDomains } from "@/lib/email-check";
 import { db } from "@/lib/db";
 import { eachAlone } from "@/lib/each-alone";
@@ -43,6 +43,7 @@ async function save(actorId: string, listId: string, email: string, fields: Omit
   if (created.ok) return void summary.added++;
   if (created.error === "already_exists" && "existingId" in created) {
     await addToList(listId, [created.existingId]);
+    await allowColdMail(created.existingId, actorId);
     // The existing contact learns its Apollo id (if it had none), so searches mark the person as saved.
     const apolloId = fields.custom?.apollo_id;
     if (apolloId) {

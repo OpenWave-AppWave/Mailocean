@@ -240,7 +240,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
               company: r.company ?? "",
               title: r.title ?? "",
               location: [r.city, r.country].filter(Boolean).join(", "),
-              source: r.source === "Apollo" ? "apollo" : r.source === "Google Maps" ? "maps" : r.imported ? "import" : "manual",
+              source: r.source === "Apollo" ? "apollo" : r.source === "Google Maps" ? "maps" : r.imported ? "import" : r.newsletterOnly ? "newsletter" : "manual",
               stage: r.leadStatus,
               lists: r.lists,
               status: r.blocked ? "blocked" : r.emailStatus,

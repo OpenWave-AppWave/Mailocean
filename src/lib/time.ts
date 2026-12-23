@@ -28,6 +28,20 @@ export function startOfDay(timeZone: string, at: Date) {
   return new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) - offset);
 }
 
+/** The instant a wall clock ("2027-01-05T09:00") shows in a time zone; null when it shows no time, or skips it in spring. */
+export function atLocal(timeZone: string, wall: string): Date | null {
+  const asked = Date.parse(`${wall}Z`);
+  if (Number.isNaN(asked)) return null;
+  const shown = (at: number) => {
+    const p = parts(timeZone, new Date(at));
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
+  };
+  // The offset there, looked up twice: near a change of the clocks the first look may be on the other side of it.
+  const guess = asked - (shown(asked) - asked);
+  const at = asked - (shown(guess) - guess);
+  return shown(at) === asked ? new Date(at) : null;
+}
+
 /** Whether a sending window (days, minutes from-to) is open at `at` in its time zone. */
 export function windowOpen(window: { timeZone: string; sendDays: number[]; windowStart: number; windowEnd: number }, at: Date) {
   const { weekday, minutes } = localClock(window.timeZone, at);

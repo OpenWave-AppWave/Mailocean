@@ -11,6 +11,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -96,6 +97,10 @@ export const ACCOUNT_EVENT_TYPES = [
   "brand_domains_changed",
   "brand_returns_changed",
   "mailing_list_removed",
+  "newsletter_started",
+  "newsletter_stopped",
+  "brand_stopped",
+  "brand_resumed",
   // Connections with the other Ocean apps; the detail is the app.
   "connection_code_created",
   "connection_opened",
@@ -309,6 +314,11 @@ export const contact = pgTable(
     verification: text("verification", { enum: VERIFICATIONS }),
     verifiedAt: timestamp("verified_at"),
     /** They said "no" to our mail themselves. A member may lift the block for cold mail; onto a newsletter list only their own sign-up brings them back. */
+    /** Known only as a newsletter's subscriber: no cold mail, unless a member allows it for this person. */
+    newsletterOnly: boolean("newsletter_only").notNull().default(false),
+    /** Who allowed it on the contact's page. */
+    coldAllowedById: text("cold_allowed_by_id").references(() => user.id, { onDelete: "set null" }),
+    coldAllowedAt: timestamp("cold_allowed_at"),
     declinedAt: timestamp("declined_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
     // Null for a contact an outside caller added, and, with an empty origin, for somebody who signed up to a newsletter.
@@ -443,6 +453,8 @@ export const brand = pgTable(
     privacyUrl: text("privacy_url"),
     // Links in values an API key sends may only point here.
     linkDomains: text("link_domains").array().notNull().default(sql`'{}'`),
+    /** A member stopped everything this brand sends. */
+    stoppedAt: timestamp("stopped_at"),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -490,6 +502,8 @@ export const brandSender = pgTable(
     returnsSince: timestamp("returns_since"),
     returnsChosenById: text("returns_chosen_by_id").references(() => user.id, { onDelete: "set null" }),
     returnsCheckedAt: timestamp("returns_checked_at"),
+    /** Everything that had come back until then was read, and the guard has seen it. */
+    returnsReadAt: timestamp("returns_read_at"),
     returnsError: text("returns_error"),
     // Why the guard stopped the sender; empty while it sends. Resuming starts the count afresh from `guardSince`.
     autoPause: jsonb("auto_pause").$type<AutoPause>(),
@@ -626,7 +640,7 @@ export const subscription = pgTable(
   ],
 );
 
-export const OUTGOING_STATUSES = ["queued", "sending", "sent", "failed"] as const;
+export const OUTGOING_STATUSES = ["queued", "sending", "sent", "failed", "skipped"] as const;
 /** Why a message did not go out, or (`unconfirmed`) may not have. Never the server's own words: they may name the person. */
 export const OUTGOING_ERRORS = ["address_refused", "message_refused", "sender_failed", "unconfirmed", "key_revoked"] as const;
 
@@ -644,10 +658,19 @@ export const outgoingMail = pgTable(
     templateId: uuid("template_id").references(() => mailTemplate.id, { onDelete: "set null" }),
     keyId: uuid("key_id").references(() => apiKey.id, { onDelete: "set null" }),
     /** "confirmation": asks whether a sign-up was theirs. */
-    kind: text("kind", { enum: ["transactional", "confirmation"] }).notNull().default("transactional"),
+    kind: text("kind", { enum: ["transactional", "confirmation", "newsletter"] }).notNull().default("transactional"),
+    /** One row for everyone a newsletter goes to, made when it starts: nobody can get it twice. */
+    newsletterId: uuid("newsletter_id").references((): AnyPgColumn => newsletter.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").references(() => contact.id, { onDelete: "set null" }),
+    /** The brand never wrote to this address and nobody confirmed it: such go out in portions (`send.ts`). */
+    unproven: boolean("unproven").notNull().default(false),
+    /** The server took it: what opens links within seconds of that is a scanner. */
+    acceptedAt: timestamp("accepted_at"),
+    /** With the link of this newsletter. */
+    unsubscribedAt: timestamp("unsubscribed_at"),
     /** For the log only, empty for a person who was erased: the message itself takes the address from `payload`. */
     toEmail: text("to_email"),
-    /** The address and the whole message, encrypted with AAD "outgoing_mail:<id>:payload"; gone once it is sent or given up. */
+    /** The address and the whole message, encrypted with AAD "outgoing_mail:<id>:payload"; gone once it is sent or given up. A newsletter's is made when it is sent. */
     payload: text("payload"),
     messageId: text("message_id").unique(),
     status: text("status", { enum: OUTGOING_STATUSES }).notNull().default("queued"),
@@ -674,8 +697,94 @@ export const outgoingMail = pgTable(
     index("outgoing_mail_template_idx").on(table.templateId),
     // The clean-up after a crash finds it by the time.
     check("outgoing_mail_sending_check", sql`${table.status} <> 'sending' or ${table.attemptedAt} is not null`),
-    check("outgoing_mail_payload_check", sql`(${table.payload} is not null) = (${table.status} in ('queued', 'sending'))`),
+    check("outgoing_mail_payload_check", sql`(${table.payload} is not null) = (${table.status} in ('queued', 'sending') and ${table.newsletterId} is null)`),
+    check("outgoing_mail_newsletter_check", sql`(${table.newsletterId} is not null) = (${table.kind} = 'newsletter')`),
+    uniqueIndex("outgoing_mail_newsletter_idx").on(table.newsletterId, table.contactId),
+    index("outgoing_mail_contact_idx").on(table.contactId),
   ],
+);
+
+export const NEWSLETTER_STATUSES = ["draft", "active", "paused", "stopped", "sent"] as const;
+
+/** One message to the subscribers of a brand's lists. After the start neither its content nor who gets it changes. */
+export const newsletter = pgTable(
+  "newsletter",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    subject: text("subject").notNull(),
+    preheader: text("preheader").notNull().default(""),
+    doc: jsonb("doc").$type<MailNode>().notNull(),
+    // Made when it starts, with places for each reader's own links.
+    html: text("html"),
+    text: text("text"),
+    status: text("status", { enum: NEWSLETTER_STATUSES }).notNull().default("draft"),
+    /** When the first message may leave; in the future: it is scheduled. */
+    startsAt: timestamp("starts_at"),
+    startedById: text("started_by_id").references(() => user.id, { onDelete: "set null" }),
+    finishedAt: timestamp("finished_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [index("newsletter_brand_idx").on(table.brandId), check("newsletter_started_check", sql`(${table.status} = 'draft') = (${table.startsAt} is null) and (${table.status} = 'draft') = (${table.html} is null)`)],
+);
+
+export const newsletterList = pgTable(
+  "newsletter_list",
+  {
+    newsletterId: uuid("newsletter_id")
+      .notNull()
+      .references(() => newsletter.id, { onDelete: "cascade" }),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => mailingList.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.newsletterId, table.listId] }), index("newsletter_list_list_idx").on(table.listId)],
+);
+
+/** The library pictures a newsletter shows: they stay as long as it does. */
+export const newsletterImage = pgTable(
+  "newsletter_image",
+  {
+    newsletterId: uuid("newsletter_id")
+      .notNull()
+      .references(() => newsletter.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => mediaAsset.id, { onDelete: "restrict" }),
+  },
+  (table) => [primaryKey({ columns: [table.newsletterId, table.mediaId] }), index("newsletter_image_media_idx").on(table.mediaId)],
+);
+
+/** Where the links of a newsletter lead. A click link names a place in this list, never an address. */
+export const mailLink = pgTable(
+  "mail_link",
+  {
+    newsletterId: uuid("newsletter_id")
+      .notNull()
+      .references(() => newsletter.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    url: text("url").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.newsletterId, table.position] })],
+);
+
+/** The first and the last opening of a link in one message. No address of the visitor, no browser, no cookie. */
+export const mailClick = pgTable(
+  "mail_click",
+  {
+    mailId: uuid("mail_id")
+      .notNull()
+      .references(() => outgoingMail.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    firstAt: timestamp("first_at").defaultNow().notNull(),
+    lastAt: timestamp("last_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.mailId, table.position] })],
 );
 
 export const CAMPAIGN_STATUSES = ["draft", "active", "paused"] as const;

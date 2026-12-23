@@ -10,8 +10,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Public confirmation page: opening the link changes nothing, so link scanners cannot unsubscribe anyone. */
-export default async function UnsubscribePage({ params }: PageProps<"/u/[token]">) {
-  const { token } = await params;
+export default async function UnsubscribePage({ params, searchParams }: PageProps<"/u/[token]">) {
+  const [{ token }, { m }] = await Promise.all([params, searchParams]);
   const [target, t] = await Promise.all([withoutQueryValues(describeUnsubscribe(token)), getTranslations("unsubscribe")]);
   return (
     <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-6 p-6">
@@ -22,7 +22,7 @@ export default async function UnsubscribePage({ params }: PageProps<"/u/[token]"
           <>
             <p className="text-sm text-text-secondary">{target.email ? t("confirm", { email: target.email }) : t("confirmErased")}</p>
             <p className="text-sm text-text-secondary">{t("covers")}</p>
-            <UnsubscribeButton token={token} />
+            <UnsubscribeButton token={token} mail={typeof m === "string" ? m : null} />
           </>
         ) : (
           <p className="text-sm text-text-secondary">{t("invalid")}</p>

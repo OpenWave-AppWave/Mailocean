@@ -1,5 +1,5 @@
 import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { brand, campaign, campaignVariant, mailTemplateImage, MEDIA_KINDS, mediaAsset } from "@/db/schema";
+import { brand, campaign, campaignVariant, mailTemplateImage, MEDIA_KINDS, mediaAsset, newsletterImage } from "@/db/schema";
 import { describeImage } from "@/lib/ai-draft";
 import { toStorable } from "@/lib/contact-import";
 import type { MessageImage, MailAttachment } from "@/lib/compose-message";
@@ -16,6 +16,7 @@ const usage = sql<number>`(
   + (select count(*) from ${campaign} where value_image_id = "media_asset"."id" or value_attachment_id = "media_asset"."id")
   + (select count(*) from ${brand} where logo_id = "media_asset"."id")
   + (select count(*) from ${mailTemplateImage} where media_id = "media_asset"."id")
+  + (select count(*) from ${newsletterImage} where media_id = "media_asset"."id")
 )::int`;
 
 /** The library without the files themselves, newest first, with how many places use each item. */

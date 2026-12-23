@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { StatusLine } from "@/components/status-line";
 import { MAIL_STREAMS } from "@/db/schema";
 import type { BRAND_FONTS } from "@/lib/mailing/brand-look";
 import { getBrand } from "@/lib/mailing/brands";
@@ -10,6 +11,7 @@ import { requireMember } from "@/lib/session";
 import { BrandForm } from "../brand-form";
 import { SenderCard } from "../sender-card";
 import { DeleteBrand } from "./delete-brand";
+import { StopBrand } from "./stop-brand";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,7 +29,14 @@ export default async function BrandPage({ params }: PageProps<"/marketing/brands
   if (!brand) notFound();
   return (
     <div className="grid max-w-work gap-10">
-      <PageHeader title={brand.name} actions={<DeleteBrand id={brand.id} name={brand.name} />} />
+      <PageHeader title={brand.name} actions={
+          <>
+            {brand.senders.length > 0 && <StopBrand id={brand.id} stopped={brand.stoppedAt !== null} />}
+            <DeleteBrand id={brand.id} name={brand.name} />
+          </>
+        }
+      />
+      {brand.stoppedAt && <StatusLine tone="stale" items={[t("stoppedNote")]} />}
       <section aria-labelledby="senders-title" className="grid gap-4">
         <div className="grid gap-1">
           <h2 id="senders-title" className="text-base font-medium">

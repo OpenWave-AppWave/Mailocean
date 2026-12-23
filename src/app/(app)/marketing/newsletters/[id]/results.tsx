@@ -1,0 +1,124 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { FormMessage } from "@/components/form-message";
+import { StatusLine } from "@/components/status-line";
+import { useToast } from "@/components/toast";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { NEWSLETTER_STATUSES } from "@/db/schema";
+import { useErrorText } from "@/lib/error-text";
+import type { newsletterResults } from "@/lib/mailing/newsletters";
+import { controlNewsletterAction, createNewsletterAction } from "../actions";
+import { NewsletterStatus, type shownStatus } from "../status";
+
+type Status = (typeof NEWSLETTER_STATUSES)[number];
+type Props = { id: string; name: string; status: Status; shown: ReturnType<typeof shownStatus>; startsAt: Date | null; finishedAt: Date | null; results: Awaited<ReturnType<typeof newsletterResults>> };
+
+export function Results({ id, name, status, shown, startsAt, finishedAt, results: { totals, links } }: Props) {
+  const t = useTranslations("marketing.newsletters");
+  const errorText = useErrorText("marketing");
+  const format = useFormatter();
+  const router = useRouter();
+  const toast = useToast();
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  const control = (what: "pause" | "resume" | "stop") =>
+    start(async () => {
+      setError(undefined);
+      const result = await controlNewsletterAction(id, what);
+      if (!result.ok) return setError(errorText(result.error));
+      toast({ title: t(`done.${shown === "scheduled" ? "cancel" : what}`) });
+    });
+  const share = (part: number) => format.number(totals.sent ? part / totals.sent : 0, { style: "percent", maximumFractionDigits: 1 });
+  const time = (at: Date) => format.dateTime(at, { dateStyle: "medium", timeStyle: "short" });
+  const open = status === "active" || status === "paused";
+  return (
+    <>
+      {status === "active" && <AutoRefresh everyMs={15_000} />}
+      <section aria-labelledby="results-title" className="@container grid gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="results-title" className="text-base font-medium">
+              {t("results")}
+            </h2>
+            <NewsletterStatus status={status} startsAt={startsAt} />
+            {startsAt && <p className="text-sm text-text-secondary tabular-nums">{finishedAt ? t("fromTo", { from: time(startsAt), to: time(finishedAt) }) : t(shown === "scheduled" ? "startsAt" : "startedAt", { at: time(startsAt) })}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {status === "active" && shown !== "scheduled" && (
+              <Button type="button" variant="secondary" disabled={pending} onClick={() => control("pause")}>
+                {t("pause")}
+              </Button>
+            )}
+            {status === "paused" && (
+              <Button type="button" disabled={pending} onClick={() => control("resume")}>
+                {t("resume")}
+              </Button>
+            )}
+            {open && (shown === "scheduled" ? <RemoveDialog trigger={t("cancel")} title={t("cancelTitle")} body={t("cancelBody")} confirm={t("cancel")} disabled={pending} onConfirm={() => control("stop")} /> : <RemoveDialog trigger={t("stop")} title={t("stopTitle")} body={t("stopBody", { count: totals.waiting })} confirm={t("stop")} disabled={pending} onConfirm={() => control("stop")} />)}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const result = await createNewsletterAction({ copyOf: id }, t("copyOf", { name }).slice(0, 80));
+                  if (!result.ok) return setError(errorText(result.error));
+                  router.push(`/marketing/newsletters/${result.id}`);
+                })
+              }
+            >
+              {t("copy")}
+            </Button>
+            <a href={`/marketing/newsletters/${id}/export`} download className={buttonVariants({ variant: "secondary" })}>
+              {t("csv")}
+            </a>
+          </div>
+        </div>
+        <FormMessage error={error} />
+        {status === "active" && totals.unheard && <StatusLine tone="stale" items={[t("unheard")]} />}
+        <dl className="grid grid-cols-2 gap-5 @md:grid-cols-3 @2xl:grid-cols-4">
+          {(["people", "sent", "waiting", "clicked", "unsubscribed", "bounced", "complained", "skipped", "failed"] as const)
+            .filter((key) => !["waiting", "skipped", "failed"].includes(key) || totals[key] > 0)
+            .map((key) => (
+              <div key={key} className="grid content-start gap-1">
+                <dt className="text-xs text-muted-foreground">{t(`totals.${key}`)}</dt>
+                <dd className="text-2xl tabular-nums">
+                  {format.number(totals[key])}
+                  {["clicked", "unsubscribed", "bounced", "complained"].includes(key) && <span className="ml-2 text-sm text-text-secondary">{share(totals[key])}</span>}
+                </dd>
+              </div>
+            ))}
+        </dl>
+        <p className="max-w-prose text-xs text-muted-foreground">{t("clicksHelp")}</p>
+        {links.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("link")}</TableHead>
+                <TableHead className="text-right">{t("totals.clicked")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {links.map((link) => (
+                <TableRow key={link.position}>
+                  <TableCell>
+                    <div className="max-w-[36rem] text-sm [overflow-wrap:anywhere]">{link.url}</div>
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    {format.number(link.clicked)} <span className="text-text-secondary">{share(link.clicked)}</span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
+    </>
+  );
+}

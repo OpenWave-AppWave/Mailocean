@@ -71,6 +71,8 @@ export async function enroll(connection: Connection, event: Enroll): Promise<(tx
     // In another running sequence its fields stay as they are; joining this campaign changes none of them.
     if (!saved.ok && saved.error === "in_campaign") saved = await addOrFillContact(by, { email }, mailable, tx);
     if (!saved.ok) return refused(409, "suppressed", "This person cannot be added");
+    // A member of the other app chose them for this campaign, with a basis of their own.
+    await tx.update(contact).set({ newsletterOnly: false }).where(eq(contact.id, saved.id));
     const [person] = await tx.select({ emailStatus: contact.emailStatus, inTalks: inTalksSql }).from(contact).where(eq(contact.id, saved.id));
     if (person.emailStatus !== "valid") return refused(422, "invalid_email", "This address takes no mail");
     if (person.inTalks) return refused(409, "suppressed", "Sales is already talking to this person");

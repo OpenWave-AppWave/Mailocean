@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = [/^\/sign-in$/, /^\/forgot-password$/, /^\/reset-password\/[^/]+$/, /^\/invite\/[^/]+$/, /^\/oauth\/error$/, /^\/api\/health$/, /^\/u\/[^/]+$/, /^\/i\/[^/]+$/, /^\/s\/[^/]+$/, /^\/s\/[^/]+\/join$/, /^\/s\/confirm\/[^/]+$/, /^\/api\/unsubscribe\/[^/]+$/];
+const PUBLIC_PATHS = [/^\/sign-in$/, /^\/forgot-password$/, /^\/reset-password\/[^/]+$/, /^\/invite\/[^/]+$/, /^\/oauth\/error$/, /^\/api\/health$/, /^\/u\/[^/]+$/, /^\/i\/[^/]+$/, /^\/c\/[^/]+$/, /^\/s\/[^/]+$/, /^\/s\/[^/]+\/join$/, /^\/s\/confirm\/[^/]+$/, /^\/api\/unsubscribe\/[^/]+$/];
 
 // Leaflet and Radix set inline styles, so styles cannot be nonce-only. Map tiles come from OpenStreetMap.
 function contentSecurityPolicy(nonce: string) {

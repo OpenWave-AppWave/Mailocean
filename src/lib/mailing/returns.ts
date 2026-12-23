@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
-import { type BOUNCES, brandSender, outgoingMail } from "@/db/schema";
+import { type BOUNCES, brandSender, contact, outgoingMail, suppression } from "@/db/schema";
 import { databaseUnavailable, db, errorCode } from "@/lib/db";
 import { eachAlone } from "@/lib/each-alone";
 import { fetchInbox, type InboxCursor, type InboxFilter, type InboxHandlers, mapConnectionError } from "@/lib/mail-connection";
@@ -7,6 +7,7 @@ import { isBounceSender } from "@/lib/reply-parse";
 import { decryptSecret } from "@/lib/secrets";
 import { returnsPasswordAad } from "./brands";
 import { guardSender } from "./guard";
+import { decline } from "./subscriptions";
 import { bounceKind, referredMail } from "./queue";
 
 // Bounces and complaints that come back by mail, read from the mailbox a member set for the sender. Reports only ever
@@ -14,7 +15,7 @@ import { bounceKind, referredMail } from "./queue";
 // recipient know. Nothing of a report is stored: it may quote the whole message.
 
 type Box = typeof brandSender.$inferSelect;
-export type ReturnsFetcher = (box: Box, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) => Promise<void>;
+export type ReturnsFetcher = (box: Box, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) => Promise<boolean | void>;
 /** The report and the headers of the message it is about stand near the beginning, after words in plain text and HTML. */
 export const REPORT_BYTES = 256 * 1024;
 /** Outlook's report is a plain mail with the message attached. */
@@ -76,15 +77,27 @@ export function readReport(raw: string): Report | null {
   return { kind: bounceKind(words), ...about };
 }
 
+/** As with an unsubscribe: newsletters end and cold mail is blocked. What they confirm themselves after the report stands. */
+const refuseAll = (contactId: string, at: Date) =>
+  db.transaction(async (tx) => {
+    const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, contactId)).for("no key update");
+    if (!person) return;
+    await decline(tx, { contactIds: [contactId] }, at);
+    await tx.insert(suppression).values({ kind: "email", value: person.email, newsletter: true, createdAt: at }).onConflictDoNothing();
+  });
+
 /** Writes a report down at the message it is about. False: it is about none of this sender's. */
 export async function applyReport(senderId: string, report: Report, at: Date): Promise<boolean> {
   const by = report.id ? eq(outgoingMail.id, report.id) : report.messageId ? eq(outgoingMail.messageId, report.messageId) : null;
   if (!by) return false;
-  const [mail] = await db.select({ id: outgoingMail.id, sentAt: outgoingMail.attemptedAt }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), by));
+  const [mail] = await db.select({ id: outgoingMail.id, contactId: outgoingMail.contactId, sentAt: outgoingMail.attemptedAt }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), by));
   if (!mail?.sentAt) return false;
   const mine = eq(outgoingMail.id, mail.id);
-  if (report.kind === "complaint") await db.update(outgoingMail).set({ complainedAt: at }).where(and(mine, isNull(outgoingMail.complainedAt)));
-  else if (report.kind !== "soft" && at.getTime() - mail.sentAt.getTime() <= IN_TIME_MS)
+  if (report.kind === "complaint") {
+    await db.update(outgoingMail).set({ complainedAt: at }).where(and(mine, isNull(outgoingMail.complainedAt)));
+    // Whoever calls a newsletter spam wants no other.
+    if (mail.contactId) await refuseAll(mail.contactId, at);
+  } else if (report.kind !== "soft" && at.getTime() - mail.sentAt.getTime() <= IN_TIME_MS)
     // Not one from before a member allowed the address again: a mailbox may be read from the start once more.
     await db.update(outgoingMail).set({ bounce: report.kind, bouncedAt: at }).where(and(mine, or(isNull(outgoingMail.bounce), and(eq(outgoingMail.bounce, "soft"), lt(outgoingMail.bouncedAt, at)))));
   else await db.update(outgoingMail).set({ bounce: "soft", bouncedAt: at }).where(and(mine, isNull(outgoingMail.bounce)));
@@ -95,8 +108,10 @@ async function pollReturns(box: Box, fetcher: ReturnsFetcher) {
   // Changed by a member while this runs: then nothing learned from the old mailbox counts.
   const same = and(eq(brandSender.id, box.id), eq(brandSender.updatedAt, box.updatedAt));
   let applied = 0;
+  const begun = new Date();
+  let all: boolean | void;
   try {
-    await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since: box.returnsSince as Date }, (h) => (isBounceSender(h.from) || h.from === OUTLOOK_REPORTS || h.contentType.startsWith("multipart/report") ? REPORT_BYTES : 0), {
+    all = await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since: box.returnsSince as Date }, (h) => (isBounceSender(h.from) || h.from === OUTLOOK_REPORTS || h.contentType.startsWith("multipart/report") ? REPORT_BYTES : 0), {
       message: async (m) => {
         try {
           const report = readReport(m.source.toString("utf8"));
@@ -120,6 +135,8 @@ async function pollReturns(box: Box, fetcher: ReturnsFetcher) {
     // Once for all of them, also when the mailbox failed on the way.
     if (applied) await guardSender(box.id);
   }
+  // Only now, after the guard: more people get their first newsletter once this is known (`take`).
+  if (all !== false) await db.update(brandSender).set({ returnsReadAt: begun }).where(same);
   return applied;
 }
 
@@ -130,6 +147,11 @@ export async function pollAllReturns(fetcher: ReturnsFetcher = imapFetcher, sign
     .from(brandSender)
     .where(and(isNotNull(brandSender.imapHost), or(isNull(brandSender.returnsError), ne(brandSender.returnsError, "wrong_password"), lt(brandSender.returnsCheckedAt, new Date(Date.now() - LOGIN_AGAIN_MS)))));
   let applied = 0;
-  await Promise.all(boxes.map((box) => eachAlone(`returns-poll: sender ${box.id}`, [box], async (one) => (applied += await pollReturns(one, fetcher)), signal)));
+  const poll = async (box: Box) => {
+    // Added after the wait: `applied += await …` would forget what the others found meanwhile.
+    const found = await pollReturns(box, fetcher);
+    applied += found;
+  };
+  await Promise.all(boxes.map((box) => eachAlone(`returns-poll: sender ${box.id}`, [box], poll, signal)));
   return { senders: boxes.length, applied };
 }
