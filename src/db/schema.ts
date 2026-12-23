@@ -95,6 +95,7 @@ export const ACCOUNT_EVENT_TYPES = [
   "brand_sender_removed",
   "brand_domains_changed",
   "brand_returns_changed",
+  "mailing_list_removed",
   // Connections with the other Ocean apps; the detail is the app.
   "connection_code_created",
   "connection_opened",
@@ -307,8 +308,10 @@ export const contact = pgTable(
     // Feature 025: the address check by the verification service (MillionVerifier) and when it ran.
     verification: text("verification", { enum: VERIFICATIONS }),
     verifiedAt: timestamp("verified_at"),
+    /** They said "no" to our mail themselves. A member may lift the block for cold mail; onto a newsletter list only their own sign-up brings them back. */
+    declinedAt: timestamp("declined_at"),
     importId: uuid("import_id").references(() => contactImport.id, { onDelete: "set null" }),
-    // Null only for a contact an outside caller added (see the check).
+    // Null for a contact an outside caller added, and, with an empty origin, for somebody who signed up to a newsletter.
     createdById: text("created_by_id").references(() => user.id),
     ...originColumns(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -316,7 +319,6 @@ export const contact = pgTable(
   },
   (table) => [
     originCheck("contact_origin_check", table),
-    check("contact_author_check", sql`${table.createdById} is not null or ${table.originKind} is not null`),
     check("contact_email_status_check", sql`${table.emailStatus} in ('valid', 'invalid')`),
     check("contact_lead_status_check", sql`${table.leadStatus} in ('new', 'in_progress', 'meeting', 'proposal', 'won', 'lost')`),
     check("contact_verification_check", sql`${table.verification} is null or ${table.verification} in ('ok', 'catch_all', 'unknown', 'invalid', 'disposable')`),
@@ -357,6 +359,8 @@ export const suppression = pgTable(
     // Null when added by the system (unsubscribe, feature 005).
     createdById: text("created_by_id").references(() => user.id),
     ...originColumns(),
+    /** Made by a newsletter, so it is no answer to cold mail in the statistics. */
+    newsletter: boolean("newsletter").notNull().default(false),
     // Set when an "unsubscribe" reply category added it, so reclassifying the reply can lift it again.
     replyId: uuid("reply_id").references((): AnyPgColumn => reply.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -550,6 +554,78 @@ export const mailTemplateImage = pgTable(
   (table) => [primaryKey({ columns: [table.templateId, table.mediaId] }), index("mail_template_image_media_idx").on(table.mediaId)],
 );
 
+/** A newsletter list of a brand, with its sign-up form. */
+export const mailingList = pgTable(
+  "mailing_list",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    formEnabled: boolean("form_enabled").notNull().default(false),
+    formTitle: text("form_title"),
+    formText: text("form_text"),
+    /** What people agree to; copied to everyone who does. */
+    consentText: text("consent_text"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("mailing_list_name_idx").on(table.brandId, sql`lower(${table.name})`), check("mailing_list_form_check", sql`not ${table.formEnabled} or ${table.consentText} is not null`)],
+);
+
+/** Somebody typed this address into a form; nobody has said yet that it was them. Deleted after 48 hours. */
+export const signupRequest = pgTable(
+  "signup_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => mailingList.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    firstName: text("first_name"),
+    consentText: text("consent_text").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("signup_request_list_idx").on(table.listId), index("signup_request_email_idx").on(table.email), index("signup_request_expires_idx").on(table.expiresAt)],
+);
+
+export const SUBSCRIPTION_SOURCES = ["form", "import", "api", "member"] as const;
+
+/** Who agreed to a list's newsletters, when, and to what. Without a consent there is no row. */
+export const subscription = pgTable(
+  "subscription",
+  {
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => mailingList.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["active", "unsubscribed"] }).notNull().default("active"),
+    source: text("source", { enum: SUBSCRIPTION_SOURCES }).notNull(),
+    consentAt: timestamp("consent_at").notNull(),
+    /** The words they agreed to, or where and how they did. */
+    consentText: text("consent_text").notNull(),
+    /** They said so themselves, from a mail of ours; then an older block of their address does not count here. */
+    confirmedAt: timestamp("confirmed_at"),
+    unsubscribedAt: timestamp("unsubscribed_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...originColumns(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.listId, table.contactId] }),
+    index("subscription_contact_idx").on(table.contactId),
+    index("subscription_origin_idx").on(table.originId, table.createdAt).where(sql`${table.originId} is not null`),
+    originCheck("subscription_origin_check", table),
+    check("subscription_status_check", sql`(${table.status} = 'unsubscribed') = (${table.unsubscribedAt} is not null)`),
+    check("subscription_consent_check", sql`length(${table.consentText}) between 1 and 1000`),
+  ],
+);
+
 export const OUTGOING_STATUSES = ["queued", "sending", "sent", "failed"] as const;
 /** Why a message did not go out, or (`unconfirmed`) may not have. Never the server's own words: they may name the person. */
 export const OUTGOING_ERRORS = ["address_refused", "message_refused", "sender_failed", "unconfirmed", "key_revoked"] as const;
@@ -567,6 +643,8 @@ export const outgoingMail = pgTable(
     senderId: uuid("sender_id").references(() => brandSender.id, { onDelete: "set null" }),
     templateId: uuid("template_id").references(() => mailTemplate.id, { onDelete: "set null" }),
     keyId: uuid("key_id").references(() => apiKey.id, { onDelete: "set null" }),
+    /** "confirmation": asks whether a sign-up was theirs. */
+    kind: text("kind", { enum: ["transactional", "confirmation"] }).notNull().default("transactional"),
     /** For the log only, empty for a person who was erased: the message itself takes the address from `payload`. */
     toEmail: text("to_email"),
     /** The address and the whole message, encrypted with AAD "outgoing_mail:<id>:payload"; gone once it is sent or given up. */
@@ -591,8 +669,11 @@ export const outgoingMail = pgTable(
     index("outgoing_mail_key_idx").on(table.keyId, table.createdAt),
     index("outgoing_mail_brand_idx").on(table.brandId, table.createdAt),
     index("outgoing_mail_created_idx").on(table.createdAt),
+    index("outgoing_mail_unconfirmed_idx").on(table.createdAt).where(sql`${table.kind} = 'confirmation' and ${table.toEmail} is not null`),
     index("outgoing_mail_to_idx").on(table.toEmail),
     index("outgoing_mail_template_idx").on(table.templateId),
+    // The clean-up after a crash finds it by the time.
+    check("outgoing_mail_sending_check", sql`${table.status} <> 'sending' or ${table.attemptedAt} is not null`),
     check("outgoing_mail_payload_check", sql`(${table.payload} is not null) = (${table.status} in ('queued', 'sending'))`),
   ],
 );

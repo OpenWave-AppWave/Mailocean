@@ -6,6 +6,7 @@ import { draftReplyAction, sendReplyAction } from "@/app/(app)/inbox/actions";
 import { clearSmtpAction, connectAppAction, disconnectAppAction, saveModelAction, saveSecretAction, saveSmtpAction, sendSmtpTestAction, testConnectionAction } from "@/app/(app)/integrations/actions";
 import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMailboxAction, testMailboxAction, updateMailboxAction } from "@/app/(app)/mailboxes/actions";
 import { saveReturnsAction, saveSenderAction, testSenderAction } from "@/app/(app)/marketing/actions";
+import { addSubscribersAction } from "@/app/(app)/marketing/subscribers/actions";
 import { testTemplateAction } from "@/app/(app)/marketing/templates/actions";
 import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
 
@@ -40,6 +41,7 @@ export const LONG_ACTIONS = {
   saveReturns: saveReturnsAction,
   testSender: testSenderAction,
   testTemplate: testTemplateAction,
+  addSubscribers: addSubscribersAction,
   searchApollo: searchApolloAction,
   addApollo: addApolloAction,
   addMaps: addMapsAction,

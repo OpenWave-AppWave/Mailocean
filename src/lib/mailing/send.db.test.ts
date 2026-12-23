@@ -135,6 +135,28 @@ it("does not send what waits for an address that turned out to be dead", async (
   expect(await row(id)).toMatchObject({ status: "failed", error: "address_refused", payload: null, attemptedAt: null });
 });
 
+it("takes an address for dead after two plain refusals a day apart, not after one", async () => {
+  const to = await setUp();
+  const refuse = says({ ok: false, kind: "bounce", code: "smtp_550" }).sender;
+  const first = await queue(to);
+  const again = async () => {
+    const id = randomUUID();
+    await db.insert(outgoingMail).values({ id, ...to, toEmail: first.email, payload: encryptSecret(JSON.stringify({ to: first.email, name: "", subject: "s", html: "h", text: "t" }), payloadAad(id)) });
+    await sendDueMail(refuse);
+    return (await row(id)).bounce;
+  };
+  await sendDueMail(refuse);
+  expect((await row(first.id)).bounce).toBe("refused");
+  expect(await again()).toBe("refused");
+  await db.update(outgoingMail).set({ bouncedAt: minutesAgo(25 * 60) }).where(eq(outgoingMail.id, first.id));
+  expect(await again()).toBe("hard");
+});
+
+it("a row on its way always has its time, so the clean-up finds it", async () => {
+  const to = await setUp();
+  await expect(queue(to, { status: "sending" })).rejects.toThrow();
+});
+
 it("stops at a server that does not answer or refuses the login, without holding up other brands", async () => {
   const [broken, fine] = [await setUp(), await setUp()];
   const waiting = [await queue(broken), await queue(broken)];

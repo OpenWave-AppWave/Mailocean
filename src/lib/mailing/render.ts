@@ -14,6 +14,9 @@ const TEXTS = {
 } as const;
 /** Filled by the sender, never by a value from outside. */
 export const UNSUBSCRIBE = "unsubscribeUrl";
+export const CONFIRM = "confirmUrl";
+/** Links we make ourselves, to our own address; no template may declare a value with such a name. */
+export const OWN_LINKS: readonly string[] = [UNSUBSCRIBE, CONFIRM];
 
 /** Braces too: written out by somebody, they must not become a place for a value. */
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/\{/g, "&#123;").replace(/\}/g, "&#125;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -50,7 +53,7 @@ export function fill(made: string, values: ReadonlyMap<string, string>, format: 
       return fallback ?? "";
     }
     // Checked where values come in as well; here so that no value can ever become a script link.
-    if (kind === "@" && !/^https:\/\//i.test(value)) {
+    if (kind === "@" && !OWN_LINKS.includes(name) && !/^https:\/\//i.test(value)) {
       missing.add(name);
       return "";
     }

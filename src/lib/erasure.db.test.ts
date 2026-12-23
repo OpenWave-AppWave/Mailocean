@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { afterAll, expect, it } from "vitest";
-import { appConnection, campaignContact, contact, contactNote, enrichment, externalRef, leadTask, mapsSearch, memberMessage, oceanOutbox, oceanProposal, outgoingMail, personalization, piiToken, piiTokenRef, reply, sentMessage, unsubscribeLink, valueDraft } from "@/db/schema";
+import { appConnection, campaignContact, contact, contactNote, enrichment, externalRef, leadTask, mailingList, mapsSearch, memberMessage, oceanOutbox, oceanProposal, outgoingMail, personalization, piiToken, piiTokenRef, reply, sentMessage, signupRequest, subscription, unsubscribeLink, valueDraft } from "@/db/schema";
 import { createCampaign } from "@/lib/campaigns";
 import { createContact, createList, deleteContacts } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -61,6 +61,9 @@ it("a deleted person is nowhere else in the database", async () => {
   const brandOfOurs = await saveBrand(member.userId, null, { name: `Marka ${randomUUID()}`, website: null, logoId: null, look: DEFAULT_LOOK, locale: "pl", company: null, address: null, privacyUrl: null, linkDomains: [] });
   if (!brandOfOurs.ok) throw new Error("setup");
   await db.insert(outgoingMail).values({ id: randomUUID(), brandId: brandOfOurs.id, toEmail: email, status: "sent" });
+  const [{ id: newsletter }] = await db.insert(mailingList).values({ brandId: brandOfOurs.id, name: "Nowości" }).returning({ id: mailingList.id });
+  await db.insert(subscription).values({ listId: newsletter, contactId: them, source: "member", consentAt: new Date(), consentText: `Zgoda: ${name}` });
+  await db.insert(signupRequest).values({ listId: newsletter, email, firstName: name, consentText: "Tak", tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) });
   const connectionId = randomUUID();
   await db.insert(appConnection).values({ id: connectionId, app: "hydrophone", baseUrl: "https://crm.example", state: "closed" });
   await db.insert(externalRef).values({ connectionId, remoteType: "person", remoteId: randomUUID(), localType: "contact", localId: them, status: { name } });
@@ -92,7 +95,7 @@ it("a deleted person is nowhere else in the database", async () => {
     return found;
   };
   // The scan sees every kind of place filled above.
-  expect(await where()).toEqual(expect.arrayContaining(["contact.custom_fields", "contact.email", "contact.phone", "contact_note.body", "enrichment.data", "external_ref.status", "lead_task.title", "maps_search.results", "member_message.to_email", "ocean_proposal.params", "outgoing_mail.to_email", "personalization.line", "reply.summary", "sent_message.to_email", "unsubscribe_link.email", "value_draft.body"]));
+  expect(await where()).toEqual(expect.arrayContaining(["contact.custom_fields", "contact.email", "contact.phone", "contact_note.body", "enrichment.data", "external_ref.status", "lead_task.title", "maps_search.results", "member_message.to_email", "ocean_proposal.params", "outgoing_mail.to_email", "personalization.line", "reply.summary", "sent_message.to_email", "signup_request.email", "signup_request.first_name", "subscription.consent_text", "unsubscribe_link.email", "value_draft.body"]));
   expect(await deleteContacts(member.userId, [them], false)).toBe(1);
   expect(await where()).toEqual(STAYS);
   expect((await db.select({ results: mapsSearch.results }).from(mapsSearch).where(eq(mapsSearch.id, search)))[0].results.map((p) => p.name)).toEqual(["Biuro"]);

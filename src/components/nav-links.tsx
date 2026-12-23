@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, Globe, House, Inbox, KanbanSquare, LayoutTemplate, ListChecks, Mail, Plug, ScrollText, Send, Stamp, UserSearch, Users } from "lucide-react";
+import { BookUser, Contact, Globe, House, Inbox, KanbanSquare, LayoutTemplate, ListChecks, Mail, Plug, ScrollText, Send, Stamp, UserSearch, Users } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -25,6 +25,7 @@ export const NAV_GROUPS = [
   {
     key: "marketing",
     items: [
+      { href: "/marketing/subscribers", key: "subscribers", icon: Contact },
       { href: "/marketing/templates", key: "templates", icon: LayoutTemplate },
       { href: "/marketing/log", key: "mailLog", icon: ScrollText },
       { href: "/marketing/brands", key: "brands", icon: Stamp },

@@ -47,6 +47,8 @@ describe("proxy Content-Security-Policy", () => {
     expect(proxy(request("/api/health", {})).status).toBe(200);
     expect(proxy(request("/i/0b9f6a52", {})).status).toBe(200);
     expect(proxy(request("/i/0b9f6a52/x", {})).status).toBe(307);
+    for (const path of ["/s/0b9f6a52", "/s/0b9f6a52/join", "/s/confirm/abc"]) expect(proxy(request(path, {})).status, path).toBe(200);
+    for (const path of ["/s", "/s/0b9f6a52/people", "/s/confirm/abc/x"]) expect(proxy(request(path, {})).status, path).toBe(307);
     expect(proxy(request("/contacts/1", {})).headers.get("location")).toBe("http://localhost:3000/sign-in?next=%2Fcontacts%2F1");
     expect(proxy(request("/u/token", {})).headers.get("content-security-policy")).toContain("base-uri 'none'");
   });

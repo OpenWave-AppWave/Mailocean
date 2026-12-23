@@ -54,6 +54,7 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
 - **Email marketing** (in the making; newsletters come next)
   - Brands with their logo, colours, footer and SMTP senders, kept apart from cold mailboxes.
   - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
+  - Subscribers with the proof of their consent: a sign-up form confirmed by mail, a file, or your site through the API.
   - Transactional mail for your own sites through the API: templates with values, sent within seconds, with a log.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
@@ -232,11 +233,18 @@ curl https://mail.example.com/api/v1/mail \
 - An `Idempotency-Key` such as the order number makes a repeated request safe: the message goes out once.
 - Limits: 120 messages a minute and 5,000 a day per key, 20 an hour to one person, and the daily limit of the brand's sender. Asking for a status: 60 times a minute.
 - When the brand's server does not answer, MailOcean tries again for a day. The text of a message is stored encrypted and deleted once it is sent.
+- `POST /api/v1/subscribers` signs somebody up to a list of the brand: `{ "list": "<id from the list's page>", "email": "anna@example.com", "firstName": "Anna", "consent": { "at": "2026-12-23T10:00:00.000Z", "text": "I want the newsletter", "source": "checkout" } }`. With `consent` at once (`active`); without it, or for somebody who once unsubscribed, after they press a button in a mail (`pending`).
 - `bounce: "hard"` in the status means that there is no such address: the brand's next request to it gets `address_refused`, for 30 days or until a member allows it in **Marketing → Sending log**. Later bounces and spam reports are known only when the sender has a mailbox for returns (on the brand's page).
 - A sender stops by itself when too many messages bounce or are marked as spam (newsletters: over 5% of any 100 to 500 messages; transactional: over 10% of any 100 to 200; spam reports only tell the member who set the sender). Requests then get `sender_not_ready` until a member resumes it.
 - It also goes to people who unsubscribed from newsletters or cold mail, so use it only for what the person caused or needs to know.
 - A web address or a bare `name.com` in a value of type text does not become a link: the first is refused, the second gets a space after its dots.
 - A revoked key stops at once, with the messages it still has in the queue. It is also revoked with the account of the member who made it: replace the keys of somebody before you deactivate them. An `Idempotency-Key` counts per key, so a request repeated with another key sends again.
+
+## What an unsubscribe stops
+
+One click on an unsubscribe link, in any message, stops newsletters and series of all brands and all cold mail to that person. Messages about their own orders and accounts (transactional mail) still arrive. Nobody can bring them back: not a member, an import or the API. Only their own sign-up through a form does, once they confirm it from the mail, and then for newsletters only.
+
+A sign-up form keeps an unconfirmed address for 48 hours. The consent (its words, date and source) stays with the subscriber and can be downloaded as CSV. Show the words of the consent to a lawyer before you use the form.
 
 ## AI assistants (MCP)
 

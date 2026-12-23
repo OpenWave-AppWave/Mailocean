@@ -95,6 +95,13 @@ it("knows bounces and complaints from other mail", () => {
   expect(readReport(dsn(`X-MailOcean-Ref: ${id}.${"A".repeat(43)}`))?.id).toBeNull();
 });
 
+it("reads a report about internationalised mail, whose parts have names of their own", () => {
+  const id = randomUUID();
+  expect(readReport(dsn(marked(id)).replace("message/delivery-status", "message/global-delivery-status").replace("message/rfc822", "message/global-headers"))).toMatchObject({ kind: "hard", id });
+  // An id in the words is no code.
+  expect(readReport(`From: postmaster@mx.example\r\n\r\nDeferred, id d550b-1.550.gsmtp\r\n\r\n${marked(id)}\r\n`)?.kind).toBe("soft");
+});
+
 it("reads the worst report of full size at once", () => {
   for (const line of ["X-MailOcean-Ref: ", "Message-ID: <a@", "<", "from:", "from:\u2028", "from:\r", "a@\u2029", "\r\n ", "\r\n\t", "\r\n", "Status: 5.", "5.1.", "550 5.", "Content-Type: message/rfc822\r\n", "Content-Type: multipart/report\r\n ", "Feedback-Type: "]) {
     const full = line.repeat(Math.ceil(REPORT_BYTES / line.length));
@@ -154,6 +161,13 @@ it("finds the bounces of a fast sender behind the thousands sent since, and lets
   // One in a hundred, in clusters of three: usual for a list that people signed up to.
   expect(await bounce(to.senderId, early.slice(0, 6).concat(early.slice(100, 109)))).toBeNull();
   expect(await bounce(to.senderId, early.slice(200, 211))).toMatchObject({ reason: "rate", bounced: 26 });
+});
+
+it("stops a small newsletter only when more than one in five bounce", async () => {
+  const to = await setUp("marketing");
+  const rows = await sent(to, 60);
+  expect(await bounce(to.senderId, rows.slice(0, 12).map((r, i) => rows[i * 5] ?? r))).toBeNull();
+  expect(await bounce(to.senderId, rows.slice(0, 15))).toMatchObject({ reason: "rate" });
 });
 
 it("counts a company up to three times, however many of its addresses are reported", async () => {

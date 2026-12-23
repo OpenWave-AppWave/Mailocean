@@ -7,6 +7,7 @@ import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailb
 import { connectionLost, databaseUnavailable, db, type Executor, type Tx, errorCode } from "@/lib/db";
 import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
+import { confirmedSince, decline } from "@/lib/mailing/subscriptions";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
 import { asksToStop } from "@/lib/opt-out";
@@ -316,11 +317,14 @@ async function lockContact(tx: Tx, contactId: string) {
 /** An answer to a message whose contact was deleted since: its sender stays away for good, if they are who we wrote to. */
 async function keepAwayFrom(ids: string[], sender: string, receivedAt: Date, on: Executor = db) {
   if (!ids.length) return;
-  // A member added them again after that.
-  const [back] = await on.select({ id: contact.id }).from(contact).where(and(eq(contact.email, sender), gt(contact.createdAt, receivedAt)));
-  if (back) return;
+  // They may have signed up to a newsletter since: this answers it, too, whoever added them.
   const [wrote] = await on.select({ hash: goneMessage.emailHash }).from(goneMessage).where(and(inArray(goneMessage.messageId, ids), inArray(goneMessage.emailHash, addressHashes(sender)))).limit(1);
-  if (wrote) await keepAway([{ hash: wrote.hash, unsubscribed: true }], on);
+  if (!wrote) return;
+  await decline(on, { emails: [sender] }, receivedAt);
+  // A member added them again after that, or they signed up themselves.
+  const [back] = await on.select({ id: contact.id }).from(contact).where(and(eq(contact.email, sender), or(gt(contact.createdAt, receivedAt), confirmedSince(contact.id, receivedAt))));
+  if (back) return;
+  await keepAway([{ hash: wrote.hash, unsubscribed: true }], on);
 }
 export const purgeGone = () => db.delete(goneMessage).where(lte(goneMessage.sentAt, new Date(Date.now() - 365 * 86_400_000)));
 
@@ -462,13 +466,15 @@ async function applyCategory(tx: Tx, r: { id: string; contactId: string; verifie
   if (category === "unsubscribe" && r.verified) {
     // Only the contact's own address and the one we wrote to: a forged From must not block a third party.
     const [person] = await tx
-      .select({ email: contact.email, wroteTo: sentMessage.toEmail })
+      .select({ email: contact.email, wroteTo: sentMessage.toEmail, at: reply.receivedAt })
       .from(reply)
       .innerJoin(contact, eq(contact.id, reply.contactId))
       .leftJoin(sentMessage, eq(sentMessage.id, reply.sentMessageId))
       .where(eq(reply.id, r.id));
     const addresses = person ? [...new Set([person.email, person.wroteTo ?? person.email])].sort() : [];
-    if (addresses.length) await tx.insert(suppression).values(addresses.map((value) => ({ kind: "email" as const, value, replyId: r.id }))).onConflictDoNothing();
+    if (person) await decline(tx, { contactIds: [r.contactId] }, person.at, true);
+    // As old as the answer when they signed up to a newsletter after it: that goes on.
+    if (person && addresses.length) await tx.insert(suppression).values(addresses.map((value) => ({ kind: "email" as const, value, replyId: r.id, createdAt: sql`case when ${confirmedSince(sql`${r.contactId}::uuid`, person.at)} then ${sql.param(person.at, suppression.createdAt)}::timestamp else now() end` }))).onConflictDoNothing();
   } else {
     await tx.delete(suppression).where(eq(suppression.replyId, r.id));
     // Another verified or member-set unsubscribe from the same contact keeps them blocked.
@@ -477,6 +483,8 @@ async function applyCategory(tx: Tx, r: { id: string; contactId: string; verifie
       .from(reply)
       .where(and(eq(reply.contactId, r.contactId), eq(reply.category, "unsubscribe"), ne(reply.id, r.id), or(eq(reply.verified, true), eq(reply.categorySetBy, "member"))))
       .limit(1);
+    // It was no "no" after all. One they said in another way has another time.
+    await tx.update(contact).set({ declinedAt: null }).where(and(eq(contact.id, r.contactId), sql`${contact.declinedAt} = (select r.received_at from ${reply} r where r.id = ${r.id})`));
     if (other) await applyCategory(tx, { ...other, contactId: r.contactId, verified: true }, "unsubscribe");
   }
   if (LEAD_CATEGORIES.includes(category)) {

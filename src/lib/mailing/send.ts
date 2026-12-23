@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, not, or, sql } from "drizzle-orm";
-import { apiKey, brandSender, type OUTGOING_ERRORS, outgoingMail } from "@/db/schema";
+import { apiKey, brandSender, type OUTGOING_ERRORS, outgoingMail, signupRequest } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
 import { db, withoutQueryValues } from "@/lib/db";
 import { eachAlone } from "@/lib/each-alone";
@@ -10,7 +10,7 @@ import { dkimFor, type SendOutcome, type Sender, smtpSender } from "@/lib/sendin
 import { startOfDay } from "@/lib/time";
 import { checkSender, senderPasswordAad } from "./brands";
 import { guardSender } from "./guard";
-import { bounceKind, DAY_ZONE, mailReference, type Payload, payloadAad, refusedForGood } from "./queue";
+import { bounceKind, DAY_ZONE, mailReference, type Payload, payloadAad, refusedBefore, refusedForGood } from "./queue";
 
 // The brands' queue. A message is taken in a short transaction that holds its sender, so any number of runners (the
 // worker and the web after a request) share the limits and never take the same one.
@@ -32,6 +32,7 @@ const CHECK_AGAIN_MS = { auth_failed: 3_600_000, connection_failed: 5 * 60_000 }
 /** The next minute goes on: the worker runs one tick at a time, and the web must be able to stop. */
 const TICK_MS = 50_000;
 const KEPT_DAYS = 90;
+const SIGNUP_MS = 48 * 3_600_000;
 
 type Row = typeof outgoingMail.$inferSelect;
 type Box = typeof brandSender.$inferSelect;
@@ -55,7 +56,7 @@ const take = (senderId: string) =>
     if (used.inFlight >= AT_ONCE || used.minute >= box.perMinute) return null;
     // On a full day only those that have their place in it already: a message that failed for now must not wait for midnight.
     const placed = used.day >= box.dailyLimit ? gte(outgoingMail.attemptedAt, today) : undefined;
-    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), placed)).orderBy(asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
+    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), placed)).orderBy(sql`${outgoingMail.kind} = 'confirmation'`, asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
     if (!next) return null;
     const [row] = await tx.update(outgoingMail).set({ status: "sending", attempts: sql`${outgoingMail.attempts} + 1`, attemptedAt: now, messageId: null }).where(eq(outgoingMail.id, next.id)).returning();
     return { box, row };
@@ -67,7 +68,7 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
   const settle = (values: Partial<typeof outgoingMail.$inferInsert>) => db.update(outgoingMail).set(values).where(mine);
   let to = "";
   // Erased while it was on its way in: the log forgets the address here.
-  const finish = async (status: "sent" | "failed", error: (typeof OUTGOING_ERRORS)[number] | null) => settle({ status, error, payload: null, ...((await erasedAmong([to])).size && { toEmail: null }) });
+  const finish = async (status: "sent" | "failed", error: (typeof OUTGOING_ERRORS)[number] | null, more: Partial<typeof outgoingMail.$inferInsert> = {}) => settle({ ...more, status, error, payload: null, ...((await erasedAmong([to])).size && { toEmail: null }) });
   const later = () => settle({ status: "queued", error: "sender_failed", messageId: null, nextAttemptAt: new Date(Date.now() + RETRY_MINUTES[Math.min(row.attempts, RETRY_MINUTES.length) - 1] * 60_000) });
 
   let outcome: SendOutcome;
@@ -76,9 +77,8 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
     to = payload.to;
     // Found out while this one waited.
     if (await refusedForGood(row.brandId, to)) {
-      // Nobody was asked, so it counts for no limit and against nobody.
-      await db.update(outgoingMail).set({ attemptedAt: null }).where(mine);
-      await finish("failed", "address_refused");
+      // Nobody was asked, so it counts for no limit and against nobody. One write: a row on its way always has its time.
+      await finish("failed", "address_refused", { attemptedAt: null });
       return true;
     }
     const server = { host: box.host, port: box.port };
@@ -118,8 +118,10 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
     case "contact":
       // A rule of the server says nothing about the address: tried again.
       if (outcome.kind === "bounce" && bounceKind(outcome.status ?? outcome.code.replace("smtp_", "")) !== "soft") {
-        await db.update(outgoingMail).set({ bounce: bounceKind(outcome.status ?? "550"), bouncedAt: new Date() }).where(mine);
-        await finish("failed", "address_refused");
+        const kind = bounceKind(outcome.status ?? "550");
+        // Many servers give no finer code for "no such user": refused twice, a day apart, is as good.
+        const dead = kind === "hard" || (await refusedBefore(row.brandId, to));
+        await finish("failed", "address_refused", { bounce: dead ? "hard" : kind, bouncedAt: new Date() });
         await guardSender(box.id);
       } else await (row.attempts >= MAX_REFUSALS ? finish("failed", "message_refused") : later());
       return true;
@@ -167,6 +169,9 @@ export async function runMailingTick(sender: Sender = smtpSender, signal?: Abort
   const died = and(eq(outgoingMail.status, "sending"), lt(outgoingMail.attemptedAt, ago(DIED_MS)));
   await db.update(outgoingMail).set({ status: "sent", error: "unconfirmed", payload: null }).where(and(died, isNotNull(outgoingMail.messageId)));
   await db.update(outgoingMail).set({ status: "queued" }).where(and(died, isNull(outgoingMail.messageId)));
+  // Nobody confirmed these within two days: whoever's address it was, they did not ask for anything.
+  await db.delete(signupRequest).where(lt(signupRequest.expiresAt, new Date()));
+  await db.update(outgoingMail).set({ toEmail: null }).where(and(eq(outgoingMail.kind, "confirmation"), isNotNull(outgoingMail.toEmail), ne(outgoingMail.status, "queued"), lt(outgoingMail.createdAt, ago(SIGNUP_MS))));
   await db.update(outgoingMail).set({ status: "failed", error: "key_revoked", payload: null }).where(and(eq(outgoingMail.status, "queued"), ofRevokedKey));
   // Without a sender: it was removed.
   await db.update(outgoingMail).set({ status: "failed", error: "sender_failed", payload: null }).where(and(eq(outgoingMail.status, "queued"), or(isNull(outgoingMail.senderId), lt(outgoingMail.createdAt, ago(GIVE_UP_MS)))));

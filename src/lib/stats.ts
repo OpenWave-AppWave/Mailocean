@@ -135,7 +135,7 @@ async function totals(scope: Scope, from: Date, to: Date): Promise<Totals> {
   // Opt-outs by link or by reply (no member behind them); for a campaign or mailbox, of contacts it wrote to.
   const [opt] = await rows<{ total: number }>(sql`
     select count(*) as total from suppression x
-    where x.kind = 'email' and x.created_by_id is null and x.created_at >= ${from} and x.created_at < ${to}
+    where x.kind = 'email' and not x.newsletter and x.created_by_id is null and x.created_at >= ${from} and x.created_at < ${to}
     ${scope.campaignId || scope.mailboxId ? sql`and exists (select 1 from contact c join sent_message s on s.contact_id = c.id where c.email = x.value and s.status = 'sent' ${scoped(scope, "s")})` : sql``}`);
   return {
     sent: num(out.sent),

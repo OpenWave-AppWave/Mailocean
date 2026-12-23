@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { type AutoPause, brandSender, type MailStream, outgoingMail } from "@/db/schema";
 import { db } from "@/lib/db";
 import { isFreeMailDomain } from "@/lib/reply-parse";
@@ -8,7 +8,8 @@ import { actorIsActive, type Allowed, type Result } from "@/lib/team";
 // Bounces and complaints of the brands' senders. Too many of either, and the SMTP service closes the account: the sender
 // stops by itself before that.
 
-type Rule = { window: number; minimum: number; rate: number };
+/** `small`: until `minimum` is reached, which a small sending never does. */
+type Rule = { window: number; minimum: number; rate: number; small?: { minimum: number; rate: number } };
 /**
  * Newsletters stop at the rate of cold mailboxes, counted over more messages: a large sending always has a few bounces
  * close to each other. Transactional mail goes to whatever address a visitor types into a form, and when it
@@ -16,7 +17,7 @@ type Rule = { window: number; minimum: number; rate: number };
  * the member.
  */
 const RULES: Record<MailStream, { bounces: Rule; complaints: { minimum: number; rate: number; stops: boolean } }> = {
-  marketing: { bounces: { window: 500, minimum: 100, rate: 0.05 }, complaints: { minimum: 3, rate: 0.003, stops: true } },
+  marketing: { bounces: { window: 500, minimum: 100, rate: 0.05, small: { minimum: 20, rate: 0.2 } }, complaints: { minimum: 3, rate: 0.003, stops: true } },
   transactional: { bounces: { window: 200, minimum: 100, rate: 0.1 }, complaints: { minimum: 3, rate: 0.003, stops: false } },
 };
 /** Reports come hours after a message, when a busy sender has sent thousands more: so all of the last days, and at least this many. */
@@ -38,13 +39,15 @@ function person(address: string | null) {
 const PER_PERSON = 3;
 
 /** The first window of messages, newest first, with too many bounces. */
-function tooMany(bounces: boolean[], { window, minimum, rate }: Rule): Omit<AutoPause, "at"> | null {
+function tooMany(bounces: boolean[], { window, minimum, rate, small }: Rule): Omit<AutoPause, "at"> | null {
   let bounced = 0;
   for (let i = 0; i < bounces.length; i++) {
     bounced += Number(bounces[i]) - Number(i >= window && bounces[i - window]);
     const sent = Math.min(i + 1, window);
     if (sent >= minimum && bounced / sent > rate) return { reason: "rate", sent, bounced };
   }
+  const sent = bounces.length;
+  if (small && sent < minimum && sent >= small.minimum && bounced / sent > small.rate) return { reason: "rate", sent, bounced };
   return null;
 }
 
@@ -55,7 +58,8 @@ export async function guardSender(senderId: string) {
   const newest = await db
     .select({ to: outgoingMail.toEmail, error: outgoingMail.error, bounce: outgoingMail.bounce, at: outgoingMail.attemptedAt, complainedAt: outgoingMail.complainedAt })
     .from(outgoingMail)
-    .where(and(eq(outgoingMail.senderId, senderId), sql`${outgoingMail.attemptedAt} > coalesce(${sql.param(sender.guardSince, brandSender.guardSince)}::timestamp, '-infinity')`, or(eq(outgoingMail.status, "sent"), and(eq(outgoingMail.status, "failed"), eq(outgoingMail.error, "address_refused")))))
+    // Not the mails strangers cause with a sign-up form (`enqueue` holds those back by themselves).
+    .where(and(eq(outgoingMail.senderId, senderId), ne(outgoingMail.kind, "confirmation"), sql`${outgoingMail.attemptedAt} > coalesce(${sql.param(sender.guardSince, brandSender.guardSince)}::timestamp, '-infinity')`, or(eq(outgoingMail.status, "sent"), and(eq(outgoingMail.status, "failed"), eq(outgoingMail.error, "address_refused")))))
     .orderBy(desc(outgoingMail.attemptedAt))
     .limit(AT_MOST);
   const now = new Date();
