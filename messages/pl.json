@@ -8,7 +8,8 @@
     "contacts": "Wszyscy, do których możesz napisać: listy, etapy i weryfikacja adresów.",
     "mailboxes": "Adresy, z których wychodzą kampanie, ich stan i dzienne limity.",
     "team": "Kto może się zalogować, otwarte zaproszenia i historia zmian kont.",
-    "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz."
+    "brands": "Wygląd, stopka i serwery poczty każdej marki, w której imieniu wysyłasz.",
+    "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -61,6 +62,7 @@
     "accountMenu": "Menu konta",
     "mailboxes": "Skrzynki",
     "domains": "Domeny",
+    "templates": "Szablony",
     "brands": "Marki",
     "attention": "{count, plural, one {# skrzynka wymaga uwagi} few {# skrzynki wymagają uwagi} other {# skrzynek wymaga uwagi}}",
     "contacts": "Kontakty",
@@ -2773,6 +2775,135 @@
       "removeConfirm": "Usuń nadawcę",
       "removed": "Usunięto nadawcę."
     },
+    "templates": {
+      "title": "Szablony",
+      "own": "Twoje szablony",
+      "start": "Zacznij od gotowego szablonu",
+      "startHelp": "Wybierz jeden: otworzy się z logo, kolorami i stopką marki, gotowy do edycji.",
+      "brand": "Marka",
+      "kind": "Do czego",
+      "changed": "Zmieniony",
+      "noBrand": "Najpierw dodaj markę",
+      "noBrandHelp": "Szablony biorą logo, kolory i stopkę z marki.",
+      "addBrand": "Dodaj markę",
+      "kinds": {
+        "marketing": "Newslettery",
+        "transactional": "Maile transakcyjne"
+      },
+      "about": {
+        "marketing": "Szablon newslettera marki {brand}",
+        "transactional": "Szablon transakcyjny marki {brand}"
+      },
+      "ready": {
+        "newsletter": "Newsletter",
+        "announcement": "Ogłoszenie",
+        "offer": "Oferta",
+        "event": "Zaproszenie na wydarzenie",
+        "caseStudy": "Historia klienta",
+        "welcome": "Powitanie",
+        "order": "Potwierdzenie zamówienia",
+        "notification": "Powiadomienie",
+        "invoice": "Faktura do pobrania"
+      },
+      "readyHelp": {
+        "newsletter": "Jeden główny temat i dwa krótkie.",
+        "announcement": "Jedna nowość i co zmienia.",
+        "offer": "Kod, termin i dwa produkty.",
+        "event": "Data, miejsce i czego się dowiedzą.",
+        "caseStudy": "Wynik klienta w liczbach i cytat.",
+        "welcome": "Pierwsza wiadomość po zapisie.",
+        "order": "Numer, produkty i kwota, wysyła Twój sklep.",
+        "notification": "Tytuł, zdanie i jeden przycisk.",
+        "invoice": "Kwota, termin i link do pobrania."
+      },
+      "fields": {
+        "name": "Nazwa szablonu",
+        "key": "Klucz dla API",
+        "subject": "Temat",
+        "preheader": "Tekst podglądu",
+        "valueName": "Nazwa",
+        "example": "Przykład"
+      },
+      "keyHelp": "Tym kluczem Twoja strona wywołuje szablon. Małe litery, cyfry i myślniki.",
+      "preheaderHelp": "Widać go obok tematu w skrzynce.",
+      "values": "Wartości z Twojej strony",
+      "valuesHelp": "To, co Twoja strona wysyła z każdą wiadomością, np. numer zamówienia. W treści wstawisz to jako zmienną.",
+      "valueType": "Rodzaj: {name}",
+      "types": {
+        "text": "Tekst",
+        "link": "Link"
+      },
+      "required": "Wymagana",
+      "remove": "Usuń",
+      "removeValue": "Usuń wartość {name}",
+      "addValue": "Dodaj wartość",
+      "content": "Treść",
+      "contentHelp": "Pisz jak w dokumencie. Logo i stopka są z marki. Zdjęcia bierzesz z <link>biblioteki</link>.",
+      "test": "Wyślij mi test",
+      "testSent": "Test wysłany na {email}.",
+      "testFailed": "Test nie wyszedł: {reason}.",
+      "duplicate": "Duplikuj",
+      "duplicated": "Zrobiono kopię.",
+      "delete": "Usuń szablon",
+      "deleteTitle": "Usunąć szablon {name}?",
+      "deleteBody": "Nie da się tego cofnąć. Newslettery, które już z niego powstały, zostaną.",
+      "deleteBodyTransactional": "Nie da się tego cofnąć. Strony, które wysyłają jego kluczem, dostaną błąd.",
+      "deleted": "Usunięto szablon."
+    },
+    "editor": {
+      "toolbar": "Formatowanie",
+      "loading": "Wczytuję edytor",
+      "style": "Styl tekstu",
+      "styles": {
+        "paragraph": "Tekst",
+        "h1": "Nagłówek 1",
+        "h2": "Nagłówek 2",
+        "h3": "Nagłówek 3"
+      },
+      "bold": "Pogrubienie",
+      "italic": "Kursywa",
+      "underline": "Podkreślenie",
+      "link": "Podlinkuj zaznaczone słowa",
+      "unlink": "Usuń link",
+      "bullets": "Lista punktowana",
+      "numbers": "Lista numerowana",
+      "left": "Do lewej",
+      "center": "Do środka",
+      "right": "Do prawej",
+      "insert": "Wstaw",
+      "button": "Przycisk",
+      "panel": "Wyróżnione pole",
+      "columns": "{count, plural, one {# kolumna} few {# kolumny} other {# kolumn}}",
+      "quote": "Cytat",
+      "divider": "Linia",
+      "image": "Zdjęcie",
+      "variable": "Zmienna",
+      "undo": "Cofnij",
+      "redo": "Ponów",
+      "sample": {
+        "heading": "Nagłówek",
+        "text": "Pisz tutaj",
+        "button": "Tekst przycisku"
+      },
+      "settings": {
+        "link": "Link",
+        "button": "Przycisk",
+        "image": "Zdjęcie"
+      },
+      "address": "Dokąd prowadzi",
+      "imageLink": "Link (opcjonalnie)",
+      "addressWrong": "Wpisz adres od https://, mailto: albo tel:, albo zmienną, która zawiera link.",
+      "alt": "Opis dla osób, które nie widzą zdjęcia",
+      "width": "Szerokość: {width} px"
+    },
+    "preview": {
+      "title": "Podgląd",
+      "width": "Ekran",
+      "computer": "Komputer",
+      "phone": "Telefon",
+      "noSubject": "Bez tematu",
+      "frame": "Podgląd wiadomości"
+    },
     "errors": {
       "brand_exists": "Jest już marka o tej nazwie.",
       "brand_invalid": "Sprawdź pola i spróbuj ponownie.",
@@ -2780,7 +2911,31 @@
       "sender_invalid": "Sprawdź pola i spróbuj ponownie.",
       "sender_free_mail": "Użyj adresu we własnej domenie: darmowe poczty nie pozwalają innym wysyłać w swoim imieniu.",
       "sender_cold_domain": "Z tej domeny korzysta skrzynka do cold maili. Użyj innej, np. subdomeny, żeby skargi na cold maile nie psuły dostarczalności tej marki.",
-      "sender_changed": "Ktoś w międzyczasie zmienił tego nadawcę. Odśwież stronę i sprawdź, co jest zapisane."
+      "sender_changed": "Ktoś w międzyczasie zmienił tego nadawcę. Odśwież stronę i sprawdź, co jest zapisane.",
+      "content_invalid": "W treści jest coś, czego edytor nie zna. Usuń to, co było wklejone na końcu, i spróbuj ponownie.",
+      "content_empty": "Wiadomość jest pusta.",
+      "content_too_large": "Wiadomość jest za długa. Skróć ją.",
+      "link_invalid": "Link albo przycisk nigdzie nie prowadzi albo ma niedozwolony adres. Użyj https://, mailto: lub tel:.",
+      "image_invalid": "Zdjęcie nie pochodzi z biblioteki. Wstaw je stamtąd.",
+      "image_missing": "Zdjęcia nie ma już w bibliotece. Wybierz inne.",
+      "variable_unknown": "W treści jest zmienna bez wartości. Usuń ją albo dodaj wartość.",
+      "variable_broken": "Zmienna jest przecięta, zwykle przez sformatowanie tylko jej części. Usuń ją i wstaw jeszcze raz.",
+      "key_required": "Wpisz klucz dla API.",
+      "value_repeated": "Dwie wartości mają tę samą nazwę.",
+      "value_example_invalid": "Przykład linku musi być pełnym adresem z https://.",
+      "template_exists": "Ta marka ma już szablon o tej nazwie albo tym kluczu.",
+      "too_many_templates": "Ta marka ma 200 szablonów. Najpierw usuń któryś.",
+      "template_name_invalid": "Wpisz nazwę szablonu.",
+      "template_key_invalid": "Klucz może mieć małe litery, cyfry i myślniki.",
+      "template_subject_invalid": "Wpisz temat.",
+      "template_preheader_invalid": "Skróć tekst podglądu.",
+      "template_values_invalid": "Sprawdź wartości: nazwa ma litery, cyfry i podkreślenia, a zaczyna się od litery.",
+      "template_doc_invalid": "Wiadomość jest za długa. Skróć ją.",
+      "sender_missing": "Ta marka nie ma jeszcze nadawcy do takich maili. Dodaj go na stronie marki.",
+      "smtp_refused": "serwer odrzucił wiadomość albo adres",
+      "variable_not_link": "Link albo przycisk prowadzi pod wartość, która nie jest linkiem. Ustaw jej rodzaj „Link” albo wpisz adres wprost.",
+      "too_many_variables": "W treści jest ponad 300 zmiennych. Usuń część.",
+      "value_reserved": "Tej nazwy używa MailOcean. Wybierz inną."
     }
   }
 }

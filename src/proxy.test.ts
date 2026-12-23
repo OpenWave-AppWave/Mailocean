@@ -45,6 +45,8 @@ describe("proxy Content-Security-Policy", () => {
     expect(proxy(request("/api/media/1")).headers.get("content-security-policy")).toBeNull();
     expect(proxy(request("/api/media/1", {})).status).toBe(401);
     expect(proxy(request("/api/health", {})).status).toBe(200);
+    expect(proxy(request("/i/0b9f6a52", {})).status).toBe(200);
+    expect(proxy(request("/i/0b9f6a52/x", {})).status).toBe(307);
     expect(proxy(request("/contacts/1", {})).headers.get("location")).toBe("http://localhost:3000/sign-in?next=%2Fcontacts%2F1");
     expect(proxy(request("/u/token", {})).headers.get("content-security-policy")).toContain("base-uri 'none'");
   });

@@ -8,7 +8,7 @@ import { Textarea } from "@/components/textarea";
 import { Label } from "@/components/ui/label";
 import { checkTemplate } from "@/lib/template";
 import { saveValueMessageAction } from "../actions";
-import { SectionError, useSavedForm } from "./save-bar";
+import { SectionError, useSavedForm } from "@/components/save-bar";
 
 type Option = { id: string; name: string; alt: string | null };
 

@@ -33,7 +33,7 @@ import { scoreStep } from "@/lib/draft-score";
 import { saveSequenceAction, saveTemplateAction,
   templateStepsAction, saveValueMessageAction } from "../actions";
 import { LivePreview } from "./preview";
-import { SectionError, useSavedForm } from "./save-bar";
+import { SectionError, useSavedForm } from "@/components/save-bar";
 
 type Variant = { key: string; id?: string; subject: string; body: string; imageId?: string | null };
 type ServerStep = { id: string; delayDays: number; variants: { id: string; subject: string; body: string; imageId: string | null }[] };

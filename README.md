@@ -51,7 +51,9 @@ It is not a newsletter tool. It does not do bulk HTML mailings to subscribers wh
   - Sending pauses automatically when the bounce rate climbs.
   - The recipient's address is verified before the first step is sent.
   - Every message has an unsubscribe link, and unsubscribes are honoured everywhere. A plain "please remove me" in an answer counts too, without AI.
-- **Brands**: the look, footer and SMTP senders of each brand you write for, kept apart from cold mailboxes. This is the first part of email marketing; newsletters and transactional mail come next.
+- **Email marketing** (in the making; sending newsletters and transactional mail comes next)
+  - Brands with their logo, colours, footer and SMTP senders, kept apart from cold mailboxes.
+  - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
 - **API**: other tools read contacts, leads, campaigns, results and replies with a key, and can add contacts and work on leads. Keys have permissions and an expiry date; without a separate permission a key gets no personal data.

@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { estimateLinesAction, listLinesAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
-import { SectionError, useSavedForm } from "./save-bar";
+import { SectionError, useSavedForm } from "@/components/save-bar";
 
 type Page = NonNullable<Awaited<ReturnType<typeof listLinesAction>>>;
 type Estimate = NonNullable<Awaited<ReturnType<typeof estimateLinesAction>>>;
