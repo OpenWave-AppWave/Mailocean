@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { Button } from "@/components/ui/button";
 import type { discoverMailboxAction } from "../actions";
 import { errorText } from "../error-text";
@@ -25,6 +26,9 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
   const [values, setValues] = useState<SettingsValues & { password: string }>();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Asked for once the server says that this address was here before.
+  const [asks, setAsks] = useState(false);
+  const [own, setOwn] = useState("");
 
   async function discover(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,6 +39,7 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
     if (!result.ok) return setError(errorText(t, result.error));
     if (result.microsoft) return setMicrosoft(result);
     setFound(result);
+    setAsks(false);
     setValues({
       displayName: "",
       username: result.email,
@@ -54,8 +59,10 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
     if (!found || !values) return;
     setPending(true);
     setError(null);
-    const result = await runLong("createMailbox", { ...values, email: found.email });
+    const result = await runLong("createMailbox", { ...values, email: found.email }, asks ? own : "");
+    setOwn("");
     if (!result.ok) {
+      if (result.error === "known_address") setAsks(true);
       setPending(false);
       return setError(errorText(t, result.error));
     }
@@ -94,6 +101,7 @@ export function NewMailboxForm({ initialEmail = "", microsoftError }: { initialE
         passwordLabel={t("mailboxes.fields.password")}
         passwordRequired
       />
+      {asks && <OwnPasswordField id="mailbox-own-password" value={own} onChange={setOwn} />}
       {error && <FormMessage error={error} />}
       <div className="flex flex-wrap gap-3">
         <Button pending={pending} type="submit">

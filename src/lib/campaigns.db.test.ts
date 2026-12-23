@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { campaign, campaignContact, campaignStep } from "@/db/schema";
+import { campaign, campaignContact, campaignStep, sentMessage } from "@/db/schema";
 import {
   audienceSize,
   begunByMailbox,
+  campaignSends,
   createCampaign,
   deleteCampaign,
   deleteProduct,
@@ -226,6 +227,31 @@ describe("assigning a mailbox from its page", () => {
     expect(await setCampaignMailbox(id, box, false)).toEqual({ ok: true });
     expect((await getCampaign(id))?.mailboxIds).toEqual([other]);
     expect(await setCampaignMailbox(id, "00000000-0000-4000-8000-000000000000", true)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("asks for the own password once the campaign sends, also when it is paused after that", async () => {
+    const id = await newCampaign();
+    const [first, second] = [await newMailbox(), await newMailbox()];
+    await saveAudience(id, [], [first]);
+    const refused = { ok: false, error: "own_password_required" };
+    const both = async () => [await setCampaignMailbox(id, second, true), await saveAudience(id, [], [first, second])];
+    // Paused before anything went out: like a draft.
+    await db.update(campaign).set({ status: "paused" }).where(eq(campaign.id, id));
+    expect(await campaignSends(id)).toBe(false);
+    await db.update(campaign).set({ status: "active" }).where(eq(campaign.id, id));
+    expect(await both()).toEqual([refused, refused]);
+    const person = await createContact(actor, { email: `wysyla.${tag()}@example.com`, listIds: [] }, valid);
+    if (!person.ok) throw new Error(person.error);
+    const [{ id: enrolment }] = await db.insert(campaignContact).values({ campaignId: id, contactId: person.id }).returning({ id: campaignContact.id });
+    await db.insert(sentMessage).values({ campaignId: id, contactId: person.id, campaignContactId: enrolment, stepIndex: 0, messageId: `<${tag()}@mo.example>`, subject: "s", body: "b", status: "sent" });
+    await db.update(campaign).set({ status: "paused" }).where(eq(campaign.id, id));
+    expect([await campaignSends(id), ...(await both())]).toEqual([true, refused, refused]);
+    // Taking one out, and lists, need nothing; nothing was saved by the refusals.
+    expect((await getCampaign(id))?.mailboxIds).toEqual([first]);
+    expect(await saveAudience(id, [], [first, second], async () => false)).toEqual({ ok: false, error: "unauthorized" });
+    expect(await saveAudience(id, [], [first, second], async () => true)).toEqual({ ok: true });
+    expect(await saveAudience(id, [], [first, second])).toEqual({ ok: true });
+    expect(await setCampaignMailbox(id, first, false)).toEqual({ ok: true });
   });
 });
 

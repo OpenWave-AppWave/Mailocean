@@ -74,7 +74,8 @@ export async function discoverMailboxAction(address: string) {
   return { ok: true, microsoft: false, email: parsed.data, ...discovery, cap: DAILY_CAP[discovery.provider] } as const;
 }
 
-export async function createMailboxAction(input: SettingsInput & { email: string; password: string }) {
+/** `ownPassword`: the member's, needed for an address that was here before. */
+export async function createMailboxAction(input: SettingsInput & { email: string; password: string }, ownPassword = "") {
   const { user, session } = await requireMember();
   const address = email.safeParse(String(input.email).trim().toLowerCase());
   const settings = settingsInput.safeParse(input);
@@ -85,7 +86,10 @@ export async function createMailboxAction(input: SettingsInput & { email: string
   if (!underLimit(user.id)) return { ok: false, error: "rate_limited" } as const;
   if (!underHour(user.id)) return { ok: false, error: "import_hour_limit" } as const;
   // Provider and the Microsoft refusal are decided on the server, not taken from the form.
-  const result = await withoutQueryValues(addMailbox({ id: user.id, sessionId: session.id }, { ...toSettings(settings.data), email: address.data, password: password.data }));
+  const added = { ...toSettings(settings.data), email: address.data, password: password.data };
+  const result: Awaited<ReturnType<typeof addMailbox>> = ownPassword
+    ? await withOwnPassword(ownPassword, (by, allowed) => addMailbox(by, added, { allowed }))
+    : await withoutQueryValues(addMailbox({ id: user.id, sessionId: session.id }, added));
   if (!result.ok) return result;
   revalidatePath("/", "layout");
   return { ok: true, id: result.id } as const;
@@ -304,10 +308,11 @@ export async function startMicrosoftSignInAction(input: z.input<typeof signInInp
 }
 
 /** Adds this mailbox to a campaign's sending mailboxes, or takes it out. */
-export async function setMailboxCampaignAction(mailboxId: string, campaignId: string, assigned: boolean) {
+export async function setMailboxCampaignAction(mailboxId: string, campaignId: string, assigned: boolean, ownPassword = "") {
   await requireMember();
   if (!id.safeParse(mailboxId).success || !id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
-  const result = await setCampaignMailbox(campaignId, mailboxId, assigned === true);
+  const on = assigned === true;
+  const result = ownPassword ? await withOwnPassword(ownPassword, (_by, allowed) => setCampaignMailbox(campaignId, mailboxId, on, allowed)) : await setCampaignMailbox(campaignId, mailboxId, on);
   revalidatePath(`/mailboxes/${mailboxId}`);
   revalidatePath(`/campaigns/${campaignId}`);
   return result;
