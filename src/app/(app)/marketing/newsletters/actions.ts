@@ -26,6 +26,8 @@ const newsletterInput = z.object({
   subject: line(1, 200),
   preheader: line(0, 200),
   listIds: z.array(id).max(50),
+  segmentId: z.union([z.literal("").transform(() => null), id]),
+  test: z.object({ subject: line(1, 200), share: z.coerce.number().int().min(10).max(100), hours: z.coerce.number().int().min(1).max(72) }).nullable(),
   // Checked element by element in `cleanDoc`; here only that it is not endless.
   doc: z.unknown().refine((doc) => (JSON.stringify(doc)?.length ?? 0) <= MAX_DOC_BYTES),
 });

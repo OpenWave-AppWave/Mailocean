@@ -14,10 +14,11 @@ export async function GET(request: Request, { params }: RouteContext<"/marketing
   const row = id.success ? await getNewsletter(id.data) : null;
   if (!row || row.status === "draft") return new Response(null, { status: 404 });
   if (!allow(`contacts-export:${user.id}`, 10, 60 * 60_000)) return new Response(null, { status: 429 });
-  const [{ totals, links }, t] = await Promise.all([withoutQueryValues(newsletterResults(row.id)), getTranslations("marketing.newsletters")]);
+  const [{ totals, links, test }, t] = await Promise.all([withoutQueryValues(newsletterResults(row.id)), getTranslations("marketing.newsletters")]);
   const lines = [
     [t("name"), row.name],
     ...(["people", "sent", "clicked", "unsubscribed", "bounced", "complained", "skipped", "failed"] as const).map((key) => [t(`totals.${key}`), String(totals[key])]),
+    ...(test && row.subjectB ? (["a", "b"] as const).flatMap((v) => [[`${t("test.subjects")}: ${v === "a" ? row.subject : row.subjectB}`, String(test[v].sent)], [t("totals.clicked"), String(test[v].clicked)]]) : []),
     ...links.map((link) => [`${t("link")}: ${link.url}`, String(link.clicked)]),
   ];
   return new Response(toCsv(lines), {

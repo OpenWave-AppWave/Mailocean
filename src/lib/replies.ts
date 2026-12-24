@@ -61,7 +61,9 @@ export async function pollAllMailboxes(fetcher: Fetcher = imapFetcher, classifie
       const { id, provider } = boxes[next++];
       const tally = providers[provider] as Tally;
       try {
-        stored += await pollMailbox(id, fetcher, (what) => void tally[what]++);
+        // Added after the wait: `stored += await …` would forget what other mailboxes found meanwhile.
+        const found = await pollMailbox(id, fetcher, (what) => void tally[what]++);
+        stored += found;
         tally.read++;
       } catch (error) {
         tally.failed++;

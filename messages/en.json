@@ -2854,7 +2854,9 @@
         "server": "IMAP server",
         "password": "Mailbox password",
         "emailHelp": "Empty: {email}. Enter another address if this one receives no mail; your SMTP service has to allow it.",
-        "savedToast": "Signed in to the mailbox and saved."
+        "savedToast": "Signed in to the mailbox and saved.",
+        "readAt": "Last read to the end: {at}.",
+        "notReadYet": "Not read yet. The first read comes within a few minutes."
       }
     },
     "templates": {
@@ -3042,7 +3044,16 @@
       "newsletter_listIds_invalid": "Choose the lists again.",
       "newsletter_on_its_way": "This brand has a newsletter on its way or scheduled. Stop it first.",
       "too_many_newsletters": "This brand has 200 drafts. Delete one first.",
-      "newsletter_changed": "This newsletter has just changed. Reload the page, check it and confirm again."
+      "newsletter_changed": "This newsletter has just changed. Reload the page, check it and confirm again.",
+      "newsletter_segmentId_invalid": "Choose the segment again.",
+      "newsletter_test_invalid": "Enter the second subject, 10 to 100% of the people and 1 to 72 hours.",
+      "segment_missing": "This segment is gone. Choose another one.",
+      "segment_invalid": "Complete all conditions. At most two may be about clicks.",
+      "segment_name_invalid": "Enter the segment's name, up to 80 characters.",
+      "segment_exists": "This brand already has a segment with this name.",
+      "segment_in_use": "A newsletter uses it; sent ones count, too. You can change this segment or its name.",
+      "too_many_segments": "This brand has 100 segments. Delete one first.",
+      "segment_slow": "Counting takes too long. Remove a condition and try again."
     },
     "log": {
       "title": "Sending log",
@@ -3295,7 +3306,70 @@
       },
       "clicksHelp": "Everyone counts once. We do not count opened messages, nor clicks that look like a mail scanner. People left out had unsubscribed, been blocked or deleted before their message, or the sending was stopped.",
       "link": "Link",
-      "unheard": "The next portion waits: nobody has read the returned mail since the last one. Check that mailbox on the brand's page. People who confirmed their sign-up do not wait."
+      "unheard": "The next portion waits: nobody has read the returned mail since the last one. Check that mailbox on the brand's page. People who confirmed their sign-up do not wait.",
+      "segment": "Segment",
+      "everyone": "Everyone on the chosen lists",
+      "test": {
+        "title": "Test two subjects",
+        "subject": "Second subject",
+        "share": "People in the test (%)",
+        "hours": "Wait (hours)",
+        "help": "A part of the people gets the first subject, as many the second. The given time after the last message of the test, the rest gets the subject that led to more clicks, or the first one when both did equally well. With 100% nobody waits for the result. On a small list only large differences mean something.",
+        "subjects": "Subject",
+        "winner": "Sent to the rest",
+        "waiting": "The rest waits: we choose the better subject {hours, plural, one {# hour} other {# hours}} after the last message of the test.",
+        "sure": "So large a difference is seldom chance.",
+        "chance": "This difference may be chance."
+      }
+    },
+    "segments": {
+      "title": "Segments",
+      "new": "New segment",
+      "newOf": "New segment: {brand}",
+      "help": "Saved conditions that narrow who gets a newsletter. A person has to meet all of them.",
+      "name": "Name",
+      "nameExample": "Clicked in the last 90 days",
+      "rules": "Conditions",
+      "kind": "Condition {n}: kind",
+      "kinds": {
+        "list": "Is on the list",
+        "joined": "Day of joining",
+        "clicked": "Clicks in newsletters",
+        "field": "Contact field"
+      },
+      "list": "Condition {n}: list",
+      "when": "Condition {n}: when",
+      "after": "from",
+      "before": "before",
+      "day": "Condition {n}: day",
+      "did": "Condition {n}: clicks",
+      "clicks": {
+        "did": "clicked in the last",
+        "didNot": "did not click in the last"
+      },
+      "days": "Condition {n}: number of days",
+      "daysUnit": "days",
+      "field": "Condition {n}: field",
+      "fields": {
+        "firstName": "First name",
+        "lastName": "Last name",
+        "company": "Company",
+        "title": "Job title"
+      },
+      "value": "Condition {n}: value",
+      "emptyValue": "empty",
+      "remove": "Remove",
+      "removeRule": "Remove condition {n}",
+      "addRule": "Add condition",
+      "counting": "Counting…",
+      "incomplete": "Complete the conditions to see the number of people.",
+      "people": "Matches now: {count, plural, one {# person who gets} other {# people who get}} this brand's newsletters.",
+      "save": "Save segment",
+      "saved": "Segment saved.",
+      "delete": "Delete segment",
+      "deleteTitle": "Delete the segment {name}?",
+      "deleteBody": "The people stay on their lists. Newsletters already sent do not change.",
+      "deleted": "Segment deleted."
     }
   },
   "signup": {

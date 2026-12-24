@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { mailClick, mailLink, outgoingMail } from "@/db/schema";
 import { db } from "@/lib/db";
 import { derivedKeys } from "@/lib/secrets";
@@ -37,3 +37,19 @@ export async function linkOf(token: string) {
 }
 
 export const recordClick = ({ mailId, position }: { mailId: string; position: number }) => db.insert(mailClick).values({ mailId, position }).onConflictDoUpdate({ target: [mailClick.mailId, mailClick.position], set: { lastAt: sql`now()` } });
+
+/** A person needs longer than this after the server took the message; a scanner does not. */
+const SCANNER = sql.raw("interval '10 seconds'");
+/**
+ * The clicks of people, as a table (`mail_id`, `contact_id`, `variant`, `position`, `last_at`) of the messages `m` that
+ * match. Mail services open links by themselves: the moment the message arrives, or every link within seconds. Such openings
+ * are left out, and a person's later click on the same link counts.
+ */
+export const personClicks = (which: SQL) => sql`(
+  select o.* from (
+    select o.*, count(*) filter (where o.first_at < o.begun + ${SCANNER}) over (partition by o.mail_id) as at_once,
+        (select count(*) from ${mailLink} l where l.newsletter_id = o.newsletter_id) as links
+      from (select k.mail_id, k.position, k.first_at, k.last_at, m.contact_id, m.newsletter_id, m.variant, coalesce(m.accepted_at, m.attempted_at) as taken_at, min(k.first_at) over (partition by k.mail_id) as begun
+        from ${mailClick} k join ${outgoingMail} m on m.id = k.mail_id where ${which}) o
+  ) o where o.last_at > o.taken_at + ${SCANNER} and not (o.links > 1 and o.at_once = o.links and o.last_at < o.begun + ${SCANNER})
+) clicks`;

@@ -8,6 +8,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { FormMessage } from "@/components/form-message";
 import { StatusLine } from "@/components/status-line";
 import { useToast } from "@/components/toast";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { NEWSLETTER_STATUSES } from "@/db/schema";
@@ -17,9 +18,9 @@ import { controlNewsletterAction, createNewsletterAction } from "../actions";
 import { NewsletterStatus, type shownStatus } from "../status";
 
 type Status = (typeof NEWSLETTER_STATUSES)[number];
-type Props = { id: string; name: string; status: Status; shown: ReturnType<typeof shownStatus>; startsAt: Date | null; finishedAt: Date | null; results: Awaited<ReturnType<typeof newsletterResults>> };
+type Props = { id: string; name: string; status: Status; shown: ReturnType<typeof shownStatus>; startsAt: Date | null; finishedAt: Date | null; test: { subjects: { a: string; b: string }; winner: "a" | "b" | null; hours: number; share: number } | null; results: Awaited<ReturnType<typeof newsletterResults>> };
 
-export function Results({ id, name, status, shown, startsAt, finishedAt, results: { totals, links } }: Props) {
+export function Results({ id, name, status, shown, startsAt, finishedAt, test, results: { totals, links, test: numbers } }: Props) {
   const t = useTranslations("marketing.newsletters");
   const errorText = useErrorText("marketing");
   const format = useFormatter();
@@ -96,6 +97,42 @@ export function Results({ id, name, status, shown, startsAt, finishedAt, results
             ))}
         </dl>
         <p className="max-w-prose text-xs text-muted-foreground">{t("clicksHelp")}</p>
+        {test && (
+          <div className="grid gap-2">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("test.subjects")}</TableHead>
+                  <TableHead className="text-right">{t("totals.sent")}</TableHead>
+                  <TableHead className="text-right">{t("totals.clicked")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(["a", "b"] as const).map((variant) => {
+                  const { sent, clicked } = numbers?.[variant] ?? { sent: 0, clicked: 0 };
+                  return (
+                    <TableRow key={variant}>
+                      <TableCell>
+                        <div className="flex max-w-[36rem] flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
+                          {test.subjects[variant]}
+                          {test.winner === variant && test.share < 100 && <Badge variant="success">{t("test.winner")}</Badge>}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">{format.number(sent)}</TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">
+                        {format.number(clicked)} <span className="text-text-secondary">{format.number(sent ? clicked / sent : 0, { style: "percent", maximumFractionDigits: 1 })}</span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <p className="max-w-prose text-xs text-muted-foreground">
+              {open && !test.winner && test.share < 100 && totals.waiting > 0 && `${t("test.waiting", { hours: test.hours })} `}
+              {t(numbers?.sure ? "test.sure" : "test.chance")}
+            </p>
+          </div>
+        )}
         {links.length > 0 && (
           <Table>
             <TableHeader>

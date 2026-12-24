@@ -56,6 +56,7 @@ It also sends newsletters and transactional mail of your own brands, through SMT
   - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
   - Subscribers with the proof of their consent: a sign-up form confirmed by mail, a file, or your site through the API.
   - Newsletters to one or more lists, now or at a chosen time, with a pause, a stop, and results: clicks per link, unsubscribes, bounces and spam reports. Opened messages are not counted.
+  - Segments (list, day of joining, clicks, a contact field), and a test of two subjects: the better one goes to the rest.
   - Transactional mail for your own sites through the API: templates with values, sent within seconds, with a log.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.

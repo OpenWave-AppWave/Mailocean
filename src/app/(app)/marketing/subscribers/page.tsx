@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { brandNames } from "@/lib/mailing/brands";
+import { listSegments } from "@/lib/mailing/segments";
 import { mailingLists } from "@/lib/mailing/subscribers";
 import { requireMember } from "@/lib/session";
 import { NewList } from "./new-list";
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SubscribersPage() {
   await requireMember();
-  const [lists, brands, t, th, format] = await Promise.all([mailingLists(), brandNames(), getTranslations("marketing.subscribers"), getTranslations("pageHeader"), getFormatter()]);
+  const [lists, segments, brands, t, ts, th, format] = await Promise.all([mailingLists(), listSegments(), brandNames(), getTranslations("marketing.subscribers"), getTranslations("marketing.segments"), getTranslations("pageHeader"), getFormatter()]);
   return (
     <div className="grid max-w-work gap-8">
       <PageHeader title={t("title")} description={th("subscribers")} />
@@ -64,6 +65,37 @@ export default async function SubscribersPage() {
             </Table>
           )}
           <NewList brands={brands} first={lists.length === 0} />
+          {lists.length > 0 && (
+            <section aria-labelledby="segments-title" className="grid gap-3">
+              <div className="grid gap-1">
+                <h2 id="segments-title" className="text-base font-medium">
+                  {ts("title")}
+                </h2>
+                <p className="max-w-prose text-sm text-text-secondary">{ts("help")}</p>
+              </div>
+              {segments.length > 0 && (
+                <ul className="surface-panel divide-y divide-border">
+                  {segments.map((segment) => (
+                    <li key={segment.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+                      <Link href={`/marketing/subscribers/segments/${segment.id}`} className="font-medium underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+                        {segment.name}
+                      </Link>
+                      <span className="text-text-secondary">{segment.brand}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {brands
+                  .filter((brand) => lists.some((list) => list.brandId === brand.id))
+                  .map((brand) => (
+                    <Link key={brand.id} href={`/marketing/subscribers/segments/new?brand=${brand.id}`} className={buttonVariants({ variant: "secondary" })}>
+                      {ts("newOf", { brand: brand.name })}
+                    </Link>
+                  ))}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

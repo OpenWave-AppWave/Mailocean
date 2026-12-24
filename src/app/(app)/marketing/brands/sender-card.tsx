@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -20,7 +20,7 @@ import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
 import { deleteReturnsAction, deleteSenderAction, resumeSenderAction, type ReturnsFormInput, type SenderFormInput } from "../actions";
 
-export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; perMinute: number; dailyLimit: number; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null; autoPause: AutoPause | null; returnEmail: string | null; imapHost: string | null; imapPort: number | null; imapUsername: string | null; returnsError: string | null };
+export type SavedSender = { fromName: string; fromEmail: string; replyTo: string | null; host: string; port: number; username: string; perMinute: number; dailyLimit: number; status: string; statusDetail: string | null; domainId: string; dnsCheck: DnsCheck | null; autoPause: AutoPause | null; returnEmail: string | null; imapHost: string | null; imapPort: number | null; imapUsername: string | null; returnsError: string | null; returnsReadAt: Date | null };
 
 /** "smtp_timeout" names the server's problem; other codes have a sentence of their own. */
 function useSenderError() {
@@ -118,6 +118,7 @@ function Paused({ brandId, stream, pause }: { brandId: string; stream: MailStrea
 /** The mailbox bounces and complaints are read from; without one only refusals at sending time are known. */
 function Returns({ brandId, stream, saved }: { brandId: string; stream: MailStream; saved: SavedSender }) {
   const t = useTranslations("marketing.senders");
+  const format = useFormatter();
   const errorText = useSenderError();
   const router = useRouter();
   const toast = useToast();
@@ -133,6 +134,7 @@ function Returns({ brandId, stream, saved }: { brandId: string; stream: MailStre
         <p className="text-text-secondary [overflow-wrap:anywhere]">
           {saved.imapHost ? t("returns.saved", { email: saved.returnEmail ?? saved.fromEmail, server: `${saved.imapHost}:${saved.imapPort}`, login: saved.imapUsername ?? "" }) : t("returns.none")}
         </p>
+        {saved.imapHost && <p className="text-text-secondary tabular-nums">{saved.returnsReadAt ? t("returns.readAt", { at: format.dateTime(saved.returnsReadAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("returns.notReadYet")}</p>}
         {saved.returnsError && <p className="text-warning">{errorText(`smtp_${saved.returnsError}`)}</p>}
       </div>
       {open ? (

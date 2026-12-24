@@ -1,26 +1,31 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
-import { accountEvent, brand, brandSender, contact, mailClick, mailingList, mailLink, mailTemplate, newsletter, newsletterImage, newsletterList, outgoingMail, sendingDomain, subscription } from "@/db/schema";
+import { accountEvent, brand, brandSender, contact, mailingList, mailLink, mailTemplate, newsletter, newsletterImage, newsletterList, outgoingMail, segment, sendingDomain, subscription } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
 import { db, type Executor, type Tx } from "@/lib/db";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { erasedAmong } from "@/lib/erased-address";
 import { unsubscribeLinkFor, unsubscribeLinks } from "@/lib/sending";
+import { abPValue } from "@/lib/stats";
 import { type Allowed, isForeignKeyViolation, type Result } from "@/lib/team";
 import { toSubjectLine } from "@/lib/template";
-import { clickUrl } from "./clicks";
+import { clickUrl, personClicks } from "./clicks";
 import { imagesOf } from "./content";
 import type { Payload } from "./queue";
 import { clickPlace, fill, renderMail, UNSUBSCRIBE } from "./render";
+import { inSegment } from "./segments";
 import { decline, mayGetSql } from "./subscriptions";
 import { CONTACT_VARIABLES, type Content, knownVariables, makeContent, publicImageUrl, publishImages, renderBrand } from "./templates";
 
 const MAX_DRAFTS = 200;
-export type NewsletterInput = Content & { name: string; listIds: string[] };
+export type NewsletterInput = Content & { name: string; listIds: string[]; segmentId: string | null; test: { subject: string; share: number; hours: number } | null };
 type Refusal = { ok: false; error: string; name?: string };
 
-/** The people on the newsletter's lists who may get it now, each once. */
-const audience = (id: string) => sql`from ${subscription} join ${contact} on ${contact.id} = ${subscription.contactId}
-  where ${subscription.listId} in (select l.list_id from ${newsletterList} l where l.newsletter_id = ${id}::uuid) and ${mayGetSql}`;
+/** The people on the newsletter's lists, in its segment, who may get it now, each once. */
+async function audience(id: string, on: Executor) {
+  const [row] = await on.select({ rules: segment.rules, brandId: newsletter.brandId }).from(newsletter).leftJoin(segment, eq(segment.id, newsletter.segmentId)).where(eq(newsletter.id, id));
+  return sql`from ${subscription} join ${contact} on ${contact.id} = ${subscription.contactId}
+    where ${subscription.listId} in (select l.list_id from ${newsletterList} l where l.newsletter_id = ${id}::uuid) and ${mayGetSql} and ${row?.rules ? inSegment(row.brandId, row.rules) : sql`true`}`;
+}
 
 // ---- Drafts
 
@@ -31,7 +36,7 @@ export async function createNewsletter(memberId: string, from: { templateId: str
     const [source] =
       "templateId" in from
         ? await tx.select({ brandId: mailTemplate.brandId, subject: mailTemplate.subject, preheader: mailTemplate.preheader, doc: mailTemplate.doc }).from(mailTemplate).where(and(eq(mailTemplate.id, from.templateId), eq(mailTemplate.kind, "marketing")))
-        : await tx.select({ brandId: newsletter.brandId, subject: newsletter.subject, preheader: newsletter.preheader, doc: newsletter.doc }).from(newsletter).where(eq(newsletter.id, from.copyOf));
+        : await tx.select({ brandId: newsletter.brandId, subject: newsletter.subject, preheader: newsletter.preheader, doc: newsletter.doc, segmentId: newsletter.segmentId, subjectB: newsletter.subjectB, testShare: newsletter.testShare, testHours: newsletter.testHours }).from(newsletter).where(eq(newsletter.id, from.copyOf));
     if (!source) return { ok: false, error: "not_found" };
     if ((await tx.$count(newsletter, and(eq(newsletter.brandId, source.brandId), eq(newsletter.status, "draft")))) >= MAX_DRAFTS) return { ok: false, error: "too_many_newsletters" };
     const [row] = await tx.insert(newsletter).values({ ...source, name, createdById: memberId }).returning({ id: newsletter.id });
@@ -53,17 +58,25 @@ async function holdDraft(tx: Tx, id: string) {
   return row ?? null;
 }
 
+/** The message made, with both subjects checked for variables. */
+function checked(of: Parameters<typeof makeContent>[0], content: Content, subjectB: string | null | undefined) {
+  const known = knownVariables("marketing", []);
+  const second = subjectB ? makeContent(of, "marketing", { ...content, subject: subjectB }, known) : null;
+  return second && !second.ok ? second : makeContent(of, "marketing", content, known);
+}
+
 export const saveNewsletter = (id: string, input: NewsletterInput, allowed: Allowed) =>
   db.transaction(async (tx): Promise<{ ok: true } | Refusal> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const row = await holdDraft(tx, id);
     const of = row && (await renderBrand(row.brandId, tx));
     if (!of) return { ok: false, error: "newsletter_not_draft" };
-    const made = makeContent(of, "marketing", input, knownVariables("marketing", []));
+    const made = checked(of, input, input.test?.subject);
     if (!made.ok) return made;
+    if (input.segmentId && !(await tx.$count(segment, and(eq(segment.id, input.segmentId), eq(segment.brandId, row.brandId))))) return { ok: false, error: "segment_missing" };
     if (!(await publishImages(tx, of, made.doc))) return { ok: false, error: "image_missing" };
     const lists = input.listIds.length ? await tx.select({ id: mailingList.id }).from(mailingList).where(and(inArray(mailingList.id, input.listIds), eq(mailingList.brandId, row.brandId))) : [];
-    await tx.update(newsletter).set({ name: input.name, subject: input.subject, preheader: input.preheader, doc: made.doc, updatedAt: new Date() }).where(eq(newsletter.id, id));
+    await tx.update(newsletter).set({ name: input.name, subject: input.subject, preheader: input.preheader, doc: made.doc, segmentId: input.segmentId, subjectB: input.test?.subject ?? null, testShare: input.test?.share ?? null, testHours: input.test?.hours ?? null, updatedAt: new Date() }).where(eq(newsletter.id, id));
     await tx.delete(newsletterList).where(eq(newsletterList.newsletterId, id));
     if (lists.length) await tx.insert(newsletterList).values(lists.map((list) => ({ newsletterId: id, listId: list.id })));
     await tx.delete(newsletterImage).where(eq(newsletterImage.newsletterId, id));
@@ -100,7 +113,7 @@ export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
     .where(eq(newsletter.id, id));
   if (!row) return null;
   const lists = await on.$count(newsletterList, eq(newsletterList.newsletterId, id));
-  const { rows } = await on.execute<{ people: number }>(sql`select count(distinct ${contact.id})::int as people ${audience(id)}`);
+  const { rows } = await on.execute<{ people: number }>(sql`select count(distinct ${contact.id})::int as people ${await audience(id, on)}`);
   const recipients = rows[0].people;
   const dns = row.dns as DnsCheck | null;
   const missing = [
@@ -120,6 +133,15 @@ export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
 class Changed extends Error {}
 
 /**
+ * Which subject a person tests, or null for those who wait. The order comes from a hash of both ids, so every newsletter
+ * splits people in another way, and the two halves never differ by more than one.
+ */
+const split = (id: string, share: number) => {
+  const place = sql`row_number() over (order by sha256(convert_to(${id} || p.id::text, 'UTF8')))`;
+  return sql`case when ${place} > greatest(2, ceil(count(*) over () * ${share}::int / 100.0)) then null when ${place} % 2 = 1 then 'a' else 'b' end`;
+};
+
+/**
  * Starts it, now or at a time: a row in the queue for every person who may get it, so that nobody gets it twice whatever
  * happens. `recipients` and `savedAt`: how many people and which version the member saw; when either is no longer so, they
  * are asked again.
@@ -134,7 +156,7 @@ export async function startNewsletter(memberId: string, id: string, { recipients
       if (row.updatedAt.getTime() !== savedAt.getTime()) return { ok: false, error: "newsletter_changed" };
       const readiness = await newsletterReadiness(id, tx);
       if (!readiness || readiness.missing.length) return { ok: false, error: "newsletter_not_ready" };
-      const made = makeContent(of, "marketing", row, knownVariables("marketing", []));
+      const made = checked(of, row, row.subjectB);
       if (!made.ok) return { ok: false, error: made.error };
       if (!(await publishImages(tx, of, made.doc))) return { ok: false, error: "image_missing" };
       // From here on the links lead through us, so that clicks can be counted.
@@ -144,15 +166,16 @@ export async function startNewsletter(memberId: string, id: string, { recipients
         const url = new URL(href).href;
         return urls.includes(url) ? urls.indexOf(url) : urls.push(url) - 1;
       };
-      const { html } = renderMail({ doc: made.doc, subject: row.subject, preheader: row.preheader, brand: of, stream: "marketing", imageUrl: publicImageUrl, track });
+      const { html } = renderMail({ doc: made.doc, subject: row.subjectB ? of.name : row.subject, preheader: row.preheader, brand: of, stream: "marketing", imageUrl: publicImageUrl, track });
       if (urls.length) await tx.insert(mailLink).values(urls.map((url, position) => ({ newsletterId: id, position, url })));
       const startsAt = at ?? new Date();
       await tx.update(newsletter).set({ status: "active", html, text: made.text, startsAt, startedById: memberId, updatedAt: new Date() }).where(eq(newsletter.id, id));
       // "Unproven": nobody confirmed the address, and no message of the brand ever arrived there.
-      const { rowCount } = await tx.execute(sql`insert into ${outgoingMail} (id, brand_id, sender_id, kind, newsletter_id, contact_id, next_attempt_at, unproven)
+      const { rowCount } = await tx.execute(sql`insert into ${outgoingMail} (id, brand_id, sender_id, kind, newsletter_id, contact_id, next_attempt_at, variant, unproven)
         select gen_random_uuid(), ${row.brandId}::uuid, ${readiness.senderId}::uuid, 'newsletter', ${id}::uuid, p.id, ${sql.param(startsAt, outgoingMail.nextAttemptAt)},
+          ${row.subjectB ? split(id, row.testShare ?? 100) : sql`null`},
           not p.confirmed and not exists (select 1 from ${outgoingMail} o where o.brand_id = ${row.brandId}::uuid and (o.contact_id = p.id or o.to_email = p.email) and o.status = 'sent' and o.bounce is null and o.attempted_at < now() - interval '1 day')
-        from (select ${contact.id} as id, ${contact.email} as email, bool_or(${subscription.confirmedAt} is not null) as confirmed ${audience(id)} group by 1, 2) p order by p.id`);
+        from (select ${contact.id} as id, ${contact.email} as email, bool_or(${subscription.confirmedAt} is not null) as confirmed ${await audience(id, tx)} group by 1, 2) p order by p.id`);
       if (rowCount !== recipients) throw new Changed();
       await tx.insert(accountEvent).values({ type: "newsletter_started", actorId: memberId, detail: `${of.name}: ${row.name} (${recipients})` });
       return { ok: true };
@@ -187,11 +210,25 @@ export const stopNewsletter = (memberId: string, id: string, allowed: Allowed) =
     } else {
       await tx.delete(outgoingMail).where(eq(outgoingMail.newsletterId, id));
       await tx.delete(mailLink).where(eq(mailLink.newsletterId, id));
-      await tx.update(newsletter).set({ status: "draft", startsAt: null, html: null, text: null, startedById: null, updatedAt: new Date() }).where(eq(newsletter.id, id));
+      await tx.update(newsletter).set({ status: "draft", startsAt: null, html: null, text: null, winner: null, startedById: null, updatedAt: new Date() }).where(eq(newsletter.id, id));
     }
     await tx.insert(accountEvent).values({ type: "newsletter_stopped", actorId: memberId, detail: `${row.brand}: ${row.name}` });
     return { ok: true };
   });
+
+/** The test is over: chooses the subject more people clicked, the first one when both did equally well. */
+export async function chooseWinners() {
+  const due = await db
+    .select({ id: newsletter.id })
+    .from(newsletter)
+    .where(and(eq(newsletter.status, "active"), isNotNull(newsletter.subjectB), isNull(newsletter.winner), sql`not exists (select 1 from ${outgoingMail} o where o.newsletter_id = "newsletter"."id" and o.variant is not null and (o.status in ('queued', 'sending') or coalesce(o.accepted_at, o.attempted_at) > now() - make_interval(hours => "newsletter"."test_hours")))`));
+  for (const { id } of due) {
+    const { test } = await newsletterResults(id);
+    const rate = ({ sent, clicked }: { sent: number; clicked: number }) => (sent ? clicked / sent : 0);
+    // Once: another runner that comes to it at the same moment finds it chosen.
+    await db.update(newsletter).set({ winner: test && rate(test.b) > rate(test.a) ? "b" : "a" }).where(and(eq(newsletter.id, id), eq(newsletter.status, "active"), isNull(newsletter.winner)));
+  }
+}
 
 /** Nothing of these waits any more. What came back from its server after a stop goes nowhere. */
 export async function finishNewsletters() {
@@ -212,10 +249,10 @@ export const stillWanted = sql`exists (select 1 from ${newsletter} n join ${news
  * The message for the person of a queue row, made the moment it leaves; null when they may not get it any more: they
  * unsubscribed, were blocked, erased or deleted since the start, or their list is gone.
  */
-export async function newsletterMessage(row: { id: string; newsletterId: string | null; contactId: string | null }): Promise<Payload | null> {
+export async function newsletterMessage(row: { id: string; newsletterId: string | null; contactId: string | null; variant: "a" | "b" | null }): Promise<Payload | null> {
   if (!row.newsletterId || !row.contactId) return null;
   const [found] = await db
-    .select({ person: contact, subject: newsletter.subject, html: newsletter.html, text: newsletter.text })
+    .select({ person: contact, subject: newsletter.subject, subjectB: newsletter.subjectB, winner: newsletter.winner, html: newsletter.html, text: newsletter.text })
     .from(newsletter)
     .innerJoin(newsletterList, eq(newsletterList.newsletterId, newsletter.id))
     .innerJoin(subscription, and(eq(subscription.listId, newsletterList.listId), eq(subscription.contactId, row.contactId)))
@@ -236,7 +273,7 @@ export async function newsletterMessage(row: { id: string; newsletterId: string 
   return {
     to: person.email,
     name: toDisplayName([person.firstName, person.lastName].filter(Boolean).join(" ")),
-    subject: toSubjectLine(fill(found.subject, values, "text").out),
+    subject: toSubjectLine(fill(((row.variant ?? found.winner) === "b" && found.subjectB) || found.subject, values, "text").out),
     html: fill(found.html, values, "html").out,
     text: fill(found.text, values, "text").out,
     headers: { "List-Unsubscribe": `<${oneClickUrl}?m=${row.id}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
@@ -245,22 +282,11 @@ export async function newsletterMessage(row: { id: string; newsletterId: string 
 
 // ---- Results
 
-/** A person needs longer than this after the server took the message; a scanner does not. */
-const SCANNER = sql.raw("interval '10 seconds'");
-
-/**
- * The people who clicked, for each link and (position null) in all. Mail services open links by themselves: the moment the
- * message arrives, or every link within seconds. Such openings are left out, and a person's later click on the same link counts.
- */
+/** The people who clicked, for each link and for each subject tested (null: everybody else), and in all. */
 const clicksOf = (id: string) =>
-  db.execute<{ position: number | null; people: number }>(sql`
-    with opened as (select k.*, coalesce(m.accepted_at, m.attempted_at) as taken_at, min(k.first_at) over (partition by k.mail_id) as begun
-        from ${mailClick} k join ${outgoingMail} m on m.id = k.mail_id where m.newsletter_id = ${id}::uuid),
-      judged as (select o.*, count(*) filter (where o.first_at < o.begun + ${SCANNER}) over (partition by o.mail_id) as at_once from opened o),
-      links as (select count(*) as n from ${mailLink} where newsletter_id = ${id}::uuid)
-    select position, count(distinct mail_id)::int as people from judged, links
-      where last_at > taken_at + ${SCANNER} and not (n > 1 and at_once = n and last_at < begun + ${SCANNER})
-      group by grouping sets ((position), ())`);
+  db.execute<{ position: number | null; variant: "a" | "b" | null; by: number; people: number }>(sql`
+    select position, variant, grouping(position, variant) as by, count(distinct mail_id)::int as people
+      from ${personClicks(sql`m.newsletter_id = ${id}::uuid`)} group by grouping sets ((position), (variant), ())`);
 
 export async function newsletterResults(id: string) {
   const of = (where: ReturnType<typeof sql>) => sql<number>`(count(*) filter (where ${where}))::int`;
@@ -275,6 +301,8 @@ export async function newsletterResults(id: string) {
         bounced: of(sql`${outgoingMail.bounce} in ('hard', 'refused')`),
         complained: of(sql`${outgoingMail.complainedAt} is not null`),
         unsubscribed: of(sql`${outgoingMail.unsubscribedAt} is not null`),
+        sentA: of(sql`${outgoingMail.status} = 'sent' and ${outgoingMail.variant} = 'a'`),
+        sentB: of(sql`${outgoingMail.status} = 'sent' and ${outgoingMail.variant} = 'b'`),
         // The next portion waits because nobody has read the returns since the last one.
         unheard: sql<boolean>`coalesce(bool_or(${outgoingMail.status} = 'queued' and ${outgoingMail.unproven} and (${brandSender.imapHost} is null or ${brandSender.returnsError} is not null or coalesce(${brandSender.returnsReadAt}, ${brandSender.returnsSince}) < now() - interval '30 minutes')), false)`,
       })
@@ -284,8 +312,17 @@ export async function newsletterResults(id: string) {
     db.select({ position: mailLink.position, url: mailLink.url }).from(mailLink).where(eq(mailLink.newsletterId, id)).orderBy(mailLink.position),
     clicksOf(id),
   ]);
-  const clicked = (position: number | null) => clicks.find((row) => row.position === position)?.people ?? 0;
-  return { totals: { ...totals, clicked: clicked(null) }, links: links.map((link) => ({ ...link, clicked: clicked(link.position) })) };
+  // `grouping`: the bits say what a row does not tell apart.
+  const clicked = (by: number, match: Partial<(typeof clicks)[number]> = {}) => clicks.find((row) => Number(row.by) === by && Object.entries(match).every(([key, value]) => row[key as keyof typeof row] === value))?.people ?? 0;
+  const { sentA, sentB, ...rest } = totals;
+  const [a, b] = [{ sent: sentA, clicked: clicked(2, { variant: "a" }) }, { sent: sentB, clicked: clicked(2, { variant: "b" }) }];
+  const p = abPValue({ sent: a.sent, replied: a.clicked }, { sent: b.sent, replied: b.clicked });
+  return {
+    totals: { ...rest, clicked: clicked(3) },
+    links: links.map((link) => ({ ...link, clicked: clicked(1, { position: link.position }) })),
+    // `sure`: so large a difference is seldom chance.
+    test: a.sent + b.sent ? { a, b, sure: p !== null && p < 0.05 && Math.min(a.sent, b.sent) >= 30 } : null,
+  };
 }
 
 export const listNewsletters = () =>

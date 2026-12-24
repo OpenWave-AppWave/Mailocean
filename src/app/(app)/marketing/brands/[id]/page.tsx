@@ -47,7 +47,7 @@ export default async function BrandPage({ params }: PageProps<"/marketing/brands
         <div className="grid items-start gap-4 @3xl/main:grid-cols-2">
           {MAIL_STREAMS.map((stream) => {
             const s = brand.senders.find((row) => row.stream === stream);
-            const saved = s ? { fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo, host: s.host, port: s.port, username: s.username, perMinute: s.perMinute, dailyLimit: s.dailyLimit, status: s.status, statusDetail: s.statusDetail, domainId: s.domainId, dnsCheck: s.dnsCheck, autoPause: s.autoPause, returnEmail: s.returnEmail, imapHost: s.imapHost, imapPort: s.imapPort, imapUsername: s.imapUsername, returnsError: s.returnsError } : null;
+            const saved = s ? { fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo, host: s.host, port: s.port, username: s.username, perMinute: s.perMinute, dailyLimit: s.dailyLimit, status: s.status, statusDetail: s.statusDetail, domainId: s.domainId, dnsCheck: s.dnsCheck, autoPause: s.autoPause, returnEmail: s.returnEmail, imapHost: s.imapHost, imapPort: s.imapPort, imapUsername: s.imapUsername, returnsError: s.returnsError, returnsReadAt: s.returnsReadAt } : null;
             return <SenderCard key={stream} brandId={brand.id} stream={stream} saved={saved} chosenBy={s?.chosenBy ?? null} />;
           })}
         </div>

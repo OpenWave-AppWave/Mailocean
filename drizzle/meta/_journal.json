@@ -393,6 +393,13 @@
       "when": 1798067831044,
       "tag": "0055_newsletters",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798071630242,
+      "tag": "0056_segments",
+      "breakpoints": true
     }
   ]
 }

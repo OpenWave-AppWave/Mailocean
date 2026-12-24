@@ -10,7 +10,7 @@ import { dkimFor, type SendOutcome, type Sender, smtpSender } from "@/lib/sendin
 import { startOfDay } from "@/lib/time";
 import { checkSender, senderPasswordAad } from "./brands";
 import { guardSender } from "./guard";
-import { finishNewsletters, newsletterMessage, stillWanted } from "./newsletters";
+import { chooseWinners, finishNewsletters, newsletterMessage, stillWanted } from "./newsletters";
 import { bounceKind, DAY_ZONE, mailReference, type Payload, payloadAad, refusedBefore, refusedForGood } from "./queue";
 
 // The brands' queue. A message is taken in a short transaction that holds its sender, so any number of runners (the
@@ -49,8 +49,8 @@ const PORTION = 300;
 const PORTION_MS = 30 * 60_000;
 /** A newsletter waits for a sender that stopped; one that found no way out for three days is given up. */
 const MAX_ATTEMPTS = 150;
-/** Paused, or its brand is stopped. */
-const heldBack = sql`("outgoing_mail"."newsletter_id" is not null and not exists (select 1 from ${newsletter} n where n.id = "outgoing_mail"."newsletter_id" and n.status = 'active'))`;
+/** Paused, or waiting for the better of two subjects. */
+const heldBack = sql`("outgoing_mail"."newsletter_id" is not null and not exists (select 1 from ${newsletter} n where n.id = "outgoing_mail"."newsletter_id" and n.status = 'active' and (n.subject_b is null or "outgoing_mail"."variant" is not null or n.winner is not null)))`;
 
 /** Takes the next message this sender may send now; null when there is none or a limit is reached. */
 const take = (senderId: string) =>
@@ -198,6 +198,7 @@ export async function runMailingTick(sender: Sender = smtpSender, signal?: Abort
   await db.update(outgoingMail).set({ status: "failed", error: "key_revoked", payload: null }).where(and(eq(outgoingMail.status, "queued"), ofRevokedKey));
   // Without a sender: it was removed.
   await db.update(outgoingMail).set({ status: "failed", error: "sender_failed", payload: null }).where(and(eq(outgoingMail.status, "queued"), or(isNull(outgoingMail.senderId), and(ne(outgoingMail.kind, "newsletter"), lt(outgoingMail.createdAt, ago(GIVE_UP_MS))), gte(outgoingMail.attempts, MAX_ATTEMPTS))));
+  await chooseWinners();
   await finishNewsletters();
   const stopped = await db.select({ brandId: brandSender.brandId, stream: brandSender.stream }).from(brandSender).where(or(...(["auth_failed", "connection_failed"] as const).map((status) => and(eq(brandSender.status, status), lt(brandSender.checkedAt, ago(CHECK_AGAIN_MS[status]))))));
   const enough = AbortSignal.any([AbortSignal.timeout(TICK_MS), ...(signal ? [signal] : [])]);

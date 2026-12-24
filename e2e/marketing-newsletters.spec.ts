@@ -1,5 +1,5 @@
 import { createMember, expect, signIn, test } from "./fixtures";
-import { decodedBody, header, inbox, sql } from "./mail";
+import { decodedBody, header, inbox, returnsPoll, sql } from "./mail";
 
 test("a newsletter goes to a list, a click counts, and the mail program's own button unsubscribes", async ({ page, browser }) => {
   test.setTimeout(180_000);
@@ -22,6 +22,10 @@ test("a newsletter goes to a list, a click counts, and the mail program's own bu
   for (const [label, value] of [["IMAP server", "greenmail"], ["Port", "3993"], ["Login", "jan"], ["Mailbox password", "greenmail-pass-123"], ["Your MailOcean password", member.password]]) await card.getByLabel(label, { exact: true }).fill(value);
   await card.getByRole("button", { name: "Test and save" }).click();
   await expect(card.getByText("are read from greenmail:3993")).toBeVisible();
+  await expect(card.getByText("Not read yet.")).toBeVisible();
+  returnsPoll();
+  await page.reload();
+  await expect(card.getByText("Last read to the end:")).toBeVisible();
 
   await page.goto("/marketing/subscribers");
   await page.getByLabel("List name").fill(`News ${run}`);
