@@ -4,6 +4,7 @@ import { isValidEmail, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { checkDomains } from "@/lib/email-check";
 import { acceptMail, holdBrandOf, mailStatus, PER_KEY_DAY, PER_RECIPIENT_HOUR, type Refused } from "@/lib/mailing/queue";
+import { EVENT_NAME, reportEvent } from "@/lib/mailing/series";
 import { plainName, subscribeFromSite } from "@/lib/mailing/subscribers";
 import { createApi, defineRoute, type Route } from "@/lib/ocean/rest";
 import { allow, secondsLeft } from "@/lib/rate-limit";
@@ -100,6 +101,29 @@ const addSubscriber = defineRoute({
   },
 });
 
+const reportOne = defineRoute({
+  method: "POST",
+  path: "/events",
+  scope: MAIL_SCOPE,
+  summary: "Something happened to one of the brand's active subscribers. A series that waits for this event starts for them, once. The answer is the same whether or not one does",
+  body: z.strictObject({
+    /** As it stands in the series: "order-placed". */
+    name: z.string().regex(EVENT_NAME),
+    email: address,
+  }),
+  response: z.object({ accepted: z.literal(true) }),
+  run: async ({ principal, body, idempotencyKey }) => {
+    // shortcut: in memory, so it starts again with the app; every report is kept for 90 days, this keeps their number down.
+    if (!allow(`mail-event-day:${principal.id}`, PER_KEY_DAY, 86_400_000)) return { ok: false, status: REFUSED.daily_limit.status, code: "daily_limit", message: REFUSED.daily_limit.message("") };
+    return once(principal.id, idempotencyKey as string, "event.report", body, async (tx) => {
+      const [held] = await holdBrandOf(tx, principal.id);
+      if (!held || !(await keyStillWorks(tx, principal.id))) return KEY_REVOKED;
+      await reportEvent(tx, held.id, body.name, body.email);
+      return { ok: true, status: 201, value: { accepted: true as const } };
+    });
+  },
+});
+
 const readStatus = defineRoute({
   method: "GET",
   path: "/mail/{id}",
@@ -114,7 +138,7 @@ const readStatus = defineRoute({
 });
 
 /** For the description of the whole API. */
-export const mailRoutes = [sendMail, readStatus, addSubscriber];
+export const mailRoutes = [sendMail, readStatus, addSubscriber, reportOne];
 
 /**
  * The shared handler takes only keys that may `read`, which one for sending may not. Here nothing can be read, so the
@@ -139,3 +163,4 @@ const own = (kind: string, route: Route, perMinute: number) =>
 export const sendApi = own("mail-send", sendMail, SENDS_PER_MINUTE);
 export const statusApi = own("mail-status", readStatus, READS_PER_MINUTE);
 export const subscriberApi = own("mail-subscribe", addSubscriber, SENDS_PER_MINUTE);
+export const eventApi = own("mail-event", reportOne, SENDS_PER_MINUTE);

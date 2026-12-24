@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gt, ilike, inArray, sql } from "drizzle-orm";
-import { accountEvent, brand, brandSender, contact, mailingList, signupRequest, subscription, suppression, user } from "@/db/schema";
+import { accountEvent, brand, brandSender, contact, mailingList, series, signupRequest, subscription, suppression, user } from "@/db/schema";
 import { isValidEmail, normaliseEmail, toStorable } from "@/lib/contact-import";
 import { blockedAddresses } from "@/lib/contacts";
 import { db, type Tx } from "@/lib/db";
@@ -11,6 +11,7 @@ import { allow } from "@/lib/rate-limit";
 import { type Allowed, isUniqueViolation, type Result } from "@/lib/team";
 import { confirmationMail } from "./confirmation";
 import { enqueue, LINK_IN_TEXT, PER_KEY_DAY, type Refused } from "./queue";
+import { startRuns } from "./series";
 import { mayGetSql } from "./subscriptions";
 import { renderBrand } from "./templates";
 
@@ -90,6 +91,8 @@ export const deleteMailingList = (memberId: string, id: string, allowed: Allowed
     const [found] = await tx.select({ brandId: mailingList.brandId }).from(mailingList).where(eq(mailingList.id, id));
     if (found) await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("no key update");
     const people = await tx.$count(subscription, eq(subscription.listId, id));
+    // People of a series would get no more of it, without a word.
+    if (await tx.$count(series, eq(series.listId, id))) return { ok: false, error: "list_in_series" };
     const [row] = await tx.delete(mailingList).where(eq(mailingList.id, id)).returning({ name: mailingList.name });
     if (!row) return { ok: false, error: "not_found" };
     await tx.insert(accountEvent).values({ type: "mailing_list_removed", actorId: memberId, detail: `${row.name} (${people})` });
@@ -264,8 +267,11 @@ export function confirmSignup(token: string): Promise<{ ok: boolean }> {
     }
     // Of a contact we have, nothing changes that cold mail uses: neither the name nor whether the address works.
     const [who] = await tx.insert(contact).values({ email, firstName: request.firstName, newsletterOnly: true }).onConflictDoUpdate({ target: contact.email, set: { declinedAt: null } }).returning({ id: contact.id });
+    const [before] = await tx.select({ status: subscription.status }).from(subscription).where(and(eq(subscription.listId, listId), eq(subscription.contactId, who.id)));
     const agreed = { status: "active" as const, source: "form" as const, consentAt: request.createdAt, consentText: request.consentText, confirmedAt: new Date(), unsubscribedAt: null, createdById: null, ...originOf(null) };
     await tx.insert(subscription).values({ listId, contactId: who.id, ...agreed }).onConflictDoUpdate({ target: [subscription.listId, subscription.contactId], set: agreed });
+    // Not for somebody who was on the list all the time.
+    if (before?.status !== "active") await startRuns(tx, who.id, { listId });
     return { ok: true };
   });
 }
@@ -285,6 +291,7 @@ export async function subscribeFromSite(tx: Tx, key: { id: string; name: string 
     await tx.insert(contact).values({ ...who, newsletterOnly: true, ...author }).onConflictDoNothing();
     const [{ id }] = await tx.select({ id: contact.id }).from(contact).where(eq(contact.email, who.email));
     await tx.insert(subscription).values({ listId, contactId: id, source: "api", consentAt: consent.at, consentText: consent.text, ...author }).onConflictDoNothing();
+    await startRuns(tx, id, { listId });
     return { ok: true, status: "active" };
   }
   const asked = await requestSignup(tx, listId, who, { keyId: key.id, consentText: consent?.text });

@@ -99,6 +99,8 @@ export const ACCOUNT_EVENT_TYPES = [
   "mailing_list_removed",
   "newsletter_started",
   "newsletter_stopped",
+  "series_started",
+  "series_paused",
   "brand_stopped",
   "brand_resumed",
   // Connections with the other Ocean apps; the detail is the app.
@@ -730,6 +732,56 @@ export const segment = pgTable(
   (table) => [uniqueIndex("segment_name_idx").on(table.brandId, sql`lower(${table.name})`)],
 );
 
+export const SERIES_STATUSES = ["draft", "active", "paused"] as const;
+
+/** Messages that go out one after another to each person, from the moment they join a list or a site reports an event. */
+export const series = pgTable(
+  "series",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brandId: uuid("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    trigger: text("trigger", { enum: ["subscribed", "event"] }).notNull(),
+    // No action: a list a series listens to stays (`restrict` would also stop a brand from being deleted).
+    listId: uuid("list_id").references(() => mailingList.id),
+    event: text("event"),
+    status: text("status", { enum: SERIES_STATUSES }).notNull().default("draft"),
+    /** The first time; from then on messages are only added at the end. */
+    activatedAt: timestamp("activated_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("series_brand_idx").on(table.brandId),
+    index("series_list_idx").on(table.listId),
+    check("series_trigger_check", sql`(${table.trigger} = 'subscribed') = (${table.listId} is not null) and (${table.trigger} = 'event') = (${table.event} is not null)`),
+  ],
+);
+
+export const SERIES_RUN_STATUSES = ["active", "finished", "stopped"] as const;
+
+/** One person's way through a series. It stays, so that nobody goes through it twice. */
+export const seriesRun = pgTable(
+  "series_run",
+  {
+    seriesId: uuid("series_id")
+      .notNull()
+      .references(() => series.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    status: text("status", { enum: SERIES_RUN_STATUSES }).notNull().default("active"),
+    nextPosition: smallint("next_position").notNull().default(0),
+    /** When the next message is due; empty while the one before is still on its way. */
+    nextAt: timestamp("next_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.seriesId, table.contactId] }), index("series_run_contact_idx").on(table.contactId), index("series_run_due_idx").on(table.nextAt).where(sql`${table.status} = 'active'`)],
+);
+
 export const NEWSLETTER_STATUSES = ["draft", "active", "paused", "stopped", "sent"] as const;
 
 /** One message to the subscribers of a brand's lists. After the start neither its content nor who gets it changes. */
@@ -752,6 +804,10 @@ export const newsletter = pgTable(
     winner: text("winner", { enum: ["a", "b"] }),
     // No action: a draft must not silently go to everybody. `restrict` would also stop a brand from being deleted.
     segmentId: uuid("segment_id").references(() => segment.id),
+    /** A message of a series: its place there, and how long after the one before (the first: after the start). */
+    seriesId: uuid("series_id").references(() => series.id, { onDelete: "cascade" }),
+    position: smallint("position"),
+    delayMinutes: integer("delay_minutes"),
     // Made when it starts, with places for each reader's own links.
     html: text("html"),
     text: text("text"),
@@ -767,6 +823,8 @@ export const newsletter = pgTable(
   (table) => [
     index("newsletter_brand_idx").on(table.brandId),
     index("newsletter_segment_idx").on(table.segmentId),
+    index("newsletter_series_idx").on(table.seriesId, table.position),
+    check("newsletter_series_check", sql`num_nonnulls(${table.seriesId}, ${table.position}, ${table.delayMinutes}) in (0, 3) and ${table.position} between 0 and 9 and ${table.delayMinutes} between 0 and 129600`),
     check("newsletter_test_check", sql`num_nonnulls(${table.subjectB}, ${table.testShare}, ${table.testHours}) in (0, 3) and ${table.testShare} between 10 and 100 and ${table.testHours} between 1 and 72 and (${table.winner} is null or ${table.subjectB} is not null)`),
     check("newsletter_started_check", sql`(${table.status} = 'draft') = (${table.startsAt} is null) and (${table.status} = 'draft') = (${table.html} is null)`),
   ],

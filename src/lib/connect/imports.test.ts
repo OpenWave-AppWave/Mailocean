@@ -27,7 +27,7 @@ const ALLOWED: Record<string, string[]> = {
 };
 const ONLY: Record<string, Record<string, string[]>> = {
   // Only a key for sending, bound to one brand, sends that brand's templates.
-  "src/lib/connect/mail.ts": { "@/db/schema": ["BOUNCES", "OUTGOING_ERRORS", "OUTGOING_STATUSES"], "@/lib/mailing/queue": ["acceptMail", "holdBrandOf", "mailStatus", "PER_KEY_DAY", "PER_RECIPIENT_HOUR"], "@/lib/mailing/subscribers": ["plainName", "subscribeFromSite"] },
+  "src/lib/connect/mail.ts": { "@/db/schema": ["BOUNCES", "OUTGOING_ERRORS", "OUTGOING_STATUSES"], "@/lib/mailing/queue": ["acceptMail", "holdBrandOf", "mailStatus", "PER_KEY_DAY", "PER_RECIPIENT_HOUR"], "@/lib/mailing/series": ["EVENT_NAME", "reportEvent"], "@/lib/mailing/subscribers": ["plainName", "subscribeFromSite"] },
   "src/lib/connect/keys.ts": { "@/db/schema": ["brand"], "@/lib/mailing/queue": ["dropQueued", "holdBrandOf"] },
   "src/app/api/v1/subscribers/route.ts": { "@/lib/mailing/send": ["sendDueMail"], "next/server": ["after"] },
   "src/app/api/v1/mail/route.ts": { "@/lib/mailing/send": ["sendDueMail"], "next/server": ["after"] },

@@ -12,7 +12,8 @@
     "templates": "Ready designs in your brand's look, and the ones you made from them.",
     "mailLog": "Transactional mail of the last 90 days: when, which template, and whether the receiving server took it.",
     "subscribers": "People who agreed to newsletters, with the proof of their consent and the sign-up form.",
-    "newsletters": "Messages to subscribers: writing, sending and results."
+    "newsletters": "Messages to subscribers: writing, sending and results.",
+    "series": "Messages that go out by themselves, one after another, after a sign-up or an event on a site."
   },
   "emptyStates": {
     "campaignsBody": "Name it in the form above, then add steps, contacts and a mailbox.",
@@ -95,7 +96,8 @@
     "toDecide": "{count, plural, one {# proposal waits} other {# proposals wait}}",
     "mailLog": "Sending log",
     "subscribers": "Subscribers",
-    "newsletters": "Newsletters"
+    "newsletters": "Newsletters",
+    "series": "Series"
   },
   "palette": {
     "open": "Search…",
@@ -281,7 +283,9 @@
         "newsletter_started": "Newsletter started",
         "newsletter_stopped": "Newsletter stopped",
         "brand_stopped": "Brand's sending stopped",
-        "brand_resumed": "Brand's sending resumed"
+        "brand_resumed": "Brand's sending resumed",
+        "series_started": "Series turned on",
+        "series_paused": "Series paused"
       },
       "system": "System"
     },
@@ -3042,7 +3046,7 @@
       "newsletter_preheader_invalid": "Shorten the preview text.",
       "newsletter_doc_invalid": "The message is too long. Shorten it.",
       "newsletter_listIds_invalid": "Choose the lists again.",
-      "newsletter_on_its_way": "This brand has a newsletter on its way or scheduled. Stop it first.",
+      "newsletter_on_its_way": "This brand has a series that is on, or a newsletter on its way or scheduled. Stop them first.",
       "too_many_newsletters": "This brand has 200 drafts. Delete one first.",
       "newsletter_changed": "This newsletter has just changed. Reload the page, check it and confirm again.",
       "newsletter_segmentId_invalid": "Choose the segment again.",
@@ -3053,7 +3057,16 @@
       "segment_exists": "This brand already has a segment with this name.",
       "segment_in_use": "A newsletter uses it; sent ones count, too. You can change this segment or its name.",
       "too_many_segments": "This brand has 100 segments. Delete one first.",
-      "segment_slow": "Counting takes too long. Remove a condition and try again."
+      "segment_slow": "Counting takes too long. Remove a condition and try again.",
+      "list_in_series": "A series waits for sign-ups to this list. The list cannot be deleted while the series exists.",
+      "series_name_invalid": "Enter the series' name, up to 80 characters.",
+      "series_trigger_invalid": "Choose a list, or enter the event's name: lower-case letters, digits and hyphens.",
+      "series_delay_invalid": "Enter a time from 0 to 90 days.",
+      "series_was_on": "This series has been on, so it stays as the record of what was sent. You can pause it.",
+      "series_is_on": "The series is on. Pause it first.",
+      "series_is_off": "This series is no longer on. Reload the page.",
+      "too_many_series": "This brand has 50 series. Delete one first.",
+      "too_many_messages": "A series can have 10 messages at most."
     },
     "log": {
       "title": "Sending log",
@@ -3254,7 +3267,8 @@
           "dns": "The sender's domain does not have correct SPF, DKIM and DMARC records yet.",
           "footer": "Fill in the company name and address in the footer.",
           "brandStopped": "All sending of this brand is stopped. Resume it.",
-          "returns": "The sender has no working mailbox for returned mail. Without it we cannot learn that a list is bad."
+          "returns": "The sender has no working mailbox for returned mail. Without it we cannot learn that a list is bad.",
+          "messages": "Add at least one message."
         },
         "toBrand": "Go to the brand",
         "summary": "<b>{count, plural, one {# person} other {# people}}</b> will get this newsletter from <b>{sender}</b>. Everyone once at most, also when they are on several lists.",
@@ -3370,6 +3384,88 @@
       "deleteTitle": "Delete the segment {name}?",
       "deleteBody": "The people stay on their lists. Newsletters already sent do not change.",
       "deleted": "Segment deleted."
+    },
+    "series": {
+      "title": "Series",
+      "name": "Name",
+      "nameExample": "Welcome",
+      "brand": "Brand",
+      "status": "Status",
+      "startsWhen": "Starts",
+      "triggers": {
+        "subscribed": "After a sign-up to a list",
+        "event": "After an event on a site"
+      },
+      "onList": "Sign-up: {list}",
+      "onEvent": "Event: {event}",
+      "inside": "Under way",
+      "list": "List",
+      "listHelp": "Their own sign-up counts: a confirmed form or a sign-up through the API. People added by hand or from a file do not get the series.",
+      "noLists": "This brand has no list yet. Add one in Subscribers.",
+      "event": "Name of the event",
+      "eventHelp": "Your site gives it in POST /api/v1/events, for example order-placed.",
+      "new": "New series",
+      "create": "Create series",
+      "noBrand": "Add a brand first",
+      "noBrandHelp": "A series goes out from a brand, in its look and through its sender.",
+      "addBrand": "Add brand",
+      "of": "Series of {brand}",
+      "people": "People",
+      "statuses": {
+        "draft": "Draft",
+        "active": "On",
+        "paused": "Paused"
+      },
+      "counts": {
+        "active": "Under way",
+        "finished": "Got everything",
+        "stopped": "Unsubscribed or blocked"
+      },
+      "messages": "Messages",
+      "messagesHelp": "Up to 10 messages. Each waits the given time after the one before.",
+      "pauseToEdit": "Pause the series to change something.",
+      "onlyAtTheEnd": "You can change content and times, or add a message at the end. People who have not finished the series yet will get it.",
+      "numbers": "Sent: {sent}. Clicked: {clicked}. Unsubscribed: {unsubscribed}. Bounced: {bounced}.",
+      "afterStart": "After the start",
+      "afterPrevious": "After the one before",
+      "unitOf": "Message {n}: unit of time",
+      "units": {
+        "minutes": "minutes",
+        "hours": "hours",
+        "days": "days"
+      },
+      "saveDelay": "Save time",
+      "delaySaved": "Time saved.",
+      "edit": "Edit",
+      "editMessage": "Edit the message {name}",
+      "remove": "Remove",
+      "removeMessage": "Remove the message {name}",
+      "removeTitle": "Remove the message {name}?",
+      "removeBody": "The messages after it move up one place.",
+      "removed": "Message removed.",
+      "template": "Template",
+      "addMessage": "Add message",
+      "added": "Message added.",
+      "noTemplate": "This brand has no newsletter template yet.",
+      "toTemplates": "Go to templates",
+      "settings": "Settings",
+      "save": "Save",
+      "saved": "Series saved.",
+      "delete": "Delete series",
+      "deleteTitle": "Delete the series {name}?",
+      "deleteBody": "Its messages go as well. This cannot be undone.",
+      "deleted": "Series deleted.",
+      "turnOn": "Turn on the series",
+      "turnOnHelp": "From now on every new person gets {count, plural, one {# message} other {# messages}} from {sender}, each once. Whoever signed up before gets nothing. An unsubscribe ends the series at once.",
+      "isOn": "The series is on",
+      "isOnHelp": "While paused, nothing goes out and nobody new starts. People under way go on when you turn it on again.",
+      "pause": "Pause",
+      "paused": "Series paused.",
+      "started": "The series is on.",
+      "saveFirst": "Save the settings first.",
+      "message": "Message of a series",
+      "messageOf": "Message of the series {series}",
+      "back": "Back to the series"
     }
   },
   "signup": {

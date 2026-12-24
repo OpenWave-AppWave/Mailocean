@@ -1,5 +1,5 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
-import { accountEvent, brand, brandSender, contact, mailingList, mailLink, mailTemplate, newsletter, newsletterImage, newsletterList, outgoingMail, segment, sendingDomain, subscription } from "@/db/schema";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import { accountEvent, brand, brandSender, contact, mailingList, mailLink, mailTemplate, newsletter, newsletterImage, newsletterList, outgoingMail, segment, sendingDomain, series, subscription } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
 import { db, type Executor, type Tx } from "@/lib/db";
 import type { DnsCheck } from "@/lib/domain-auth";
@@ -20,6 +20,13 @@ const MAX_DRAFTS = 200;
 export type NewsletterInput = Content & { name: string; listIds: string[]; segmentId: string | null; test: { subject: string; share: number; hours: number } | null };
 type Refusal = { ok: false; error: string; name?: string };
 
+/**
+ * Whether `subscription` counts for the newsletter `n`: it is on one of its lists, or on any of the brand's for a series that
+ * an event starts. Asked by the trigger, because "no list" must never come to mean "all lists".
+ */
+const onItsLists = sql`"subscription"."list_id" in (select l.id from ${mailingList} l where l.brand_id = n.brand_id
+  and (exists (select 1 from ${newsletterList} nl where nl.newsletter_id = n.id and nl.list_id = l.id) or exists (select 1 from ${series} s where s.id = n.series_id and s.trigger = 'event')))`;
+
 /** The people on the newsletter's lists, in its segment, who may get it now, each once. */
 async function audience(id: string, on: Executor) {
   const [row] = await on.select({ rules: segment.rules, brandId: newsletter.brandId }).from(newsletter).leftJoin(segment, eq(segment.id, newsletter.segmentId)).where(eq(newsletter.id, id));
@@ -38,7 +45,7 @@ export async function createNewsletter(memberId: string, from: { templateId: str
         ? await tx.select({ brandId: mailTemplate.brandId, subject: mailTemplate.subject, preheader: mailTemplate.preheader, doc: mailTemplate.doc }).from(mailTemplate).where(and(eq(mailTemplate.id, from.templateId), eq(mailTemplate.kind, "marketing")))
         : await tx.select({ brandId: newsletter.brandId, subject: newsletter.subject, preheader: newsletter.preheader, doc: newsletter.doc, segmentId: newsletter.segmentId, subjectB: newsletter.subjectB, testShare: newsletter.testShare, testHours: newsletter.testHours }).from(newsletter).where(eq(newsletter.id, from.copyOf));
     if (!source) return { ok: false, error: "not_found" };
-    if ((await tx.$count(newsletter, and(eq(newsletter.brandId, source.brandId), eq(newsletter.status, "draft")))) >= MAX_DRAFTS) return { ok: false, error: "too_many_newsletters" };
+    if ((await tx.$count(newsletter, and(eq(newsletter.brandId, source.brandId), eq(newsletter.status, "draft"), isNull(newsletter.seriesId)))) >= MAX_DRAFTS) return { ok: false, error: "too_many_newsletters" };
     const [row] = await tx.insert(newsletter).values({ ...source, name, createdById: memberId }).returning({ id: newsletter.id });
     const images = imagesOf(source.doc);
     if (images.length) await tx.insert(newsletterImage).values(images.map((mediaId) => ({ newsletterId: row.id, mediaId })));
@@ -49,12 +56,12 @@ export async function createNewsletter(memberId: string, from: { templateId: str
   });
 }
 
-/** The newsletter as a draft, held to the end. Its brand first, as everywhere: its look may change at the same moment. The weaker lock lets the brand's transactional mail in. */
+/** The newsletter as a draft (a message of a series also while that is paused), held to the end. Its brand first, as everywhere: its look may change at the same moment. The weaker lock lets the brand's transactional mail in. */
 async function holdDraft(tx: Tx, id: string) {
   const [found] = await tx.select({ brandId: newsletter.brandId }).from(newsletter).where(eq(newsletter.id, id));
   if (!found) return null;
   await tx.select({ id: brand.id }).from(brand).where(eq(brand.id, found.brandId)).for("no key update");
-  const [row] = await tx.select().from(newsletter).where(and(eq(newsletter.id, id), eq(newsletter.status, "draft"))).for("update");
+  const [row] = await tx.select().from(newsletter).where(and(eq(newsletter.id, id), or(eq(newsletter.status, "draft"), and(eq(newsletter.status, "paused"), isNotNull(newsletter.seriesId))))).for("update");
   return row ?? null;
 }
 
@@ -73,11 +80,13 @@ export const saveNewsletter = (id: string, input: NewsletterInput, allowed: Allo
     if (!of) return { ok: false, error: "newsletter_not_draft" };
     const made = checked(of, input, input.test?.subject);
     if (!made.ok) return made;
+    // Who gets a message of a series is the series' business.
+    if (row.seriesId) input = { ...input, listIds: [], segmentId: null, test: null };
     if (input.segmentId && !(await tx.$count(segment, and(eq(segment.id, input.segmentId), eq(segment.brandId, row.brandId))))) return { ok: false, error: "segment_missing" };
     if (!(await publishImages(tx, of, made.doc))) return { ok: false, error: "image_missing" };
     const lists = input.listIds.length ? await tx.select({ id: mailingList.id }).from(mailingList).where(and(inArray(mailingList.id, input.listIds), eq(mailingList.brandId, row.brandId))) : [];
     await tx.update(newsletter).set({ name: input.name, subject: input.subject, preheader: input.preheader, doc: made.doc, segmentId: input.segmentId, subjectB: input.test?.subject ?? null, testShare: input.test?.share ?? null, testHours: input.test?.hours ?? null, updatedAt: new Date() }).where(eq(newsletter.id, id));
-    await tx.delete(newsletterList).where(eq(newsletterList.newsletterId, id));
+    if (!row.seriesId) await tx.delete(newsletterList).where(eq(newsletterList.newsletterId, id));
     if (lists.length) await tx.insert(newsletterList).values(lists.map((list) => ({ newsletterId: id, listId: list.id })));
     await tx.delete(newsletterImage).where(eq(newsletterImage.newsletterId, id));
     const images = imagesOf(made.doc);
@@ -89,7 +98,7 @@ export const saveNewsletter = (id: string, input: NewsletterInput, allowed: Allo
 export const deleteNewsletter = (id: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.delete(newsletter).where(and(eq(newsletter.id, id), eq(newsletter.status, "draft"))).returning({ id: newsletter.id });
+    const [row] = await tx.delete(newsletter).where(and(eq(newsletter.id, id), eq(newsletter.status, "draft"), isNull(newsletter.seriesId))).returning({ id: newsletter.id });
     return row ? { ok: true } : { ok: false, error: "newsletter_not_draft" };
   });
 
@@ -102,22 +111,17 @@ export async function getNewsletter(id: string) {
 
 // ---- What is missing before it can start
 
-/** Everything that stops a start, and what the member confirms: how many people, from which address. */
-export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
+/** What keeps a brand from sending newsletters and series, and the sender they go out from. */
+export async function brandReadiness(brandId: string, on: Tx | typeof db = db) {
   const [row] = await on
-    .select({ savedAt: newsletter.updatedAt, stoppedAt: brand.stoppedAt, company: brand.company, address: brand.address, sender: brandSender.fromEmail, senderId: brandSender.id, status: brandSender.status, autoPause: brandSender.autoPause, imapHost: brandSender.imapHost, returnsError: brandSender.returnsError, perMinute: brandSender.perMinute, dailyLimit: brandSender.dailyLimit, dns: sendingDomain.dnsCheck })
-    .from(newsletter)
-    .innerJoin(brand, eq(brand.id, newsletter.brandId))
+    .select({ stoppedAt: brand.stoppedAt, company: brand.company, address: brand.address, sender: brandSender.fromEmail, senderId: brandSender.id, status: brandSender.status, autoPause: brandSender.autoPause, imapHost: brandSender.imapHost, returnsError: brandSender.returnsError, perMinute: brandSender.perMinute, dailyLimit: brandSender.dailyLimit, dns: sendingDomain.dnsCheck })
+    .from(brand)
     .leftJoin(brandSender, and(eq(brandSender.brandId, brand.id), eq(brandSender.stream, "marketing")))
     .leftJoin(sendingDomain, eq(sendingDomain.id, brandSender.domainId))
-    .where(eq(newsletter.id, id));
+    .where(eq(brand.id, brandId));
   if (!row) return null;
-  const lists = await on.$count(newsletterList, eq(newsletterList.newsletterId, id));
-  const { rows } = await on.execute<{ people: number }>(sql`select count(distinct ${contact.id})::int as people ${await audience(id, on)}`);
-  const recipients = rows[0].people;
   const dns = row.dns as DnsCheck | null;
   const missing = [
-    !lists ? "lists" : !recipients && "people",
     !row.senderId ? "sender" : (row.status !== "ok" || row.autoPause) && "senderStopped",
     // Without it nobody hears that a list is bad.
     row.senderId && (!row.imapHost || row.returnsError) && "returns",
@@ -125,10 +129,43 @@ export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
     !(row.company && row.address) && "footer",
     row.stoppedAt && "brandStopped",
   ].filter((what) => typeof what === "string");
-  return { missing, recipients, savedAt: row.savedAt, senderId: row.senderId, sender: row.sender, perMinute: row.perMinute ?? 1, dailyLimit: row.dailyLimit ?? 1 };
+  return { missing, senderId: row.senderId, sender: row.sender, perMinute: row.perMinute ?? 1, dailyLimit: row.dailyLimit ?? 1 };
+}
+
+/** Everything that stops a start, and what the member confirms: how many people, from which address. */
+export async function newsletterReadiness(id: string, on: Tx | typeof db = db) {
+  const [row] = await on.select({ brandId: newsletter.brandId, savedAt: newsletter.updatedAt }).from(newsletter).where(eq(newsletter.id, id));
+  const ready = row && (await brandReadiness(row.brandId, on));
+  if (!ready) return null;
+  const lists = await on.$count(newsletterList, eq(newsletterList.newsletterId, id));
+  const { rows } = await on.execute<{ people: number }>(sql`select count(distinct ${contact.id})::int as people ${await audience(id, on)}`);
+  const recipients = rows[0].people;
+  const nobody = !lists ? "lists" : recipients ? null : "people";
+  return { ...ready, missing: [...(nobody ? [nobody] : []), ...ready.missing], recipients, savedAt: row.savedAt };
 }
 
 // ---- Start and stop
+
+/** What goes out: the HTML with links that lead through us, so that clicks can be counted, and the text. */
+export async function makeReady(tx: Tx, of: NonNullable<Awaited<ReturnType<typeof renderBrand>>>, row: typeof newsletter.$inferSelect): Promise<Result<{ html: string; text: string }>> {
+  const made = checked(of, row, row.subjectB);
+  if (!made.ok) return { ok: false, error: made.error };
+  if (!(await publishImages(tx, of, made.doc))) return { ok: false, error: "image_missing" };
+  // A message of a series may be changed and made again: links in mail already sent keep their places.
+  const urls = (await tx.select({ url: mailLink.url }).from(mailLink).where(eq(mailLink.newsletterId, row.id)).orderBy(mailLink.position)).map((link) => link.url);
+  const known = urls.length;
+  const track = (href: string) => {
+    // As a header takes it: with letters outside ASCII encoded.
+    const url = new URL(href).href;
+    return urls.includes(url) ? urls.indexOf(url) : urls.push(url) - 1;
+  };
+  const { html } = renderMail({ doc: made.doc, subject: row.subjectB ? of.name : row.subject, preheader: row.preheader, brand: of, stream: "marketing", imageUrl: publicImageUrl, track });
+  if (urls.length > known) await tx.insert(mailLink).values(urls.slice(known).map((url, i) => ({ newsletterId: row.id, position: known + i, url })));
+  return { ok: true, html, text: made.text };
+}
+
+/** Nobody confirmed the address, and no message of the brand ever arrived there. `p`: the person, with `confirmed`. */
+export const unprovenSql = (brandId: SQLWrapper) => sql`not p.confirmed and not exists (select 1 from ${outgoingMail} o where o.brand_id = ${brandId} and (o.contact_id = p.id or o.to_email = p.email) and o.status = 'sent' and o.bounce is null and o.attempted_at < now() - interval '1 day')`;
 
 class Changed extends Error {}
 
@@ -152,29 +189,19 @@ export async function startNewsletter(memberId: string, id: string, { recipients
       if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
       const row = await holdDraft(tx, id);
       const of = row && (await renderBrand(row.brandId, tx));
-      if (!of) return { ok: false, error: "newsletter_not_draft" };
+      if (!of || row.seriesId) return { ok: false, error: "newsletter_not_draft" };
       if (row.updatedAt.getTime() !== savedAt.getTime()) return { ok: false, error: "newsletter_changed" };
       const readiness = await newsletterReadiness(id, tx);
       if (!readiness || readiness.missing.length) return { ok: false, error: "newsletter_not_ready" };
-      const made = checked(of, row, row.subjectB);
-      if (!made.ok) return { ok: false, error: made.error };
-      if (!(await publishImages(tx, of, made.doc))) return { ok: false, error: "image_missing" };
-      // From here on the links lead through us, so that clicks can be counted.
-      const urls: string[] = [];
-      const track = (href: string) => {
-        // As a header takes it: with letters outside ASCII encoded.
-        const url = new URL(href).href;
-        return urls.includes(url) ? urls.indexOf(url) : urls.push(url) - 1;
-      };
-      const { html } = renderMail({ doc: made.doc, subject: row.subjectB ? of.name : row.subject, preheader: row.preheader, brand: of, stream: "marketing", imageUrl: publicImageUrl, track });
-      if (urls.length) await tx.insert(mailLink).values(urls.map((url, position) => ({ newsletterId: id, position, url })));
+      const made = await makeReady(tx, of, row);
+      if (!made.ok) return made;
+      const { html, text } = made;
       const startsAt = at ?? new Date();
-      await tx.update(newsletter).set({ status: "active", html, text: made.text, startsAt, startedById: memberId, updatedAt: new Date() }).where(eq(newsletter.id, id));
-      // "Unproven": nobody confirmed the address, and no message of the brand ever arrived there.
+      await tx.update(newsletter).set({ status: "active", html, text, startsAt, startedById: memberId, updatedAt: new Date() }).where(eq(newsletter.id, id));
       const { rowCount } = await tx.execute(sql`insert into ${outgoingMail} (id, brand_id, sender_id, kind, newsletter_id, contact_id, next_attempt_at, variant, unproven)
         select gen_random_uuid(), ${row.brandId}::uuid, ${readiness.senderId}::uuid, 'newsletter', ${id}::uuid, p.id, ${sql.param(startsAt, outgoingMail.nextAttemptAt)},
           ${row.subjectB ? split(id, row.testShare ?? 100) : sql`null`},
-          not p.confirmed and not exists (select 1 from ${outgoingMail} o where o.brand_id = ${row.brandId}::uuid and (o.contact_id = p.id or o.to_email = p.email) and o.status = 'sent' and o.bounce is null and o.attempted_at < now() - interval '1 day')
+          ${unprovenSql(sql`${row.brandId}::uuid`)}
         from (select ${contact.id} as id, ${contact.email} as email, bool_or(${subscription.confirmedAt} is not null) as confirmed ${await audience(id, tx)} group by 1, 2) p order by p.id`);
       if (rowCount !== recipients) throw new Changed();
       await tx.insert(accountEvent).values({ type: "newsletter_started", actorId: memberId, detail: `${of.name}: ${row.name} (${recipients})` });
@@ -191,7 +218,7 @@ export async function startNewsletter(memberId: string, id: string, { recipients
 export const pauseNewsletter = (id: string, paused: boolean, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.update(newsletter).set({ status: paused ? "paused" : "active", updatedAt: new Date() }).where(and(eq(newsletter.id, id), eq(newsletter.status, paused ? "active" : "paused"))).returning({ id: newsletter.id });
+    const [row] = await tx.update(newsletter).set({ status: paused ? "paused" : "active", updatedAt: new Date() }).where(and(eq(newsletter.id, id), isNull(newsletter.seriesId), eq(newsletter.status, paused ? "active" : "paused"))).returning({ id: newsletter.id });
     return row ? { ok: true } : { ok: false, error: "newsletter_not_active" };
   });
 
@@ -199,7 +226,7 @@ export const pauseNewsletter = (id: string, paused: boolean, allowed: Allowed) =
 export const stopNewsletter = (memberId: string, id: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.select({ name: newsletter.name, brand: brand.name }).from(newsletter).innerJoin(brand, eq(brand.id, newsletter.brandId)).where(and(eq(newsletter.id, id), inArray(newsletter.status, ["active", "paused"]))).for("update", { of: newsletter });
+    const [row] = await tx.select({ name: newsletter.name, brand: brand.name }).from(newsletter).innerJoin(brand, eq(brand.id, newsletter.brandId)).where(and(eq(newsletter.id, id), isNull(newsletter.seriesId), inArray(newsletter.status, ["active", "paused"]))).for("update", { of: newsletter });
     if (!row) return { ok: false, error: "newsletter_not_active" };
     // Those being sent at this moment are held by their sender (`take`), so what is waiting here has not left.
     const waiting = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.newsletterId, id), eq(outgoingMail.status, "queued"))).for("update");
@@ -236,14 +263,14 @@ export async function finishNewsletters() {
   await db
     .update(newsletter)
     .set({ status: "sent", finishedAt: new Date() })
-    .where(and(eq(newsletter.status, "active"), lte(newsletter.startsAt, new Date()), sql`not exists (select 1 from ${outgoingMail} o where o.newsletter_id = "newsletter"."id" and o.status in ('queued', 'sending'))`));
+    .where(and(eq(newsletter.status, "active"), isNull(newsletter.seriesId), lte(newsletter.startsAt, new Date()), sql`not exists (select 1 from ${outgoingMail} o where o.newsletter_id = "newsletter"."id" and o.status in ('queued', 'sending'))`));
 }
 
 // ---- One person's message
 
 /** Asked in the very write that hands the message over: a "no", a pause or a stop until then still counts. */
-export const stillWanted = sql`exists (select 1 from ${newsletter} n join ${newsletterList} l on l.newsletter_id = n.id join ${subscription} on "subscription"."list_id" = l.list_id join ${contact} on "contact"."id" = "subscription"."contact_id"
-  where n.id = "outgoing_mail"."newsletter_id" and n.status = 'active' and "contact"."id" = "outgoing_mail"."contact_id" and ${mayGetSql})`;
+export const stillWanted = sql`exists (select 1 from ${newsletter} n join ${contact} on "contact"."id" = "outgoing_mail"."contact_id" join ${subscription} on "subscription"."contact_id" = "contact"."id"
+  where n.id = "outgoing_mail"."newsletter_id" and n.status = 'active' and ${onItsLists} and ${mayGetSql})`;
 
 /**
  * The message for the person of a queue row, made the moment it leaves; null when they may not get it any more: they
@@ -254,10 +281,9 @@ export async function newsletterMessage(row: { id: string; newsletterId: string 
   const [found] = await db
     .select({ person: contact, subject: newsletter.subject, subjectB: newsletter.subjectB, winner: newsletter.winner, html: newsletter.html, text: newsletter.text })
     .from(newsletter)
-    .innerJoin(newsletterList, eq(newsletterList.newsletterId, newsletter.id))
-    .innerJoin(subscription, and(eq(subscription.listId, newsletterList.listId), eq(subscription.contactId, row.contactId)))
+    .innerJoin(subscription, eq(subscription.contactId, row.contactId))
     .innerJoin(contact, eq(contact.id, subscription.contactId))
-    .where(and(eq(newsletter.id, row.newsletterId), mayGetSql))
+    .where(and(eq(newsletter.id, row.newsletterId), sql`exists (select 1 from ${newsletter} n where n.id = "newsletter"."id" and ${onItsLists})`, mayGetSql))
     .limit(1);
   if (!found?.html || !found.text) return null;
   const { person } = found;
@@ -339,11 +365,12 @@ export const listNewsletters = () =>
     })
     .from(newsletter)
     .innerJoin(brand, eq(brand.id, newsletter.brandId))
+    .where(isNull(newsletter.seriesId))
     .orderBy(desc(sql`coalesce(${newsletter.startsAt}, ${newsletter.updatedAt})`))
     .limit(200);
 
-/** On its way, or waiting for its time: its brand and sender have to stay. */
-export const onItsWay = async (on: Executor, brandId: string) => (await on.select({ id: newsletter.id }).from(newsletter).where(and(eq(newsletter.brandId, brandId), inArray(newsletter.status, ["active", "paused"]))).limit(1)).length > 0;
+/** On its way, or waiting for its time: its brand and sender have to stay. A series only while it is on. */
+export const onItsWay = async (on: Executor, brandId: string) => (await on.select({ id: newsletter.id }).from(newsletter).where(and(eq(newsletter.brandId, brandId), or(eq(newsletter.status, "active"), and(eq(newsletter.status, "paused"), isNull(newsletter.seriesId))))).limit(1)).length > 0;
 
 /** Stops everything the brand sends, or lets it go on: newsletters wait, and so does its transactional mail, a day at most. */
 export const stopBrand = (memberId: string, id: string, stop: boolean, allowed: Allowed) =>

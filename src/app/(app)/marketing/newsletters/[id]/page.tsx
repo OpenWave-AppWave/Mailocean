@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { MailPreview } from "@/components/mail-editor/mail-preview";
 import { PageHeader } from "@/components/page-header";
 import { SaveProvider } from "@/components/save-bar";
@@ -28,6 +28,7 @@ export default async function NewsletterPage({ params }: PageProps<"/marketing/n
   const row = await getNewsletter(id);
   const [brand, t] = await Promise.all([row && renderBrand(row.brandId), getTranslations("marketing.newsletters")]);
   if (!row || !brand) notFound();
+  if (row.seriesId) redirect(`/marketing/series/${row.seriesId}`);
   const me = user.name.split(" ")[0];
   const content = { subject: row.subject, preheader: row.preheader, doc: row.doc };
   if (row.status !== "draft") {
@@ -48,11 +49,8 @@ export default async function NewsletterPage({ params }: PageProps<"/marketing/n
         <PageHeader title={row.name} description={t("of", { brand: brand.name })} />
         <NewsletterForm
           id={id}
-          brandId={row.brandId}
           brand={brand}
-          lists={lists}
-          segments={segments.map((segment) => ({ value: segment.id, label: segment.name }))}
-          readiness={readiness}
+          sending={{ brandId: row.brandId, lists, segments: segments.map((segment) => ({ value: segment.id, label: segment.name })), readiness }}
           images={images.map((image) => ({ id: image.id, name: image.name, alt: image.alt }))}
           variables={[...CONTACT_VARIABLES]}
           me={me}

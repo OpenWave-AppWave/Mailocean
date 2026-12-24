@@ -35,21 +35,7 @@ export function StartPanel({ id, brandId, readiness, unsaved }: { id: string; br
         {t("title")}
       </h2>
       {missing.length > 0 ? (
-        <div className="grid gap-2 text-sm">
-          <p>{t("notReady")}</p>
-          <ul className="grid list-disc gap-1.5 pl-5">
-            {missing.map((what) => (
-              <li key={what}>
-                {t(`missing.${what}`)}{" "}
-                {ON_BRAND_PAGE.includes(what) && (
-                  <Link href={`/marketing/brands/${brandId}`} className="underline underline-offset-2">
-                    {t("toBrand")}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Missing missing={missing} brandId={brandId} />
       ) : (
         <form
           method="post"
@@ -86,5 +72,27 @@ export function StartPanel({ id, brandId, readiness, unsaved }: { id: string; br
         </form>
       )}
     </section>
+  );
+}
+
+/** What to do before anything can go out, with a link to where. */
+export function Missing({ missing, brandId }: { missing: string[]; brandId: string }) {
+  const t = useTranslations("marketing.newsletters.start");
+  return (
+    <div className="grid gap-2 text-sm">
+      <p>{t("notReady")}</p>
+      <ul className="grid list-disc gap-1.5 pl-5">
+        {missing.map((what) => (
+          <li key={what}>
+            {t(`missing.${what}`)}{" "}
+            {ON_BRAND_PAGE.includes(what) && (
+              <Link href={`/marketing/brands/${brandId}`} className="underline underline-offset-2">
+                {t("toBrand")}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
