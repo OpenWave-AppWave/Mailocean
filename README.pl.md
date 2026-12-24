@@ -57,6 +57,7 @@ Wysyła też newslettery i maile transakcyjne Twoich marek, przez serwery SMTP o
   - Subskrybenci z dowodem zgody: formularz zapisu potwierdzany mailem, plik albo Twoja strona przez API.
   - Newslettery do jednej lub kilku list, od razu albo o wybranej godzinie, z pauzą, zatrzymaniem i wynikami: kliknięcia w każdy link, wypisy, odbicia i zgłoszenia spamu. Otwarć nie liczymy.
   - Segmenty (lista, data zapisu, kliknięcia, pole kontaktu) i test dwóch tematów: lepszy trafia do reszty osób.
+  - Serie: do dziesięciu wiadomości w odstępach, po zapisie albo po zdarzeniu z Twojej strony.
   - Maile transakcyjne Twoich stron przez API: szablony z wartościami, wysyłka w kilka sekund, dziennik.
 - **CRM**: tablica etapów leadów, zadania i notatki.
 - **Statystyki**: pulpit z wysyłkami, odpowiedziami, pozytywnymi odpowiedziami, bounce'ami i lejkiem. Wyniki są też widoczne dla każdej kampanii, kroku i wariantu, z eksportem CSV.
@@ -236,6 +237,7 @@ curl https://mail.example.com/api/v1/mail \
 - Limity: 120 wiadomości na minutę i 5000 dziennie na klucz, 20 na godzinę do jednej osoby oraz dzienny limit nadawcy marki. Pytanie o stan: 60 razy na minutę.
 - Gdy serwer marki nie odpowiada, MailOcean próbuje przez dobę. Treść jest zapisana zaszyfrowana i znika po wysłaniu.
 - `POST /api/v1/subscribers` zapisuje osobę na listę marki: `{ "list": "<id ze strony listy>", "email": "anna@example.com", "firstName": "Anna", "consent": { "at": "2026-12-23T10:00:00.000Z", "text": "Chcę dostawać newsletter", "source": "zamówienie" } }`. Z `consent` od razu (`active`); bez niej albo dla kogoś, kto się kiedyś wypisał, dopiero po kliknięciu przycisku w mailu (`pending`).
+- `POST /api/v1/events` zgłasza, co ktoś zrobił na Twojej stronie: `{ "name": "order-placed", "email": "anna@example.com" }`. Seria, która czeka na to zdarzenie, zaczyna się raz na osobę, jeśli dostaje ona newslettery marki. Odpowiedź to zawsze `accepted`, więc klucz nie zdradza, kto jest subskrybentem.
 - `bounce: "hard"` w stanie wiadomości znaczy, że takiego adresu nie ma: kolejne zapytanie marki na niego dostanie `address_refused`, przez 30 dni albo dopóki ktoś z zespołu nie pozwoli na to w **Marketing → Dziennik wysyłki**. Późniejsze odbicia i zgłoszenia spamu widać tylko wtedy, gdy nadawca ma skrzynkę na zwroty (na stronie marki).
 - Nadawca sam się wstrzymuje, gdy za dużo wiadomości się odbija albo trafia do spamu (newslettery: ponad 5% z dowolnych 100–500 kolejnych; transakcyjne: ponad 10% z dowolnych 100–200; o zgłoszeniach spamu dowiaduje się tylko osoba, która ustawiła nadawcę). Zapytania dostają wtedy `sender_not_ready`, dopóki ktoś go nie wznowi.
 - Taki mail dostają też osoby wypisane z newsletterów i cold maili, więc wysyłaj tak tylko to, co ktoś sam wywołał albo musi wiedzieć.
@@ -254,6 +256,15 @@ curl https://mail.example.com/api/v1/mail \
 - Linki prowadzą przez `/c/…` pod adresem MailOcean. Kliknięcie liczy się bez ciasteczek i bez zapisywania adresu IP. Pomijamy te, które wyglądają na skaner poczty.
 - Osobę znaną tylko z zapisu na newsletter pomijają kampanie sprzedażowe. Członek zespołu może dopuścić ją pojedynczo na karcie kontaktu; robi to też własny import zespołu, wyszukiwarka leadów i połączone ADTsunami.
 - **Zatrzymaj całą wysyłkę** na stronie marki wstrzymuje wszystko, co ona wysyła, razem z mailami transakcyjnymi.
+
+## Serie
+
+Seria sama wysyła swoje wiadomości, każdą po ustalonym czasie od poprzedniej. Zaczyna ją własny zapis osoby na listę (potwierdzony formularz albo API) lub zdarzenie z Twojej strony. Osoby dodane ręcznie albo z pliku jej nie dostają.
+
+- Włączenie wymaga własnego hasła. Kto zapisał się wcześniej, nie dostanie nic.
+- Każdy przechodzi serię raz, także gdy się wypisze i zapisze ponownie. Wypisanie albo blokada kończy ją od razu.
+- Żeby zmienić treść lub czas albo dodać wiadomość na końcu, wstrzymaj serię. Nikt nowy wtedy nie zaczyna, a osoby w trakcie pójdą dalej po ponownym włączeniu.
+- Sprawdzenie przed każdą wiadomością, limity i skrzynka zwrotów działają tak samo jak w newsletterach.
 
 ## Co zatrzymuje wypisanie
 

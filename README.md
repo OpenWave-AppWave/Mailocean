@@ -57,6 +57,7 @@ It also sends newsletters and transactional mail of your own brands, through SMT
   - Subscribers with the proof of their consent: a sign-up form confirmed by mail, a file, or your site through the API.
   - Newsletters to one or more lists, now or at a chosen time, with a pause, a stop, and results: clicks per link, unsubscribes, bounces and spam reports. Opened messages are not counted.
   - Segments (list, day of joining, clicks, a contact field), and a test of two subjects: the better one goes to the rest.
+  - Series: up to ten messages with times between them, after a sign-up or an event your site reports.
   - Transactional mail for your own sites through the API: templates with values, sent within seconds, with a log.
 - **CRM**: a board of lead stages, with tasks and notes.
 - **Statistics**: a dashboard with sends, replies, positive replies, bounces and the funnel. Results are also shown per campaign, step and variant, with CSV export.
@@ -236,6 +237,7 @@ curl https://mail.example.com/api/v1/mail \
 - Limits: 120 messages a minute and 5,000 a day per key, 20 an hour to one person, and the daily limit of the brand's sender. Asking for a status: 60 times a minute.
 - When the brand's server does not answer, MailOcean tries again for a day. The text of a message is stored encrypted and deleted once it is sent.
 - `POST /api/v1/subscribers` signs somebody up to a list of the brand: `{ "list": "<id from the list's page>", "email": "anna@example.com", "firstName": "Anna", "consent": { "at": "2026-12-23T10:00:00.000Z", "text": "I want the newsletter", "source": "checkout" } }`. With `consent` at once (`active`); without it, or for somebody who once unsubscribed, after they press a button in a mail (`pending`).
+- `POST /api/v1/events` reports what somebody did on your site: `{ "name": "order-placed", "email": "anna@example.com" }`. A series that waits for this event starts, once per person, when they get the brand's newsletters. The answer is always `accepted`, so a key does not show who is a subscriber.
 - `bounce: "hard"` in the status means that there is no such address: the brand's next request to it gets `address_refused`, for 30 days or until a member allows it in **Marketing → Sending log**. Later bounces and spam reports are known only when the sender has a mailbox for returns (on the brand's page).
 - A sender stops by itself when too many messages bounce or are marked as spam (newsletters: over 5% of any 100 to 500 messages; transactional: over 10% of any 100 to 200; spam reports only tell the member who set the sender). Requests then get `sender_not_ready` until a member resumes it.
 - It also goes to people who unsubscribed from newsletters or cold mail, so use it only for what the person caused or needs to know.
@@ -254,6 +256,15 @@ curl https://mail.example.com/api/v1/mail \
 - Links lead through `/c/…` on MailOcean's address, which counts a click without cookies and without keeping an IP address. Clicks that look like a mail scanner are left out.
 - Somebody known only as a subscriber is left out of cold campaigns. A member can allow one person at a time on the contact's page; the team's own import, Lead finder and a connected ADTsunami do so as well.
 - **Stop all sending** on a brand's page holds everything that brand sends, transactional mail included.
+
+## Series
+
+A series sends its messages by itself, each a set time after the one before. It starts with somebody's own sign-up to a list (a confirmed form, or the API) or with an event from your site. People a member adds by hand or from a file do not get it.
+
+- Turning it on takes your own password. Whoever signed up before gets nothing.
+- Everyone goes through a series once, also when they leave and sign up again. An unsubscribe or a block ends it at once.
+- Pause it to change content or times, or to add a message at the end. Nobody new starts while it is paused; people under way go on when it is on again.
+- The checks before each message, the limits and the returns mailbox are the same as for newsletters.
 
 ## What an unsubscribe stops
 

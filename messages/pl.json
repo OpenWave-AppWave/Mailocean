@@ -12,7 +12,8 @@
     "templates": "Gotowe projekty w wyglądzie marki i te, które z nich zrobisz.",
     "mailLog": "Maile transakcyjne z ostatnich 90 dni: kiedy, jaki szablon i czy doszły do serwera odbiorcy.",
     "subscribers": "Osoby, które zgodziły się na newslettery, z dowodem zgody i formularzem zapisu.",
-    "newsletters": "Wiadomości do subskrybentów: pisanie, wysyłka i wyniki."
+    "newsletters": "Wiadomości do subskrybentów: pisanie, wysyłka i wyniki.",
+    "series": "Wiadomości wysyłane same, jedna po drugiej, po zapisie lub zdarzeniu na stronie."
   },
   "emptyStates": {
     "campaignsBody": "Nazwij ją w formularzu powyżej, potem dodaj kroki, kontakty i skrzynkę.",
@@ -95,7 +96,8 @@
     "toDecide": "{count, plural, one {# propozycja czeka} few {# propozycje czekają} many {# propozycji czeka} other {# propozycji czeka}}",
     "mailLog": "Dziennik wysyłki",
     "subscribers": "Subskrybenci",
-    "newsletters": "Newslettery"
+    "newsletters": "Newslettery",
+    "series": "Serie"
   },
   "palette": {
     "open": "Szukaj…",
@@ -281,7 +283,9 @@
         "newsletter_started": "Uruchomiono newsletter",
         "newsletter_stopped": "Zatrzymano newsletter",
         "brand_stopped": "Zatrzymano wysyłkę marki",
-        "brand_resumed": "Wznowiono wysyłkę marki"
+        "brand_resumed": "Wznowiono wysyłkę marki",
+        "series_started": "Włączono serię",
+        "series_paused": "Wstrzymano serię"
       },
       "system": "System"
     },
@@ -3042,7 +3046,7 @@
       "newsletter_preheader_invalid": "Skróć tekst podglądu.",
       "newsletter_doc_invalid": "Wiadomość jest za długa. Skróć ją.",
       "newsletter_listIds_invalid": "Wybierz listy jeszcze raz.",
-      "newsletter_on_its_way": "Ta marka ma newsletter w drodze albo zaplanowany. Najpierw go zatrzymaj.",
+      "newsletter_on_its_way": "Ta marka ma włączoną serię albo newsletter w drodze lub zaplanowany. Najpierw je zatrzymaj.",
       "too_many_newsletters": "Ta marka ma 200 szkiców. Najpierw usuń któryś.",
       "newsletter_changed": "Ten newsletter właśnie się zmienił. Odśwież stronę, sprawdź go i potwierdź jeszcze raz.",
       "newsletter_segmentId_invalid": "Wybierz segment jeszcze raz.",
@@ -3053,7 +3057,16 @@
       "segment_exists": "Ta marka ma już segment o tej nazwie.",
       "segment_in_use": "Używa go newsletter, także wysłany się liczy. Możesz zmienić ten segment albo jego nazwę.",
       "too_many_segments": "Ta marka ma 100 segmentów. Najpierw usuń któryś.",
-      "segment_slow": "Liczenie trwa za długo. Zmniejsz liczbę warunków i spróbuj ponownie."
+      "segment_slow": "Liczenie trwa za długo. Zmniejsz liczbę warunków i spróbuj ponownie.",
+      "list_in_series": "Na tę listę czeka seria. Listy nie można usunąć, dopóki seria istnieje.",
+      "series_name_invalid": "Podaj nazwę serii, najwyżej 80 znaków.",
+      "series_trigger_invalid": "Wybierz listę albo podaj nazwę zdarzenia: małe litery, cyfry i myślniki.",
+      "series_delay_invalid": "Podaj czas od 0 do 90 dni.",
+      "series_was_on": "Ta seria była już włączona, więc zostaje jako zapis tego, co wyszło. Możesz ją wstrzymać.",
+      "series_is_on": "Seria jest włączona. Najpierw ją wstrzymaj.",
+      "series_is_off": "Ta seria już nie działa. Odśwież stronę.",
+      "too_many_series": "Ta marka ma 50 serii. Najpierw usuń którąś.",
+      "too_many_messages": "Seria może mieć najwyżej 10 wiadomości."
     },
     "log": {
       "title": "Dziennik wysyłki",
@@ -3254,7 +3267,8 @@
           "dns": "Domena nadawcy nie ma jeszcze poprawnych wpisów SPF, DKIM i DMARC.",
           "footer": "Uzupełnij nazwę i adres firmy w stopce.",
           "brandStopped": "Cała wysyłka tej marki jest zatrzymana. Wznów ją.",
-          "returns": "Nadawca nie ma działającej skrzynki zwrotów. Bez niej nie dowiemy się, że lista jest zła."
+          "returns": "Nadawca nie ma działającej skrzynki zwrotów. Bez niej nie dowiemy się, że lista jest zła.",
+          "messages": "Dodaj co najmniej jedną wiadomość."
         },
         "toBrand": "Przejdź do marki",
         "summary": "Newsletter dostanie <b>{count, plural, one {# osoba} few {# osoby} other {# osób}}</b> od <b>{sender}</b>. Każda najwyżej raz, także gdy jest na kilku listach.",
@@ -3370,6 +3384,88 @@
       "deleteTitle": "Usunąć segment {name}?",
       "deleteBody": "Osoby zostaną na listach. Newslettery, które już wyszły, się nie zmienią.",
       "deleted": "Usunięto segment."
+    },
+    "series": {
+      "title": "Serie",
+      "name": "Nazwa",
+      "nameExample": "Powitanie",
+      "brand": "Marka",
+      "status": "Stan",
+      "startsWhen": "Zaczyna się",
+      "triggers": {
+        "subscribed": "Po zapisie na listę",
+        "event": "Po zdarzeniu na stronie"
+      },
+      "onList": "Zapis: {list}",
+      "onEvent": "Zdarzenie: {event}",
+      "inside": "W trakcie",
+      "list": "Lista",
+      "listHelp": "Liczy się własny zapis: potwierdzony formularz albo zapis przez API. Osoby dodane ręcznie lub z pliku nie dostaną serii.",
+      "noLists": "Ta marka nie ma jeszcze listy. Dodaj ją w Subskrybentach.",
+      "event": "Nazwa zdarzenia",
+      "eventHelp": "Twoja strona podaje ją w POST /api/v1/events, na przykład order-placed.",
+      "new": "Nowa seria",
+      "create": "Utwórz serię",
+      "noBrand": "Najpierw dodaj markę",
+      "noBrandHelp": "Seria wychodzi od marki, w jej wyglądzie i przez jej nadawcę.",
+      "addBrand": "Dodaj markę",
+      "of": "Seria marki {brand}",
+      "people": "Osoby",
+      "statuses": {
+        "draft": "Szkic",
+        "active": "Włączona",
+        "paused": "Wstrzymana"
+      },
+      "counts": {
+        "active": "W trakcie",
+        "finished": "Dostali wszystko",
+        "stopped": "Wypisani lub zablokowani"
+      },
+      "messages": "Wiadomości",
+      "messagesHelp": "Do 10 wiadomości. Każda czeka podany czas od poprzedniej.",
+      "pauseToEdit": "Żeby coś zmienić, najpierw wstrzymaj serię.",
+      "onlyAtTheEnd": "Możesz zmienić treść i czas albo dodać wiadomość na końcu. Dostaną ją osoby, które jeszcze nie skończyły serii.",
+      "numbers": "Wysłane: {sent}. Kliknęli: {clicked}. Wypisali się: {unsubscribed}. Odbite: {bounced}.",
+      "afterStart": "Po starcie",
+      "afterPrevious": "Po poprzedniej",
+      "unitOf": "Wiadomość {n}: jednostka czasu",
+      "units": {
+        "minutes": "minut",
+        "hours": "godzin",
+        "days": "dni"
+      },
+      "saveDelay": "Zapisz czas",
+      "delaySaved": "Zapisano czas.",
+      "edit": "Edytuj",
+      "editMessage": "Edytuj wiadomość {name}",
+      "remove": "Usuń",
+      "removeMessage": "Usuń wiadomość {name}",
+      "removeTitle": "Usunąć wiadomość {name}?",
+      "removeBody": "Kolejne wiadomości przesuną się o jedno miejsce.",
+      "removed": "Usunięto wiadomość.",
+      "template": "Szablon",
+      "addMessage": "Dodaj wiadomość",
+      "added": "Dodano wiadomość.",
+      "noTemplate": "Ta marka nie ma jeszcze szablonu newslettera.",
+      "toTemplates": "Przejdź do szablonów",
+      "settings": "Ustawienia",
+      "save": "Zapisz",
+      "saved": "Zapisano serię.",
+      "delete": "Usuń serię",
+      "deleteTitle": "Usunąć serię {name}?",
+      "deleteBody": "Znikną też jej wiadomości. Nie da się tego cofnąć.",
+      "deleted": "Usunięto serię.",
+      "turnOn": "Włącz serię",
+      "turnOnHelp": "Od teraz każda nowa osoba dostanie {count, plural, one {# wiadomość} few {# wiadomości} other {# wiadomości}} od {sender}, każdą raz. Kto zapisał się wcześniej, nie dostanie nic. Wypisanie kończy serię od razu.",
+      "isOn": "Seria działa",
+      "isOnHelp": "Po wstrzymaniu nic nie wychodzi i nikt nowy nie zaczyna. Osoby w trakcie pójdą dalej, gdy włączysz ją znowu.",
+      "pause": "Wstrzymaj",
+      "paused": "Wstrzymano serię.",
+      "started": "Seria włączona.",
+      "saveFirst": "Najpierw zapisz ustawienia.",
+      "message": "Wiadomość serii",
+      "messageOf": "Wiadomość serii {series}",
+      "back": "Wróć do serii"
     }
   },
   "signup": {

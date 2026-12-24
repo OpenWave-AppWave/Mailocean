@@ -11,6 +11,7 @@ import { startOfDay } from "@/lib/time";
 import { checkSender, senderPasswordAad } from "./brands";
 import { guardSender } from "./guard";
 import { chooseWinners, finishNewsletters, newsletterMessage, stillWanted } from "./newsletters";
+import { advanceSeries } from "./series";
 import { bounceKind, DAY_ZONE, mailReference, type Payload, payloadAad, refusedBefore, refusedForGood } from "./queue";
 
 // The brands' queue. A message is taken in a short transaction that holds its sender, so any number of runners (the
@@ -70,7 +71,7 @@ const take = (senderId: string) =>
     const portionFull = !box.imapHost || (await tx.$count(outgoingMail, and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.unproven, true), gte(outgoingMail.attemptedAt, heard)))) >= PORTION;
     // On a full day only those that have their place in it already: a message that failed for now must not wait for midnight.
     const placed = used.day >= box.dailyLimit ? gte(outgoingMail.attemptedAt, today) : undefined;
-    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), not(heldBack), portionFull ? eq(outgoingMail.unproven, false) : undefined, placed)).orderBy(sql`${outgoingMail.kind} = 'confirmation'`, asc(outgoingMail.unproven), asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
+    const [next] = await tx.select({ id: outgoingMail.id }).from(outgoingMail).where(and(eq(outgoingMail.senderId, senderId), eq(outgoingMail.status, "queued"), lte(outgoingMail.nextAttemptAt, now), not(ofRevokedKey), not(heldBack), portionFull ? eq(outgoingMail.unproven, false) : undefined, placed)).orderBy(sql`${outgoingMail.kind} = 'confirmation'`, asc(outgoingMail.unproven), sql`${outgoingMail.attemptedAt} is null`, asc(outgoingMail.nextAttemptAt)).limit(1).for("update", { skipLocked: true });
     if (!next) return null;
     const [row] = await tx.update(outgoingMail).set({ status: "sending", attempts: sql`${outgoingMail.attempts} + 1`, attemptedAt: now, messageId: null }).where(eq(outgoingMail.id, next.id)).returning();
     return { box, row };
@@ -196,9 +197,10 @@ export async function runMailingTick(sender: Sender = smtpSender, signal?: Abort
   await db.delete(signupRequest).where(lt(signupRequest.expiresAt, new Date()));
   await db.update(outgoingMail).set({ toEmail: null }).where(and(eq(outgoingMail.kind, "confirmation"), isNotNull(outgoingMail.toEmail), ne(outgoingMail.status, "queued"), lt(outgoingMail.createdAt, ago(SIGNUP_MS))));
   await db.update(outgoingMail).set({ status: "failed", error: "key_revoked", payload: null }).where(and(eq(outgoingMail.status, "queued"), ofRevokedKey));
-  // Without a sender: it was removed.
-  await db.update(outgoingMail).set({ status: "failed", error: "sender_failed", payload: null }).where(and(eq(outgoingMail.status, "queued"), or(isNull(outgoingMail.senderId), and(ne(outgoingMail.kind, "newsletter"), lt(outgoingMail.createdAt, ago(GIVE_UP_MS))), gte(outgoingMail.attempts, MAX_ATTEMPTS))));
+  // Without a sender: it was removed. A paused series may get another one.
+  await db.update(outgoingMail).set({ status: "failed", error: "sender_failed", payload: null }).where(and(eq(outgoingMail.status, "queued"), or(and(isNull(outgoingMail.senderId), sql`not exists (select 1 from ${newsletter} n where n.id = "outgoing_mail"."newsletter_id" and n.series_id is not null and n.status = 'paused')`), and(ne(outgoingMail.kind, "newsletter"), lt(outgoingMail.createdAt, ago(GIVE_UP_MS))), gte(outgoingMail.attempts, MAX_ATTEMPTS))));
   await chooseWinners();
+  await advanceSeries();
   await finishNewsletters();
   const stopped = await db.select({ brandId: brandSender.brandId, stream: brandSender.stream }).from(brandSender).where(or(...(["auth_failed", "connection_failed"] as const).map((status) => and(eq(brandSender.status, status), lt(brandSender.checkedAt, ago(CHECK_AGAIN_MS[status]))))));
   const enough = AbortSignal.any([AbortSignal.timeout(TICK_MS), ...(signal ? [signal] : [])]);

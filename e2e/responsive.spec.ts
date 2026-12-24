@@ -46,6 +46,8 @@ function pages() {
     "/decisions",
     "/marketing/newsletters",
     ...detail("/marketing/newsletters/:id", one("select id from newsletter order by created_at desc limit 1")),
+    "/marketing/series",
+    ...detail("/marketing/series/:id", one("select id from series order by created_at desc limit 1")),
     "/marketing/subscribers",
     ...detail("/marketing/subscribers/:id", one("select id from mailing_list order by created_at desc limit 1")),
     ...detail("/marketing/subscribers/segments/:id", one("select id from segment order by created_at desc limit 1")),

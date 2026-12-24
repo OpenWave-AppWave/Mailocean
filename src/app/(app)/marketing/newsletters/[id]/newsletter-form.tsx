@@ -27,9 +27,11 @@ import { type Readiness, StartPanel } from "./start-panel";
 const MailEditor = dynamic(() => import("@/components/mail-editor/mail-editor"), { ssr: false, loading: () => <div className="h-[36rem] shadow-[inset_0_0_0_1px_var(--border)]" /> });
 
 type Values = Omit<NewsletterFormInput, "doc" | "test"> & { doc: MailNode; test: { subject: string; share: string; hours: string } | null };
-type Props = { id: string; brandId: string; brand: RenderBrand; lists: { id: string; name: string; people: number }[]; segments: { value: string; label: string }[]; readiness: Readiness; images: LibraryImage[]; variables: string[]; me: string; initial: Values };
+/** Who gets it and when. A message of a series has none of this: the series decides. */
+type Sending = { brandId: string; lists: { id: string; name: string; people: number }[]; segments: { value: string; label: string }[]; readiness: Readiness };
+type Props = { id: string; brand: RenderBrand; sending: Sending | null; images: LibraryImage[]; variables: string[]; me: string; initial: Values };
 
-export function NewsletterForm({ id, brandId, brand, lists, segments, readiness, images, variables, me, initial }: Props) {
+export function NewsletterForm({ id, brand, sending, images, variables, me, initial }: Props) {
   const t = useTranslations("marketing.newsletters");
   const tt = useTranslations("marketing.templates");
   const root = useTranslations();
@@ -69,41 +71,45 @@ export function NewsletterForm({ id, brandId, brand, lists, segments, readiness,
       >
         <div className="surface-panel grid items-start gap-5 p-5 @xl/main:grid-cols-2">
           <Field id="newsletter-name" label={t("name")} help={t("nameHelp")} required maxLength={80} value={value.name} onChange={(e) => set({ name: e.target.value })} />
-          <fieldset className="grid content-start gap-2">
-            <legend className="mb-1.5 text-sm font-medium">{t("lists")}</legend>
-            {lists.length === 0 && <p className="text-sm text-text-secondary">{t("noLists")}</p>}
-            {lists.map((list) => (
-              <label key={list.id} className="flex min-w-0 items-center gap-2 text-sm">
-                <Checkbox checked={value.listIds.includes(list.id)} onChange={(e) => set({ listIds: lists.map((l) => l.id).filter((one) => (one === list.id ? e.target.checked : value.listIds.includes(one))) })} />
-                <span className="truncate">{list.name}</span> <span className="shrink-0 text-text-secondary tabular-nums">({t("listPeople", { count: list.people })})</span>
-              </label>
-            ))}
-            {(segments.length > 0 || value.segmentId) && (
-              <div className="mt-2 grid gap-1.5">
-                <Label htmlFor="newsletter-segment">{t("segment")}</Label>
-                <Select id="newsletter-segment" value={value.segmentId || "all"} onValueChange={(chosen) => set({ segmentId: chosen === "all" ? "" : chosen })} options={[{ value: "all", label: t("everyone") }, ...segments]} />
-              </div>
-            )}
-          </fieldset>
+          {sending && (
+            <fieldset className="grid content-start gap-2">
+              <legend className="mb-1.5 text-sm font-medium">{t("lists")}</legend>
+              {sending.lists.length === 0 && <p className="text-sm text-text-secondary">{t("noLists")}</p>}
+              {sending.lists.map((list) => (
+                <label key={list.id} className="flex min-w-0 items-center gap-2 text-sm">
+                  <Checkbox checked={value.listIds.includes(list.id)} onChange={(e) => set({ listIds: sending.lists.map((l) => l.id).filter((one) => (one === list.id ? e.target.checked : value.listIds.includes(one))) })} />
+                  <span className="truncate">{list.name}</span> <span className="shrink-0 text-text-secondary tabular-nums">({t("listPeople", { count: list.people })})</span>
+                </label>
+              ))}
+              {(sending.segments.length > 0 || value.segmentId) && (
+                <div className="mt-2 grid gap-1.5">
+                  <Label htmlFor="newsletter-segment">{t("segment")}</Label>
+                  <Select id="newsletter-segment" value={value.segmentId || "all"} onValueChange={(chosen) => set({ segmentId: chosen === "all" ? "" : chosen })} options={[{ value: "all", label: t("everyone") }, ...sending.segments]} />
+                </div>
+              )}
+            </fieldset>
+          )}
           <Field id="newsletter-subject" label={tt("fields.subject")} required maxLength={200} value={value.subject} onChange={(e) => set({ subject: e.target.value })} />
           <Field id="newsletter-preheader" label={tt("fields.preheader")} help={tt("preheaderHelp")} maxLength={200} value={value.preheader} onChange={(e) => set({ preheader: e.target.value })} />
-          <fieldset className="grid gap-4 @xl/main:col-span-2">
-            <legend className="sr-only">{t("test.title")}</legend>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={value.test !== null} onChange={(e) => set({ test: e.target.checked ? { subject: "", share: "30", hours: "4" } : null })} />
-              {t("test.title")}
-            </label>
-            {value.test && (
-              <>
-                <div className="grid items-start gap-4 @xl/main:grid-cols-[1fr_auto_auto]">
-                  <Field id="newsletter-subject-b" label={t("test.subject")} required maxLength={200} value={value.test.subject} onChange={(e) => setTest({ subject: e.target.value })} />
-                  <Field id="newsletter-share" type="number" label={t("test.share")} required min={10} max={100} className="w-28" value={String(value.test.share)} onChange={(e) => setTest({ share: e.target.value })} />
-                  <Field id="newsletter-hours" type="number" label={t("test.hours")} required min={1} max={72} className="w-28" value={String(value.test.hours)} onChange={(e) => setTest({ hours: e.target.value })} />
-                </div>
-                <p className="max-w-prose text-xs text-muted-foreground">{t("test.help")}</p>
-              </>
-            )}
-          </fieldset>
+          {sending && (
+            <fieldset className="grid gap-4 @xl/main:col-span-2">
+              <legend className="sr-only">{t("test.title")}</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={value.test !== null} onChange={(e) => set({ test: e.target.checked ? { subject: "", share: "30", hours: "4" } : null })} />
+                {t("test.title")}
+              </label>
+              {value.test && (
+                <>
+                  <div className="grid items-start gap-4 @xl/main:grid-cols-[1fr_auto_auto]">
+                    <Field id="newsletter-subject-b" label={t("test.subject")} required maxLength={200} value={value.test.subject} onChange={(e) => setTest({ subject: e.target.value })} />
+                    <Field id="newsletter-share" type="number" label={t("test.share")} required min={10} max={100} className="w-28" value={String(value.test.share)} onChange={(e) => setTest({ share: e.target.value })} />
+                    <Field id="newsletter-hours" type="number" label={t("test.hours")} required min={1} max={72} className="w-28" value={String(value.test.hours)} onChange={(e) => setTest({ hours: e.target.value })} />
+                  </div>
+                  <p className="max-w-prose text-xs text-muted-foreground">{t("test.help")}</p>
+                </>
+              )}
+            </fieldset>
+          )}
         </div>
         <section aria-labelledby="newsletter-content" className="grid gap-3">
           <h2 id="newsletter-content" className="text-base font-medium">
@@ -149,24 +155,26 @@ export function NewsletterForm({ id, brandId, brand, lists, segments, readiness,
         >
           {tt("test")}
         </Button>
-        <RemoveDialog
-          trigger={t("delete")}
-          title={t("deleteTitle", { name: initial.name })}
-          body={t("deleteBody")}
-          confirm={t("delete")}
-          disabled={pending}
-          onConfirm={() =>
-            start(async () => {
-              const result = await deleteNewsletterAction(id);
-              if (!result.ok) return setError(errorText(result.error));
-              toast({ title: t("deleted") });
-              router.push("/marketing/newsletters");
-            })
-          }
-        />
+        {sending && (
+          <RemoveDialog
+            trigger={t("delete")}
+            title={t("deleteTitle", { name: initial.name })}
+            body={t("deleteBody")}
+            confirm={t("delete")}
+            disabled={pending}
+            onConfirm={() =>
+              start(async () => {
+                const result = await deleteNewsletterAction(id);
+                if (!result.ok) return setError(errorText(result.error));
+                toast({ title: t("deleted") });
+                router.push("/marketing/newsletters");
+              })
+            }
+          />
+        )}
       </div>
 
-      <StartPanel id={id} brandId={brandId} readiness={readiness} unsaved={dirty} />
+      {sending && <StartPanel id={id} brandId={sending.brandId} readiness={sending.readiness} unsaved={dirty} />}
     </div>
   );
 }
