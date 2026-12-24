@@ -13,6 +13,7 @@ import { writeCopy } from "@/lib/mailing/copy";
 import { READY_IDS, readyTemplate } from "@/lib/mailing/ready-templates";
 import { deleteTemplate, getTemplate, knownVariables, listTemplates, makeContent, renderBrand, saveTemplate } from "@/lib/mailing/templates";
 import { sendTestMessage } from "@/lib/mailing/test-message";
+import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { stillSignedIn, type Allowed } from "@/lib/team";
@@ -66,13 +67,15 @@ export async function createTemplateAction(from: { brandId: string; ready: strin
   return result;
 }
 
-export async function saveTemplateAction(templateId: string, input: TemplateFormInput) {
+export async function saveTemplateAction(templateId: string, input: TemplateFormInput, ownPassword = "") {
   const { user, session } = await requireMember();
   const target = id.safeParse(templateId);
   if (!target.success) return { ok: false, error: "not_found" } as const;
   const parsed = templateInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: `template_${String(parsed.error.issues[0]?.path[0] ?? "invalid")}_invalid` } as const;
-  const result = await withoutQueryValues(saveTemplate(user.id, { id: target.data }, parsed.data, asked(user, session)));
+  const result = ownPassword
+    ? await withOwnPassword<{ id: string }>(ownPassword, (by, allowed) => saveTemplate(by.id, { id: target.data }, parsed.data, allowed, true))
+    : await withoutQueryValues(saveTemplate(user.id, { id: target.data }, parsed.data, asked(user, session)));
   refresh();
   return result;
 }

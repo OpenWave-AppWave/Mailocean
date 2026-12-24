@@ -47,3 +47,9 @@ export async function decline(on: Executor, who: Who, at = new Date(), answer = 
     .where(and(ofPeople(contact.id, who), not(confirmedSince(contact.id, at))));
   await endSubscriptions(on, who, at);
 }
+
+/** Those a key signed up with its word for their consent, who never confirmed anything themselves. */
+const unconfirmedOf = (key: SQLWrapper) => sql`n.origin_id = ${key} and n.status = 'active' and n.confirmed_at is null`;
+/** How many, for a row of `api_key`. */
+export const signupsOf = sql<number>`(select count(*)::int from ${subscription} n where ${unconfirmedOf(sql`"api_key"."id"`)})`;
+export const endSignupsOf = (on: Executor, keyId: string) => on.execute(sql`update ${subscription} n set status = 'unsubscribed', unsubscribed_at = now() where ${unconfirmedOf(sql`${keyId}`)}`);

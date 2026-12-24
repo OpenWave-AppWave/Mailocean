@@ -3,6 +3,7 @@ import { z } from "zod";
 import { accountEvent, apiKey, brand, user } from "@/db/schema";
 import { db, type Tx } from "@/lib/db";
 import { dropQueued, holdBrandOf } from "@/lib/mailing/queue";
+import { endSignupsOf, signupsOf } from "@/lib/mailing/subscriptions";
 import { bearerKey, createApiKey, hashApiKey, isKeyFor } from "@/lib/ocean/api-key";
 import type { Principal } from "@/lib/ocean/rest";
 import { actorIsActive, type Allowed, type Result, stillSignedIn } from "@/lib/team";
@@ -54,8 +55,11 @@ export async function createKey(memberId: string, sessionId: string, input: unkn
   });
 }
 
-/** Any member can revoke any key; it stops working at once. */
-export async function revokeKey(memberId: string, id: string): Promise<Result> {
+/**
+ * Any member can revoke any key; it stops working at once. `endSignups`: somebody else had it, so the newsletters of those it
+ * signed up end as well, unless they confirmed it themselves.
+ */
+export async function revokeKey(memberId: string, id: string, endSignups = false): Promise<Result> {
   if (!z.uuid().safeParse(id).success) return { ok: false, error: "not_found" };
   return db.transaction(async (tx) => {
     if (!(await actorIsActive(tx, memberId))) return { ok: false, error: "unauthorized" };
@@ -67,6 +71,7 @@ export async function revokeKey(memberId: string, id: string): Promise<Result> {
       .returning({ name: apiKey.name, last4: apiKey.last4, owner: sql<string | null>`(select u.name from ${user} u where u.id = "api_key"."created_by_id")` });
     if (!row) return { ok: false, error: "not_found" };
     await dropQueued(tx, [id]);
+    if (endSignups) await endSignupsOf(tx, id);
     await tx.insert(accountEvent).values({ type: "api_key_revoked", actorId: memberId, detail: `${row.name} ••••${row.last4}${row.owner ? ` (${row.owner})` : ""}` });
     return { ok: true };
   });
@@ -75,7 +80,7 @@ export async function revokeKey(memberId: string, id: string): Promise<Result> {
 /** Keys that were not revoked, newest first (expired ones too, so a stopped integration explains itself). */
 export async function listKeys(now = new Date()) {
   const rows = await db
-    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, last4: apiKey.last4, createdAt: apiKey.createdAt, expiresAt: apiKey.expiresAt, lastUsedAt: apiKey.lastUsedAt, createdBy: user.name, brand: brand.name })
+    .select({ id: apiKey.id, name: apiKey.name, scopes: apiKey.scopes, last4: apiKey.last4, createdAt: apiKey.createdAt, expiresAt: apiKey.expiresAt, lastUsedAt: apiKey.lastUsedAt, createdBy: user.name, brand: brand.name, signups: signupsOf })
     .from(apiKey)
     .leftJoin(brand, eq(brand.id, apiKey.brandId))
     .leftJoin(user, eq(user.id, apiKey.createdById))

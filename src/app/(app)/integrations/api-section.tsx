@@ -86,8 +86,9 @@ export function ApiSection({ keys, brands }: { keys: KeyRow[]; brands: { id: str
                 title={t("revokeTitle", { name: k.name })}
                 body={t(k.brand ? "revokeBodyMail" : "revokeBody")}
                 confirm={t("revokeConfirm")}
-                onConfirm={async () => {
-                  const result = await revokeApiKeyAction(k.id);
+                option={k.signups > 0 ? t("endSignups", { count: k.signups }) : undefined}
+                onConfirm={async (endSignups) => {
+                  const result = await revokeApiKeyAction(k.id, endSignups);
                   if (result.ok && made?.key.endsWith(k.last4)) setMade(null);
                   toast(result.ok ? { title: t("revoked") } : { title: errorText(result.error), variant: "error" });
                 }}
@@ -186,11 +187,12 @@ export function ApiSection({ keys, brands }: { keys: KeyRow[]; brands: { id: str
 }
 
 /** The small action at the end of a row that ends somebody's access, with its question. */
-export function ConfirmRevoke({ label, ariaLabel, title, body, confirm, onConfirm }: { label: string; ariaLabel: string; title: string; body: string; confirm: string; onConfirm: () => Promise<void> }) {
+export function ConfirmRevoke({ label, ariaLabel, title, body, confirm, option, onConfirm }: { label: string; ariaLabel: string; title: string; body: string; confirm: string; /** Something more to do with it, off at first. */ option?: string; onConfirm: (chosen: boolean) => Promise<void> }) {
   const cancel = useTranslations("common")("cancel");
   const [pending, startTransition] = useTransition();
+  const [chosen, setChosen] = useState(false);
   return (
-    <AlertDialog>
+    <AlertDialog onOpenChange={() => setChosen(false)}>
       <AlertDialogTrigger asChild>
         <Button type="button" size="sm" variant="ghost" className="text-destructive" pending={pending} aria-label={ariaLabel}>
           {label}
@@ -201,9 +203,15 @@ export function ConfirmRevoke({ label, ariaLabel, title, body, confirm, onConfir
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
+        {option && (
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox className="mt-0.5" checked={chosen} onChange={(e) => setChosen(e.target.checked)} />
+            {option}
+          </label>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>{cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => startTransition(onConfirm)}>
+          <AlertDialogAction variant="destructive" onClick={() => startTransition(() => onConfirm(chosen))}>
             {confirm}
           </AlertDialogAction>
         </AlertDialogFooter>

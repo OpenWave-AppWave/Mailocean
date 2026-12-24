@@ -2030,7 +2030,8 @@
       },
       "noBrand": "Najpierw dodaj markę w Marketingu.",
       "brand": "Marka",
-      "revokeBodyMail": "Strona, która go używa, od razu przestanie wysyłać, a wiadomości czekające w kolejce nie wyjdą. Tego nie można cofnąć."
+      "revokeBodyMail": "Strona, która go używa, od razu przestanie wysyłać, a wiadomości czekające w kolejce nie wyjdą. Tego nie można cofnąć.",
+      "endSignups": "Zakończ też newslettery {count, plural, one {# osoby, którą zapisał} other {# osób, które zapisał}} ten klucz i które same tego nie potwierdziły. Wybierz to, jeśli klucz wyciekł."
     },
     "ocean": {
       "title": "Aplikacje Ocean",
@@ -2779,7 +2780,7 @@
       "deleteBody": "Znikną jej wygląd, stopka, szablony, obaj nadawcy razem z hasłami, klucze do wysyłki oraz listy subskrybentów z zapisanymi zgodami. Nie da się tego cofnąć.",
       "deleteConfirm": "Usuń markę",
       "deleted": "Usunięto markę {name}.",
-      "domainsProof": "Kto ma klucz tej marki, będzie mógł kierować ludzi pod nowe adresy, więc potwierdź to swoim hasłem.",
+      "domainsProof": "Nowe adresy zobaczą odbiorcy tej marki: w linkach od Twojej strony i pod logo. Potwierdź je swoim hasłem.",
       "stopAll": "Zatrzymaj całą wysyłkę",
       "resumeAll": "Wznów wysyłkę",
       "stoppedAll": "Zatrzymano wszystko, co wysyła ta marka.",
@@ -2936,7 +2937,8 @@
       "deleteTitle": "Usunąć szablon {name}?",
       "deleteBody": "Nie da się tego cofnąć. Newslettery, które już z niego powstały, zostaną.",
       "deleteBodyTransactional": "Nie da się tego cofnąć. Strony, które wysyłają jego kluczem, dostaną błąd.",
-      "deleted": "Usunięto szablon."
+      "deleted": "Usunięto szablon.",
+      "linkProof": "Ten link prowadzi w miejsce, którego nie było ani w tym szablonie, ani wśród domen marki. Trafi do maili, które już wychodzą, więc potwierdź go swoim hasłem i zapisz jeszcze raz."
     },
     "editor": {
       "toolbar": "Formatowanie",
@@ -3027,7 +3029,7 @@
       "link_domain_unknown": "Ten link przekazuje wartość stronie, której nie ma wśród domen marki. Dodaj domenę na stronie marki albo usuń zmienną z linku.",
       "too_many_lists": "Ta marka ma już 50 list. Najpierw usuń którąś.",
       "list_exists": "Ta marka ma już listę o tej nazwie.",
-      "list_name_invalid": "Wpisz nazwę listy, do 80 znaków.",
+      "list_name_invalid": "Podaj nazwę listy, najwyżej 80 znaków, bez linków.",
       "list_invalid": "Skróć teksty formularza.",
       "form_needs_consent": "Wpisz treść zgody, zanim formularz będzie publiczny.",
       "form_needs_privacy": "Dodaj na stronie marki adres polityki prywatności, zanim formularz będzie publiczny.",

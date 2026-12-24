@@ -195,3 +195,21 @@ export function contentVariables(doc: MailNode, ...lines: string[]): { variables
 
 /** The library images a message shows. */
 export const imagesOf = (doc: MailNode) => [...new Set([...nodes(doc)].map((n) => (n.type === "image" ? imageId(n.attrs?.src) : null)).filter((id) => id !== null))];
+
+/** Every place readers can be led to: hosts of links (also of one kept for a missing value) and mail addresses, phone numbers, and what a mail program makes a link of in the text: addresses with or without "https://". */
+export function placesLedTo(doc: MailNode): Set<string> {
+  const places = new Set<string>();
+  const find = (text: unknown, pattern: RegExp) => {
+    if (typeof text === "string") for (const m of text.matchAll(pattern)) places.add((m[1] ?? m[2]).toLowerCase());
+  };
+  const written = /(?:https?:\/\/|mailto:[^@\s]{1,64}@)([^\s/?#{}|]{1,253})|(www\.[^\s/?#{}|]{1,253}|tel:[+\d]{1,20})/gi;
+  for (const node of nodes(doc)) {
+    find(node.attrs?.href, written);
+    for (const mark of node.marks ?? []) if (mark.type === "link") find(mark.attrs.href, written);
+    // As one line: half of an address may be bold.
+    const text = (node.content ?? []).map((child) => child.text ?? " ").join("");
+    find(text, written);
+    find(text.replace(/(?:https?:\/\/|www\.)[^\s{}|]+/gi, " "), /(?:[^\s@]{1,64}@)?((?:[\p{L}\d-]{1,63}\.){1,8}\p{L}{2,24})(?![\p{L}\d])(?:\/\S*)?/gu);
+  }
+  return places;
+}

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { MAX_VALUE_LENGTH, toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { addSubscribers, createMailingList, deleteMailingList, MAX_ADD, removeSubscriber, saveMailingList } from "@/lib/mailing/subscribers";
+import { LINK_IN_TEXT } from "@/lib/mailing/queue";
 import { deleteSegment, MAX_RULES, saveSegment, segmentSize } from "@/lib/mailing/segments";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
@@ -15,7 +16,8 @@ const id = z.uuid();
 const text = (max: number) => z.string().transform((s) => toStorable(s).replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(max).regex(/^[^\p{Cc}]*(?:\n[^\p{Cc}]*)*$/u));
 const line = (max: number) => z.string().transform((s) => toStorable(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim()).pipe(z.string().max(max));
 const orNull = (schema: z.ZodType<string, string>) => schema.transform((s) => s || null);
-const name = line(80).pipe(z.string().min(1));
+/** A list's name stands in the mail that asks people to confirm: no links. */
+const name = line(80).pipe(z.string().min(1).refine((s) => !LINK_IN_TEXT.test(s)));
 
 async function member() {
   const { user, session } = await requireMember();

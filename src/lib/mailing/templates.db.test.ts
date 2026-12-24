@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { GET } from "@/app/i/[id]/route";
-import { mailTemplate, mailTemplateImage, mediaAsset } from "@/db/schema";
+import { accountEvent, mailTemplate, mailTemplateImage, mediaAsset } from "@/db/schema";
 import { db } from "@/lib/db";
 import { deleteMedia } from "@/lib/media";
 import { createMember } from "@/lib/team";
@@ -131,4 +131,21 @@ it("makes saved templates again when the brand changes its look, and drops them 
   expect((await renderBrand(brandId))?.company).toBe("Nowa nazwa");
   await deleteBrand(actor, brandId);
   expect(await db.$count(mailTemplate, eq(mailTemplate.brandId, brandId))).toBe(0);
+});
+
+it("a transactional template leads readers somewhere new only with the member's own password", async () => {
+  const brandId = await brand({ website: "https://shop.example.com", linkDomains: ["pay.example.com"] });
+  const link = (...hrefs: string[]) => ({ type: "doc", content: hrefs.map((href) => ({ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href } }] }] })) });
+  const id = await saved(brandId, { key: "order", doc: link("https://old.example.com") }, "transactional");
+  const known = ["https://old.example.com/a", "https://shop.example.com", "https://pay.example.com"];
+  const save = (name: string, hrefs: string[], proven?: boolean) => saveTemplate(actor, { id }, input({ name, key: "order", doc: link(...hrefs) }), yes, proven);
+  expect(await save("Order", known)).toMatchObject({ ok: true });
+  expect(await save("Order", [...known, "https://new.example.com"])).toEqual({ ok: false, error: "own_password_required" });
+  const name = `Order ${tag()}`;
+  expect(await save(name, [...known, "https://new.example.com"], true)).toMatchObject({ ok: true });
+  expect(await db.$count(accountEvent, and(eq(accountEvent.type, "brand_domains_changed"), like(accountEvent.detail, `%${name}: new.example.com`)))).toBe(1);
+  expect(await save("Order", [...known, "https://new.example.com/2"])).toMatchObject({ ok: true });
+  // A newsletter asks for the password when it is sent.
+  const news = await saved(brandId);
+  expect(await saveTemplate(actor, { id: news }, input({ doc: link("https://new.example.com") }), yes)).toMatchObject({ ok: true });
 });

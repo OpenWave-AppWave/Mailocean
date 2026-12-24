@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { apiKey, brandSender, campaignContact, contact, erasedAddress, mailingList, outgoingMail, reply, signupRequest, subscription, suppression } from "@/db/schema";
 import { subscriberApi } from "@/lib/connect/mail";
-import { createKey } from "@/lib/connect/keys";
+import { createKey, listKeys, revokeKey } from "@/lib/connect/keys";
 import { addSuppressions, createContact, deleteContacts, updateContact } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { addressHash, erasedAmong, keepAway } from "@/lib/erased-address";
@@ -17,7 +17,7 @@ import { saveBrand, saveSender } from "./brands";
 import { guardSender } from "./guard";
 import { enqueue, type Payload, payloadAad } from "./queue";
 import { runMailingTick } from "./send";
-import { addSubscribers, confirmSignup, createMailingList, deleteMailingList, describeSignup, requestSignup, saveMailingList, subscribers } from "./subscribers";
+import { addSubscribers, confirmSignup, createMailingList, deleteMailingList, describeSignup, requestSignup, saveMailingList, subscribeFromSite, subscribers } from "./subscribers";
 
 const tag = () => randomBytes(4).toString("hex");
 const yes = async () => true;
@@ -333,4 +333,17 @@ it("a site signs people up with its key: at once with their consent, by mail wit
   await db.delete(brandSender).where(eq(brandSender.brandId, brandId));
   expect(await call({ list, email: address("late") })).toMatchObject({ status: 409, body: { error: { code: "sender_not_ready" } } });
   await db.delete(apiKey).where(eq(apiKey.brandId, brandId));
+});
+
+it("a leaked key takes those it signed up with it, but not who confirmed it themselves", async () => {
+  const made = await createKey(actor, "", { name: `Leak ${tag()}`, scopes: ["mail:send"], days: 90, brandId }, yes);
+  if (!made.ok) throw new Error(made.error);
+  const [key] = await db.select().from(apiKey).where(and(eq(apiKey.brandId, brandId), eq(apiKey.last4, made.key.slice(-4))));
+  const [word, confirmed, other] = [address("word"), address("confirmed"), address("other")];
+  for (const email of [word, confirmed]) await db.transaction((tx) => subscribeFromSite(tx, key, brandId, list, { email, firstName: null }, { at: new Date(), text: "Tak" }));
+  await add(other);
+  await db.update(subscription).set({ confirmedAt: new Date() }).where(eq(subscription.contactId, (await contactId(confirmed)) as string));
+  expect((await listKeys()).find((k) => k.id === key.id)?.signups).toBe(1);
+  expect(await revokeKey(actor, key.id, true)).toEqual({ ok: true });
+  expect([await gets(word), await gets(confirmed), await gets(other)]).toEqual([false, true, true]);
 });

@@ -287,7 +287,8 @@ function SenderForm({ brandId, stream, saved, done, cancel }: { brandId: string;
   const differs = (...keys: (keyof SenderFormInput)[]) => keys.some((key) => String(values[key]).trim().toLowerCase() !== String(initial[key]).toLowerCase());
   // The server decides the same from what is stored.
   const moved = !saved || differs("host", "port", "username");
-  const asks = moved || differs("fromEmail", "replyTo");
+  const raised = Number(values.perMinute) > Number(initial.perMinute) || Number(values.dailyLimit) > Number(initial.dailyLimit);
+  const asks = moved || raised || differs("fromEmail", "replyTo");
   const field = (name: string) => `sender-${stream}-${name}`;
 
   return (

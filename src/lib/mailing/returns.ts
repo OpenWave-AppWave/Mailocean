@@ -83,7 +83,8 @@ const refuseAll = (contactId: string, at: Date) =>
     const [person] = await tx.select({ email: contact.email }).from(contact).where(eq(contact.id, contactId)).for("no key update");
     if (!person) return;
     await decline(tx, { contactIds: [contactId] }, at);
-    await tx.insert(suppression).values({ kind: "email", value: person.email, newsletter: true, createdAt: at }).onConflictDoNothing();
+    // A block that hangs on a reply would go with a change of its category.
+    await tx.insert(suppression).values({ kind: "email", value: person.email, newsletter: true, createdAt: at }).onConflictDoUpdate({ target: [suppression.kind, suppression.value], set: { replyId: null } });
   });
 
 /** Writes a report down at the message it is about. False: it is about none of this sender's. */
