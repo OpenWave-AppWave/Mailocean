@@ -54,7 +54,8 @@ test("a segment counts while its conditions change, and a newsletter tests two s
   await expect(page.getByText("The message uses a variable that has no value.").first()).toBeVisible();
   await page.getByLabel("Second subject").fill("Look, {{firstName|you}}");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeHidden();
+  // Not only on its way: the button says "Saving…" meanwhile.
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Second subject")).toHaveValue("Look, {{firstName|you}}");
   await expect(page.getByLabel("Segment")).toContainText(`Harbour ${run}`);
