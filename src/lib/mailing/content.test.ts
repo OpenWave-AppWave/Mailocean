@@ -21,6 +21,10 @@ it("allows only links that cannot run code or hide where they lead", () => {
 });
 
 it("finds every place a message leads to", () => {
+  const led = (...content: unknown[]) => [...placesLedTo(cleaned(doc(...content)))].sort();
+  expect(led(para("Write to jan.nowak@h.example.com or see i.example.com/a.html. At 10.30 for 5.99. Thanks."))).toEqual(["h.example.com", "i.example.com"]);
+  expect(led(para("https://shop.example.com/index.html"))).toEqual(["shop.example.com"]);
+  expect(led({ type: "paragraph", content: [{ type: "text", text: "half", marks: [{ type: "bold" }] }, { type: "text", text: ".example.com" }] })).toEqual(["half.example.com"]);
   const link = (href: string) => para("x", { type: "link", attrs: { href } });
   expect([...placesLedTo(cleaned(doc(link("https://A.example.com/o?u=1"), link("{{orderUrl|https://b.example.com/x}}"), link("mailto:hi@c.example.com?subject=a"), link("tel:+48600100200"), { type: "button", attrs: { href: "https://d.example.com", align: "left" }, content: [{ type: "text", text: "Go" }] }, para("See https://e.example.com/a, www.f.example.com or {{name|https://g.example.com}}"))))].sort()).toEqual(["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com", "g.example.com", "tel:+48600100200", "www.f.example.com"]);
 });
