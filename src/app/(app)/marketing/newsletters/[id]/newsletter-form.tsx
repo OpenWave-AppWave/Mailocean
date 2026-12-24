@@ -7,6 +7,7 @@ import { useMemo, useState, useTransition } from "react";
 import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { AiCopy } from "@/components/mail-editor/ai-copy";
 import type { LibraryImage } from "@/components/mail-editor/mail-editor";
 import { MailPreview } from "@/components/mail-editor/mail-preview";
 import { useSavedForm } from "@/components/save-bar";
@@ -28,10 +29,10 @@ const MailEditor = dynamic(() => import("@/components/mail-editor/mail-editor"),
 
 type Values = Omit<NewsletterFormInput, "doc" | "test"> & { doc: MailNode; test: { subject: string; share: string; hours: string } | null };
 /** Who gets it and when. A message of a series has none of this: the series decides. */
-type Sending = { brandId: string; lists: { id: string; name: string; people: number }[]; segments: { value: string; label: string }[]; readiness: Readiness };
-type Props = { id: string; brand: RenderBrand; sending: Sending | null; images: LibraryImage[]; variables: string[]; me: string; initial: Values };
+type Sending = { lists: { id: string; name: string; people: number }[]; segments: { value: string; label: string }[]; readiness: Readiness };
+type Props = { id: string; brandId: string; products: { value: string; label: string }[]; brand: RenderBrand; sending: Sending | null; images: LibraryImage[]; variables: string[]; me: string; initial: Values };
 
-export function NewsletterForm({ id, brand, sending, images, variables, me, initial }: Props) {
+export function NewsletterForm({ id, brandId, products, brand, sending, images, variables, me, initial }: Props) {
   const t = useTranslations("marketing.newsletters");
   const tt = useTranslations("marketing.templates");
   const root = useTranslations();
@@ -115,6 +116,7 @@ export function NewsletterForm({ id, brand, sending, images, variables, me, init
           <h2 id="newsletter-content" className="text-base font-medium">
             {tt("content")}
           </h2>
+          <AiCopy brandId={brandId} kind="marketing" words={{ subject: value.subject, preheader: value.preheader, doc: value.doc }} products={products} onChange={set} />
           <MailEditor
             id="mail-content"
             label={tt("content")}
@@ -174,7 +176,7 @@ export function NewsletterForm({ id, brand, sending, images, variables, me, init
         )}
       </div>
 
-      {sending && <StartPanel id={id} brandId={sending.brandId} readiness={sending.readiness} unsaved={dirty} />}
+      {sending && <StartPanel id={id} brandId={brandId} readiness={sending.readiness} unsaved={dirty} />}
     </div>
   );
 }

@@ -13,6 +13,8 @@ import { renderBrand } from "./templates";
 export const MAX_MESSAGES = 10;
 export const EVENT_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const MAX_SERIES = 50;
+/** From the second message on: ten at once would be a flood in somebody's inbox. */
+const MIN_DELAY = 60;
 /** People moved on in one go; the next minute takes the next. */
 const AT_ONCE = 1000;
 
@@ -34,9 +36,16 @@ const messagesOf = (on: Tx | typeof db, id: string) => on.select().from(newslett
 export async function getSeries(id: string) {
   const [row] = await db.select().from(series).where(eq(series.id, id));
   if (!row) return null;
-  const [messages, runs] = await Promise.all([messagesOf(db, id), db.select({ status: seriesRun.status, people: count() }).from(seriesRun).where(eq(seriesRun.seriesId, id)).groupBy(seriesRun.status)]);
+  const [messages, runs, { rows }] = await Promise.all([
+    messagesOf(db, id),
+    db.select({ status: seriesRun.status, people: count() }).from(seriesRun).where(eq(seriesRun.seriesId, id)).groupBy(seriesRun.status),
+    // Whoever a pause holds up: their next message is due, or in the queue already.
+    db.execute<{ people: number; since: string | null }>(sql`select count(*)::int as people, to_char(min(coalesce(r.next_at, o.created_at)), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as since from ${seriesRun} r
+      left join lateral (select o.created_at from ${outgoingMail} o join ${newsletter} n on n.id = o.newsletter_id where n.series_id = r.series_id and o.contact_id = r.contact_id and o.status = 'queued' limit 1) o on true
+      where r.series_id = ${id}::uuid and r.status = 'active' and (r.next_at <= now() or o.created_at is not null)`),
+  ]);
   const people = (status: (typeof runs)[number]["status"]) => runs.find((run) => run.status === status)?.people ?? 0;
-  return { ...row, messages, people: { active: people("active"), finished: people("finished"), stopped: people("stopped") } };
+  return { ...row, messages, people: { active: people("active"), finished: people("finished"), stopped: people("stopped") }, due: { people: rows[0].people, since: rows[0].since ? new Date(rows[0].since) : null } };
 }
 
 /** The series, held to the end; its brand first, as everywhere. */
@@ -87,6 +96,7 @@ export const addMessage = (memberId: string, id: string, templateId: string, del
     if (!template) return { ok: false, error: "not_found" };
     const position = await tx.$count(newsletter, eq(newsletter.seriesId, id));
     if (position >= MAX_MESSAGES) return { ok: false, error: "too_many_messages" };
+    if (position && delayMinutes < MIN_DELAY) return { ok: false, error: "series_delay_short" };
     const [made] = await tx.insert(newsletter).values({ ...template, brandId: row.brandId, seriesId: id, position, delayMinutes, createdById: memberId }).returning({ id: newsletter.id });
     const images = imagesOf(template.doc);
     if (images.length) await tx.insert(newsletterImage).values(images.map((mediaId) => ({ newsletterId: made.id, mediaId })));
@@ -101,6 +111,7 @@ export const setDelay = (id: string, messageId: string, delayMinutes: number, al
     const mine = and(eq(newsletter.id, messageId), eq(newsletter.seriesId, id));
     const [old] = await tx.select({ position: newsletter.position, delayMinutes: newsletter.delayMinutes }).from(newsletter).where(mine);
     if (!old) return { ok: false, error: "not_found" };
+    if (old.position && delayMinutes < MIN_DELAY) return { ok: false, error: "series_delay_short" };
     await tx.update(newsletter).set({ delayMinutes, updatedAt: new Date() }).where(mine);
     // Whoever waits for this very message waits as long as it says now.
     await tx

@@ -54,6 +54,7 @@ It also sends newsletters and transactional mail of your own brands, through SMT
 - **Email marketing**
   - Brands with their logo, colours, footer and SMTP senders, kept apart from cold mailboxes.
   - Nine ready templates in the brand's look, an editor that works like a document, a preview for computer and phone, and a test to your own address.
+  - AI fills a template with words about your topic and product. Layout, pictures and links stay, and nothing is saved before you look at it.
   - Subscribers with the proof of their consent: a sign-up form confirmed by mail, a file, or your site through the API.
   - Newsletters to one or more lists, now or at a chosen time, with a pause, a stop, and results: clicks per link, unsubscribes, bounces and spam reports. Opened messages are not counted.
   - Segments (list, day of joining, clicks, a contact field), and a test of two subjects: the better one goes to the rest.
@@ -263,6 +264,7 @@ A series sends its messages by itself, each a set time after the one before. It 
 
 - Turning it on takes your own password. Whoever signed up before gets nothing.
 - Everyone goes through a series once, also when they leave and sign up again. An unsubscribe or a block ends it at once.
+- At least an hour passes between two messages.
 - Pause it to change content or times, or to add a message at the end. Nobody new starts while it is paused; people under way go on when it is on again.
 - The checks before each message, the limits and the returns mailbox are the same as for newsletters.
 

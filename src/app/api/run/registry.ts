@@ -8,7 +8,7 @@ import { checkDomainAction, createMailboxAction, discoverMailboxAction, importMa
 import { saveReturnsAction, saveSenderAction, testSenderAction } from "@/app/(app)/marketing/actions";
 import { addSubscribersAction } from "@/app/(app)/marketing/subscribers/actions";
 import { testNewsletterAction } from "@/app/(app)/marketing/newsletters/actions";
-import { testTemplateAction } from "@/app/(app)/marketing/templates/actions";
+import { testTemplateAction, writeCopyAction } from "@/app/(app)/marketing/templates/actions";
 import { addApolloAction, addMapsAction, searchApolloAction } from "@/app/(app)/prospects/actions";
 
 /**
@@ -43,6 +43,7 @@ export const LONG_ACTIONS = {
   testSender: testSenderAction,
   testTemplate: testTemplateAction,
   testNewsletter: testNewsletterAction,
+  writeCopy: writeCopyAction,
   addSubscribers: addSubscribersAction,
   searchApollo: searchApolloAction,
   addApollo: addApolloAction,

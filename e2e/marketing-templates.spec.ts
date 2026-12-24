@@ -31,6 +31,13 @@ test("a ready template is edited like a document, previewed, saved and arrives a
   // Opened and clicked, but not changed: nothing to save.
   await text.click();
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
+  // Only up to the paid request.
+  await page.getByRole("button", { name: "Write with AI" }).click();
+  const ai = page.getByRole("group", { name: "Write the words with AI" });
+  await expect(ai.getByRole("button", { name: "Write", exact: true })).toBeDisabled();
+  await ai.getByLabel("What this message is about").fill("A new coffee");
+  await expect(ai.getByRole("button", { name: "Write", exact: true })).toBeEnabled();
+  await ai.getByRole("button", { name: "Close" }).click();
   await page.getByLabel("Subject").fill(`News ${run}`);
   // As in a document: type at the end, format with the keyboard, then insert a button.
   await text.click();

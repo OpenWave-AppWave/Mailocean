@@ -3,9 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { MAIL_STREAMS } from "@/db/schema";
+import { TONES } from "@/lib/ai-draft";
+import { getProduct } from "@/lib/campaigns";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
-import { MAX_DOC_BYTES } from "@/lib/mailing/content";
+import { cleanDoc, MAX_DOC_BYTES } from "@/lib/mailing/content";
+import { writeCopy } from "@/lib/mailing/copy";
 import { READY_IDS, readyTemplate } from "@/lib/mailing/ready-templates";
 import { deleteTemplate, getTemplate, knownVariables, listTemplates, makeContent, renderBrand, saveTemplate } from "@/lib/mailing/templates";
 import { sendTestMessage } from "@/lib/mailing/test-message";
@@ -99,4 +103,23 @@ export async function testTemplateAction(templateId: string, input: TemplateForm
   const examples = new Map<string, string>(template.kind === "transactional" ? values.map((v) => [v.name, v.example]) : [["firstName", user.name.split(" ")[0]], ["email", user.email]]);
   const result = await withoutQueryValues(sendTestMessage(template.brandId, template.kind, user.email, { subject, html: made.html, text: made.text }, examples));
   return result.ok ? ({ ok: true, to: user.email } as const) : result;
+}
+
+const copyInput = z.object({ kind: z.enum(MAIL_STREAMS), topic: z.string().transform(toStorable).pipe(z.string().trim().min(3).max(1000)), productId: z.union([z.literal("").transform(() => null), id]), tone: z.enum(TONES), subject: z.string().max(200), preheader: z.string().max(200), doc: z.unknown() });
+export type CopyRequest = z.input<typeof copyInput>;
+/** New words for the message on the screen, saved or not. Nothing is stored. Up to a minute, called through `runLong`. */
+export async function writeCopyAction(brandId: string, input: CopyRequest) {
+  const { user } = await requireMember();
+  const parsed = copyInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.path[0] === "topic" ? "copy_topic_invalid" : "content_invalid" } as const;
+  const { kind, productId, doc, ...rest } = parsed.data;
+  const checked = cleanDoc(doc);
+  if (!checked.ok) return checked;
+  const brand = id.safeParse(brandId).success ? await renderBrand(brandId) : null;
+  if (!brand) return { ok: false, error: "not_found" } as const;
+  const found = productId ? await getProduct(productId) : null;
+  // Each one is a paid model call.
+  if (!allow(`ai-mail:${user.id}`, 20, 60 * 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const product = found && { name: found.name, description: found.description, url: null, benefits: found.benefits, leadMagnet: found.leadMagnet, proof: found.proof };
+  return writeCopy({ ...rest, stream: kind, locale: brand.locale, brand: brand.name, product, doc: checked.doc });
 }
