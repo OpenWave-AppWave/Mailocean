@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { DEFAULT_LOOK } from "./brand-look";
-import { cleanDoc, contentVariables, imagesOf, isLinkAllowed, MAX_DOC_BYTES, type MailNode, nodes, variablesIn } from "./content";
+import { cleanDoc, contentVariables, imagesOf, isLinkAllowed, MAX_DOC_BYTES, type MailNode, nodes, placesLedTo, variablesIn } from "./content";
 import { READY_IDS, readyTemplate } from "./ready-templates";
 import { fill, placesIn, type RenderBrand, renderMail } from "./render";
 
@@ -18,6 +18,11 @@ const cleaned = (raw: unknown) => {
 it("allows only links that cannot run code or hide where they lead", () => {
   for (const good of ["https://shop.example.com/o?id=1", "https://shop.example.com/o/{{orderNumber}}", "{{orderUrl}}", "mailto:hi@example.com", "tel:+48600100200", "{{orderUrl|https://example.com}}", "mailto:hi@example.com?subject=Nr%20{{number}}&body=x"]) expect(isLinkAllowed(good), good).toBe(true);
   for (const bad of ["javascript:alert(1)", " javascript:alert(1)", "JaVaScRiPt:x", "data:text/html,x", "http://example.com", "//example.com", "/orders", "https://a@b.example", "https://localhost", "https://{{host}}/x", "https://shop.{{x}}.example/", "{{a}}{{b}}", "{{a}}/x", "mailto:hi@shop.{{x}}", "mailto:hi@shop.example{{x}}", "mailto:{{x}}@shop.example", "mailto:hi@shop.example?bcc={{x}}", "mailto:hi@shop.example?subject=a?b&bcc={{x}}", "mailto:hi@shop.example?subject=a&cc=b@c.example", "mailto:hi@localhost", "tel:+48{{x}}", "{{a|javascript:x}}", 'https://e.example/"onclick', "https://e.example/\nx", "", "#"]) expect(isLinkAllowed(bad), bad).toBe(false);
+});
+
+it("finds every place a message leads to", () => {
+  const link = (href: string) => para("x", { type: "link", attrs: { href } });
+  expect([...placesLedTo(cleaned(doc(link("https://A.example.com/o?u=1"), link("{{orderUrl|https://b.example.com/x}}"), link("mailto:hi@c.example.com?subject=a"), link("tel:+48600100200"), { type: "button", attrs: { href: "https://d.example.com", align: "left" }, content: [{ type: "text", text: "Go" }] }, para("See https://e.example.com/a, www.f.example.com or {{name|https://g.example.com}}"))))].sort()).toEqual(["a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com", "g.example.com", "tel:+48600100200", "www.f.example.com"]);
 });
 
 it("rebuilds a document from known elements and drops everything else about them", () => {

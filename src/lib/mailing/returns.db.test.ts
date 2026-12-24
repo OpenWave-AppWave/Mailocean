@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { type MailStream, brandSender, outgoingMail } from "@/db/schema";
+import { type MailStream, brandSender, contact, mailingList, outgoingMail, subscription } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { InboxFilter, InboxHandlers } from "@/lib/mail-connection";
 import type { SendOutcome } from "@/lib/sending";
@@ -265,4 +265,20 @@ it("reads the mailbox from where it stopped, and one that fails holds up no othe
   expect((await sender(bad.senderId)).returnsError).toBe("wrong_password");
   await pollAllReturns(fetcher);
   expect(cursors).toEqual([expect.objectContaining({ uidValidity: null, lastUid: null }), expect.objectContaining({ uidValidity: "1", lastUid: 7 })]);
+});
+
+it("complaints of people who signed up themselves a moment ago stop nothing", async () => {
+  const to = await setUp("marketing");
+  const rows = await sent(to, 100);
+  const [list] = await db.insert(mailingList).values({ brandId: to.brandId, name: `L ${tag()}` }).returning();
+  const signedUp = async (i: number, confirmedAt: Date) => {
+    const [who] = await db.insert(contact).values({ email: `fresh${i}.${tag()}@own${i}.example` }).returning();
+    await db.insert(subscription).values({ listId: list.id, contactId: who.id, source: "form", consentAt: confirmedAt, consentText: "Tak", confirmedAt });
+    await db.update(outgoingMail).set({ contactId: who.id, toEmail: who.email }).where(eq(outgoingMail.id, rows[i].id));
+    await report(to.senderId, arf(marked(rows[i].id)));
+  };
+  for (const i of [0, 1, 2]) await signedUp(i, new Date());
+  expect(await bounce(to.senderId, [])).toBeNull();
+  for (const i of [3, 4, 5]) await signedUp(i, new Date(Date.now() - 30 * 86_400_000));
+  expect(await bounce(to.senderId, [])).toMatchObject({ reason: "complaints", bounced: 3 });
 });

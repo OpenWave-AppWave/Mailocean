@@ -12,6 +12,7 @@ import { FormMessage } from "@/components/form-message";
 import { AiCopy } from "@/components/mail-editor/ai-copy";
 import type { LibraryImage } from "@/components/mail-editor/mail-editor";
 import { MailPreview } from "@/components/mail-editor/mail-preview";
+import { OwnPasswordField } from "@/components/own-password-field";
 import { useSavedForm } from "@/components/save-bar";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,9 @@ const MailEditor = dynamic(() => import("@/components/mail-editor/mail-editor"),
 type Values = Omit<TemplateFormInput, "doc"> & { doc: MailNode };
 type Props = { id: string; brandId: string; products: { value: string; label: string }[]; kind: MailStream; initial: Values; brand: RenderBrand; images: LibraryImage[]; variables: string[]; me: string };
 
+/** The bar with "Save" would cover it. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
+
 export function TemplateForm({ id, brandId, products, kind, initial, brand, images, variables, me }: Props) {
   const t = useTranslations("marketing.templates");
   const root = useTranslations();
@@ -37,6 +41,9 @@ export function TemplateForm({ id, brandId, products, kind, initial, brand, imag
   const router = useRouter();
   const toast = useToast();
   const [error, setError] = useState<string>();
+  /** The server found a link that leads readers somewhere new. */
+  const [asks, setAsks] = useState(false);
+  const [own, setOwn] = useState("");
   const [testing, startTest] = useLongTask();
   const [pending, start] = useTransition();
   /** Some refusals name the variable or value they are about. */
@@ -49,7 +56,9 @@ export function TemplateForm({ id, brandId, products, kind, initial, brand, imag
     label: t("content"),
     initial,
     save: async (next) => {
-      const result = await saveTemplateAction(id, next);
+      const result = await saveTemplateAction(id, next, own);
+      setOwn("");
+      setAsks(!result.ok && (result.error === "own_password_required" || (asks && result.error === "wrong_password")));
       setError(result.ok ? undefined : explain(result));
       return result.ok ? { ok: true } : result;
     },
@@ -133,6 +142,12 @@ export function TemplateForm({ id, brandId, products, kind, initial, brand, imag
       </form>
 
       <FormMessage error={error} />
+      {asks && (
+        <div ref={bringIntoView} className="grid max-w-md gap-2">
+          <p className="text-sm text-text-secondary">{t("linkProof")}</p>
+          <OwnPasswordField id="template-own-password" value={own} onChange={setOwn} required={false} />
+        </div>
+      )}
       <MailPreview content={value} brand={brand} stream={kind} examples={examples} />
 
       <div className="flex flex-wrap items-center gap-2">

@@ -221,7 +221,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 Potwierdzenia zamówień, powiadomienia i podobne maile wychodzą jako szablony marki:
 
 1. W **Marketing → Marki** dodaj markę z nadawcą maili transakcyjnych i wpisz domeny, do których mogą prowadzić jej linki.
-2. W **Marketing → Szablony** otwórz szablon transakcyjny. Na górze jest jego klucz i wartości, które przyjmuje.
+2. W **Marketing → Szablony** otwórz szablon transakcyjny. Na górze jest jego klucz i wartości, które przyjmuje. Link prowadzący poza domeny marki wymaga Twojego hasła.
 3. W **Integracje → API i MCP** utwórz klucz **do wysyłki maili transakcyjnych**. Należy do jednej marki i nie otwiera niczego innego.
 
 ```sh
@@ -243,7 +243,7 @@ curl https://mail.example.com/api/v1/mail \
 - Nadawca sam się wstrzymuje, gdy za dużo wiadomości się odbija albo trafia do spamu (newslettery: ponad 5% z dowolnych 100–500 kolejnych; transakcyjne: ponad 10% z dowolnych 100–200; o zgłoszeniach spamu dowiaduje się tylko osoba, która ustawiła nadawcę). Zapytania dostają wtedy `sender_not_ready`, dopóki ktoś go nie wznowi.
 - Taki mail dostają też osoby wypisane z newsletterów i cold maili, więc wysyłaj tak tylko to, co ktoś sam wywołał albo musi wiedzieć.
 - Adres strony albo samo `nazwa.pl` w wartości typu tekst nie stanie się linkiem: pierwsze jest odrzucane, w drugim po kropkach pojawia się spacja.
-- Odwołany klucz przestaje działać od razu, razem z wiadomościami, które ma jeszcze w kolejce. Przepada też z kontem osoby, która go utworzyła: zanim dezaktywujesz konto, wymień jej klucze. `Idempotency-Key` liczy się w ramach klucza, więc zapytanie powtórzone innym kluczem wyśle mail drugi raz.
+- Odwołany klucz przestaje działać od razu, razem z wiadomościami, które ma jeszcze w kolejce. Jeśli wyciekł, wybierz też zakończenie newsletterów osób, które zapisał. Przepada też z kontem osoby, która go utworzyła: zanim dezaktywujesz konto, wymień jej klucze. `Idempotency-Key` liczy się w ramach klucza, więc zapytanie powtórzone innym kluczem wyśle mail drugi raz.
 
 ## Wysyłka newslettera
 

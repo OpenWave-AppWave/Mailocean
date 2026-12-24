@@ -8,6 +8,7 @@ import { withoutQueryValues } from "@/lib/db";
 import { BRAND_FONTS, domainsIn } from "@/lib/mailing/brand-look";
 import { checkSender, deleteBrand, deleteReturns, deleteSender, saveBrand, saveReturns, saveSender } from "@/lib/mailing/brands";
 import { resumeSender } from "@/lib/mailing/guard";
+import { LINK_IN_TEXT } from "@/lib/mailing/queue";
 import { HOSTNAME } from "@/lib/net-guard";
 import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
@@ -26,7 +27,7 @@ const httpsUrl = z.url({ protocol: /^https$/, hostname: z.regexes.domain }).max(
 const colour = z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/);
 
 const brandInput = z.object({
-  name: line(80),
+  name: line(80).refine((s) => !LINK_IN_TEXT.test(s)),
   website: optional(httpsUrl),
   logoId: optional(z.uuid()),
   look: z.object({

@@ -195,3 +195,12 @@ export function contentVariables(doc: MailNode, ...lines: string[]): { variables
 
 /** The library images a message shows. */
 export const imagesOf = (doc: MailNode) => [...new Set([...nodes(doc)].map((n) => (n.type === "image" ? imageId(n.attrs?.src) : null)).filter((id) => id !== null))];
+
+/** Every place readers can be led to: hosts of links (also of one kept for a missing value) and mail addresses, phone numbers, and addresses written out in the text. */
+export function placesLedTo(doc: MailNode): Set<string> {
+  const places = new Set<string>();
+  for (const node of nodes(doc))
+    for (const text of [node.text, node.attrs?.href, ...(node.marks ?? []).map((mark) => mark.type === "link" && mark.attrs.href)])
+      if (typeof text === "string") for (const m of text.matchAll(/(?:https?:\/\/|mailto:[^@\s]{1,64}@)([^\s/?#{}|]{1,253})|(www\.[^\s/?#{}|]{1,253}|tel:[+\d]{1,20})/gi)) places.add((m[1] ?? m[2]).toLowerCase());
+  return places;
+}

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { apiKey, type BOUNCES, brand, brandSender, mailTemplate, OUTGOING_STATUSES, outgoingMail } from "@/db/schema";
 import { db, type Executor, type Tx } from "@/lib/db";
@@ -128,11 +128,11 @@ export async function enqueue(tx: Tx, mail: { kind: "transactional" | "confirmat
   if (ofBrand >= sender.dailyLimit || ofKey >= PER_KEY_DAY) return { ok: false, error: "daily_limit" };
   if (mail.kind === "confirmation") {
     // Strangers cause these, with any address they like: a small part of the day, and none for a while when many of the
-    // addresses do not exist. Receipts and password resets go on.
+    // addresses do not exist. Receipts and password resets go on, and so do sign-ups from the brand's own site.
     const [asked] = await tx
       .select({ total: count(), bounced: sql<number>`(count(*) filter (where ${outgoingMail.error} = 'address_refused' or ${outgoingMail.bounce} in ('hard', 'refused')))::int` })
       .from(outgoingMail)
-      .where(and(eq(outgoingMail.brandId, mail.brandId), eq(outgoingMail.kind, "confirmation"), gt(outgoingMail.createdAt, dayAgo)));
+      .where(and(eq(outgoingMail.brandId, mail.brandId), eq(outgoingMail.kind, "confirmation"), mail.keyId ? isNotNull(outgoingMail.keyId) : isNull(outgoingMail.keyId), gt(outgoingMail.createdAt, dayAgo)));
     if (asked.total >= Math.ceil(sender.dailyLimit * CONFIRMATION_SHARE)) return { ok: false, error: "daily_limit" };
     if (asked.total >= 20 && asked.bounced / asked.total > 0.3) return { ok: false, error: "sender_not_ready" };
   }

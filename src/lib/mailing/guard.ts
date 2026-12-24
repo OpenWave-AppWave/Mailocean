@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
-import { type AutoPause, brandSender, type MailStream, outgoingMail } from "@/db/schema";
+import { type AutoPause, brandSender, type MailStream, outgoingMail, subscription } from "@/db/schema";
 import { db } from "@/lib/db";
 import { isFreeMailDomain } from "@/lib/reply-parse";
 import { notify } from "@/lib/send-guard";
@@ -51,12 +51,15 @@ function tooMany(bounces: boolean[], { window, minimum, rate, small }: Rule): Om
   return null;
 }
 
+/** Signed up themselves in the week before: three made-up readers must not stop a brand's newsletters. */
+const freshSql = sql<boolean>`exists (select 1 from ${subscription} n where n.contact_id = "outgoing_mail"."contact_id" and n.confirmed_at > "outgoing_mail"."attempted_at" - interval '7 days')`;
+
 /** Runs after refusals, and after bounces and complaints were read. */
 export async function guardSender(senderId: string) {
   const [sender] = await db.select().from(brandSender).where(and(eq(brandSender.id, senderId), isNull(brandSender.autoPause)));
   if (!sender) return;
   const newest = await db
-    .select({ to: outgoingMail.toEmail, error: outgoingMail.error, bounce: outgoingMail.bounce, at: outgoingMail.attemptedAt, complainedAt: outgoingMail.complainedAt })
+    .select({ to: outgoingMail.toEmail, error: outgoingMail.error, bounce: outgoingMail.bounce, at: outgoingMail.attemptedAt, complainedAt: outgoingMail.complainedAt, fresh: freshSql })
     .from(outgoingMail)
     // Not the mails strangers cause with a sign-up form (`enqueue` holds those back by themselves).
     .where(and(eq(outgoingMail.senderId, senderId), ne(outgoingMail.kind, "confirmation"), sql`${outgoingMail.attemptedAt} > coalesce(${sql.param(sender.guardSince, brandSender.guardSince)}::timestamp, '-infinity')`, or(eq(outgoingMail.status, "sent"), and(eq(outgoingMail.status, "failed"), eq(outgoingMail.error, "address_refused")))))
@@ -72,7 +75,7 @@ export async function guardSender(senderId: string) {
   // A refusal is what the server said to us, so each address counts.
   const bounced = rows.map((row) => (row.error === "address_refused" ? upTo(1, `refused ${row.to}`) : (row.bounce === "hard" || row.bounce === "refused") && upTo(PER_PERSON, person(row.to))));
   const { bounces, complaints } = RULES[sender.stream];
-  const complained = new Set(rows.filter((row) => row.complainedAt).map((row) => person(row.to))).size;
+  const complained = new Set(rows.filter((row) => row.complainedAt && !row.fresh).map((row) => person(row.to))).size;
   const reported = complained >= complaints.minimum && complained / rows.length >= complaints.rate ? { reason: "complaints" as const, sent: rows.length, bounced: complained } : null;
   const target = { id: sender.id, label: sender.fromEmail, ownerId: sender.chosenById, href: `/marketing/brands/${sender.brandId}` };
   const found = tooMany(bounced, bounces) ?? (complaints.stops ? reported : null);

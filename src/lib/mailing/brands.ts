@@ -84,9 +84,8 @@ export async function getBrand(id: string) {
   ]);
   return row ? { ...row, senders } : null;
 }
-export type BrandDetails = NonNullable<Awaited<ReturnType<typeof getBrand>>>;
 
-/** Adds a brand (`id` null) or changes one. Another domain for its links needs `proven`: a member who gave their own password. */
+/** Adds a brand (`id` null) or changes one. Another domain for its links, or another site behind its logo, needs `proven`: a member who gave their own password. */
 export async function saveBrand(memberId: string, id: string | null, input: BrandInput, allowed: Allowed = (tx) => actorIsActive(tx, memberId), proven = false): Promise<Result<{ id: string }>> {
   if (input.logoId) {
     const [logo] = await db.select({ kind: mediaAsset.kind }).from(mediaAsset).where(eq(mediaAsset.id, input.logoId));
@@ -95,15 +94,17 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
   try {
     return await db.transaction(async (tx): Promise<Result<{ id: string }>> => {
       if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-      const [current] = id ? await tx.select({ linkDomains: brand.linkDomains }).from(brand).where(eq(brand.id, id)).for("update") : [];
+      const [current] = id ? await tx.select({ linkDomains: brand.linkDomains, website: brand.website }).from(brand).where(eq(brand.id, id)).for("update") : [];
       const added = current ? input.linkDomains.filter((domain) => !current.linkDomains.includes(domain)) : [];
-      // Whoever holds a key of this brand can send people there.
-      if (added.length && !proven) return { ok: false, error: "own_password_required" };
+      const site = input.website && new URL(input.website).hostname;
+      const moved = Boolean(current && site && site !== (current.website && new URL(current.website).hostname) && !current.linkDomains.includes(site));
+      // Whoever holds a key of this brand can send people to its domains; the logo of all its mail leads to its site.
+      if ((added.length || moved) && !proven) return { ok: false, error: "own_password_required" };
       const [row] = id
         ? await tx.update(brand).set({ ...input, updatedAt: new Date() }).where(eq(brand.id, id)).returning({ id: brand.id })
         : await tx.insert(brand).values({ ...input, createdById: memberId }).returning({ id: brand.id });
       if (!row) return { ok: false, error: "not_found" };
-      if (added.length) await audit(tx, "brand_domains_changed", memberId, `${input.name}: ${added.join(", ")}`);
+      if (added.length || moved) await audit(tx, "brand_domains_changed", memberId, `${input.name}: ${[...new Set([...added, ...(moved ? [site as string] : [])])].join(", ")}`);
       await remakeTemplates(tx, row.id);
       return { ok: true, id: row.id };
     });
@@ -113,10 +114,10 @@ export async function saveBrand(memberId: string, id: string | null, input: Bran
   }
 }
 
-/** Deletes a brand with its senders; the servers' passwords go with them. */
 /** A newsletter that starts at this moment holds it as well, so one of the two sees the other. */
 const holdBrand = (tx: Tx, id: string) => tx.select({ id: brand.id }).from(brand).where(eq(brand.id, id)).for("no key update");
 
+/** Deletes a brand with its senders; the servers' passwords go with them. */
 export async function deleteBrand(memberId: string, id: string, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
@@ -153,7 +154,9 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
   if (moved && !input.password) return { ok: false, error: "smtp_password_required" };
   // Where the mail and the answers to it go: asked for, and written down with who chose it.
   const redirected = moved || current.fromEmail !== fromEmail || current.replyTo !== replyTo;
-  if (redirected && !allowed) return { ok: false, error: "own_password_required" };
+  // More mail than now is asked for as well.
+  const raised = Boolean(current && (input.perMinute > current.perMinute || input.dailyLimit > current.dailyLimit));
+  if ((redirected || raised) && !allowed) return { ok: false, error: "own_password_required" };
   const password = input.password ?? decryptSecret(current.password, senderPasswordAad(current.id));
   if (moved || input.password) {
     const failure = await tester(input.smtp, { username: input.username, password });
@@ -194,7 +197,7 @@ export async function saveSender(by: SignedIn, brandId: string, stream: MailStre
         .returning({ id: brandSender.id });
       if (!row) return "sender_changed";
     }
-    if (redirected || input.password) await audit(tx, "brand_sender_saved", by.id, `${owner.name}: ${fromEmail}${replyTo ? ` (${replyTo})` : ""}, ${input.smtp.host}:${input.smtp.port}`);
+    if (redirected || raised || input.password) await audit(tx, "brand_sender_saved", by.id, `${owner.name}: ${fromEmail}${replyTo ? ` (${replyTo})` : ""}, ${input.smtp.host}:${input.smtp.port}`);
     return null;
   });
   if (saved) return { ok: false, error: saved };

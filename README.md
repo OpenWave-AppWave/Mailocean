@@ -221,7 +221,7 @@ curl -H "Authorization: Bearer ocn_mailocean_…" "https://mail.example.com/api/
 Order confirmations, notifications and similar mail go out as a brand's templates:
 
 1. In **Marketing → Brands** add the brand with a sender for transactional mail, and list the domains its links may lead to.
-2. In **Marketing → Templates** open a transactional template. Its key and the values it takes are at the top.
+2. In **Marketing → Templates** open a transactional template. Its key and the values it takes are at the top. A link in it to a place outside the brand's domains takes your password.
 3. In **Integrations → API and MCP** create a key **for sending transactional mail**. It belongs to one brand and opens nothing else.
 
 ```sh
@@ -243,7 +243,7 @@ curl https://mail.example.com/api/v1/mail \
 - A sender stops by itself when too many messages bounce or are marked as spam (newsletters: over 5% of any 100 to 500 messages; transactional: over 10% of any 100 to 200; spam reports only tell the member who set the sender). Requests then get `sender_not_ready` until a member resumes it.
 - It also goes to people who unsubscribed from newsletters or cold mail, so use it only for what the person caused or needs to know.
 - A web address or a bare `name.com` in a value of type text does not become a link: the first is refused, the second gets a space after its dots.
-- A revoked key stops at once, with the messages it still has in the queue. It is also revoked with the account of the member who made it: replace the keys of somebody before you deactivate them. An `Idempotency-Key` counts per key, so a request repeated with another key sends again.
+- A revoked key stops at once, with the messages it still has in the queue. When it has leaked, choose to end the newsletters of those it signed up as well. It is also revoked with the account of the member who made it: replace the keys of somebody before you deactivate them. An `Idempotency-Key` counts per key, so a request repeated with another key sends again.
 
 ## Sending a newsletter
 

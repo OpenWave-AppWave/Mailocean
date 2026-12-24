@@ -2030,7 +2030,8 @@
       },
       "noBrand": "Add a brand in Marketing first.",
       "brand": "Brand",
-      "revokeBodyMail": "The site that uses it stops sending at once, and messages waiting in the queue do not go out. This cannot be undone."
+      "revokeBodyMail": "The site that uses it stops sending at once, and messages waiting in the queue do not go out. This cannot be undone.",
+      "endSignups": "Also end the newsletters of {count, plural, one {# person} other {# people}} this key signed up and who never confirmed it themselves. Choose this when the key has leaked."
     },
     "ocean": {
       "title": "Ocean apps",
@@ -2779,7 +2780,7 @@
       "deleteBody": "Its look, footer, templates, both senders with their passwords, sending keys and subscriber lists with the recorded consents go. This cannot be undone.",
       "deleteConfirm": "Delete brand",
       "deleted": "{name} deleted.",
-      "domainsProof": "Whoever has a key of this brand will be able to send people to the new addresses, so confirm it with your password.",
+      "domainsProof": "People who get this brand's mail will be led to the new addresses: by links from your site and by the logo. Confirm them with your password.",
       "stopAll": "Stop all sending",
       "resumeAll": "Resume sending",
       "stoppedAll": "Everything this brand sends has stopped.",
@@ -2936,7 +2937,8 @@
       "deleteTitle": "Delete {name}?",
       "deleteBody": "This cannot be undone. Newsletters already made from it stay.",
       "deleteBodyTransactional": "This cannot be undone. Sites that send with its key will get an error.",
-      "deleted": "Template deleted."
+      "deleted": "Template deleted.",
+      "linkProof": "This link leads to a place that was neither in this template nor among the brand's domains. It goes into mail that is being sent already, so confirm it with your password and save again."
     },
     "editor": {
       "toolbar": "Formatting",
@@ -3027,7 +3029,7 @@
       "link_domain_unknown": "This link passes a value to a site that is not among the brand's domains. Add the domain on the brand's page, or take the variable out of the link.",
       "too_many_lists": "This brand has 50 lists already. Delete one first.",
       "list_exists": "This brand already has a list with this name.",
-      "list_name_invalid": "Enter the list's name, up to 80 characters.",
+      "list_name_invalid": "Enter the list's name, up to 80 characters, without links.",
       "list_invalid": "Shorten the texts of the form.",
       "form_needs_consent": "Enter the words of the consent before the form becomes public.",
       "form_needs_privacy": "Add the address of a privacy policy on the brand's page before the form becomes public.",

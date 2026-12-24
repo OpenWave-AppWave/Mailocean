@@ -138,7 +138,7 @@ export async function subscribers(listId: string, { q, status, page }: Subscribe
   );
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(subscription).innerJoin(contact, eq(contact.id, subscription.contactId)).where(where),
-    people().where(where).orderBy(desc(subscription.consentAt), asc(contact.email)).limit(PAGE).offset((page - 1) * PAGE),
+    people().where(where).orderBy(desc(subscription.createdAt), asc(contact.email)).limit(PAGE).offset((page - 1) * PAGE),
   ]);
   return { rows, total, pages: Math.max(1, Math.ceil(total / PAGE)) };
 }
@@ -279,7 +279,7 @@ export function confirmSignup(token: string): Promise<{ ok: boolean }> {
 /** A site's sign-up through the API: at once with its word for the consent, else (also for somebody who once said no) after a mail. */
 export async function subscribeFromSite(tx: Tx, key: { id: string; name: string }, brandId: string, listId: string, who: { email: string; firstName: string | null }, consent: Consent | null): Promise<{ ok: true; status: "active" | "pending" } | Refused | { ok: false; error: "list_not_found" }> {
   const list = await holdList(tx, listId);
-  if (list?.brandId !== brandId) return { ok: false, error: "list_not_found" };
+  if (list?.brandId !== brandId || (!consent && !list.consentText)) return { ok: false, error: "list_not_found" };
   const [known] = await tx.select({ id: contact.id, declinedAt: contact.declinedAt, gets: sql<boolean | null>`case when ${subscription.listId} is not null then ${mayGetSql} end`, status: subscription.status }).from(contact).leftJoin(subscription, and(eq(subscription.contactId, contact.id), eq(subscription.listId, listId))).where(eq(contact.email, who.email));
   // Without a consent the answer is the same for everybody, so that a key does not show who is on the list.
   // After a click on a link from before an erasure only the hash of their address says "no".
@@ -295,5 +295,5 @@ export async function subscribeFromSite(tx: Tx, key: { id: string; name: string 
     return { ok: true, status: "active" };
   }
   const asked = await requestSignup(tx, listId, who, { keyId: key.id, consentText: consent?.text });
-  return asked.ok ? { ok: true, status: "pending" } : asked;
+  return asked.ok || (!consent && asked.error === "too_many_for_recipient") ? { ok: true, status: "pending" } : asked;
 }

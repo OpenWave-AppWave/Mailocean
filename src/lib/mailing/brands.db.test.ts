@@ -53,6 +53,9 @@ describe("brands", () => {
     expect((await getBrand(id))?.linkDomains).toEqual(["shop.example.com"]);
     expect(await saveBrand(actor, id, wider, own, true)).toEqual({ ok: true, id });
     expect(await db.$count(accountEvent, and(eq(accountEvent.type, "brand_domains_changed"), eq(accountEvent.detail, `${wider.name}: new.example.com`)))).toBe(1);
+    // So does another site behind the logo, unless it is one of those domains.
+    expect(await saveBrand(actor, id, { ...wider, website: "https://else.example.com" })).toEqual({ ok: false, error: "own_password_required" });
+    expect(await saveBrand(actor, id, { ...wider, website: "https://shop.example.com" })).toEqual({ ok: true, id });
     // Fewer domains, or the same ones, ask for nothing.
     expect(await saveBrand(actor, id, { ...wider, linkDomains: ["new.example.com"] })).toEqual({ ok: true, id });
   });
@@ -114,6 +117,10 @@ describe("senders", () => {
       expect(await saveSender(by, id, "marketing", { ...base, ...change }, spy)).toEqual({ ok: false, error: "own_password_required" });
     }
     for (const change of [{ replyTo: "someone@else.example" }, { fromEmail: `other@${base.fromEmail.split("@")[1]}` }]) expect(await saveSender(by, id, "marketing", { ...base, ...change, password: null }, spy)).toEqual({ ok: false, error: "own_password_required" });
+    expect(asked).toEqual([]);
+    for (const change of [{ perMinute: base.perMinute + 1 }, { dailyLimit: base.dailyLimit + 1 }]) expect(await saveSender(by, id, "marketing", { ...base, ...change, password: null }, spy)).toEqual({ ok: false, error: "own_password_required" });
+    expect(await saveSender(by, id, "marketing", { ...base, dailyLimit: base.dailyLimit - 1, password: null }, spy)).toEqual({ ok: true });
+    await saveSender(by, id, "marketing", { ...base, password: null }, spy, own);
     expect(asked).toEqual([]);
     // The name alone asks nobody; a new password for the same server is tried first.
     expect(await saveSender(by, id, "marketing", { ...base, fromName: "Shop 2", password: null }, spy)).toEqual({ ok: true });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createMember, expect, signIn, test } from "./fixtures";
+import { createMember, expect, saveChanges, signIn, test } from "./fixtures";
 import { decodedBody, deliver, header, inbox, returnsPoll } from "./mail";
 
 test("a site sends an order confirmation with its key, and the team sees it in the log", async ({ page, request }) => {
@@ -32,6 +32,16 @@ test("a site sends an order confirmation with its key, and the team sees it in t
   }
   await page.getByRole("button", { name: "Order confirmation" }).click();
   await expect(page).toHaveURL(/templates\/[0-9a-f-]{36}$/);
+  // Its mail is live, so a link to somewhere new takes the password as well.
+  await page.getByRole("textbox", { name: "Content" }).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Help: https://help.example.net/orders today");
+  const bar = page.getByRole("region", { name: "Save changes" });
+  await bar.getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator("#template-own-password").fill(member.password);
+  await saveChanges(page);
+  await expect(page.locator("#template-own-password")).toHaveCount(0);
 
   await page.goto("/integrations#api");
   const section = page.getByRole("region", { name: "API and MCP", exact: true });

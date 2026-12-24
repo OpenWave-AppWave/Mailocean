@@ -33,7 +33,10 @@ export function BrandForm({ brandId, initial, logos }: { brandId: string | null;
   const [pending, start] = useTransition();
   // The server decides the same from what is stored.
   const saved = domainsIn(initial.linkDomains);
-  const asks = brandId !== null && domainsIn(values.linkDomains).some((domain) => !saved.includes(domain));
+  const hostOf = (url: string) => (URL.canParse(url.trim()) ? new URL(url.trim()).hostname : "");
+  const site = hostOf(values.website);
+  const moved = Boolean(site) && site !== hostOf(initial.website) && !saved.includes(site);
+  const asks = brandId !== null && (moved || domainsIn(values.linkDomains).some((domain) => !saved.includes(domain)));
   const set = (key: Exclude<keyof BrandFormInput, "look" | "locale">) => (e: { target: { value: string } }) => setValues({ ...values, [key]: e.target.value });
   const setLook = (change: Partial<BrandFormInput["look"]>) => setValues({ ...values, look: { ...values.look, ...change } });
   // While a colour is being typed the sample keeps the last whole one.

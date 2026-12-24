@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { brand, type MailStream, mailTemplate, mailTemplateImage, mediaAsset } from "@/db/schema";
+import { accountEvent, brand, type MailStream, mailTemplate, mailTemplateImage, mediaAsset } from "@/db/schema";
 import { db, type Executor, type Tx } from "@/lib/db";
 import { type Allowed, isUniqueViolation, type Result } from "@/lib/team";
-import { cleanDoc, contentVariables, imagesOf, isLinkAllowed, type MailNode, wholeLink } from "./content";
+import { cleanDoc, contentVariables, imagesOf, isLinkAllowed, type MailNode, placesLedTo, wholeLink } from "./content";
 import type { TemplateValue } from "./ready-templates";
 import { isOwnLink, placesIn, type RenderBrand, renderMail, UNSUBSCRIBE } from "./render";
 
@@ -76,8 +76,12 @@ export async function getTemplate(id: string) {
 /** The variables a message may use: the declared values of a transactional one, else what we know of a contact. */
 export const knownVariables = (kind: MailStream, values: TemplateValue[]) => new Map<string, TemplateValue["type"]>(kind === "transactional" ? values.map((v) => [v.name, v.type]) : CONTACT_VARIABLES.map((name) => [name, "text"]));
 
-/** Saves a template or adds one. What the API sends from then on is this version, as a whole. */
-export async function saveTemplate(memberId: string, target: { id: string } | { brandId: string; kind: MailStream }, input: TemplateInput, allowed: Allowed): Promise<{ ok: true; id: string } | Refusal> {
+/**
+ * Saves a template or adds one. What the API sends from then on is this version, as a whole. So a transactional one that
+ * leads readers to a place that is neither the brand's nor in it already needs `proven`: a member who gave their own
+ * password. (One that is added comes from a ready template or a copy, `createTemplateAction`.)
+ */
+export async function saveTemplate(memberId: string, target: { id: string } | { brandId: string; kind: MailStream }, input: TemplateInput, allowed: Allowed, proven = false): Promise<{ ok: true; id: string } | Refusal> {
   const current = "id" in target ? await getTemplate(target.id) : null;
   if ("id" in target && !current) return { ok: false, error: "not_found" };
   const { brandId, kind } = current ?? (target as { brandId: string; kind: MailStream });
@@ -99,6 +103,11 @@ export async function saveTemplate(memberId: string, target: { id: string } | { 
       const made = makeContent(of, kind, input, knownVariables(kind, values));
       if (!made.ok) return made;
       const { doc, html, text } = made;
+      const [before] = current && kind === "transactional" ? await tx.select({ doc: mailTemplate.doc }).from(mailTemplate).where(eq(mailTemplate.id, current.id)).for("update") : [];
+      const known = before && new Set([...placesLedTo(before.doc), ...of.linkDomains, ...(of.website ? [new URL(of.website).hostname] : [])]);
+      const added = known ? [...placesLedTo(doc)].filter((place) => !known.has(place)) : [];
+      if (added.length && !proven) return { ok: false, error: "own_password_required" };
+      if (added.length) await tx.insert(accountEvent).values({ type: "brand_domains_changed", actorId: memberId, detail: `${of.name}, ${input.name}: ${added.join(", ")}`.slice(0, 500) });
       const row = { name: input.name, key, values, subject: input.subject, preheader: input.preheader, doc, html, text, updatedAt: new Date() };
       if (!(await publishImages(tx, of, doc))) return { ok: false, error: "image_missing" };
       if (!current && (await tx.$count(mailTemplate, eq(mailTemplate.brandId, brandId))) >= MAX_TEMPLATES) return { ok: false, error: "too_many_templates" };

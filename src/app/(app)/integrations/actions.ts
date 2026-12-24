@@ -75,9 +75,9 @@ export async function decodeTokensAction(text: string) {
   return { ok: true, ...(await withoutQueryValues(decodeTokens(parsed.data))) } as const;
 }
 
-export async function revokeApiKeyAction(id: string) {
+export async function revokeApiKeyAction(id: string, endSignups: boolean) {
   const { user } = await requireMember();
-  const result = await withoutQueryValues(revokeKey(user.id, id));
+  const result = await withoutQueryValues(revokeKey(user.id, id, endSignups === true));
   revalidatePath("/integrations");
   return result;
 }
