@@ -53,7 +53,7 @@ test("a welcome series is built, turned on, and its first message follows a sign
   await expect(page.getByLabel("After the one before")).toHaveValue("1");
   await page.getByLabel("After the one before").fill("3");
   await page.getByRole("button", { name: "Save time" }).click();
-  await expect(page.getByText("Time saved.")).toBeVisible();
+  await expect(page.getByText("Time saved.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: /^Edit the message/ }).first().click();
   await page.getByLabel("Subject", { exact: true }).fill("Hello {{firstName|you}}");
   await page.getByRole("button", { name: "Save", exact: true }).click();
