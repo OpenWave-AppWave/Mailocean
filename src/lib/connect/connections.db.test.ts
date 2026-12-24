@@ -64,6 +64,8 @@ beforeAll(async () => {
   member = await join("anna");
   sessionId = await signIn(member);
   server = createServer((request, response) => {
+    // The app only posts: something else on this machine looked at the port.
+    if (request.method !== "POST") return void response.writeHead(404).end();
     let body = "";
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
