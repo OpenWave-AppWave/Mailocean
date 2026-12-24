@@ -9,6 +9,7 @@ import type { MailStream } from "@/db/schema";
 import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { AiCopy } from "@/components/mail-editor/ai-copy";
 import type { LibraryImage } from "@/components/mail-editor/mail-editor";
 import { MailPreview } from "@/components/mail-editor/mail-preview";
 import { useSavedForm } from "@/components/save-bar";
@@ -27,9 +28,9 @@ import { createTemplateAction, deleteTemplateAction, saveTemplateAction, type Te
 const MailEditor = dynamic(() => import("@/components/mail-editor/mail-editor"), { ssr: false, loading: () => <div className="h-[36rem] shadow-[inset_0_0_0_1px_var(--border)]" /> });
 
 type Values = Omit<TemplateFormInput, "doc"> & { doc: MailNode };
-type Props = { id: string; kind: MailStream; initial: Values; brand: RenderBrand; images: LibraryImage[]; variables: string[]; me: string };
+type Props = { id: string; brandId: string; products: { value: string; label: string }[]; kind: MailStream; initial: Values; brand: RenderBrand; images: LibraryImage[]; variables: string[]; me: string };
 
-export function TemplateForm({ id, kind, initial, brand, images, variables, me }: Props) {
+export function TemplateForm({ id, brandId, products, kind, initial, brand, images, variables, me }: Props) {
   const t = useTranslations("marketing.templates");
   const root = useTranslations();
   const errorText = useErrorText("marketing");
@@ -109,6 +110,7 @@ export function TemplateForm({ id, kind, initial, brand, images, variables, me }
             </h2>
             <p className="max-w-prose text-sm text-text-secondary">{t.rich("contentHelp", { link: (chunks) => <Link href="/campaigns/media" className="text-foreground underline underline-offset-2">{chunks}</Link> })}</p>
           </div>
+          <AiCopy brandId={brandId} kind={kind} words={{ subject: value.subject, preheader: value.preheader, doc: value.doc }} products={products} onChange={set} />
           <MailEditor
             id="mail-content"
             label={t("content")}

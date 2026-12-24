@@ -53,6 +53,7 @@ export default async function SeriesPage({ params }: PageProps<"/marketing/serie
         savedAt={newestChange(row, row.messages)}
         missing={[...(row.messages.length ? [] : ["messages"]), ...ready.missing]}
         sender={ready.sender}
+        due={row.due}
         lists={lists.map((list) => ({ value: list.id, label: list.name }))}
         templates={templates.filter((template) => template.kind === "marketing").map((template) => ({ value: template.id, label: template.name }))}
         initial={{ name: row.name, on: row.trigger === "event" ? { trigger: "event", event: row.event ?? "" } : { trigger: "subscribed", listId: row.listId ?? "" } }}

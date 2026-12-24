@@ -54,6 +54,7 @@ Wysyła też newslettery i maile transakcyjne Twoich marek, przez serwery SMTP o
 - **Email marketing**
   - Marki z logo, kolorami, stopką i nadawcami SMTP, oddzielone od skrzynek do cold maili.
   - Dziewięć gotowych szablonów w wyglądzie marki, edytor jak dokument, podgląd na komputer i telefon oraz test na własny adres.
+  - AI wypełnia szablon treścią o Twoim temacie i produkcie. Układ, obrazy i linki zostają, a nic się nie zapisuje, zanim tego nie obejrzysz.
   - Subskrybenci z dowodem zgody: formularz zapisu potwierdzany mailem, plik albo Twoja strona przez API.
   - Newslettery do jednej lub kilku list, od razu albo o wybranej godzinie, z pauzą, zatrzymaniem i wynikami: kliknięcia w każdy link, wypisy, odbicia i zgłoszenia spamu. Otwarć nie liczymy.
   - Segmenty (lista, data zapisu, kliknięcia, pole kontaktu) i test dwóch tematów: lepszy trafia do reszty osób.
@@ -263,6 +264,7 @@ Seria sama wysyła swoje wiadomości, każdą po ustalonym czasie od poprzedniej
 
 - Włączenie wymaga własnego hasła. Kto zapisał się wcześniej, nie dostanie nic.
 - Każdy przechodzi serię raz, także gdy się wypisze i zapisze ponownie. Wypisanie albo blokada kończy ją od razu.
+- Między dwiema wiadomościami mija co najmniej godzina.
 - Żeby zmienić treść lub czas albo dodać wiadomość na końcu, wstrzymaj serię. Nikt nowy wtedy nie zaczyna, a osoby w trakcie pójdą dalej po ponownym włączeniu.
 - Sprawdzenie przed każdą wiadomością, limity i skrzynka zwrotów działają tak samo jak w newsletterach.
 

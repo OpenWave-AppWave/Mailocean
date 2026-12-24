@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { SaveProvider } from "@/components/save-bar";
+import { listProducts } from "@/lib/campaigns";
 import { CONTACT_VARIABLES, getTemplate, renderBrand } from "@/lib/mailing/templates";
 import { mediaOptions } from "@/lib/media";
 import { requireMember } from "@/lib/session";
@@ -21,7 +22,7 @@ export default async function TemplatePage({ params }: PageProps<"/marketing/tem
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const template = await getTemplate(id);
-  const [brand, { images }, t] = await Promise.all([template && renderBrand(template.brandId), mediaOptions(), getTranslations("marketing.templates")]);
+  const [brand, products, { images }, t] = await Promise.all([template && renderBrand(template.brandId), listProducts(), mediaOptions(), getTranslations("marketing.templates")]);
   if (!template || !brand) notFound();
   return (
     <SaveProvider area="marketing">
@@ -29,6 +30,8 @@ export default async function TemplatePage({ params }: PageProps<"/marketing/tem
         <PageHeader title={template.name} description={t(`about.${template.kind}`, { brand: brand.name })} />
         <TemplateForm
           id={template.id}
+          brandId={template.brandId}
+          products={products.map((product) => ({ value: product.id, label: product.name }))}
           kind={template.kind}
           brand={brand}
           images={images.map((image) => ({ id: image.id, name: image.name, alt: image.alt }))}

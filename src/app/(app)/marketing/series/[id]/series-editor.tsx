@@ -23,9 +23,9 @@ import { TriggerFields } from "../trigger-fields";
 const UNITS = { minutes: 1, hours: 60, days: 1440 } as const;
 type Unit = keyof typeof UNITS;
 type Message = { id: string; name: string; subject: string; delayMinutes: number; results: Awaited<ReturnType<typeof newsletterResults>>["totals"] };
-type Props = { id: string; brandId: string; status: (typeof SERIES_STATUSES)[number]; wasOn: boolean; savedAt: Date; missing: string[]; sender: string | null; lists: { value: string; label: string }[]; templates: { value: string; label: string }[]; initial: { name: string; on: TriggerInput }; messages: Message[] };
+type Props = { id: string; brandId: string; status: (typeof SERIES_STATUSES)[number]; wasOn: boolean; savedAt: Date; missing: string[]; sender: string | null; due: { people: number; since: Date | null }; lists: { value: string; label: string }[]; templates: { value: string; label: string }[]; initial: { name: string; on: TriggerInput }; messages: Message[] };
 
-export function SeriesEditor({ id, brandId, status, wasOn, savedAt, missing, sender, lists, templates, initial, messages }: Props) {
+export function SeriesEditor({ id, brandId, status, wasOn, savedAt, missing, sender, due, lists, templates, initial, messages }: Props) {
   const t = useTranslations("marketing.series");
   const errorText = useErrorText("marketing");
   const format = useFormatter();
@@ -160,6 +160,7 @@ export function SeriesEditor({ id, brandId, status, wasOn, savedAt, missing, sen
             }}
           >
             <p className="text-sm">{t("turnOnHelp", { sender: sender ?? "", count: messages.length })}</p>
+            {due.people > 0 && due.since && <p className="text-sm text-warning">{t("dueNow", { count: due.people, since: format.dateTime(due.since, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
             <div className="max-w-md">
               <OwnPasswordField id="series-own-password" value={own} onChange={setOwn} />
             </div>

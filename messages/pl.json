@@ -3066,7 +3066,12 @@
       "series_is_on": "Seria jest włączona. Najpierw ją wstrzymaj.",
       "series_is_off": "Ta seria już nie działa. Odśwież stronę.",
       "too_many_series": "Ta marka ma 50 serii. Najpierw usuń którąś.",
-      "too_many_messages": "Seria może mieć najwyżej 10 wiadomości."
+      "too_many_messages": "Seria może mieć najwyżej 10 wiadomości.",
+      "copy_topic_invalid": "Napisz, o czym ma być wiadomość: od 3 do 1000 znaków.",
+      "copy_too_long": "Ta wiadomość ma więcej niż 80 tekstów. Skróć ją i spróbuj ponownie.",
+      "ai_not_configured": "AI nie jest skonfigurowane. Dodaj klucz OpenAI w Integracjach.",
+      "ai_failed": "AI nie dało przydatnej odpowiedzi. Spróbuj ponownie za chwilę.",
+      "series_delay_short": "Między wiadomościami musi minąć co najmniej godzina."
     },
     "log": {
       "title": "Dziennik wysyłki",
@@ -3465,7 +3470,30 @@
       "saveFirst": "Najpierw zapisz ustawienia.",
       "message": "Wiadomość serii",
       "messageOf": "Wiadomość serii {series}",
-      "back": "Wróć do serii"
+      "back": "Wróć do serii",
+      "dueNow": "{count, plural, one {# osoba czeka na następną wiadomość} few {# osoby czekają na następną wiadomość} other {# osób czeka na następną wiadomość}}, najdłużej od {since}. {count, plural, one {Dostanie} other {Dostaną}} ją zaraz po włączeniu. Sprawdź, czy treść jest jeszcze aktualna."
+    },
+    "copy": {
+      "open": "Napisz z AI",
+      "title": "Napisz treść z AI",
+      "help": "AI zamieni słowa w całej wiadomości. Układ, obrazy i linki zostaną. Nic się nie zapisze, dopóki sam nie zapiszesz. Sprawdź fakty przed wysyłką.",
+      "topic": "O czym ma być ta wiadomość",
+      "topicExample": "Od poniedziałku mamy nową kawę z Etiopii. Do niedzieli jest 15% taniej.",
+      "product": "Produkt",
+      "noProduct": "Bez produktu",
+      "tone": "Ton",
+      "tones": {
+        "direct": "Konkretny",
+        "formal": "Uprzejmy i oficjalny",
+        "casual": "Swobodny (na ty)"
+      },
+      "write": "Napisz",
+      "writing": "Piszę…",
+      "close": "Zamknij",
+      "done": "AI napisało treść. Sprawdź ją i zapisz.",
+      "tooLate": "Wiadomość zmieniła się od tego czasu, więc jej nie cofamy.",
+      "changedMeanwhile": "AI skończyło, ale w tym czasie wiadomość się zmieniła. Zastąpić ją treścią od AI?",
+      "replace": "Zastąp"
     }
   },
   "signup": {

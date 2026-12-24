@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { SaveProvider } from "@/components/save-bar";
+import { listProducts } from "@/lib/campaigns";
 import { getSeries } from "@/lib/mailing/series";
 import { CONTACT_VARIABLES, renderBrand } from "@/lib/mailing/templates";
 import { mediaOptions } from "@/lib/media";
@@ -25,7 +26,7 @@ export default async function SeriesMessagePage({ params }: PageProps<"/marketin
   if (!row || !message) notFound();
   // It is being sent as it is: paused first.
   if (row.status === "active") redirect(`/marketing/series/${id}`);
-  const [brand, { images }, t] = await Promise.all([renderBrand(row.brandId), mediaOptions(), getTranslations("marketing.series")]);
+  const [brand, products, { images }, t] = await Promise.all([renderBrand(row.brandId), listProducts(), mediaOptions(), getTranslations("marketing.series")]);
   if (!brand) notFound();
   return (
     <SaveProvider area="marketing">
@@ -39,7 +40,7 @@ export default async function SeriesMessagePage({ params }: PageProps<"/marketin
             </Link>
           }
         />
-        <NewsletterForm id={message.id} brand={brand} sending={null} images={images.map((image) => ({ id: image.id, name: image.name, alt: image.alt }))} variables={[...CONTACT_VARIABLES]} me={user.name.split(" ")[0]} initial={{ name: message.name, subject: message.subject, preheader: message.preheader, doc: message.doc, listIds: [], segmentId: "", test: null }} />
+        <NewsletterForm id={message.id} brandId={row.brandId} products={products.map((product) => ({ value: product.id, label: product.name }))} brand={brand} sending={null} images={images.map((image) => ({ id: image.id, name: image.name, alt: image.alt }))} variables={[...CONTACT_VARIABLES]} me={user.name.split(" ")[0]} initial={{ name: message.name, subject: message.subject, preheader: message.preheader, doc: message.doc, listIds: [], segmentId: "", test: null }} />
       </div>
     </SaveProvider>
   );

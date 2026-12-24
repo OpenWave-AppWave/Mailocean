@@ -155,6 +155,9 @@ it("paused, nothing goes out; changed and on again, it goes on with the new text
   await sentAgo(early, 120);
   await tick();
   expect([got(early), got(waiting), got(late)]).toEqual([["Pierwsza"], [], []]);
+  // Who gets something the moment it is on again.
+  const { due } = (await getSeries(id))!;
+  expect([due.people, due.since!.getTime() < Date.now() - 30 * 60_000]).toEqual([2, true]);
   expect(await removeMessage(id, second.id, yes)).toEqual({ ok: false, error: "series_was_on" });
   expect(await deleteSeries(id, yes)).toEqual({ ok: false, error: "series_was_on" });
   expect(await saveNewsletter(first.id, { ...first, subject: "Nowa pierwsza", doc: text("Inna", "https://sklep.example/b"), listIds: [], segmentId: null, test: null }, yes)).toEqual({ ok: true });
@@ -181,8 +184,10 @@ it("a new time counts for those who wait already, and somebody who was on the li
   await turnOn(id);
   expect((await runOf(id, email)).nextAt!.getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
   await pauseSeries(actor, id, yes);
-  await setDelay(id, second.id, 20, yes);
+  expect(await setDelay(id, second.id, 20, yes)).toEqual({ ok: false, error: "series_delay_short" });
+  await setDelay(id, second.id, 60, yes);
   await turnOn(id);
+  await sentAgo(email, 61);
   await tick();
   expect([got(email), got(old)]).toEqual([["Pierwsza", "Druga"], []]);
 });

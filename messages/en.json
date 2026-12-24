@@ -3066,7 +3066,12 @@
       "series_is_on": "The series is on. Pause it first.",
       "series_is_off": "This series is no longer on. Reload the page.",
       "too_many_series": "This brand has 50 series. Delete one first.",
-      "too_many_messages": "A series can have 10 messages at most."
+      "too_many_messages": "A series can have 10 messages at most.",
+      "copy_topic_invalid": "Say what the message is about: 3 to 1000 characters.",
+      "copy_too_long": "This message has more than 80 texts. Shorten it and try again.",
+      "ai_not_configured": "AI is not set up. Add the OpenAI key in Integrations.",
+      "ai_failed": "AI gave no usable answer. Try again in a moment.",
+      "series_delay_short": "At least an hour has to pass between two messages."
     },
     "log": {
       "title": "Sending log",
@@ -3465,7 +3470,30 @@
       "saveFirst": "Save the settings first.",
       "message": "Message of a series",
       "messageOf": "Message of the series {series}",
-      "back": "Back to the series"
+      "back": "Back to the series",
+      "dueNow": "{count, plural, one {# person waits for the next message} other {# people wait for the next message}}, the longest since {since}. They get it right after you turn it on. Check that the text is still up to date."
+    },
+    "copy": {
+      "open": "Write with AI",
+      "title": "Write the words with AI",
+      "help": "AI replaces the words of the whole message. Layout, pictures and links stay. Nothing is saved until you save it. Check the facts before you send.",
+      "topic": "What this message is about",
+      "topicExample": "From Monday we have a new coffee from Ethiopia. It is 15% off until Sunday.",
+      "product": "Product",
+      "noProduct": "No product",
+      "tone": "Tone",
+      "tones": {
+        "direct": "Direct",
+        "formal": "Polite and formal",
+        "casual": "Casual"
+      },
+      "write": "Write",
+      "writing": "Writing…",
+      "close": "Close",
+      "done": "AI wrote the words. Check them and save.",
+      "tooLate": "The message has changed since then, so nothing was undone.",
+      "changedMeanwhile": "AI has finished, but the message changed meanwhile. Replace it with the words from AI?",
+      "replace": "Replace"
     }
   },
   "signup": {

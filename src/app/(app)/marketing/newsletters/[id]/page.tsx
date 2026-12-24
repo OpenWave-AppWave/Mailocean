@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { MailPreview } from "@/components/mail-editor/mail-preview";
 import { PageHeader } from "@/components/page-header";
 import { SaveProvider } from "@/components/save-bar";
+import { listProducts } from "@/lib/campaigns";
 import { getNewsletter, listsOfBrand, newsletterReadiness, newsletterResults } from "@/lib/mailing/newsletters";
 import { listSegments } from "@/lib/mailing/segments";
 import { CONTACT_VARIABLES, renderBrand } from "@/lib/mailing/templates";
@@ -41,7 +42,7 @@ export default async function NewsletterPage({ params }: PageProps<"/marketing/n
       </div>
     );
   }
-  const [lists, segments, readiness, { images }] = await Promise.all([listsOfBrand(row.brandId), listSegments(row.brandId), newsletterReadiness(id), mediaOptions()]);
+  const [lists, segments, readiness, products, { images }] = await Promise.all([listsOfBrand(row.brandId), listSegments(row.brandId), newsletterReadiness(id), listProducts(), mediaOptions()]);
   if (!readiness) notFound();
   return (
     <SaveProvider area="marketing">
@@ -50,7 +51,9 @@ export default async function NewsletterPage({ params }: PageProps<"/marketing/n
         <NewsletterForm
           id={id}
           brand={brand}
-          sending={{ brandId: row.brandId, lists, segments: segments.map((segment) => ({ value: segment.id, label: segment.name })), readiness }}
+          brandId={row.brandId}
+          products={products.map((product) => ({ value: product.id, label: product.name }))}
+          sending={{ lists, segments: segments.map((segment) => ({ value: segment.id, label: segment.name })), readiness }}
           images={images.map((image) => ({ id: image.id, name: image.name, alt: image.alt }))}
           variables={[...CONTACT_VARIABLES]}
           me={me}
