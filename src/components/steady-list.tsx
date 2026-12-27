@@ -3,14 +3,18 @@
 import { type ComponentProps, useEffect, useRef } from "react";
 
 const SETTLE_MS = 700;
+/** About as far as a hand moves between two clicks of the same button. */
+const SAME_SPOT_PX = 24;
 
 /**
  * Around a list whose rows leave when their button was pressed. The next row then slides under the pointer, so for a moment
- * after a row left, or moved, presses in the list do nothing: a second click must not decide about somebody else.
+ * after a row left, or moved, a click in the same spot as the one before does nothing: a second click must not decide about
+ * somebody else. A click elsewhere in the list is meant, and works at once.
  */
 export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCapture">) {
   const list = useRef<HTMLDivElement>(null);
   const moved = useRef(-Infinity);
+  const last = useRef({ x: -Infinity, y: -Infinity });
   useEffect(() => {
     if (!list.current) return;
     const watch = new MutationObserver((changes) => {
@@ -24,7 +28,12 @@ export function SteadyList(props: Omit<ComponentProps<"div">, "ref" | "onClickCa
       {...props}
       ref={list}
       onClickCapture={(event) => {
-        if (performance.now() - moved.current > SETTLE_MS) return;
+        // From the keyboard: the focus left with the row, so this one was chosen.
+        if (event.detail === 0) return;
+        const { clientX: x, clientY: y } = event;
+        const sameSpot = Math.hypot(x - last.current.x, y - last.current.y) <= SAME_SPOT_PX;
+        last.current = { x, y };
+        if (!sameSpot || performance.now() - moved.current > SETTLE_MS) return;
         event.preventDefault();
         event.stopPropagation();
       }}
