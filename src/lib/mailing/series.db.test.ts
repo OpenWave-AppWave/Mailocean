@@ -48,7 +48,9 @@ type Set = Awaited<ReturnType<typeof setUp>>;
 async function seriesOf(set: Set, on: Trigger = { trigger: "subscribed", listId: set.listId }) {
   const made = await createSeries(actor, set.brandId, "Powitanie", on, yes);
   if (!made.ok) throw new Error(made.error);
-  for (const delay of [0, 60]) expect((await addMessage(actor, made.id, set.templateId, delay, yes)).ok).toBe(true);
+  for (const [i, delay] of [0, 60].entries()) expect((await addMessage(actor, made.id, set.templateId, delay, i, yes)).ok).toBe(true);
+  // The same press again.
+  expect(await addMessage(actor, made.id, set.templateId, 60, 1, yes)).toEqual({ ok: false, error: "changed_meanwhile" });
   const [, second] = (await getSeries(made.id))!.messages;
   await db.update(newsletter).set({ subject: "Druga" }).where(eq(newsletter.id, second.id));
   return made.id;

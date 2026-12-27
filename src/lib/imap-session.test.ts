@@ -221,9 +221,10 @@ it("reads a head with fields of any length and number", async () => {
     ["Ala", ""],
     ["g:;", ""],
   ]) expect((await readHead(Buffer.from(`From: ${written}\r\n\r\n`))).from, written).toBe(from);
-  const start = performance.now();
+  // The work it takes, not the time: a busy machine is not a slow reader.
+  const before = process.cpuUsage();
   await readHead(Buffer.from(`From: ${"a,".repeat(120_000)}\r\n`));
-  expect(performance.now() - start).toBeLessThan(100);
+  expect(process.cpuUsage(before).user / 1000).toBeLessThan(100);
   // Cut in the middle, without an end, or not a header at all.
   for (const raw of ["", "Subject: a", "\u0000\u0001", `From: a@b.pl\r\nSubject: ${"x".repeat(70_000)}`]) await expect(readHead(Buffer.from(raw))).resolves.toBeTruthy();
 });

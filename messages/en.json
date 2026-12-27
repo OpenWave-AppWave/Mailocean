@@ -3490,7 +3490,8 @@
       "message": "Message of a series",
       "messageOf": "Message of the series {series}",
       "back": "Back to the series",
-      "dueNow": "{count, plural, one {# person waits for the next message} other {# people wait for the next message}}, the longest since {since}. They get it right after you turn it on. Check that the text is still up to date."
+      "dueNow": "{count, plural, one {# person waits for the next message} other {# people wait for the next message}}, the longest since {since}. They get it right after you turn it on. Check that the text is still up to date.",
+      "chooseTemplate": "Choose a template"
     },
     "copy": {
       "open": "Write with AI",
