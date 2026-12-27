@@ -72,8 +72,8 @@ test("no page scrolls sideways or past its end at any width", async ({ page, bro
   test.setTimeout(15 * 60_000);
   const member = createMember("responsive");
   await signIn(page, member);
-  // Home shows its chart, and a campaign its statistics, only when there is a campaign. An old one: a real one is looked at first.
-  one(`insert into campaign (name, status, paused_at, created_at, created_by_id) select 'Responsive', 'paused', now(), '2026-01-01', id from "user" where email = '${member.email}'`);
+  // Home shows its chart, and a campaign its statistics, only when there is a campaign. Older than those of this run: a real one is looked at first.
+  one(`insert into campaign (name, status, paused_at, created_at, created_by_id) select 'Responsive', 'paused', now(), now() - interval '30 minutes', id from "user" where email = '${member.email}'`);
   const wide: string[] = [];
   const check = async (target: typeof page, path: string) => {
     for (const width of WIDTHS) {
