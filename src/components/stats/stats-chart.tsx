@@ -63,29 +63,32 @@ export function StatsChart({ points, weekly }: { points: Point[]; weekly: boolea
           <span key={i}>{label(points[i].bucket)}</span>
         ))}
       </div>
-      <table className="sr-only">
-        <caption>{t("overTime")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{weekly ? t("week") : t("day")}</th>
-            {SERIES.map((s) => (
-              <th key={s.key} scope="col">
-                {t(`series.${s.key}`)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.bucket}>
-              <th scope="row">{label(p.bucket)}</th>
-              <td>{p.sent}</td>
-              <td>{p.replied}</td>
-              <td>{p.bounced}</td>
+      {/* The class sits on a box: a table with `sr-only` stays as tall as its rows and stretches the page unseen. */}
+      <div className="sr-only">
+        <table>
+          <caption>{t("overTime")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{weekly ? t("week") : t("day")}</th>
+              {SERIES.map((s) => (
+                <th key={s.key} scope="col">
+                  {t(`series.${s.key}`)}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.bucket}>
+                <th scope="row">{label(p.bucket)}</th>
+                <td>{p.sent}</td>
+                <td>{p.replied}</td>
+                <td>{p.bounced}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
