@@ -39,8 +39,24 @@ test("what an assistant proposes waits for a member", async ({ page, request }) 
   await expect(item("Lead change")).toContainText("none → Meeting");
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
-  await item("Note").getByRole("button", { name: `Reject: ${name}` }).click();
+  // A double click where the cards have other heights: the next card's "Approve" comes to where "Reject" was, and must not
+  // take the second press. The two stand side by side, so their edges are a few pixels apart.
+  const reject = item("Note").getByRole("button", { name: `Reject: ${name}` });
+  await reject.scrollIntoViewIfNeeded();
+  const was = (await reject.boundingBox()) as { x: number; y: number; width: number; height: number };
+  const spot = { x: was.x + 2, y: was.y + was.height / 2 };
+  await page.mouse.click(spot.x, spot.y);
   await expect(item("Note")).toHaveCount(0);
+  const approve = item("Lead change").getByRole("button", { name: `Approve: ${name}` });
+  const now = (await approve.boundingBox()) as { x: number; y: number; width: number; height: number };
+  const edge = { x: now.x + now.width - 2, y: now.y + now.height / 2 };
+  expect(Math.abs(edge.x - spot.x)).toBeLessThan(24);
+  await item("Lead change").evaluate((card, dy) => (card.style.transform = `translateY(${dy}px)`), spot.y - edge.y);
+  expect(await approve.evaluate((button, at) => button.contains(document.elementFromPoint(at.x, at.y)), { x: edge.x, y: spot.y })).toBe(true);
+  for (let i = 0; i < 2; i++) await page.mouse.click(edge.x, spot.y);
+  await item("Lead change").evaluate((card) => (card.style.transform = ""));
+  await page.reload();
+  await expect(item("Lead change")).toBeVisible();
   await item("Lead change").getByRole("button", { name: `Approve: ${name}` }).click();
   await expect(item("Lead change")).toHaveCount(0);
 
