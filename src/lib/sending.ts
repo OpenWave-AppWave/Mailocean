@@ -58,11 +58,12 @@ export type Sender = (mail: OutgoingMail) => Promise<SendOutcome>;
 
 /**
  * Whether the mail library sends to exactly this address. It reads the text once more, and a stranger may write "From" so
- * that one address becomes two ("a@x.pl,b@y.pl") or another one than was checked against the blocklist and shown.
+ * that one address becomes two ("a@x.pl,b@y.pl") or another one than was checked against the blocklist and shown. Capitals
+ * and the way a domain is written make no other address.
  */
 export function isOneRecipient(address: string) {
   const { to } = new MailComposer({ envelope: { from: "", to: [address] }, raw: "" }).compile().getEnvelope();
-  return Array.isArray(to) && to.length === 1 && normaliseEmail(to[0]) === address;
+  return Array.isArray(to) && to.length === 1 && normaliseEmail(to[0]) === normaliseEmail(address);
 }
 
 /** Composes the raw message once, sends it through the guarded transport and files a copy in Sent. */

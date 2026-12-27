@@ -97,6 +97,13 @@ it("sends to exactly the address that was checked, or to nobody", async () => {
     expect(await smtpSender({ ...mail, to: { name: "", address } }), address).toEqual({ ok: false, kind: "contact", code: "recipient_unclear" });
     expect(delivered).toBe(before);
   }
+  // As somebody typed them: a mailbox, a test's address.
+  for (const address of ["Jan.Kowalski@Firma.pl", "JAN@SKLEP.PL", "jan@Żółw.pl", "Jan@xn--w-uga1v8h.PL", "jan@sklep.pl."]) {
+    const before = delivered;
+    expect(isOneRecipient(address), address).toBe(true);
+    expect(await smtpSender({ ...mail, to: { name: "", address } }), address).toEqual({ ok: true });
+    expect(delivered).toBe(before + 1);
+  }
   // Rare, but only ever themselves.
   for (const address of ["jan@example.net", "o'brien&co@x.pl", "x/y=z@x.pl", '"a b"@x.pl', '"victim@example.com"@attacker.net', "jan@xn--w-uga1v8h.pl", "żaneta@xn--w-uga1v8h.pl"]) expect(isOneRecipient(address), address).toBe(true);
 });
