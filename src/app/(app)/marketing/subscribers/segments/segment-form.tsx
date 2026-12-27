@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { SteadyList } from "@/components/steady-list";
 import { useErrorText } from "@/lib/error-text";
 import { deleteSegmentAction, saveSegmentAction, type SegmentFormInput, segmentSizeAction } from "../actions";
 
@@ -102,17 +103,19 @@ export function SegmentForm({ id, brandId, lists, fields, ownFields, initial }: 
       </div>
       <fieldset className="grid gap-3">
         <legend className="mb-1.5 text-sm font-medium">{t("rules")}</legend>
-        <ul className="grid gap-3">
-          {rules.map((rule, i) => (
-            <li key={i} className="grid items-center gap-2 @2xl/main:grid-cols-[14rem_1fr_1fr_auto]">
-              <Select aria-label={t("kind", { n: i + 1 })} value={rule.kind} onValueChange={(kind) => put(i, empty(kind as Rule["kind"]))} options={kinds.map((kind) => ({ value: kind, label: t(`kinds.${kind}`) }))} />
-              {values(rule, i)}
-              <Button type="button" variant="destructive-ghost" className="justify-self-start @2xl/main:col-start-4" aria-label={t("removeRule", { n: i + 1 })} disabled={rules.length === 1} onClick={() => setRules(rules.filter((_, at) => at !== i))}>
-                {t("remove")}
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <SteadyList>
+          <ul className="grid gap-3">
+            {rules.map((rule, i) => (
+              <li key={i} className="grid items-center gap-2 @2xl/main:grid-cols-[14rem_1fr_1fr_auto]">
+                <Select aria-label={t("kind", { n: i + 1 })} value={rule.kind} onValueChange={(kind) => put(i, empty(kind as Rule["kind"]))} options={kinds.map((kind) => ({ value: kind, label: t(`kinds.${kind}`) }))} />
+                {values(rule, i)}
+                <Button type="button" variant="destructive-ghost" className="justify-self-start @2xl/main:col-start-4" aria-label={t("removeRule", { n: i + 1 })} disabled={rules.length === 1} onClick={() => setRules(rules.filter((_, at) => at !== i))}>
+                  {t("remove")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </SteadyList>
         <div>
           <Button type="button" variant="secondary" disabled={rules.length >= 10} onClick={() => setRules([...rules, empty("field")])}>
             {t("addRule")}

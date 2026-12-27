@@ -146,11 +146,12 @@ export function ReplyComposer({
           {sending ? t("sending") : value ? t("value.send") : t("send")}
         </Button>
         {value ? (
-          <Button variant="ghost" pending={dismissing} onClick={dismiss} disabled={sending}>
+          <Button key="dismiss" variant="ghost" pending={dismissing} onClick={dismiss} disabled={sending}>
             {t("value.dismiss")}
           </Button>
         ) : (
-          <Button variant="secondary" pending={drafting} onClick={draft} disabled={sending}>
+          // Comes to where "Dismiss" was, and costs money: a double click must not press it.
+          <Button key="draft" variant="secondary" pending={drafting} onClick={(e) => e.detail < 2 && draft()} disabled={sending}>
             {drafting ? t("drafting") : t("draft")}
           </Button>
         )}

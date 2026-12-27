@@ -4,6 +4,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { EmptyState } from "@/components/empty-state";
 import { SegmentedControl } from "@/components/segmented-control";
+import { SteadyList } from "@/components/steady-list";
 import { openTasks, todayIn } from "@/lib/crm";
 import { withoutQueryValues } from "@/lib/db";
 import { requireMember } from "@/lib/session";
@@ -36,31 +37,34 @@ export default async function TasksPage({ searchParams }: PageProps<"/crm/tasks"
       {tasks.length === 0 ? (
         <EmptyState title={t("noTasks")} />
       ) : (
-        groups
-          .filter((g) => g.items.length > 0)
-          .map((g) => (
-            <section key={g.key} aria-labelledby={`tasks-${g.key}`} className="surface-panel grid gap-3 p-5">
-              <h2 id={`tasks-${g.key}`} className={cn("text-base font-medium", g.key === "overdue" && "text-destructive")}>
-                {t(`groups.${g.key}`)} <span className="font-normal text-text-secondary tabular-nums">{g.items.length}</span>
-              </h2>
-              <ul className="grid">
-                {g.items.map((task) => {
-                  const name = [task.firstName, task.lastName].filter(Boolean).join(" ") || task.email;
-                  return (
-                    <li key={task.id} className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm shadow-[inset_0_-1px_0_var(--border)] last:shadow-none">
-                      <TaskCheckbox taskId={task.id} done={false} label={t("taskDone", { title: task.title })} />
-                      <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
-                      <Link href={`/contacts/${task.contactId}`} className="max-w-56 truncate text-text-secondary hover:underline">
-                        {[name, task.company].filter(Boolean).join(", ")}
-                      </Link>
-                      <span className="text-xs text-muted-foreground tabular-nums">{format.dateTime(new Date(`${task.dueOn}T12:00:00Z`), { day: "numeric", month: "short" })}</span>
-                      {everyone && task.assignee && <span className="text-xs text-text-secondary">{task.assignee}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))
+        // Around all of them: with its last task a group leaves, and the next one takes its place.
+        <SteadyList className="grid gap-8">
+          {groups
+            .filter((g) => g.items.length > 0)
+            .map((g) => (
+              <section key={g.key} aria-labelledby={`tasks-${g.key}`} className="surface-panel grid gap-3 p-5">
+                <h2 id={`tasks-${g.key}`} className={cn("text-base font-medium", g.key === "overdue" && "text-destructive")}>
+                  {t(`groups.${g.key}`)} <span className="font-normal text-text-secondary tabular-nums">{g.items.length}</span>
+                </h2>
+                <ul className="grid">
+                  {g.items.map((task) => {
+                    const name = [task.firstName, task.lastName].filter(Boolean).join(" ") || task.email;
+                    return (
+                      <li key={task.id} className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm shadow-[inset_0_-1px_0_var(--border)] last:shadow-none">
+                        <TaskCheckbox taskId={task.id} done={false} label={t("taskDone", { title: task.title })} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
+                        <Link href={`/contacts/${task.contactId}`} className="max-w-56 truncate text-text-secondary hover:underline">
+                          {[name, task.company].filter(Boolean).join(", ")}
+                        </Link>
+                        <span className="text-xs text-muted-foreground tabular-nums">{format.dateTime(new Date(`${task.dueOn}T12:00:00Z`), { day: "numeric", month: "short" })}</span>
+                        {everyone && task.assignee && <span className="text-xs text-text-secondary">{task.assignee}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+        </SteadyList>
       )}
     </div>
   );

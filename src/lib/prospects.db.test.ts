@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contact, contactListMember, mapsSearch, suppression } from "@/db/schema";
@@ -7,7 +7,7 @@ import { type ApifyClient, ApifyError } from "@/lib/apify";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { areasGeolocation } from "@/lib/maps-areas";
-import { addApolloPeople, addMapsPlaces, collectMapsSearches, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
+import { addApolloPeople, addMapsPlaces, collectMapsSearches, MAX_RUNNING_MAPS, purgeMapsSearches, refreshMapsSearch, searchApollo, startMapsSearch, takeOrder } from "@/lib/prospects";
 import { createMember } from "@/lib/team";
 
 const tag = () => randomBytes(4).toString("hex");
@@ -105,12 +105,14 @@ describe("lead finder", { timeout: 60_000 }, () => {
       { lat: 52.23, lng: 21.01, radiusKm: 5 },
     ];
     const more = [];
-    for (let i = 1; i < MAX_RUNNING_MAPS; i++) more.push(await startMapsSearch(actor, i === 1 ? { ...input, location: "", areas } : input, apify));
+    // The same press again, or a repeat after a lost answer, is not paid for: it is the search that runs.
+    expect(await startMapsSearch(actor, input, apify)).toEqual(first);
+    for (let i = 1; i < MAX_RUNNING_MAPS; i++) more.push(await startMapsSearch(actor, i === 1 ? { ...input, location: "", areas } : { ...input, location: `Gdynia ${i}` }, apify));
     expect(more.every((r) => r.ok)).toBe(true);
     // Both circles in one run, each with its own share of places (and of the price cap).
     expect(started[1]).toMatchObject({ input: { maxCrawledPlacesPerSearch: 40, customGeolocation: areasGeolocation(areas) }, caps: { maxUsd: 0.54 } });
     expect(started[1]).not.toHaveProperty("input.locationQuery");
-    expect(await startMapsSearch(actor, input, apify)).toEqual({ ok: false, error: "maps_running" });
+    expect(await startMapsSearch(actor, { ...input, location: "Sopot" }, apify)).toEqual({ ok: false, error: "maps_running" });
 
     expect((await refreshMapsSearch(first.id, apify))?.status).toBe("running");
     status = "SUCCEEDED";
@@ -142,8 +144,19 @@ describe("lead finder", { timeout: 60_000 }, () => {
     expect(await going()).toBe(0);
     expect(await startMapsSearch(other.userId, input, failing(new DOMException("timed out", "TimeoutError")))).toEqual({ ok: false, error: "maps_unclear" });
     expect(await going()).toBe(1);
+    // The next moment it is as unclear as before; later the member may have looked at Apify, and starts it again.
+    expect(await startMapsSearch(other.userId, input, apify)).toEqual({ ok: false, error: "maps_unclear" });
+    await db.update(mapsSearch).set({ createdAt: new Date(Date.now() - 180_000) }).where(eq(mapsSearch.createdById, other.userId));
+    expect(await startMapsSearch(other.userId, input, apify)).toMatchObject({ ok: true });
+    expect(await going()).toBe(2);
     await db.update(mapsSearch).set({ createdAt: new Date(Date.now() - 3_600_000) }).where(eq(mapsSearch.createdById, other.userId));
     await collectMapsSearches(apify);
     expect(await going()).toBe(0);
   });
+});
+
+it("takes an order once, also when two requests carry it at the same moment", async () => {
+  const order = randomUUID();
+  expect((await Promise.all([takeOrder(order), takeOrder(order), takeOrder(order)])).filter(Boolean)).toHaveLength(1);
+  expect(await takeOrder(randomUUID())).toBe(true);
 });

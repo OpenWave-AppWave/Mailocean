@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
 import { estimateLinesAction, listLinesAction, requestLinesAction, savePersonalizationAction, setLineAction } from "../actions";
 import { SectionError, useSavedForm } from "@/components/save-bar";
+import { SteadyList } from "@/components/steady-list";
 
 type Page = NonNullable<Awaited<ReturnType<typeof listLinesAction>>>;
 type Estimate = NonNullable<Awaited<ReturnType<typeof estimateLinesAction>>>;
@@ -222,11 +223,13 @@ export function Personalization({
         {data.rows.length === 0 ? (
           <p className="text-sm text-text-secondary">{data.total === 0 && filter === "all" ? t("empty") : t("emptyFilter")}</p>
         ) : (
-          <ul className="divide-y divide-border">
-            {data.rows.map((row) => (
-              <LineRow key={row.contactId} campaignId={campaignId} row={row} onChange={() => load(filter, page)} />
-            ))}
-          </ul>
+          <SteadyList>
+            <ul className="divide-y divide-border">
+              {data.rows.map((row) => (
+                <LineRow key={row.contactId} campaignId={campaignId} row={row} onChange={() => load(filter, page)} />
+              ))}
+            </ul>
+          </SteadyList>
         )}
         {pages > 1 && (
           <div className="flex items-center gap-3 text-sm">

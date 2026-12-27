@@ -227,6 +227,9 @@ export async function requestSignup(tx: Tx, listId: string, who: { email: string
   const domain = who.email.slice(who.email.lastIndexOf("@") + 1);
   if ((await tx.$count(suppression, and(eq(suppression.kind, "domain"), eq(suppression.value, domain)))) > 0) return { ok: false, error: "address_refused" };
   const person = addressHash(who.email);
+  // The form's button pressed twice, also at the same moment: the mail is on its way.
+  if (!site) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`signup:${listId}:${person}`}))`);
+  if (!site && (await tx.$count(signupRequest, and(eq(signupRequest.listId, listId), eq(signupRequest.email, who.email), gt(signupRequest.createdAt, sql`now() - interval '1 minute'`)))) > 0) return { ok: true };
   if (!allow(`signup-mail:${person}`, CONFIRMATIONS_PER_HOUR, 3_600_000) || !allow(`signup-mail:day:${person}`, CONFIRMATIONS_PER_DAY, 86_400_000)) return { ok: false, error: "too_many_for_recipient" };
   const token = randomBytes(32).toString("base64url");
   const queued = await enqueue(tx, { kind: "confirmation", brandId: list.brandId, keyId: site?.keyId }, { to: who.email, name: "", ...confirmationMail(look, list.name, new URL(`/s/confirm/${token}`, process.env.BETTER_AUTH_URL).href) });

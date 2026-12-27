@@ -1,10 +1,11 @@
 "use client";
 
 import { useErrorText } from "@/lib/error-text";
+import { keptAfter, type Order, orderFor } from "@/lib/order";
 import { runLong } from "@/lib/run-long";
 import { useLongTask } from "@/lib/use-long-task";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { Textarea } from "@/components/textarea";
@@ -49,6 +50,8 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
   const [summary, setSummary] = useState<Summary | null>(null);
   const [addedTo, setAddedTo] = useState("");
   const [searching, startSearch] = useLongTask();
+  /** The purchase under way: kept when its answer was lost, so asking again for the same people does not buy them twice. */
+  const order = useRef<Order | null>(null);
   const [adding, startAdding] = useLongTask();
 
   const filters = (): FilterInput => ({
@@ -227,9 +230,13 @@ export function ApolloFinder({ lists }: { lists: { id: string; name: string }[] 
             onAdd={(listId) =>
               startAdding(async () => {
                 setError(undefined);
-                const result = await runLong("addApollo", [...selected], listId);
+                const mine = orderFor(order.current, [listId, ...[...selected].sort()].join());
+                order.current = mine;
+                const result = await runLong("addApollo", [...selected], listId, mine.id);
+                order.current = keptAfter(mine, result.ok ? undefined : result.error);
                 if (!result.ok) return setError(errorText(result.error));
                 setSummary(result.summary);
+                setSelected(new Set());
                 setAddedTo(listId);
                 if (result.summary.error) setError(errorText(result.summary.error));
                 search(results.page, true);

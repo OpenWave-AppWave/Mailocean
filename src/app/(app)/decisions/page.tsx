@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { SteadyList } from "@/components/steady-list";
 import { withoutQueryValues } from "@/lib/db";
 import { type Decision, listDecisions } from "@/lib/decisions";
 import { requireMember } from "@/lib/session";
@@ -42,37 +43,39 @@ export default async function DecisionsPage() {
         <EmptyState title={t("empty")} description={t("emptyBody")} />
       ) : (
         <>
-          <ul aria-label={t("title")} className="surface-panel grid divide-y divide-border">
-            {items.map((d) => (
-              <li key={d.id} className="grid gap-3 p-4">
-                <div className="grid gap-0.5">
-                  <h2 className="text-sm font-medium [overflow-wrap:anywhere]">
-                    {t(`kinds.${d.wish?.kind ?? "gone"}`)}:{" "}
-                    <Link href={`/contacts/${d.contact.id}`} className="underline decoration-text-decor underline-offset-4 hover:decoration-current">
-                      {d.contact.name}
-                    </Link>
-                  </h2>
-                  <p className="text-xs text-muted-foreground">{t(d.wish?.kind === "erasure" ? "fromApp" : "from", { name: d.from, at: format.dateTime(d.at, { dateStyle: "medium", timeStyle: "short" }), until: format.dateTime(d.expiresAt, { dateStyle: "medium" }) })}</p>
-                </div>
-                {d.wish?.kind === "erasure" ? (
-                  <p className="max-w-prose text-sm">{t("erasure", { app: d.from })}</p>
-                ) : d.wish ? (
-                  <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
-                    {changes(d).map((c) => (
-                      <div key={c.label} className="contents">
-                        <dt className="text-text-secondary">{c.label}</dt>
-                        <dd className="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{c.before === undefined ? c.after : t("change", { before: c.before, after: c.after })}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : (
-                  <p className="text-sm text-text-secondary">{t("gone")}</p>
-                )}
-                {d.wish && d.changed && <p className="text-sm text-text-secondary">{t("changed")}</p>}
-                <Decide id={d.id} version={d.version} name={d.contact.name} possible={d.wish !== null} erasure={d.wish?.kind === "erasure"} />
-              </li>
-            ))}
-          </ul>
+          <SteadyList>
+            <ul aria-label={t("title")} className="surface-panel grid divide-y divide-border">
+              {items.map((d) => (
+                <li key={d.id} className="grid gap-3 p-4">
+                  <div className="grid gap-0.5">
+                    <h2 className="text-sm font-medium [overflow-wrap:anywhere]">
+                      {t(`kinds.${d.wish?.kind ?? "gone"}`)}:{" "}
+                      <Link href={`/contacts/${d.contact.id}`} className="underline decoration-text-decor underline-offset-4 hover:decoration-current">
+                        {d.contact.name}
+                      </Link>
+                    </h2>
+                    <p className="text-xs text-muted-foreground">{t(d.wish?.kind === "erasure" ? "fromApp" : "from", { name: d.from, at: format.dateTime(d.at, { dateStyle: "medium", timeStyle: "short" }), until: format.dateTime(d.expiresAt, { dateStyle: "medium" }) })}</p>
+                  </div>
+                  {d.wish?.kind === "erasure" ? (
+                    <p className="max-w-prose text-sm">{t("erasure", { app: d.from })}</p>
+                  ) : d.wish ? (
+                    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+                      {changes(d).map((c) => (
+                        <div key={c.label} className="contents">
+                          <dt className="text-text-secondary">{c.label}</dt>
+                          <dd className="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{c.before === undefined ? c.after : t("change", { before: c.before, after: c.after })}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="text-sm text-text-secondary">{t("gone")}</p>
+                  )}
+                  {d.wish && d.changed && <p className="text-sm text-text-secondary">{t("changed")}</p>}
+                  <Decide id={d.id} version={d.version} name={d.contact.name} possible={d.wish !== null} erasure={d.wish?.kind === "erasure"} />
+                </li>
+              ))}
+            </ul>
+          </SteadyList>
           {total > items.length && <p className="text-sm text-text-secondary">{t("more", { count: total - items.length })}</p>}
         </>
       )}

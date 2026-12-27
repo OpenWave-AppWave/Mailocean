@@ -1676,6 +1676,9 @@ export type MapsPlace = {
   linkedin?: string;
 };
 
+/** One confirmed purchase, with the id the page made: the same one a second time buys nothing. Kept for a day. */
+export const paidOrder = pgTable("paid_order", { id: uuid("id").primaryKey(), createdAt: timestamp("created_at").defaultNow().notNull() });
+
 /** A Google Maps search run through Apify, with its compact results; deleted after 30 days. */
 export const mapsSearch = pgTable(
   "maps_search",

@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { SteadyList } from "@/components/steady-list";
 import { DEFAULT_RADIUS_KM, MAX_AREAS, MAX_LAT, MAX_RADIUS_KM, MIN_RADIUS_KM, type MapsArea } from "@/lib/maps-areas";
 
 // Leaflet reads `window` on import: this module is loaded only in the browser (next/dynamic, ssr: false).
@@ -72,38 +73,40 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
         </p>
       </div>
       {areas.length > 0 && (
-        <ul className="divide-y divide-border" aria-label={t("areaList")}>
-          {areas.map((a, i) => (
-            <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
-              <span className="text-sm">
-                <span className="font-medium">{t("areaName", { n: i + 1 })}</span>{" "}
-                <span className="text-xs text-text-secondary tabular-nums">
-                  {format.number(a.lat, { maximumFractionDigits: 4 })}, {format.number(a.lng, { maximumFractionDigits: 4 })}
+        <SteadyList>
+          <ul className="divide-y divide-border" aria-label={t("areaList")}>
+            {areas.map((a, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+                <span className="text-sm">
+                  <span className="font-medium">{t("areaName", { n: i + 1 })}</span>{" "}
+                  <span className="text-xs text-text-secondary tabular-nums">
+                    {format.number(a.lat, { maximumFractionDigits: 4 })}, {format.number(a.lng, { maximumFractionDigits: 4 })}
+                  </span>
                 </span>
-              </span>
-              <div className="flex items-center gap-2 text-sm">
-                <label htmlFor={`maps-area-${i}`}>{t.rich("radius", { n: i + 1, hidden: (chunks) => <span className="sr-only">{chunks}</span> })}</label>
-                <input
-                  id={`maps-area-${i}`}
-                  type="range"
-                  className="w-36 accent-foreground"
-                  min={MIN_RADIUS_KM}
-                  max={MAX_RADIUS_KM}
-                  step={1}
-                  value={a.radiusKm}
-                  aria-valuetext={t("km", { km: a.radiusKm })}
-                  onChange={(e) => onChange(areas.map((x, j) => (j === i ? { ...x, radiusKm: Number(e.target.value) } : x)))}
-                />
-                <span aria-hidden className="w-12 tabular-nums">
-                  {t("km", { km: a.radiusKm })}
-                </span>
-              </div>
-              <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={t("removeArea", { n: i + 1 })} onClick={() => onChange(areas.filter((_, j) => j !== i))}>
-                <X aria-hidden />
-              </Button>
-            </li>
-          ))}
-        </ul>
+                <div className="flex items-center gap-2 text-sm">
+                  <label htmlFor={`maps-area-${i}`}>{t.rich("radius", { n: i + 1, hidden: (chunks) => <span className="sr-only">{chunks}</span> })}</label>
+                  <input
+                    id={`maps-area-${i}`}
+                    type="range"
+                    className="w-36 accent-foreground"
+                    min={MIN_RADIUS_KM}
+                    max={MAX_RADIUS_KM}
+                    step={1}
+                    value={a.radiusKm}
+                    aria-valuetext={t("km", { km: a.radiusKm })}
+                    onChange={(e) => onChange(areas.map((x, j) => (j === i ? { ...x, radiusKm: Number(e.target.value) } : x)))}
+                  />
+                  <span aria-hidden className="w-12 tabular-nums">
+                    {t("km", { km: a.radiusKm })}
+                  </span>
+                </div>
+                <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={t("removeArea", { n: i + 1 })} onClick={() => onChange(areas.filter((_, j) => j !== i))}>
+                  <X aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </SteadyList>
       )}
     </div>
   );
