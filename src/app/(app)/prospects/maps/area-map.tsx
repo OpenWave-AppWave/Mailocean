@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SteadyList } from "@/components/steady-list";
 import { DEFAULT_RADIUS_KM, MAX_AREAS, MAX_LAT, MAX_RADIUS_KM, MIN_RADIUS_KM, type MapsArea } from "@/lib/maps-areas";
@@ -16,6 +16,8 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const circles = useRef<L.LayerGroup | null>(null);
+  // One for each area, so that a second Enter on "Remove" does not find itself on the next one.
+  const [keys, setKeys] = useState(() => areas.map((_, i) => i));
 
   const add = (point: L.LatLng) => {
     if (areas.length >= MAX_AREAS) return;
@@ -23,6 +25,7 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
     const { lat, lng } = point.wrap();
     const round = (v: number) => Math.round(v * 1e5) / 1e5;
     onChange([...areas, { lat: round(Math.min(MAX_LAT, Math.max(-MAX_LAT, lat))), lng: round(lng), radiusKm: DEFAULT_RADIUS_KM }]);
+    setKeys([...keys, (keys.at(-1) ?? 0) + 1]);
   };
   const onMapClick = useEffectEvent((event: L.LeafletMouseEvent) => add(event.latlng));
 
@@ -76,7 +79,7 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
         <SteadyList>
           <ul className="divide-y divide-border" aria-label={t("areaList")}>
             {areas.map((a, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+              <li key={keys[i]} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
                 <span className="text-sm">
                   <span className="font-medium">{t("areaName", { n: i + 1 })}</span>{" "}
                   <span className="text-xs text-text-secondary tabular-nums">
@@ -100,7 +103,17 @@ export default function AreaMap({ areas, onChange }: { areas: MapsArea[]; onChan
                     {t("km", { km: a.radiusKm })}
                   </span>
                 </div>
-                <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label={t("removeArea", { n: i + 1 })} onClick={() => onChange(areas.filter((_, j) => j !== i))}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ml-auto"
+                  aria-label={t("removeArea", { n: i + 1 })}
+                  onClick={() => {
+                    onChange(areas.filter((_, j) => j !== i));
+                    setKeys(keys.filter((_, j) => j !== i));
+                  }}
+                >
                   <X aria-hidden />
                 </Button>
               </li>

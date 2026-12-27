@@ -26,6 +26,33 @@ test("a segment counts while its conditions change, and a newsletter tests two s
   await expect(count).toContainText("2 people");
   await page.getByLabel("Condition 1: value").fill("harbour");
   await expect(count).toContainText("1 person");
+  // A worn mouse button clicks twice at once: only the one condition goes, not the next that takes its place right away.
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Add condition" }).click();
+  const removes = page.getByRole("button", { name: /^Remove condition/ });
+  await expect(removes).toHaveCount(3);
+  const pressed = await removes.nth(1).evaluate(async (button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    const at = { clientX: x + width / 2, clientY: y + height / 2 };
+    const names: (string | null | undefined)[] = [];
+    for (let i = 0; i < 2; i++) {
+      const target = document.elementFromPoint(at.clientX, at.clientY)?.closest("button");
+      names.push(target?.ariaLabel);
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: i + 1, ...at }));
+      await new Promise((done) => setTimeout(done));
+    }
+    return names;
+  });
+  expect(pressed[1]).toBe(pressed[0]);
+  await expect(removes).toHaveCount(2);
+  // Two presses of Enter are one as well: the next condition does not get the button that is in focus.
+  await page.getByRole("button", { name: "Add condition" }).click();
+  await expect(removes).toHaveCount(3);
+  await removes.nth(1).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(removes).toHaveCount(2);
+  await removes.nth(1).press("Enter");
+  await expect(removes).toHaveCount(1);
+  await expect(count).toContainText("1 person");
   await page.getByLabel("Name", { exact: true }).fill(`Harbour ${run}`);
   await page.getByRole("button", { name: "Save segment" }).click();
   await expect(page).toHaveURL(/\/marketing\/subscribers$/);

@@ -220,6 +220,10 @@ describe("personalization", { timeout: 60_000 }, () => {
 
     await requestLines(s.id, { contactId: s.ids.a });
     expect(await lineOf(s.id, s.ids.a)).toMatchObject({ status: "pending", setBy: null });
+    // Asked for twice, it is one order: the tries it has used stay used.
+    await db.update(personalization).set({ attempts: 2 }).where(and(eq(personalization.campaignId, s.id), eq(personalization.contactId, s.ids.a)));
+    await requestLines(s.id, { contactId: s.ids.a });
+    expect(await lineOf(s.id, s.ids.a)).toMatchObject({ status: "pending", attempts: 2 });
   });
 
   it("sends the fallback for a failed line once the line is settled", async () => {

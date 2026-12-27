@@ -112,7 +112,8 @@ export async function requestLines(campaignId: string, scope: Scope | { contactI
     await db
       .insert(personalization)
       .values({ campaignId, contactId: scope.contactId, ...pending })
-      .onConflictDoUpdate({ target: [personalization.campaignId, personalization.contactId], set: pending });
+      // One that waits already is this one: asked for again, it would get all its paid tries anew.
+      .onConflictDoUpdate({ target: [personalization.campaignId, personalization.contactId], set: pending, setWhere: ne(personalization.status, "pending") });
     return { ok: true, queued: 1 };
   }
   const now = confirmed && (await estimate(campaignId, scope));

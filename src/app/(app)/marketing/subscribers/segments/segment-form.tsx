@@ -24,6 +24,8 @@ export function SegmentForm({ id, brandId, lists, fields, ownFields, initial }: 
   const toast = useToast();
   const [name, setName] = useState(initial.name);
   const [rules, setRules] = useState<Rule[]>(initial.rules);
+  // One for each rule, so that a second Enter on "Remove" does not find itself on the next one.
+  const [keys, setKeys] = useState(() => initial.rules.map((_, i) => i));
   const [size, setSize] = useState<{ of: string; people?: number; error?: string }>();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
@@ -106,10 +108,20 @@ export function SegmentForm({ id, brandId, lists, fields, ownFields, initial }: 
         <SteadyList>
           <ul className="grid gap-3">
             {rules.map((rule, i) => (
-              <li key={i} className="grid items-center gap-2 @2xl/main:grid-cols-[14rem_1fr_1fr_auto]">
+              <li key={keys[i]} className="grid items-center gap-2 @2xl/main:grid-cols-[14rem_1fr_1fr_auto]">
                 <Select aria-label={t("kind", { n: i + 1 })} value={rule.kind} onValueChange={(kind) => put(i, empty(kind as Rule["kind"]))} options={kinds.map((kind) => ({ value: kind, label: t(`kinds.${kind}`) }))} />
                 {values(rule, i)}
-                <Button type="button" variant="destructive-ghost" className="justify-self-start @2xl/main:col-start-4" aria-label={t("removeRule", { n: i + 1 })} disabled={rules.length === 1} onClick={() => setRules(rules.filter((_, at) => at !== i))}>
+                <Button
+                  type="button"
+                  variant="destructive-ghost"
+                  className="justify-self-start @2xl/main:col-start-4"
+                  aria-label={t("removeRule", { n: i + 1 })}
+                  disabled={rules.length === 1}
+                  onClick={() => {
+                    setRules(rules.filter((_, at) => at !== i));
+                    setKeys(keys.filter((_, at) => at !== i));
+                  }}
+                >
                   {t("remove")}
                 </Button>
               </li>
@@ -117,7 +129,15 @@ export function SegmentForm({ id, brandId, lists, fields, ownFields, initial }: 
           </ul>
         </SteadyList>
         <div>
-          <Button type="button" variant="secondary" disabled={rules.length >= 10} onClick={() => setRules([...rules, empty("field")])}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={rules.length >= 10}
+            onClick={() => {
+              setRules([...rules, empty("field")]);
+              setKeys([...keys, (keys.at(-1) ?? 0) + 1]);
+            }}
+          >
             {t("addRule")}
           </Button>
         </div>
