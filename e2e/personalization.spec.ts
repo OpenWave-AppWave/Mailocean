@@ -61,6 +61,17 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   await expect(section.getByText("Nothing found about this contact: the fallback is used.")).toHaveCount(2, { timeout: 15_000 });
 
   await section.getByRole("button", { name: "Edit the line for Anna" }).click();
+  // The rows below come up when the form closes: a double click on "Cancel" must not press what is there then.
+  const second = await section.getByRole("button", { name: "Cancel" }).evaluate(async (cancel) => {
+    const { x, y } = cancel.getBoundingClientRect();
+    const click = (detail: number) => new MouseEvent("click", { bubbles: true, cancelable: true, detail, clientX: x + 5, clientY: y + 5 });
+    const row = cancel.closest("li");
+    cancel.dispatchEvent(click(1));
+    while (row?.querySelector("form")) await new Promise(requestAnimationFrame);
+    return row?.querySelector("button")?.dispatchEvent(click(2));
+  });
+  expect(second).toBe(false);
+  await section.getByRole("button", { name: "Edit the line for Anna" }).press("Enter");
   await section.getByLabel("Line for Anna").fill("Widziałam, że otwieracie nowy magazyn.");
   await section.getByRole("button", { name: "Save", exact: true }).click();
   // The open textarea matches the text too: wait for the saved line itself, or the filter click races the save's reload.
