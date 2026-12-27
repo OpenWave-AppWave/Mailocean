@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { createMember, expect, signIn, test } from "./fixtures";
 
 test("a second click where a row was does not decide about the next one", async ({ page }) => {
+  // Without scrolling: a page that gets shorter would move the rows away from the pointer.
+  await page.setViewportSize({ width: 1280, height: 1800 });
   await signIn(page, createMember("clicker"));
   const r = randomBytes(4).toString("hex");
   await page.goto("/contacts/blocklist");
@@ -16,11 +18,17 @@ test("a second click where a row was does not decide about the next one", async 
   const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await page.mouse.dblclick(...spot);
   await expect(buttons).toHaveCount(2);
-  // The next row is under the pointer now.
-  await page.mouse.click(...spot);
+  // The next row is under the pointer now. Two clicks at once, as from a worn mouse button: neither gets through.
+  await page.evaluate(([clientX, clientY]) => {
+    for (let i = 0; i < 2; i++) document.elementFromPoint(clientX, clientY)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+  }, spot);
   await page.reload();
   await expect(buttons).toHaveCount(2);
   // A moment later the same place works again.
   await buttons.first().click();
   await expect(buttons).toHaveCount(1);
+  // So it does at once, when something else was clicked in between.
+  await page.getByRole("heading", { level: 1 }).click();
+  await page.mouse.click(...spot);
+  await expect(buttons).toHaveCount(0);
 });

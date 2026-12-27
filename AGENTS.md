@@ -18,7 +18,7 @@ TypeScript 6 on Node 26 (the image installs corepack from npm), pnpm 12 (pinned 
 | Unit tests | `pnpm test` |
 | Data-layer tests | `pnpm test:db` (needs the compose db) |
 | Smoke / e2e | `pnpm test:smoke`, `pnpm test:e2e` (need the local stack; `BASE_URL` for another target) |
-| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>` |
+| New migration | edit `src/db/schema.ts`, then `pnpm db:generate`; custom SQL: `pnpm db:generate --custom --name <name>`. One that drops a table or a column must be named in `src/db/journal.test.ts`, after the owner said yes |
 | Create a member | `docker compose exec web node cli.mjs create-member --email <email> --name <name>` |
 
 ## Layout

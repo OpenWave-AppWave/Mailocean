@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { checkTemplate, MISSING_CLOSE, MISSING_OPEN, renderTemplate, toSubjectLine, toTemplateText } from "./template";
 
 const known = new Set(["firstName", "company", "miasto", "senderName"]);
@@ -105,12 +106,12 @@ describe("conditions", () => {
 
   it("renders 10,000 characters of nested and unclosed tags quickly", () => {
     const templates = ["{{#if company}}".repeat(667), "{{#if company}}x{{else}}".repeat(400), "{{/if}}{{else}}".repeat(700), "{{#if a}}{{#if b}}y{{/if}}".repeat(400)];
-    const started = performance.now();
+    const took = cpuTimer();
     for (const template of templates) {
       render(template);
       checkTemplate(template, known);
     }
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(took()).toBeLessThan(100);
   });
 });
 
@@ -131,12 +132,12 @@ describe("text guards", () => {
   });
 
   it("handles hostile 10,000-character templates quickly", () => {
-    const started = performance.now();
+    const took = cpuTimer();
     for (const template of [`{{a|${" ".repeat(10_000)}`, "{".repeat(5_000) + "a|b" + "}".repeat(5_000), "{a|b}".repeat(2_000), `{{${"a".repeat(9_990)}`]) {
       renderTemplate(template, values, "s");
       checkTemplate(template, known);
     }
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(took()).toBeLessThan(1_000);
   });
   it("drops marker characters from templates", () => expect(toTemplateText("a\uE000b\u0000c")).toBe("abc"));
 });

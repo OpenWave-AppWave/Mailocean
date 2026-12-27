@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { readMailboxRows } from "./mailbox-import";
 import { readHead } from "./imap-session";
 import { parseMail, senderOf } from "./mail-parse";
@@ -11,10 +12,9 @@ import { bounceStatus, messageIds, returnDate, textForAi } from "./reply-parse";
 const MB = 1024 * 1024;
 const mail = (body: string, type = "text/html") => Buffer.from(`From: a@b.pl\r\nSubject: x\r\nContent-Type: ${type}; charset=utf-8\r\n\r\n${body}`);
 const took = async (work: () => unknown) => {
-  // The work it takes, not the time: a busy machine is not a slow parser.
-  const before = process.cpuUsage();
+  const time = cpuTimer();
   await work();
-  return process.cpuUsage(before).user / 1000;
+  return time();
 };
 /** One piece over and over, and many different ones, up to `size`. */
 const hostile = (size: number) => [
@@ -144,9 +144,9 @@ it("names a mail system without an address, and nobody where there is none", asy
 
 it("reads a field of any length in time that grows with it, not faster", async () => {
   const cost = async (field: string) => {
-    const before = process.cpuUsage();
+    const took = cpuTimer();
     for (let i = 0; i < 40; i++) await sender(field);
-    return process.cpuUsage(before).user / 1000;
+    return took();
   };
   for (const unit of ["a", "a@", "a.", "a@b.", "a@b.pl ", "a@b.pl,", "<a@b.pl>", '"', '"a" ', "(", "(a)", "<", "ż@", "\\", " ", "'", "'a' ", "a_", "xn--", "a.xn--", "Firma S.A. "]) {
     const whole = unit.repeat(16_000 / unit.length);

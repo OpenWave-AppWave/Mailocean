@@ -13,6 +13,7 @@ import { authRoute, OAUTH_ROUTES, SIGN_IN_ROUTES, wellKnown } from "@/lib/oauth"
 import { authenticateGrant, cleanUpOauth, mcpResource, origin, revokeGrant } from "@/lib/oauth-grants";
 import { changeOwnPassword, createMember, deactivateMember, reactivateMember, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
+import { cpuTimer } from "@/test/cpu-timer";
 
 // The library is real; only the clients' documents are answered here, as claude.ai served them on 2026-12-23.
 const CODE = "https://claude.ai/oauth/claude-code-client-metadata";
@@ -431,10 +432,10 @@ describe("the doors", () => {
     // 64 KB of the units a parser may be slow at.
     for (const unit of ["&", "a&", "&a=", "%", "%41", "+", "client_id=x&"]) {
       const body = unit.repeat(Math.floor(65_000 / unit.length));
-      const start = performance.now();
+      const took = cpuTimer();
       const response = await route(new Request(`${base}/oauth2/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }));
       expect(response.status, unit).toBe(401);
-      expect(performance.now() - start, unit).toBeLessThan(1000);
+      expect(took(), unit).toBeLessThan(1000);
     }
   });
 

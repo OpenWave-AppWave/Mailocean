@@ -1,5 +1,6 @@
 import { deflateRawSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { isReportSubject, parseAggregate, unpackReport } from "./dmarc";
 
 const XML = `<?xml version="1.0" encoding="UTF-8" ?>
@@ -84,9 +85,9 @@ describe("hostile reports", () => {
   it("parses unclosed tags in linear time", () => {
     const opens = `<feedback>${"<report_metadata>".repeat(200_000)}`;
     const records = `<feedback><report_metadata><org_name>x</org_name><report_id>1</report_id><date_range><begin>1</begin><end>2</end></date_range></report_metadata><policy_published><domain>a.pl</domain></policy_published>${"<record>".repeat(200_000)}`;
-    const started = performance.now();
+    const took = cpuTimer();
     expect(parseAggregate(opens)).toBeNull();
     expect(parseAggregate(records)?.rows).toEqual([]);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(took()).toBeLessThan(1000);
   });
 });

@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { encodeCursor } from "@/lib/ocean/rest";
 import { createMember, deactivateMember, requestPasswordReset, resetPassword, setTemporaryPassword } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
+import { cpuTimer } from "@/test/cpu-timer";
 
 const tag = randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -181,9 +182,9 @@ describe("reading", () => {
     // As long as a stored text gets, of what the pattern almost takes.
     for (const unit of ["a", "a.", `${"a".repeat(20)}.`, "%2F", "%252Fa-"]) {
       await db.update(reply).set({ body: unit.repeat(20_000 / unit.length) }).where(eq(reply.id, row.id));
-      const start = performance.now();
+      const took = cpuTimer();
       expect((await call(keys.text, `/replies/${row.id}`)).status).toBe(200);
-      expect(performance.now() - start, unit).toBeLessThan(300);
+      expect(took(), unit).toBeLessThan(300);
     }
   });
 
