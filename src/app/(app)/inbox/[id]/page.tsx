@@ -3,8 +3,10 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryBadge } from "@/components/category-badge";
+import { FormMessage } from "@/components/form-message";
 import { handoverStates } from "@/lib/connect/handover";
 import { withoutQueryValues } from "@/lib/db";
+import { answerAddress } from "@/lib/member-reply";
 import { getConversation } from "@/lib/replies";
 import { requireMember } from "@/lib/session";
 import { pendingValue } from "@/lib/value-message";
@@ -28,6 +30,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
   if (!data) notFound();
   const handover = data.reply.kind === "reply" && data.contact.leadStatus ? (await handoverStates([data.contact.id]))?.get(data.contact.id) : null;
   const name = [data.contact.firstName, data.contact.lastName].filter(Boolean).join(" ");
+  const answerTo = answerAddress(data.reply.fromEmail);
   const back = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   return (
     <InboxView query={query} selectedId={id}>
@@ -107,8 +110,9 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
         </ol>
       </section>
 
-      {data.reply.kind === "reply" && data.mailbox && (
-        <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={data.reply.fromEmail} contactEmail={data.contact.email} value={value} />
+      {data.reply.kind === "reply" && !answerTo && <FormMessage error={t("composer.errors.recipient_unclear")} />}
+      {data.reply.kind === "reply" && data.mailbox && answerTo && (
+        <ReplyComposer replyId={data.reply.id} from={data.mailbox} to={answerTo} contactEmail={data.contact.email} value={value} />
       )}
     </div>
     </InboxView>

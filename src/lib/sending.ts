@@ -56,8 +56,18 @@ export type OutgoingMail = {
 export type SendOutcome = { ok: true } | { ok: false; kind: "bounce" | "contact" | "auth" | "sender" | "transient" | "uncertain"; code: string; /** The server's own, finer code for a refused recipient, such as 5.1.1. */ status?: string };
 export type Sender = (mail: OutgoingMail) => Promise<SendOutcome>;
 
+/**
+ * Whether the mail library sends to exactly this address. It reads the text once more, and a stranger may write "From" so
+ * that one address becomes two ("a@x.pl,b@y.pl") or another one than was checked against the blocklist and shown.
+ */
+export function isOneRecipient(address: string) {
+  const { to } = new MailComposer({ envelope: { from: "", to: [address] }, raw: "" }).compile().getEnvelope();
+  return Array.isArray(to) && to.length === 1 && normaliseEmail(to[0]) === address;
+}
+
 /** Composes the raw message once, sends it through the guarded transport and files a copy in Sent. */
 export const smtpSender = async (mail: OutgoingMail, deadlineMs = SEND_DEADLINE_MS): Promise<SendOutcome> => {
+  if (!isOneRecipient(mail.to.address)) return { ok: false, kind: "contact", code: "recipient_unclear" };
   const raw = await new MailComposer({
     from: mail.from,
     to: mail.to,

@@ -76,11 +76,11 @@ export function asciiDomain(domain: string): string {
   }
 }
 
-/** An address in the form we store and compare: small letters, the domain as in DNS. */
+/** An address in the form we store and compare: small letters, the domain as in DNS, without the dot of its root. */
 export function normaliseEmail(value: string): string {
   const email = value.trim().toLowerCase();
   const at = email.lastIndexOf("@") + 1;
-  return at ? email.slice(0, at) + asciiDomain(email.slice(at)) : email;
+  return at ? email.slice(0, at) + asciiDomain(email.slice(at)).replace(/(?<=[^.])\.$/, "") : email;
 }
 /** What a search for (a part of) an address looks for in stored ones. */
 export const addressQuery = (q: string) => (q.includes("@") ? normaliseEmail(q) : asciiDomain(q.trim().toLowerCase()));

@@ -16,7 +16,8 @@ import type { InboxHeaders } from "@/lib/mail-connection";
 import { connectMailbox, deleteMailbox, getMailbox, listMailboxes, readsReplies } from "@/lib/mailboxes";
 import { type Classifier, classifyPending, type Fetcher, getConversation, listReplies, pollAllMailboxes, pollLine, pollMailbox, setReplyCategory, skippedMessages, unhandledCount } from "@/lib/replies";
 import { addMedia, deleteMedia } from "@/lib/media";
-import { sendMemberReply } from "@/lib/member-reply";
+import { writerSubjects } from "@/lib/connect/people";
+import { answerAddress, sendMemberReply } from "@/lib/member-reply";
 import { dismissValue, pendingValue, type ValueOpener } from "@/lib/value-message";
 import { sampleJpeg, samplePng } from "@/test/media-samples";
 import { launchCampaign, type OutgoingMail, runSendTick, type Sender, usedToday } from "@/lib/sending";
@@ -44,13 +45,13 @@ const raw = (options: ConstructorParameters<typeof MailComposer>[0]) => new Mail
 const later = () => new Date(Date.now() + 60 * 60_000);
 
 /** Serves the given messages after the cursor, honouring the filter the way the IMAP fetcher does. */
-function fakeInbox(messages: { from: string; source: Buffer; ids?: string[]; subject?: string }[]) {
+function fakeInbox(messages: { from: string; among?: string[]; source: Buffer; ids?: string[]; subject?: string }[]) {
   const asked: InboxHeaders[] = [];
   const fetcher: Fetcher = async (_box, cursor, filter, handlers) => {
     for (const [i, m] of messages.entries()) {
       const uid = i + 1;
       if (uid <= (cursor.lastUid ?? 0)) continue;
-      const headers = { from: m.from, subject: m.subject ?? "", contentType: "", messageIds: m.ids ?? [] };
+      const headers = { from: m.from, among: m.among, subject: m.subject ?? "", contentType: "", messageIds: m.ids ?? [] };
       asked.push(headers);
       const limit = filter(headers);
       if (limit > 0) await handlers.message({ uid, uidValidity: "1", source: m.source.subarray(0, limit), receivedAt: later(), truncated: false });
@@ -299,6 +300,38 @@ describe("unverified senders", () => {
     expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
     expect(await db.select().from(suppression).where(eq(suppression.value, `boss@${d}`))).toHaveLength(1);
   });
+});
+
+it.each(["Firma Sp. z o.o. {}", "Firma S.A. {}", "Jan. K. {}", "Kowalski, Jan {}", "=?utf-8?Q?Pawe=C5=82?= {}", "{}@"])("a wish from a sender written as %s, outside our thread, reaches the inbox and stops the campaign", async (written) => {
+  const email = `zly.zapis@firma-${tag()}.example`;
+  const { campaignId, boxId, sent } = await sentCampaign([email]);
+  const plain = await raw({ from: "x@y", to: "x@y", subject: "Pytanie", text: "Proszę mnie wypisać." });
+  const source = Buffer.from(plain.toString().replace(/^From: .*$/m, `From: ${written.replace("{}", email)}`));
+  const { from, among } = await readHead(source);
+  expect(await pollMailbox(boxId, fakeInbox([{ from, among, source }]).fetcher)).toBe(1);
+  const [stored] = await db.select().from(reply).where(eq(reply.contactId, sent[0].contactId));
+  expect(stored).toMatchObject({ fromEmail: written === "{}@" ? `${email}@` : email, verified: false, handled: false });
+  expect(await enrolmentOf(campaignId, email)).toEqual({ status: "stopped", reason: "replied" });
+  // A member who read it blocks them, as with any sender that proves nothing.
+  expect(await setReplyCategory(stored.id, "unsubscribe")).toEqual({ ok: true });
+  expect(await db.$count(suppression, eq(suppression.value, email))).toBe(1);
+});
+
+it("a message whose From names two people is seen, but answered to nobody and blocks nobody", async () => {
+  const [email, other] = [`dwoje@firma-${tag()}.example`, `ktos@inny-${tag()}.example`];
+  const { boxId, sent } = await sentCampaign([email]);
+  const plain = await raw({ from: "x@y", to: "x@y", subject: "Pytanie", text: "Proszę mnie wypisać." });
+  const source = Buffer.from(plain.toString().replace(/^From: .*$/m, `From: ${other} ${email}`));
+  const { from, among } = await readHead(source);
+  expect(await pollMailbox(boxId, fakeInbox([{ from, among, source }]).fetcher)).toBe(1);
+  const [stored] = await db.select().from(reply).where(eq(reply.contactId, sent[0].contactId));
+  expect(stored).toMatchObject({ fromEmail: `${other} ${email}`, verified: false, handled: false });
+  expect(answerAddress(stored.fromEmail)).toBeNull();
+  // Both are hidden from an assistant that may not see addresses.
+  expect(writerSubjects(stored).flatMap((subject) => subject.email ?? [])).toEqual([other, email]);
+  expect(await sendMemberReply({ id: randomUUID(), replyId: stored.id, body: "Odpowiedź", memberId: actor }, async () => ({ ok: true }))).toEqual({ ok: false, error: "recipient_unclear" });
+  await classifyPending(async () => ({ ok: true, value: { category: "unsubscribe", summary: "x" } }));
+  for (const address of [email, other]) expect(await db.$count(suppression, eq(suppression.value, address))).toBe(0);
 });
 
 describe("forged From", () => {
@@ -568,6 +601,18 @@ describe("member replies", () => {
     outbox.push(mail);
     return { ok: true };
   };
+
+  it("answers nobody when the sender's address would be read as two: one of them may be blocked", async () => {
+    const t = await answeredThread();
+    const second = `druga@klient-${tag()}.example`;
+    const source = await raw({ from: "x@y", to: "x@y", subject: "Re: Pytanie", inReplyTo: t.sent[0].messageId, text: "A cena?" });
+    t.inbox.push({ from: t.email, ids: [t.sent[0].messageId], source: Buffer.from(source.toString().replace(/^From: .*$/m, `From: <${t.email},${second}>`)) });
+    await pollMailbox(t.boxId, fakeInbox(t.inbox).fetcher);
+    const [odd] = await db.select().from(reply).where(eq(reply.fromEmail, `<${t.email},${second}>`));
+    const before = outbox.length;
+    expect(await sendMemberReply({ id: randomUUID(), replyId: odd.id, body: "Odpowiedź", memberId: actor }, delivered)).toEqual({ ok: false, error: "recipient_unclear" });
+    expect(outbox.length).toBe(before);
+  });
 
   it("answers in the thread once, marks the reply handled, moves a new lead on and threads the next reply", async () => {
     const t = await answeredThread();

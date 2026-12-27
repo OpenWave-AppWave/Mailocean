@@ -1658,7 +1658,8 @@
         "ai_failed": "AI nie przygotowało szkicu. Spróbuj ponownie albo napisz sam.",
         "daily_cap": "Ta skrzynka wysłała dziś już dwa razy więcej wiadomości niż jej dzienny limit. Spróbuj jutro.",
         "send_uncertain": "Nie udało się potwierdzić wysyłki. Wiadomość mogła dotrzeć, choć nie pojawi się w folderze Wysłane ani w rozmowie. Wyślij ponownie tylko, jeśli masz pewność, że nie doszła.",
-        "value_dismissed": "Ktoś z zespołu odrzucił już tę wiadomość."
+        "value_dismissed": "Ktoś z zespołu odrzucił już tę wiadomość.",
+        "recipient_unclear": "Nadawca zapisał swój adres tak, że odpowiedź mogłaby trafić do kogoś innego. Odpisz ze swojego programu pocztowego."
       },
       "otherRecipient": "Odpowiedź pójdzie do {to}, a nie do adresu kontaktu ({contact}). Upewnij się, że to właściwa osoba.",
       "confirmRecipient": "Tak, wyślij do {to}",

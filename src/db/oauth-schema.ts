@@ -1,4 +1,4 @@
-// The tables of @better-auth/oauth-provider 1.7.31, as its generator writes them (the relations are left out: only the
+// The tables of @better-auth/oauth-provider 1.7.32, as its generator writes them (the relations are left out: only the
 // library's joins would use them). Names and columns are the library's; `oauthGrant` below is ours.
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { session, user } from "./auth-schema";

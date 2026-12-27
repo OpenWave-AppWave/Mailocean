@@ -7,11 +7,12 @@ import { advanceLead } from "@/lib/crm";
 import { type ComposedMessage, DEFAULT_UNSUBSCRIBE_TEXT, type MailAttachment, mailBody, type MessageImage, toDisplayName } from "@/lib/compose-message";
 import { loadAttachment, loadImage } from "@/lib/media";
 import { db } from "@/lib/db";
+import { isWholeAddress } from "@/lib/mail-parse";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { AiOptions } from "@/lib/openai";
 import { draftAnswerToReply, type ReplyCategory } from "@/lib/reply-ai";
 import { messageIds, textForAi } from "@/lib/reply-parse";
-import { dkimFor, type Sender, type SendOutcome, smtpSender, unsubscribeLinkFor, unsubscribeLinks, usedToday } from "@/lib/sending";
+import { dkimFor, isOneRecipient, type Sender, type SendOutcome, smtpSender, unsubscribeLinkFor, unsubscribeLinks, usedToday } from "@/lib/sending";
 import type { Result } from "@/lib/team";
 import { toSubjectLine } from "@/lib/template";
 
@@ -31,6 +32,13 @@ async function context(replyId: string) {
     ? await db.select({ messageId: sentMessage.messageId, subject: sentMessage.subject, variantId: sentMessage.variantId }).from(sentMessage).where(eq(sentMessage.id, row.reply.sentMessageId))
     : [];
   return { ...row, first: first ?? null };
+}
+
+/** Where an answer to this reply goes, for the page and for the sending; null: its From does not say for sure. */
+export function answerAddress(fromEmail: string) {
+  const to = normaliseEmail(fromEmail);
+  // As it was written, too: putting it in order takes away signs we cannot see.
+  return isWholeAddress(fromEmail) && isWholeAddress(to) && isOneRecipient(to) ? to : null;
 }
 
 /**
@@ -63,7 +71,8 @@ export async function sendMemberReply(
     unsubscribeText = draft.unsubscribeText ?? DEFAULT_UNSUBSCRIBE_TEXT.pl;
   }
   const { box } = ctx;
-  const to = normaliseEmail(ctx.reply.fromEmail);
+  const to = answerAddress(ctx.reply.fromEmail);
+  if (!to) return { ok: false, error: "recipient_unclear" };
   // Pause and the daily limit hold back campaigns only; a mailbox that cannot log in cannot answer either.
   if (box.status !== "ok") return { ok: false, error: "mailbox_unavailable" };
   // A hard ceiling still protects the mailbox's reputation from a flood of hand-written mail.
