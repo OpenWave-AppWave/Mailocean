@@ -1,7 +1,7 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notInArray, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import { accountEvent, brand, brandSender, contact, mailingList, mailLink, mailTemplate, newsletter, newsletterImage, newsletterList, outgoingMail, segment, sendingDomain, series, subscription } from "@/db/schema";
 import { toDisplayName } from "@/lib/compose-message";
-import { db, type Executor, type Tx } from "@/lib/db";
+import { atMoment, db, type Executor, type Tx } from "@/lib/db";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { erasedAmong } from "@/lib/erased-address";
 import { unsubscribeLinkFor, unsubscribeLinks } from "@/lib/sending";
@@ -214,12 +214,17 @@ export async function startNewsletter(memberId: string, id: string, { recipients
   }
 }
 
-/** Holds back what has not left yet, or lets it go on. A message handed over at this moment still goes. */
-export const pauseNewsletter = (id: string, paused: boolean, allowed: Allowed) =>
+/** Holds back what has not left yet. A message handed over at this moment still goes. Pausing again counts as the newest pause. */
+export const pauseNewsletter = (id: string, allowed: Allowed) => setPaused(id, new Date(), inArray(newsletter.status, ["active", "paused"]), "newsletter_not_active", allowed);
+
+/** Lets it go on, only from the pause the member saw. */
+export const resumeNewsletter = (id: string, seen: Date | null, allowed: Allowed) => setPaused(id, null, and(eq(newsletter.status, "paused"), atMoment(newsletter.pausedAt, seen)), "changed_meanwhile", allowed);
+
+const setPaused = (id: string, pausedAt: Date | null, from: SQL | undefined, refusal: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.update(newsletter).set({ status: paused ? "paused" : "active", updatedAt: new Date() }).where(and(eq(newsletter.id, id), isNull(newsletter.seriesId), eq(newsletter.status, paused ? "active" : "paused"))).returning({ id: newsletter.id });
-    return row ? { ok: true } : { ok: false, error: "newsletter_not_active" };
+    const [row] = await tx.update(newsletter).set({ status: pausedAt ? "paused" : "active", pausedAt, updatedAt: new Date() }).where(and(eq(newsletter.id, id), isNull(newsletter.seriesId), from)).returning({ id: newsletter.id });
+    return row ? { ok: true } : { ok: false, error: refusal };
   });
 
 /** For good. One of which nothing left yet becomes a draft again. */
@@ -372,13 +377,25 @@ export const listNewsletters = () =>
 /** On its way, or waiting for its time: its brand and sender have to stay. A series only while it is on. */
 export const onItsWay = async (on: Executor, brandId: string) => (await on.select({ id: newsletter.id }).from(newsletter).where(and(eq(newsletter.brandId, brandId), or(eq(newsletter.status, "active"), and(eq(newsletter.status, "paused"), isNull(newsletter.seriesId))))).limit(1)).length > 0;
 
-/** Stops everything the brand sends, or lets it go on: newsletters wait, and so does its transactional mail, a day at most. */
-export const stopBrand = (memberId: string, id: string, stop: boolean, allowed: Allowed) =>
+/** Stops everything the brand sends: newsletters wait, and so does its transactional mail, a day at most. */
+export const stopBrand = (memberId: string, id: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.update(brand).set({ stoppedAt: stop ? new Date() : null }).where(and(eq(brand.id, id), stop ? isNull(brand.stoppedAt) : isNotNull(brand.stoppedAt))).returning({ name: brand.name });
-    if (!row) return { ok: false, error: "not_found" };
-    await tx.insert(accountEvent).values({ type: stop ? "brand_stopped" : "brand_resumed", actorId: memberId, detail: row.name });
+    const [was] = await tx.select({ name: brand.name, stoppedAt: brand.stoppedAt }).from(brand).where(eq(brand.id, id)).for("no key update");
+    if (!was) return { ok: false, error: "not_found" };
+    // Pressed again: the newest "stop" counts.
+    await tx.update(brand).set({ stoppedAt: new Date() }).where(eq(brand.id, id));
+    if (!was.stoppedAt) await tx.insert(accountEvent).values({ type: "brand_stopped", actorId: memberId, detail: was.name });
+    return { ok: true };
+  });
+
+/** Only from the stop the member saw. */
+export const resumeBrand = (memberId: string, id: string, seen: Date, allowed: Allowed) =>
+  db.transaction(async (tx): Promise<Result> => {
+    if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
+    const [row] = await tx.update(brand).set({ stoppedAt: null }).where(and(eq(brand.id, id), eq(brand.stoppedAt, seen))).returning({ name: brand.name });
+    if (!row) return { ok: false, error: "changed_meanwhile" };
+    await tx.insert(accountEvent).values({ type: "brand_resumed", actorId: memberId, detail: row.name });
     return { ok: true };
   });
 

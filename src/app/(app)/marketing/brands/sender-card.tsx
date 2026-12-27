@@ -11,6 +11,7 @@ import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { OwnPasswordField } from "@/components/own-password-field";
 import { Replaceable } from "@/components/replaceable";
+import { ResumeButton } from "@/components/stop-switch";
 import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,32 +86,23 @@ export function SenderCard({ brandId, stream, saved, chosenBy }: { brandId: stri
 /** Why the guard stopped the sender, and the way back. */
 function Paused({ brandId, stream, pause }: { brandId: string; stream: MailStream; pause: AutoPause }) {
   const t = useTranslations("marketing.senders");
-  const errorText = useSenderError();
-  const router = useRouter();
   const toast = useToast();
-  const [error, setError] = useState<string>();
-  const [pending, start] = useLongTask();
   return (
     <div className="grid justify-items-start gap-3 bg-warning/10 px-3 py-2 text-sm text-warning">
       <p>{t(`pausedBy.${pause.reason}`, { sent: pause.sent, count: pause.bounced })}</p>
-      <Button
-        type="button"
+      <ResumeButton
         variant="secondary"
         size="sm"
-        pending={pending}
-        onClick={() =>
-          start(async () => {
-            setError(undefined);
-            const result = await resumeSenderAction(brandId, stream);
-            router.refresh();
-            if (!result.ok) return setError(errorText(result.error));
-            toast({ title: t("resumed") });
-          })
-        }
-      >
-        {t("resume")}
-      </Button>
-      <FormMessage error={error} />
+        label={t("resume")}
+        title={t("resumeTitle")}
+        what={{ kind: "sender", id: brandId, stream }}
+        errorText={useSenderError()}
+        onResume={async ([seen]) => {
+          const result = await resumeSenderAction(brandId, stream, seen.at as Date);
+          if (result.ok) toast({ title: t("resumed") });
+          return result;
+        }}
+      />
     </div>
   );
 }

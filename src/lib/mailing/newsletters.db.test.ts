@@ -3,25 +3,42 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { GET, HEAD } from "@/app/c/[token]/route";
 import { POST } from "@/app/api/unsubscribe/[token]/route";
-import { brandSender, contact, mailClick, newsletter, outgoingMail, type SegmentRule, sendingDomain, subscription, suppression } from "@/db/schema";
+import { brand, brandSender, contact, mailClick, newsletter, outgoingMail, type SegmentRule, sendingDomain, subscription, suppression } from "@/db/schema";
 import { audienceSize, createCampaign, getReadiness, saveAudience } from "@/lib/campaigns";
 import { addToList, allowColdMail, createList, deleteContacts, importChunk, startImport } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { addressHash, keepAway } from "@/lib/erased-address";
+import { resumePlan } from "@/lib/resume-plan";
 import type { OutgoingMail, SendOutcome } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { DEFAULT_LOOK } from "./brand-look";
 import { deleteBrand, deleteReturns, deleteSender, saveBrand, saveSender } from "./brands";
 import { recordClick } from "./clicks";
-import { chooseWinners, createNewsletter, getNewsletter, newsletterReadiness, newsletterResults, pauseNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "./newsletters";
+import { chooseWinners, createNewsletter, getNewsletter, newsletterReadiness, newsletterResults, pauseNewsletter, resumeBrand, resumeNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "./newsletters";
 import { applyReport, pollAllReturns } from "./returns";
 import { deleteSegment, saveSegment, segmentFields, segmentSize } from "./segments";
 import { purgeMail, runMailingTick, sendDueMail } from "./send";
 import { addSubscribers, createMailingList } from "./subscribers";
 import { saveTemplate } from "./templates";
 
+const resume = async (id: string) => expect(await resumeNewsletter(id, (await resumePlan({ kind: "newsletter", id }))?.seen[0].at ?? null, yes)).toEqual({ ok: true });
+
 // The records of these domains are set by hand; a real look-up would overwrite them a moment later.
 vi.mock("@/lib/mailboxes", async (original) => ({ ...(await original<object>()), checkDomainSoon: () => {} }));
+/** Runs while a message is being made, which asks for erased addresses. */
+let meanwhile: (() => Promise<unknown>) | undefined;
+vi.mock("@/lib/erased-address", async (original) => {
+  const real = await original<typeof import("@/lib/erased-address")>();
+  return {
+    ...real,
+    erasedAmong: async (...args: Parameters<typeof real.erasedAmong>) => {
+      const now = meanwhile;
+      meanwhile = undefined;
+      await now?.();
+      return real.erasedAmong(...args);
+    },
+  };
+});
 const tag = () => randomBytes(4).toString("hex");
 const yes = async () => true;
 const dns = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -117,7 +134,7 @@ it("does not start without a sender's DNS records, its returns mailbox or people
   expect(await missing()).toEqual(["returns"]);
   await deleteReturns(actor, brandId, "marketing", yes);
   expect([await missing(), await start(id, 1)]).toEqual([["returns"], { ok: false, error: "newsletter_not_ready" }]);
-  await stopBrand(actor, brandId, true, yes);
+  await stopBrand(actor, brandId, yes);
   await db.update(brandSender).set({ autoPause: { reason: "rate", sent: 100, bounced: 10, at: new Date().toISOString() } as never }).where(eq(brandSender.id, senderId));
   await db.update(subscription).set({ status: "unsubscribed", unsubscribedAt: new Date() }).where(eq(subscription.listId, listId));
   const [{ domainId }] = await db.select({ domainId: brandSender.domainId }).from(brandSender).where(eq(brandSender.id, senderId));
@@ -245,10 +262,10 @@ it("two subjects: halves of a part, then the one more people clicked goes to the
   await db.update(outgoingMail).set({ acceptedAt: long, attemptedAt: long }).where(and(eq(outgoingMail.newsletterId, id), eq(outgoingMail.status, "sent")));
   await recordClick({ mailId: tested[0].id, position: 0 });
   // A paused one chooses nothing.
-  await pauseNewsletter(id, true, yes);
+  await pauseNewsletter(id, yes);
   await runMailingTick(sender);
   expect((await getNewsletter(id))?.winner).toBeNull();
-  await pauseNewsletter(id, false, yes);
+  await resume(id);
   await Promise.all([chooseWinners(), chooseWinners()]);
   expect((await getNewsletter(id))?.winner).toBe("b");
   // More clicks for the other one change nothing any more.
@@ -348,14 +365,20 @@ it("pauses, goes on, stops for good, and a scheduled one becomes a draft again",
   expect(await stopNewsletter(actor, id, yes)).toEqual({ ok: true });
   expect([await statusOf(id), (await rows(id)).length]).toEqual(["draft", 0]);
   await start(id, 2);
-  await pauseNewsletter(id, true, yes);
+  await pauseNewsletter(id, yes);
   await runMailingTick(sender);
   expect([seen.length, await statusOf(id)]).toEqual([0, "paused"]);
-  await pauseNewsletter(id, false, yes);
-  await stopBrand(actor, brandId, true, yes);
+  await resume(id);
+  await stopBrand(actor, brandId, yes);
   await runMailingTick(sender);
   expect(seen.length).toBe(0);
-  await stopBrand(actor, brandId, false, yes);
+  const plan = await resumePlan({ kind: "brand", id: brandId });
+  expect(plan).toMatchObject({ people: 2, from: null });
+  await new Promise((done) => setTimeout(done, 5));
+  // Stopped again, from another tab.
+  await stopBrand(actor, brandId, yes);
+  expect(await resumeBrand(actor, brandId, plan?.seen[0].at as Date, yes)).toEqual({ ok: false, error: "changed_meanwhile" });
+  expect(await resumeBrand(actor, brandId, (await resumePlan({ kind: "brand", id: brandId }))?.seen[0].at as Date, yes)).toEqual({ ok: true });
   const [one] = await rows(id);
   await db.update(outgoingMail).set({ nextAttemptAt: new Date(Date.now() + 3_600_000) }).where(eq(outgoingMail.id, one.id));
   await runMailingTick(sender);
@@ -421,4 +444,25 @@ it("a subscriber is no recipient of cold mail until a member decides it for them
   await importChunk(started.importId, [{ line: 2, email: emails[1] }], actor, dns);
   expect(await state()).toEqual([2, 1]);
   expect((await db.select().from(newsletter).limit(1)).length).toBe(1);
+});
+
+it("a stop of the brand, its sender or the newsletter also holds a message that is being made", async () => {
+  const { id, brandId, senderId } = await setUp(1);
+  await start(id, 1);
+  const { seen, sender } = says();
+  const pause = { reason: "rate", sent: 100, bounced: 10, at: new Date().toISOString() } as const;
+  const ways: [() => Promise<unknown>, () => Promise<unknown>][] = [
+    [() => stopBrand(actor, brandId, yes), () => db.update(brand).set({ stoppedAt: null }).where(eq(brand.id, brandId))],
+    [() => db.update(brandSender).set({ autoPause: pause }).where(eq(brandSender.id, senderId)), () => db.update(brandSender).set({ autoPause: null }).where(eq(brandSender.id, senderId))],
+    [() => pauseNewsletter(id, yes), () => resume(id)],
+  ];
+  for (const [stop, goOn] of ways) {
+    meanwhile = stop;
+    await sendDueMail(sender);
+    expect(meanwhile).toBeUndefined();
+    expect([seen.length, (await rows(id)).map((row) => row.status)]).toEqual([0, ["queued"]]);
+    await goOn();
+  }
+  await sendDueMail(sender);
+  expect(seen.length).toBe(1);
 });

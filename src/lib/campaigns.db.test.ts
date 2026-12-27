@@ -29,7 +29,7 @@ import {
 } from "@/lib/campaigns";
 import { addSuppressions, createContact, createList, deleteList } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
+import { connectMailbox, pauseMailboxes } from "@/lib/mailboxes";
 import { addMedia, deleteMedia } from "@/lib/media";
 import { samplePng } from "@/test/media-samples";
 import { createMember } from "@/lib/team";
@@ -164,7 +164,7 @@ describe("audience, readiness and preview", () => {
     const id = await newCampaign();
     const box = await newMailbox("Ola\nMailOcean");
     const paused = await newMailbox();
-    await setMailboxPaused(paused, true);
+    await pauseMailboxes([paused]);
     expect(await saveAudience(id, [listA.id, listB.id], [box, paused])).toEqual({ ok: true });
     expect(await audienceSize(id)).toBe(2);
     expect((await searchAudience(id, "ola")).map((c) => c.email)).toEqual([`ola@${d}`]);

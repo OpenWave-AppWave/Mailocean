@@ -10,12 +10,13 @@ import { EmptyState } from "@/components/empty-state";
 import { FormMessage } from "@/components/form-message";
 import { MorphName } from "@/components/morph-name";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ResumeButton } from "@/components/stop-switch";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DnsCheck } from "@/lib/domain-auth";
 import { DnsSummary } from "../domains/dns-summary";
-import { bulkMailboxAction } from "./actions";
+import { bulkMailboxAction, pauseMailboxesAction, resumeMailboxesAction } from "./actions";
 import { MailboxStatusBadge } from "./status-badge";
 
 type Row = {
@@ -33,11 +34,11 @@ type Row = {
   checked: string;
   warmup: "on" | "starting" | "failed" | "off";
 };
-type BulkAction = "warmup_on" | "warmup_off" | "pause" | "resume";
+type BulkAction = "warmup_on" | "warmup_off" | "pause";
 
 const WARMUP_BADGE = { on: "success", starting: "info", failed: "warning", off: "neutral" } as const;
 
-/** The mailbox list with selection, bulk actions and a one-click warm-up switch per row. */
+/** The mailbox list with selection, bulk actions and a warm-up switch per row: off at one click, on after a question. */
 export function MailboxTable({ rows }: { rows: Row[] }) {
   const t = useTranslations("mailboxes");
   const errorText = useErrorText("mailboxes.bulk");
@@ -48,17 +49,23 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
   const [, startTransition] = useTransition();
   // Rows that left the view (filters) drop out of the selection.
   const selected = rows.filter((r) => picked.has(r.id)).map((r) => r.id);
+  // Only what the member sees as paused: one the guard paused a moment ago is not theirs to resume yet.
+  const paused = rows.filter((r) => r.paused && picked.has(r.id)).map((r) => r.id);
   const all = rows.length > 0 && selected.length === rows.length;
 
+  // The list again and what happened, after a question was answered with "yes".
+  const done = (action: BulkAction | "resume", count: number) => {
+    setMessage({ success: t(`bulk.done.${action}`, { count }) });
+    router.refresh();
+  };
   const act = (ids: string[], action: BulkAction, key: string) => {
     setBusy(key);
     setMessage({});
     startTransition(async () => {
-      const result = await bulkMailboxAction({ ids, action });
+      const result = action === "pause" ? await pauseMailboxesAction(ids) : await bulkMailboxAction({ ids, action });
       setBusy(null);
       if (!result.ok) return setMessage({ error: errorText(result.error) });
-      setMessage({ success: t(`bulk.done.${action}`, { count: result.changed }) });
-      router.refresh();
+      done(action, result.changed);
     });
   };
 
@@ -85,11 +92,26 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
         </span>
         {selected.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {(["warmup_on", "warmup_off", "pause", "resume"] as const).map((action) => (
+            {(["warmup_on", "warmup_off", "pause"] as const).map((action) => (
               <Button key={action} size="sm" variant={action === "warmup_on" ? "default" : "secondary"} pending={busy === action} disabled={busy !== null} onClick={() => act(selected, action, action)}>
                 {t(`bulk.actions.${action}`)}
               </Button>
             ))}
+            <ResumeButton
+              size="sm"
+              variant="secondary"
+              label={t("bulk.actions.resume")}
+              title={t("bulk.resumeTitle", { count: paused.length })}
+              what={{ kind: "mailboxes", ids: paused }}
+              disabled={busy !== null || paused.length === 0}
+              errorText={errorText}
+              onResume={async (seen) => {
+                const result = await resumeMailboxesAction(seen);
+                if (result.ok) done("resume", seen.length);
+                else router.refresh();
+                return result;
+              }}
+            />
           </div>
         )}
       </div>
@@ -153,16 +175,33 @@ export function MailboxTable({ rows }: { rows: Row[] }) {
               <TableCell className="hidden @3xl:table-cell">
                 <div className="flex items-center gap-2 whitespace-nowrap">
                   <Badge variant={WARMUP_BADGE[m.warmup]}>{t(`filters.warmups.${m.warmup}`)}</Badge>
-                  {m.warmup !== "starting" && (
+                  {(m.warmup === "off" || m.warmup === "failed") && (
+                    <ResumeButton
+                      size="xs"
+                      variant="ghost"
+                      label={t("bulk.turnOn")}
+                      ariaLabel={t("bulk.rowOn", { email: m.email })}
+                      title={t("bulk.rowOnTitle", { email: m.email })}
+                      body={t("bulk.rowOnBody")}
+                      disabled={busy !== null}
+                      errorText={errorText}
+                      onResume={async () => {
+                        const result = await bulkMailboxAction({ ids: [m.id], action: "warmup_on" });
+                        if (result.ok) done("warmup_on", result.changed);
+                        return result;
+                      }}
+                    />
+                  )}
+                  {m.warmup === "on" && (
                     <Button
                       size="xs"
                       variant="ghost"
                       pending={busy === m.id}
                       disabled={busy !== null}
-                      aria-label={t(m.warmup === "on" ? "bulk.rowOff" : "bulk.rowOn", { email: m.email })}
-                      onClick={() => act([m.id], m.warmup === "on" ? "warmup_off" : "warmup_on", m.id)}
+                      aria-label={t("bulk.rowOff", { email: m.email })}
+                      onClick={() => act([m.id], "warmup_off", m.id)}
                     >
-                      {t(m.warmup === "on" ? "bulk.turnOff" : "bulk.turnOn")}
+                      {t("bulk.turnOff")}
                     </Button>
                   )}
                 </div>

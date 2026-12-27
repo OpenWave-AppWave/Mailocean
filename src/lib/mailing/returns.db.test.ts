@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { type MailStream, brandSender, contact, mailingList, outgoingMail, subscription } from "@/db/schema";
 import { db } from "@/lib/db";
 import type { InboxFilter, InboxHandlers } from "@/lib/mail-connection";
+import { resumePlan } from "@/lib/resume-plan";
 import type { SendOutcome } from "@/lib/sending";
 import { encryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
@@ -148,8 +149,10 @@ it("stops a newsletter sender above 5% and tells who chose it", async () => {
   expect(await bounce(to.senderId, rows.slice(0, 5))).toBeNull();
   expect(await bounce(to.senderId, rows.slice(5, 6))).toMatchObject({ reason: "rate", sent: 100, bounced: 6 });
   expect(mails).toEqual([expect.objectContaining({ to: email, subject: expect.stringContaining((await sender(to.senderId)).fromEmail) })]);
-  expect(await resumeSender(actor, to.brandId, "marketing", async () => false)).toEqual({ ok: false, error: "unauthorized" });
-  expect(await resumeSender(actor, to.brandId, "marketing", yes)).toEqual({ ok: true });
+  const seen = (await resumePlan({ kind: "sender", id: to.brandId, stream: "marketing" }))?.seen[0].at as Date;
+  expect(await resumeSender(actor, to.brandId, "marketing", new Date(seen.getTime() - 1), yes)).toEqual({ ok: false, error: "changed_meanwhile" });
+  expect(await resumeSender(actor, to.brandId, "marketing", seen, async () => false)).toEqual({ ok: false, error: "unauthorized" });
+  expect(await resumeSender(actor, to.brandId, "marketing", seen, yes)).toEqual({ ok: true });
   // The count starts afresh.
   expect(await bounce(to.senderId, [])).toBeNull();
 });
@@ -209,7 +212,7 @@ it("a few made-up addresses do not stop the mail of a shop, more than one in ten
   const ok = async (): Promise<SendOutcome> => ({ ok: true });
   await sendDueMail(ok);
   expect((await row(id)).status).toBe("queued");
-  await resumeSender(actor, to.brandId, "transactional", yes);
+  await resumeSender(actor, to.brandId, "transactional", (await resumePlan({ kind: "sender", id: to.brandId, stream: "transactional" }))?.seen[0].at as Date, yes);
   await sendDueMail(ok);
   expect((await row(id)).status).toBe("sent");
 });

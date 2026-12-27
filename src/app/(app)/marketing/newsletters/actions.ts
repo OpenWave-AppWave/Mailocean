@@ -6,7 +6,7 @@ import { z } from "zod";
 import { toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { MAX_DOC_BYTES } from "@/lib/mailing/content";
-import { createNewsletter, deleteNewsletter, getNewsletter, pauseNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "@/lib/mailing/newsletters";
+import { createNewsletter, deleteNewsletter, getNewsletter, pauseNewsletter, resumeBrand, resumeNewsletter, saveNewsletter, startNewsletter, stopBrand, stopNewsletter } from "@/lib/mailing/newsletters";
 import { DAY_ZONE } from "@/lib/mailing/queue";
 import { sendDueMail } from "@/lib/mailing/send";
 import { knownVariables, makeContent, renderBrand } from "@/lib/mailing/templates";
@@ -14,7 +14,7 @@ import { sendTestMessage } from "@/lib/mailing/test-message";
 import { withOwnPassword } from "@/lib/own-password";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
-import { type Allowed, stillSignedIn } from "@/lib/team";
+import { type Allowed, type Result, stillSignedIn } from "@/lib/team";
 import { atLocal } from "@/lib/time";
 
 const refresh = () => revalidatePath("/marketing", "layout");
@@ -102,21 +102,27 @@ export async function startNewsletterAction(newsletterId: string, input: z.input
   return result;
 }
 
-export async function controlNewsletterAction(newsletterId: string, what: "pause" | "resume" | "stop") {
-  const by = await member();
-  const parsed = z.tuple([id, z.enum(["pause", "resume", "stop"])]).safeParse([newsletterId, what]);
-  if (!parsed.success) return notFound;
-  const [target, wanted] = parsed.data;
-  const result = await withoutQueryValues(wanted === "stop" ? stopNewsletter(by.id, target, by.allowed) : pauseNewsletter(target, wanted === "pause", by.allowed));
-  refresh();
-  return result;
+export async function pauseNewsletterAction(newsletterId: string) {
+  return control(z.tuple([id]), [newsletterId], (by, target) => pauseNewsletter(target, by.allowed));
+}
+export async function resumeNewsletterAction(newsletterId: string, seen: Date | null) {
+  return control(z.tuple([id, z.date().nullable()]), [newsletterId, seen], (by, target, at) => resumeNewsletter(target, at, by.allowed));
+}
+export async function stopNewsletterAction(newsletterId: string) {
+  return control(z.tuple([id]), [newsletterId], (by, target) => stopNewsletter(by.id, target, by.allowed));
+}
+export async function stopBrandAction(brandId: string) {
+  return control(z.tuple([id]), [brandId], (by, target) => stopBrand(by.id, target, by.allowed));
+}
+export async function resumeBrandAction(brandId: string, seen: Date) {
+  return control(z.tuple([id, z.date()]), [brandId, seen], (by, target, at) => resumeBrand(by.id, target, at, by.allowed));
 }
 
-export async function stopBrandAction(brandId: string, stop: boolean) {
+async function control<T extends unknown[]>(schema: z.ZodType<T>, input: unknown, change: (by: Awaited<ReturnType<typeof member>>, ...args: T) => Promise<Result>) {
   const by = await member();
-  const parsed = z.tuple([id, z.boolean()]).safeParse([brandId, stop]);
+  const parsed = schema.safeParse(input);
   if (!parsed.success) return notFound;
-  const result = await withoutQueryValues(stopBrand(by.id, ...parsed.data, by.allowed));
+  const result = await withoutQueryValues(change(by, ...parsed.data));
   refresh();
   return result;
 }

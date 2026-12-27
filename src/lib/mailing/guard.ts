@@ -91,11 +91,11 @@ export async function guardSender(senderId: string) {
   }
 }
 
-/** A member looked into it: the sender goes on, and the count starts afresh. */
-export function resumeSender(memberId: string, brandId: string, stream: MailStream, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
+/** A member looked into it: the sender goes on, and the count starts afresh. Only from the stop they saw. */
+export function resumeSender(memberId: string, brandId: string, stream: MailStream, seen: Date, allowed: Allowed = (tx) => actorIsActive(tx, memberId)): Promise<Result> {
   return db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
-    const [row] = await tx.update(brandSender).set({ autoPause: null, guardSince: new Date() }).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream))).returning({ id: brandSender.id });
-    return row ? { ok: true } : { ok: false, error: "not_found" };
+    const [row] = await tx.update(brandSender).set({ autoPause: null, guardSince: new Date() }).where(and(eq(brandSender.brandId, brandId), eq(brandSender.stream, stream), sql`${brandSender.autoPause}->>'at' = ${seen.toISOString()}`)).returning({ id: brandSender.id });
+    return row ? { ok: true } : { ok: false, error: "changed_meanwhile" };
   });
 }

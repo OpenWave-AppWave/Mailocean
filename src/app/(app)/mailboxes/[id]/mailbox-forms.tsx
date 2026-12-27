@@ -3,10 +3,10 @@
 import { runLong } from "@/lib/run-long";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, startTransition as startUndo, useOptimistic, useState, useTransition } from "react";
+import { type FormEvent, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
 import { OwnPasswordField } from "@/components/own-password-field";
-import { useToast } from "@/components/toast";
+import { StopSwitch } from "@/components/stop-switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { deleteMailboxAction, setMailboxPausedAction } from "../actions";
+import { deleteMailboxAction, pauseMailboxesAction, resumeMailboxesAction } from "../actions";
 import { errorText } from "../error-text";
 import { SettingsFields, type SettingsValues } from "../settings-fields";
 
@@ -80,30 +80,6 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
       if (success) setMessage({ success });
       after?.();
     });
-  // Pause and resume show at once and roll back when the server refuses; a toast confirms with Undo.
-  const toast = useToast();
-  const [shownPaused, setShownPaused] = useOptimistic(paused);
-  const [, startPause] = useTransition();
-  const savePaused = async (to: boolean) => {
-    const result = await setMailboxPausedAction(id, to);
-    if (!result.ok) toast({ variant: "error", title: errorText(t, result.error ?? "generic") });
-    return result.ok;
-  };
-  const togglePaused = () => {
-    const to = !shownPaused;
-    startPause(async () => {
-      setShownPaused(to);
-      if (!(await savePaused(to))) return;
-      toast({
-        title: t(to ? "mailboxes.detail.pausedToast" : "mailboxes.detail.resumedToast", { email }),
-        undo: () =>
-          startUndo(async () => {
-            if (await savePaused(!to)) router.refresh();
-          }),
-      });
-      router.refresh();
-    });
-  };
   // The test takes up to 20 s: its own state, so pausing or leaving the page stays possible.
   const [testing, setTesting] = useState(false);
   const test = async () => {
@@ -121,9 +97,25 @@ export function MailboxControls({ id, email, paused }: { id: string; email: stri
         <Button pending={testing} variant="secondary" onClick={test}>
           {testing ? t("mailboxes.detail.testing") : t("mailboxes.detail.test")}
         </Button>
-        <Button variant="secondary" disabled={pending} onClick={togglePaused}>
-          {shownPaused ? t("mailboxes.detail.resume") : t("mailboxes.detail.pause")}
-        </Button>
+        <StopSwitch
+          stopped={paused}
+          stopLabel={t("mailboxes.detail.pause")}
+          onStop={async () => {
+            const result = await pauseMailboxesAction([id]);
+            setMessage(result.ok ? { success: t("mailboxes.detail.pausedToast", { email }) } : { error: errorText(t, result.error) });
+            router.refresh();
+          }}
+          label={t("mailboxes.detail.resume")}
+          title={t("mailboxes.detail.resumeTitle", { email })}
+          what={{ kind: "mailboxes", ids: [id] }}
+          errorText={(code) => errorText(t, code)}
+          onResume={async (seen) => {
+            const result = await resumeMailboxesAction(seen);
+            if (result.ok) setMessage({ success: t("mailboxes.detail.resumedToast", { email }) });
+            router.refresh();
+            return result;
+          }}
+        />
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button variant="ghost" className="text-destructive" disabled={pending}>

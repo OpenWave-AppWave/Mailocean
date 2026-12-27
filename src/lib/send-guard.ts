@@ -61,7 +61,7 @@ export async function guardAfterBounce(target: { mailboxId: string | null; campa
       const pause: AutoPause = { at: now.toISOString(), ...found };
       const [paused] = await db
         .update(mailbox)
-        .set({ paused: true, autoPause: pause, updatedAt: now })
+        .set({ paused: true, pausedAt: now, autoPause: pause, updatedAt: now })
         .where(and(eq(mailbox.id, target.mailboxId), eq(mailbox.paused, false)))
         .returning({ id: mailbox.id, label: mailbox.email, ownerId: mailbox.createdById });
       if (paused) await notify("mailbox", paused, pause);
@@ -73,7 +73,7 @@ export async function guardAfterBounce(target: { mailboxId: string | null; campa
       const pause: AutoPause = { at: now.toISOString(), ...found };
       const [paused] = await db
         .update(campaign)
-        .set({ status: "paused", autoPause: pause, updatedAt: now })
+        .set({ status: "paused", pausedAt: now, autoPause: pause, updatedAt: now })
         .where(and(eq(campaign.id, target.campaignId), eq(campaign.status, "active")))
         .returning({ id: campaign.id, label: campaign.name, ownerId: campaign.createdById });
       if (paused) await notify("campaign", paused, pause);
@@ -98,7 +98,7 @@ export async function guardAfterSilence(mailboxId: string) {
   const pause: AutoPause = { at: now.toISOString(), reason: "silent", sent: newest.length, bounced: 0 };
   const [paused] = await db
     .update(mailbox)
-    .set({ paused: true, autoPause: pause, updatedAt: now })
+    .set({ paused: true, pausedAt: now, autoPause: pause, updatedAt: now })
     .where(and(eq(mailbox.id, mailboxId), eq(mailbox.paused, false)))
     .returning({ id: mailbox.id, label: mailbox.email, ownerId: mailbox.createdById });
   if (paused) await notify("mailbox", paused, pause);

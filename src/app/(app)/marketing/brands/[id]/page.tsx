@@ -31,7 +31,7 @@ export default async function BrandPage({ params }: PageProps<"/marketing/brands
     <div className="grid max-w-work gap-10">
       <PageHeader title={brand.name} actions={
           <>
-            {brand.senders.length > 0 && <StopBrand id={brand.id} stopped={brand.stoppedAt !== null} />}
+            {brand.senders.length > 0 && <StopBrand id={brand.id} name={brand.name} stopped={brand.stoppedAt !== null} />}
             <DeleteBrand id={brand.id} name={brand.name} />
           </>
         }

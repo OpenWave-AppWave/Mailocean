@@ -7,6 +7,7 @@ import { RemoveDialog } from "@/app/(app)/integrations/remove-dialog";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { FormMessage } from "@/components/form-message";
 import { StatusLine } from "@/components/status-line";
+import { StopSwitch } from "@/components/stop-switch";
 import { useToast } from "@/components/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,7 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { NEWSLETTER_STATUSES } from "@/db/schema";
 import { useErrorText } from "@/lib/error-text";
 import type { newsletterResults } from "@/lib/mailing/newsletters";
-import { controlNewsletterAction, createNewsletterAction } from "../actions";
+import type { Result } from "@/lib/team";
+import { createNewsletterAction, pauseNewsletterAction, resumeNewsletterAction, stopNewsletterAction } from "../actions";
 import { NewsletterStatus, type shownStatus } from "../status";
 
 type Status = (typeof NEWSLETTER_STATUSES)[number];
@@ -28,12 +30,15 @@ export function Results({ id, name, status, shown, startsAt, finishedAt, test, r
   const toast = useToast();
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  const control = (what: "pause" | "resume" | "stop") =>
+  const told = (what: "pause" | "resume" | "stop" | "cancel", result: Result) => {
+    if (result.ok) toast({ title: t(`done.${what}`) });
+    return result;
+  };
+  const stop = () =>
     start(async () => {
       setError(undefined);
-      const result = await controlNewsletterAction(id, what);
-      if (!result.ok) return setError(errorText(result.error));
-      toast({ title: t(`done.${shown === "scheduled" ? "cancel" : what}`) });
+      const result = told(shown === "scheduled" ? "cancel" : "stop", await stopNewsletterAction(id));
+      if (!result.ok) setError(errorText(result.error));
     });
   const share = (part: number) => format.number(totals.sent ? part / totals.sent : 0, { style: "percent", maximumFractionDigits: 1 });
   const time = (at: Date) => format.dateTime(at, { dateStyle: "medium", timeStyle: "short" });
@@ -51,17 +56,25 @@ export function Results({ id, name, status, shown, startsAt, finishedAt, test, r
             {startsAt && <p className="text-sm text-text-secondary tabular-nums">{finishedAt ? t("fromTo", { from: time(startsAt), to: time(finishedAt) }) : t(shown === "scheduled" ? "startsAt" : "startedAt", { at: time(startsAt) })}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            {status === "active" && shown !== "scheduled" && (
-              <Button type="button" variant="secondary" disabled={pending} onClick={() => control("pause")}>
-                {t("pause")}
-              </Button>
+            {open && shown !== "scheduled" && (
+              <StopSwitch
+                end
+                stopped={status === "paused"}
+                stopLabel={t("pause")}
+                onStop={async () => {
+                  setError(undefined);
+                  const result = told("pause", await pauseNewsletterAction(id));
+                  if (!result.ok) setError(errorText(result.error));
+                }}
+                label={t("resume")}
+                title={t("resumeTitle", { name })}
+                what={{ kind: "newsletter", id }}
+                disabled={pending}
+                errorText={errorText}
+                onResume={async ([seen]) => told("resume", await resumeNewsletterAction(id, seen.at))}
+              />
             )}
-            {status === "paused" && (
-              <Button type="button" disabled={pending} onClick={() => control("resume")}>
-                {t("resume")}
-              </Button>
-            )}
-            {open && (shown === "scheduled" ? <RemoveDialog trigger={t("cancel")} title={t("cancelTitle")} body={t("cancelBody")} confirm={t("cancel")} disabled={pending} onConfirm={() => control("stop")} /> : <RemoveDialog trigger={t("stop")} title={t("stopTitle")} body={t("stopBody", { count: totals.waiting })} confirm={t("stop")} disabled={pending} onConfirm={() => control("stop")} />)}
+            {open && (shown === "scheduled" ? <RemoveDialog trigger={t("cancel")} title={t("cancelTitle")} body={t("cancelBody")} confirm={t("cancel")} disabled={pending} onConfirm={stop} /> : <RemoveDialog trigger={t("stop")} title={t("stopTitle")} body={t("stopBody", { count: totals.waiting })} confirm={t("stop")} disabled={pending} onConfirm={stop} />)}
             <Button
               type="button"
               variant="secondary"

@@ -8,8 +8,9 @@ import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { purgeProposals } from "@/lib/decisions";
 import { addressHash, keepAway } from "@/lib/erased-address";
-import { connectMailbox, readsReplies } from "@/lib/mailboxes";
-import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, runSendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
+import { connectMailbox, pauseMailboxes, readsReplies, resumeMailboxes } from "@/lib/mailboxes";
+import { resumePlan } from "@/lib/resume-plan";
+import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, resumeCampaign, runSendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
 import { firstSends } from "@/lib/send-guard";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
@@ -318,6 +319,59 @@ describe("runSendTick", { timeout: 30_000 }, () => {
     const before = ours(sent, all).length;
     await runSendTick(sender, new Date(t0.getTime() + 4 * DAY));
     expect(ours(sent, all)).toHaveLength(before);
+  });
+
+  it("resumes only the pause that was seen, and says who waits and from when", async () => {
+    const { id, listId, domain } = await setup(2, { mailboxes: 1 });
+    expect(await pauseCampaign(id)).toEqual({ ok: false, error: "not_found" });
+    await launchCampaign(id, "pl");
+    await pauseCampaign(id);
+    await createContact(actor, { email: `later@${domain}`, listIds: [listId] }, valid);
+    const plan = await resumePlan({ kind: "campaign", id });
+    // Two enrolled, one added during the pause; the window is open.
+    expect(plan).toMatchObject({ people: 3, from: null, seen: [{ id }] });
+    // A window that opens tomorrow at 9 at the earliest.
+    const now = new Date("2026-12-28T20:00:00Z");
+    await saveSchedule(id, { timeZone: "UTC", sendDays: [0, 1, 2, 3, 4, 5, 6], windowStart: 540, windowEnd: 1020, dailyNewLimit: 50, businessDays: false, stopOnCompanyReply: false });
+    expect((await resumePlan({ kind: "campaign", id }, now))?.from).toEqual(new Date("2026-12-29T09:00:00Z"));
+    // Where somebody lives it is morning sooner.
+    await db.update(contact).set({ customFields: { country: "Japan" } }).where(eq(contact.email, `later@${domain}`));
+    expect((await resumePlan({ kind: "campaign", id }, now))?.from).toEqual(new Date("2026-12-29T00:00:00Z"));
+    await new Promise((done) => setTimeout(done, 5));
+    // Paused again in another tab while the question is open.
+    expect(await pauseCampaign(id)).toEqual({ ok: true });
+    const changed = { ok: false, error: "changed_meanwhile" };
+    expect(await resumeCampaign(id, plan?.seen[0].at ?? null)).toEqual(changed);
+    expect(await resumeCampaign(id, null)).toEqual(changed);
+    const seen = (await resumePlan({ kind: "campaign", id }))?.seen[0].at ?? null;
+    expect(await Promise.all([resumeCampaign(id, seen), resumeCampaign(id, seen)])).toEqual(expect.arrayContaining([{ ok: true }, changed]));
+    expect(await resumePlan({ kind: "campaign", id })).toBeNull();
+    expect(await launchCampaign(id, "pl")).toEqual(changed);
+  });
+
+  it.each(["campaign", "mailbox"])("a pause of the %s while a message is being made stops that message, which goes out after the resume", async (what) => {
+    const { id, emails, boxes } = await setup(1, { mailboxes: 1 });
+    await launchCampaign(id, "pl");
+    const [person] = await db.select({ id: contact.id }).from(contact).where(eq(contact.email, emails[0]));
+    const { sent, sender } = fakeSender();
+    const at = new Date(Date.now() + MIN);
+    let tick: Promise<unknown> = Promise.resolve();
+    // The message needs its unsubscribe link, and somebody else is just adding the same one: it waits there.
+    await db
+      .transaction(async (tx) => {
+        await tx.insert(unsubscribeLink).values({ contactId: person.id, email: emails[0] });
+        tick = runSendTick(sender, at);
+        await vi.waitFor(async () => expect(await db.$count(sentMessage, eq(sentMessage.campaignId, id))).toBe(1), 5_000);
+        await (what === "campaign" ? pauseCampaign(id) : pauseMailboxes(boxes));
+        tx.rollback();
+      })
+      .catch(() => {});
+    await tick;
+    expect(ours(sent, emails)).toEqual([]);
+    const seen = (await resumePlan(what === "campaign" ? { kind: "campaign", id } : { kind: "mailboxes", ids: boxes }))?.seen ?? [];
+    expect(await (what === "campaign" ? resumeCampaign(id, seen[0].at) : resumeMailboxes(seen))).toEqual({ ok: true });
+    await runSendTick(sender, new Date(at.getTime() + MIN));
+    expect(ours(sent, emails)).toHaveLength(1);
   });
 
   it("writes to nobody whose deal in Hydrophone is open, also when their enrolment was still running", async () => {

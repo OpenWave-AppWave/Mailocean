@@ -138,9 +138,9 @@ export async function deleteReturnsAction(brandId: string, kind: MailStream) {
 }
 
 /** After the guard stopped it and a member looked into it. */
-export async function resumeSenderAction(brandId: string, kind: MailStream) {
+export async function resumeSenderAction(brandId: string, kind: MailStream, seen: Date) {
   const { user, session } = await requireMember();
-  const target = z.tuple([id, stream]).safeParse([brandId, kind]);
+  const target = z.tuple([id, stream, z.date()]).safeParse([brandId, kind, seen]);
   if (!target.success) return { ok: false, error: "not_found" } as const;
   const result = await withoutQueryValues(resumeSender(user.id, ...target.data, (tx) => stillSignedIn(tx, user.id, session.id)));
   refresh();

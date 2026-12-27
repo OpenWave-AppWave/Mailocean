@@ -14,10 +14,12 @@ import {
   deleteMailbox,
   getMailbox,
   listMailboxes,
-  setMailboxesPaused,
+  pauseMailboxes,
+  resumeMailboxes,
   type MailboxSettings,
   updateMailbox,
 } from "@/lib/mailboxes";
+import { resumePlan } from "@/lib/resume-plan";
 import { decryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
@@ -248,10 +250,23 @@ describe("mailbox list filters and bulk changes", () => {
     expect(await ids({ warmup: "off" })).toEqual([bartek]);
     expect(await ids({ provider: "gmail" })).toEqual([]);
 
-    expect(await setMailboxesPaused([anna, bartek], true)).toBe(2);
-    expect(await setMailboxesPaused([anna, bartek], true)).toBe(0);
+    expect(await pauseMailboxes([anna, bartek])).toBe(2);
     expect(await ids({ state: "paused" })).toEqual([anna, bartek].sort());
     expect(await ids({ state: "working" })).toEqual([celina]);
+
+    // Resumed as they were seen, all or none; a pause again, also of a paused one, is a newer state.
+    const seen = (await resumePlan({ kind: "mailboxes", ids: [anna, bartek, celina] }))?.seen ?? [];
+    expect(seen.map((box) => box.id).sort()).toEqual([anna, bartek].sort());
+    await new Promise((done) => setTimeout(done, 5));
+    await pauseMailboxes([anna]);
+    expect(await resumeMailboxes(seen)).toEqual({ ok: false, error: "changed_meanwhile" });
+    expect(await ids({ state: "paused" })).toEqual([anna, bartek].sort());
+    const now = (await resumePlan({ kind: "mailboxes", ids: [anna, bartek] }))?.seen ?? [];
+    expect(await resumeMailboxes(now)).toEqual({ ok: true });
+    // The same press again finds nothing to resume.
+    expect(await resumeMailboxes(now)).toEqual({ ok: false, error: "changed_meanwhile" });
+    expect(await resumePlan({ kind: "mailboxes", ids: [anna, bartek] })).toBeNull();
+    await pauseMailboxes([anna, bartek]);
 
     // Another login must prove the address again: a queued warm-up start is dropped with the old login.
     await db.update(mailbox).set({ warmupRequestedAt: new Date() }).where(eq(mailbox.id, celina));

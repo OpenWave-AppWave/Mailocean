@@ -49,7 +49,15 @@
     "skipToContent": "Skip to content",
     "loading": "Loading…",
     "close": "Close",
-    "copyFailed": "Could not copy. Select the text and copy it yourself."
+    "copyFailed": "Could not copy. Select the text and copy it yourself.",
+    "resume": {
+      "counting": "Checking who is waiting…",
+      "nobody": "Nobody is waiting for a message now. The next people get theirs on schedule.",
+      "people": "{count, plural, one {# person is waiting for a message.} other {# people are waiting for a message.}}",
+      "upTo": "{count, plural, one {At most # person is waiting for a message.} other {At most # people are waiting for a message.}}",
+      "now": "The first messages leave at once.",
+      "from": "The first one can leave: {at}."
+    }
   },
   "toast": {
     "label": "Notifications",
@@ -155,7 +163,8 @@
     "invalid_key_options": "Choose what the key may do.",
     "text_too_long": "This text is too long. Paste up to 20,000 characters.",
     "smtp_changed": "Somebody changed the server meanwhile. Check what is saved now and confirm again.",
-    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one."
+    "temporary_expired": "This temporary password has expired. Ask a teammate to set a new one.",
+    "changed_meanwhile": "Somebody changed this meanwhile, for example paused it again. Close this window, look at how it stands now and decide again."
   },
   "signIn": {
     "title": "Sign in",
@@ -398,7 +407,8 @@
       "resumedToast": "{email} resumed.",
       "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program.",
       "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program.",
-      "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program."
+      "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program.",
+      "resumeTitle": "Resume {email}?"
     },
     "connection": {
       "wrong_password": "wrong login or password (for Google use an app password)",
@@ -670,7 +680,10 @@
       "turnOn": "Turn on",
       "turnOff": "Turn off",
       "rowOn": "Turn on warm-up for {email}",
-      "rowOff": "Turn off warm-up for {email}"
+      "rowOff": "Turn off warm-up for {email}",
+      "resumeTitle": "{count, plural, one {Resume # mailbox?} other {Resume # mailboxes?}}",
+      "rowOnTitle": "Turn on warm-up for {email}?",
+      "rowOnBody": "The mailbox starts to write to your other mailboxes and to answer them by itself. Nothing goes to customers."
     },
     "teach": {
       "new": "Type the address and we find the servers. Microsoft 365 connects with one sign-in.",
@@ -1366,7 +1379,8 @@
           "crm": "In talks with sales"
         }
       },
-      "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume."
+      "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume.",
+      "resumeTitle": "Resume the campaign “{name}”?"
     },
     "abResults": {
       "seeStats": "Results, A/B tests and timing: Statistics tab →"
@@ -2785,7 +2799,8 @@
       "resumeAll": "Resume sending",
       "stoppedAll": "Everything this brand sends has stopped.",
       "resumedAll": "The brand sends again.",
-      "stoppedNote": "All sending of this brand is stopped. Newsletters wait. Transactional messages wait a day at most, then they are given up."
+      "stoppedNote": "All sending of this brand is stopped. Newsletters wait. Transactional messages wait a day at most, then they are given up.",
+      "resumeAllTitle": "Resume all sending of “{name}”?"
     },
     "senders": {
       "title": "Senders",
@@ -2862,7 +2877,8 @@
         "savedToast": "Signed in to the mailbox and saved.",
         "readAt": "Last read to the end: {at}.",
         "notReadYet": "Not read yet. The first read comes within a few minutes."
-      }
+      },
+      "resumeTitle": "Resume this sender?"
     },
     "templates": {
       "title": "Templates",
@@ -3341,7 +3357,8 @@
         "waiting": "The rest waits: we choose the better subject {hours, plural, one {# hour} other {# hours}} after the last message of the test.",
         "sure": "So large a difference is seldom chance.",
         "chance": "This difference may be chance."
-      }
+      },
+      "resumeTitle": "Resume the newsletter “{name}”?"
     },
     "segments": {
       "title": "Segments",

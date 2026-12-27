@@ -118,7 +118,7 @@ export function CampaignHeader({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <LaunchControls campaignId={id} status={status} ready={readiness.ready} compact />
+      <LaunchControls campaignId={id} name={name} status={status} ready={readiness.ready} compact />
     </header>
   );
 }

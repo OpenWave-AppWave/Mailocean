@@ -29,14 +29,14 @@ import {
   duplicateCampaignAction,
   launchCampaignAction,
   pauseCampaignAction,
+  resumeCampaignAction,
   saveAudienceAction,
   saveScheduleAction,
   type ScheduleFormInput,
   updateCampaignSettingsAction,
 } from "../actions";
 import { SectionError, useSavedForm, useUnsaved } from "@/components/save-bar";
-
-type Outcome = { ok: boolean; error?: string };
+import { StopSwitch } from "@/components/stop-switch";
 
 export function SettingsForm({
   campaignId,
@@ -391,48 +391,60 @@ export function DuplicateCampaign({ campaignId }: { campaignId: string }) {
 }
 
 /**
- * Launch, pause or resume. Launching with unsaved changes would send the saved version, so it waits for the save
- * bar; after a launch the campaign opens on its overview.
+ * Launch a draft, or pause and resume. Launching or resuming with unsaved changes would send the saved version, so it waits
+ * for the save bar; after a launch the campaign opens on its overview.
  */
-export function LaunchControls({ campaignId, status, ready, compact = false }: { campaignId: string; status: "draft" | "active" | "paused"; ready: boolean; compact?: boolean }) {
+export function LaunchControls({ campaignId, name, status, ready, compact = false }: { campaignId: string; name: string; status: "draft" | "active" | "paused"; ready: boolean; compact?: boolean }) {
   const t = useTranslations();
   const errorText = useErrorText("campaigns");
   const router = useRouter();
   const unsaved = useUnsaved();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const run = (action: () => Promise<Outcome>, then: () => void) =>
-    startTransition(async () => {
-      setError(undefined);
-      const result = await action();
-      if (!result.ok) return setError(errorText(result.error ?? "generic"));
-      then();
-    });
   const hint = status === "active" ? null : unsaved ? t("campaigns.saveBar.launchBlocked") : ready ? null : t("campaigns.launch.notReady");
+  const look = { size: compact ? "sm" : "default", disabled: !ready || unsaved, title: compact ? (hint ?? undefined) : undefined } as const;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {status === "active" ? (
-        <Button variant="secondary" size={compact ? "sm" : "default"} pending={pending} onClick={() => run(() => pauseCampaignAction(campaignId), router.refresh)}>
-          {t("campaigns.launch.pause")}
-        </Button>
-      ) : (
+      {status === "draft" ? (
         <Button
-          size={compact ? "sm" : "default"}
+          {...look}
           pending={pending}
-          disabled={!ready || unsaved}
-          title={compact ? (hint ?? undefined) : undefined}
           onClick={() =>
-            run(
-              () => launchCampaignAction(campaignId),
-              () => {
-                router.push(`/campaigns/${campaignId}`);
-                router.refresh();
-              },
-            )
+            startTransition(async () => {
+              setError(undefined);
+              const result = await launchCampaignAction(campaignId);
+              if (!result.ok) return setError(errorText(result.error));
+              router.push(`/campaigns/${campaignId}`);
+              router.refresh();
+            })
           }
         >
-          {status === "paused" ? t("campaigns.launch.resume") : t("campaigns.launch.launch")}
+          {t("campaigns.launch.launch")}
         </Button>
+      ) : (
+        <StopSwitch
+          end
+          size={look.size}
+          stopped={status === "paused"}
+          stopLabel={t("campaigns.launch.pause")}
+          onStop={async () => {
+            setError(undefined);
+            const result = await pauseCampaignAction(campaignId);
+            if (!result.ok) return setError(errorText(result.error));
+            router.refresh();
+          }}
+          label={t("campaigns.launch.resume")}
+          title={t("campaigns.launch.resumeTitle", { name })}
+          what={{ kind: "campaign", id: campaignId }}
+          disabled={look.disabled}
+          hint={look.title}
+          errorText={errorText}
+          onResume={async ([seen]) => {
+            const result = await resumeCampaignAction(campaignId, seen.at);
+            router.refresh();
+            return result;
+          }}
+        />
       )}
       {!compact && hint && <span className="text-sm text-text-secondary">{hint}</span>}
       {error && <FormMessage error={error} />}

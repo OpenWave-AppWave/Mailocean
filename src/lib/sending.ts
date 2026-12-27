@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, gte, inArray, isNull, like, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, like, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { campaign, campaignContact, campaignMailbox, contact, goneMessage, mailbox, memberMessage, outgoingMail, personalization, sendingDomain, sentMessage, suppression, UNCONFIRMED, unsubscribeLink, user } from "@/db/schema";
 import { audienceWhere, getReadiness, getSequence, getSequences, readyLine, valuesFor } from "@/lib/campaigns";
@@ -7,7 +7,7 @@ import { addDelay, type ComposedMessage, composeMessage, DEFAULT_UNSUBSCRIBE_TEX
 import { blockedSql, coldSql } from "@/lib/contacts";
 import { inTalksSql } from "@/lib/deals";
 import { normaliseEmail } from "@/lib/contact-import";
-import { db, type Executor } from "@/lib/db";
+import { atMoment, db, type Executor } from "@/lib/db";
 import { erasedAmong, keepAway } from "@/lib/erased-address";
 import { eachAlone } from "@/lib/each-alone";
 import { credentialsOf } from "@/lib/mailbox-credentials";
@@ -114,33 +114,40 @@ export async function unsubscribeLinkFor(contactId: string, email: string) {
 
 // ---- Launch, pause, enrolment
 
-/** Starts a ready campaign; a paused one resumes. The unsubscribe text defaults to the member's language. */
-export async function launchCampaign(id: string, locale: "pl" | "en"): Promise<Result> {
+/** Starts a ready draft. The unsubscribe text defaults to the member's language. */
+export const launchCampaign = (id: string, locale: "pl" | "en") => activate(id, { unsubscribeText: sql`coalesce(${campaign.unsubscribeText}, ${DEFAULT_UNSUBSCRIBE_TEXT[locale]})` }, eq(campaign.status, "draft"));
+
+/** Lets a paused campaign go on, only from the pause the member saw (`seen`): somebody may have stopped it again since. */
+export const resumeCampaign = (id: string, seen: Date | null) => activate(id, {}, and(eq(campaign.status, "paused"), atMoment(campaign.pausedAt, seen)));
+
+async function activate(id: string, values: Partial<Record<"unsubscribeText", SQL>>, from: SQL | undefined): Promise<Result> {
   const readiness = await getReadiness(id);
   if (!readiness) return { ok: false, error: "not_found" };
   if (!readiness.ready) return { ok: false, error: "not_ready" };
   const [row] = await db
     .update(campaign)
     .set({
+      ...values,
       status: "active",
+      pausedAt: null,
       autoPause: null,
       guardSince: sql`case when ${campaign.autoPause} is null then ${campaign.guardSince} else now() end`,
       launchedAt: sql`coalesce(${campaign.launchedAt}, now())`,
-      unsubscribeText: sql`coalesce(${campaign.unsubscribeText}, ${DEFAULT_UNSUBSCRIBE_TEXT[locale]})`,
       updatedAt: new Date(),
     })
-    .where(and(eq(campaign.id, id), inArray(campaign.status, ["draft", "paused"])))
+    .where(and(eq(campaign.id, id), from))
     .returning({ id: campaign.id });
-  if (!row) return { ok: false, error: "not_found" };
+  if (!row) return { ok: false, error: "changed_meanwhile" };
   await enrolAudience(id);
   return { ok: true };
 }
 
+/** Also a paused one: the newest "stop" counts, so nobody resumes it from what they saw before. */
 export async function pauseCampaign(id: string): Promise<Result> {
   const [row] = await db
     .update(campaign)
-    .set({ status: "paused", updatedAt: new Date() })
-    .where(and(eq(campaign.id, id), eq(campaign.status, "active")))
+    .set({ status: "paused", pausedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(campaign.id, id), ne(campaign.status, "draft")))
     .returning({ id: campaign.id });
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
@@ -391,14 +398,15 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
     return null;
   }
   // Last step before SMTP: once the row holds the real Message-ID, a crash counts the step as possibly sent. The checks
-  // above waited for other servers: whoever unsubscribed, was blocked, erased or stopped since gets nothing.
+  // above waited for other servers: whoever unsubscribed, was blocked, erased or stopped since gets nothing, and neither
+  // does anybody when the campaign or the mailbox was paused.
   const [still] = await db
     .update(sentMessage)
     .set({ stepId: rendered.step.id, variantId: rendered.variant.id, messageId: message.messageId, inReplyTo: message.inReplyTo, subject: message.subject, body: message.text, toEmail: person.person.email })
     .where(
       and(
         eq(sentMessage.id, messageRowId),
-        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql} and ${coldSql} and not ${erasureAsked})`,
+        sql`exists (select 1 from ${campaignContact} cc join ${contact} on "contact"."id" = cc.contact_id join ${campaign} c on c.id = cc.campaign_id and c.status = 'active' join ${mailbox} m on m.id = ${box.id} and not m.paused where cc.id = ${enrolment.id} and cc.status = 'active' and "contact"."email" = ${person.person.email} and not ${blockedSql} and ${coldSql} and not ${erasureAsked})`,
       ),
     )
     .returning({ id: sentMessage.id });
