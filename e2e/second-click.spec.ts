@@ -23,4 +23,8 @@ test("a second click where a row was does not decide about the next one", async 
   // A moment later the same place works again.
   await buttons.first().click();
   await expect(buttons).toHaveCount(1);
+  // So it does at once, when something else was clicked in between.
+  await page.getByRole("heading", { level: 1 }).click();
+  await page.mouse.click(...spot);
+  await expect(buttons).toHaveCount(0);
 });
