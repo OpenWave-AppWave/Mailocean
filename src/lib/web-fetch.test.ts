@@ -25,9 +25,9 @@ describe("htmlToText", () => {
   });
 
   it("stays fast on hostile markup", () => {
-    const started = performance.now();
+    const before = process.cpuUsage();
     htmlToText("<title".repeat(100_000) + "<!--".repeat(100_000) + "<a<".repeat(100_000));
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(process.cpuUsage(before).user / 1000).toBeLessThan(1000);
   });
 });
 

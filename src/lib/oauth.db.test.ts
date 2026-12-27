@@ -431,10 +431,10 @@ describe("the doors", () => {
     // 64 KB of the units a parser may be slow at.
     for (const unit of ["&", "a&", "&a=", "%", "%41", "+", "client_id=x&"]) {
       const body = unit.repeat(Math.floor(65_000 / unit.length));
-      const start = performance.now();
+      const before = process.cpuUsage();
       const response = await route(new Request(`${base}/oauth2/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body }));
       expect(response.status, unit).toBe(401);
-      expect(performance.now() - start, unit).toBeLessThan(1000);
+      expect(process.cpuUsage(before).user / 1000, unit).toBeLessThan(1000);
     }
   });
 

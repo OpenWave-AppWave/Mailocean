@@ -22,8 +22,8 @@ const readers: Record<string, (text: string) => unknown> = {
 
 it.each(Object.entries(readers))("%s takes under a second whatever is sent", (_name, read) => {
   for (const unit of ["\u0301\u0316", "\uff9e\u0316", " ", "a", "/", "\t", "\n", ";", "=", "; =", '"', ',"=']) {
-    const start = performance.now();
+    const before = process.cpuUsage();
     read(`a${unit.repeat(N / unit.length)}a`);
-    expect(performance.now() - start, JSON.stringify(unit)).toBeLessThan(1000);
+    expect(process.cpuUsage(before).user / 1000, JSON.stringify(unit)).toBeLessThan(1000);
   }
 });

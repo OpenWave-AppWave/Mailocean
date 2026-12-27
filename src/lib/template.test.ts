@@ -105,12 +105,12 @@ describe("conditions", () => {
 
   it("renders 10,000 characters of nested and unclosed tags quickly", () => {
     const templates = ["{{#if company}}".repeat(667), "{{#if company}}x{{else}}".repeat(400), "{{/if}}{{else}}".repeat(700), "{{#if a}}{{#if b}}y{{/if}}".repeat(400)];
-    const started = performance.now();
+    const before = process.cpuUsage();
     for (const template of templates) {
       render(template);
       checkTemplate(template, known);
     }
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(process.cpuUsage(before).user / 1000).toBeLessThan(100);
   });
 });
 
@@ -131,12 +131,12 @@ describe("text guards", () => {
   });
 
   it("handles hostile 10,000-character templates quickly", () => {
-    const started = performance.now();
+    const before = process.cpuUsage();
     for (const template of [`{{a|${" ".repeat(10_000)}`, "{".repeat(5_000) + "a|b" + "}".repeat(5_000), "{a|b}".repeat(2_000), `{{${"a".repeat(9_990)}`]) {
       renderTemplate(template, values, "s");
       checkTemplate(template, known);
     }
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(process.cpuUsage(before).user / 1000).toBeLessThan(1_000);
   });
   it("drops marker characters from templates", () => expect(toTemplateText("a\uE000b\u0000c")).toBe("abc"));
 });

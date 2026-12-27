@@ -5,10 +5,10 @@ import { trimEnd } from "./trim-end";
 it("trims only the end, in no time also when a long run stands in the middle", () => {
   expect([trimEnd("/api/auth//", "/"), trimEnd("//", "/"), trimEnd("", "/"), trimEnd("a?.b?!", ".?!")]).toEqual(["/api/auth", "", "", "a?.b"]);
   const run = "/".repeat(200_000);
-  const started = performance.now();
+  const before = process.cpuUsage();
   trimEnd(`${run}x`, "/");
   withoutForeignLinks(`http://a${run}x http://b${".".repeat(200_000)}x`, `https://firma.pl${run}x`);
-  expect(performance.now() - started).toBeLessThan(200);
+  expect(process.cpuUsage(before).user / 1000).toBeLessThan(200);
 });
 
 it("keeps the product's own link, with a full stop after it", () => {

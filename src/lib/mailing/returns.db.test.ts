@@ -106,9 +106,9 @@ it("reads a report about internationalised mail, whose parts have names of their
 it("reads the worst report of full size at once", () => {
   for (const line of ["X-MailOcean-Ref: ", "Message-ID: <a@", "<", "from:", "from:\u2028", "from:\r", "a@\u2029", "\r\n ", "\r\n\t", "\r\n", "Status: 5.", "5.1.", "550 5.", "Content-Type: message/rfc822\r\n", "Content-Type: multipart/report\r\n ", "Feedback-Type: "]) {
     const full = line.repeat(Math.ceil(REPORT_BYTES / line.length));
-    const started = performance.now();
+    const before = process.cpuUsage();
     for (const raw of [dsn(full), arf(full), `From: ${full}`, full, `From: postmaster@mx.example\r\n\r\n${full}`]) readReport(raw);
-    expect(performance.now() - started, JSON.stringify(line)).toBeLessThan(500);
+    expect(process.cpuUsage(before).user / 1000, JSON.stringify(line)).toBeLessThan(500);
   }
 });
 

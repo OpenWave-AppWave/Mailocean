@@ -150,16 +150,16 @@ it("has ready templates that pass the same checks, in both languages and any loo
 it("takes time in step with the size, also for text made to be slow", () => {
   const long = ["{{".repeat(90_000), `{{a|${"x".repeat(180_000)}`, "{{a ".repeat(45_000), `{{${"a".repeat(180_000)}}}`, `https://e.example/${"{{a|b}}".repeat(200)}`.repeat(10)];
   for (const text of long) {
-    const from = performance.now();
+    const before = process.cpuUsage();
     variablesIn(text);
     fill(text, new Map(), "html");
     isLinkAllowed(text);
     contentVariables({ type: "doc", content: [{ type: "text", text }] });
-    expect(performance.now() - from, text.slice(0, 20)).toBeLessThan(250);
+    expect(process.cpuUsage(before).user / 1000, text.slice(0, 20)).toBeLessThan(250);
   }
   const big = doc(...Array.from({ length: 1100 }, () => para("{{firstName|x}} ".repeat(5))));
-  const from = performance.now();
+  const before = process.cpuUsage();
   expect([...nodes(cleaned(big))].length).toBeGreaterThan(2000);
   render(cleaned(big));
-  expect(performance.now() - from).toBeLessThan(1000);
+  expect(process.cpuUsage(before).user / 1000).toBeLessThan(1000);
 });

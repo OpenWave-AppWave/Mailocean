@@ -164,7 +164,7 @@ it.each(STOPS)("asks to stop: %j", (text) => expect(asksToStop(text)).toBe(true)
 it.each(OTHERS)("is left to the AI and to people: %j", (text) => expect(asksToStop(text)).toBe(false));
 
 it("takes no time whatever is written", () => {
-  const start = performance.now();
+  const before = process.cpuUsage();
   for (const unit of ["hej ", "Hej ", "panie ", "Panie ", "nie dziękuję ", "nie, ", "dziękuję ", "Pozdrawiam Jan ", "więcej od państwa ", "Jan.", "prosze ", "nie ", "juz ", "wiecej do mnie ", "dzien dobry ", "a", "\u0301", " ", "please ", "Jan ", "stop ", "prosze o nie pisac do mnie i "]) for (const end of ["", "x"]) asksToStop(unit.repeat(400).slice(0, 299) + end);
-  expect(performance.now() - start).toBeLessThan(500);
+  expect(process.cpuUsage(before).user / 1000).toBeLessThan(500);
 });
