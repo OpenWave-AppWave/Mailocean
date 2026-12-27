@@ -6,14 +6,17 @@ import { appSetting, campaign, campaignContact, contact, mailbox, reply, sentMes
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
-import { connectMailbox, setMailboxPaused } from "@/lib/mailboxes";
+import { connectMailbox, resumeMailboxes } from "@/lib/mailboxes";
 import { autoPaused, guardAfterBounce, rampedLimit } from "@/lib/send-guard";
-import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
+import { resumePlan } from "@/lib/resume-plan";
+import { launchCampaign, resumeCampaign, runSendTick, type Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { type Verifier, verifierError, verifyBeforeSend, verifyPending } from "@/lib/verification";
 import { signedIn } from "@/test/signed-in";
 import en from "../../messages/en.json";
 import pl from "../../messages/pl.json";
+
+const resume = async (id: string) => resumeMailboxes((await resumePlan({ kind: "mailboxes", ids: [id] }))?.seen ?? []);
 
 const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
@@ -84,7 +87,7 @@ describe("sending guard", () => {
 
     // The ticks ran on a clock ahead of real time; resuming happens after those sends.
     await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 60 * MIN) }).where(eq(sentMessage.mailboxId, box));
-    await setMailboxPaused(box, false);
+    await resume(box);
     const [resumed] = await db.select({ autoPause: mailbox.autoPause, guardSince: mailbox.guardSince }).from(mailbox).where(eq(mailbox.id, box));
     expect(resumed.autoPause).toBeNull();
     expect(resumed.guardSince).not.toBeNull();
@@ -116,7 +119,9 @@ describe("sending guard", () => {
     await guardAfterBounce({ mailboxId: null, campaignId: id });
     const [row] = await db.select({ status: campaign.status, autoPause: campaign.autoPause }).from(campaign).where(eq(campaign.id, id));
     expect(row).toMatchObject({ status: "paused", autoPause: { reason: "rate", sent: 50, bounced: 3 } });
-    expect(await launchCampaign(id, "pl")).toEqual({ ok: true });
+    expect(await launchCampaign(id, "pl")).toEqual({ ok: false, error: "changed_meanwhile" });
+    const plan = await resumePlan({ kind: "campaign", id });
+    expect(await resumeCampaign(id, plan?.seen[0].at ?? null)).toEqual({ ok: true });
     expect((await db.select({ autoPause: campaign.autoPause }).from(campaign).where(eq(campaign.id, id)))[0].autoPause).toBeNull();
   });
 });
@@ -137,7 +142,7 @@ it("pauses a mailbox whose server took three messages in a row without an answer
   expect(await db.$count(sentMessage, eq(sentMessage.mailboxId, box))).toBe(6);
   // Resumed by a member: the old ones no longer count.
   await db.update(sentMessage).set({ sentAt: new Date(Date.now() - 60 * MIN) }).where(eq(sentMessage.mailboxId, box));
-  await setMailboxPaused(box, false);
+  await resume(box);
   answers = [false];
   await db.update(mailbox).set({ nextSendAt: null }).where(eq(mailbox.id, box));
   expect((await tick()).paused).toBe(false);
@@ -163,7 +168,7 @@ it("bounce reports about one contact count once, about several dead addresses of
   let step = 0;
   /** The newest sends go to these, each with a bounce. */
   const bounced = async (to: string[], refused = false) => {
-    await setMailboxPaused(box, false);
+    await resume(box);
     await db.update(mailbox).set({ guardSince: null }).where(eq(mailbox.id, box));
     await db.delete(sentMessage).where(eq(sentMessage.mailboxId, box));
     for (const [i, email] of to.entries()) {

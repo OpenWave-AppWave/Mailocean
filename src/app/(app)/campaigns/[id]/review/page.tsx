@@ -42,7 +42,7 @@ export default async function CampaignReviewPage({ params }: PageProps<"/campaig
           {t("review.launchTitle")}
         </h3>
         <p className="text-sm text-text-secondary">{t("review.launchHelp")}</p>
-        <LaunchControls campaignId={id} status={data.status} ready={readiness?.ready ?? false} />
+        <LaunchControls campaignId={id} name={data.name} status={data.status} ready={readiness?.ready ?? false} />
       </section>
     </div>
   );

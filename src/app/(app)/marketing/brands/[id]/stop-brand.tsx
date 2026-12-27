@@ -1,31 +1,34 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
-import { stopBrandAction } from "@/app/(app)/marketing/newsletters/actions";
+import { resumeBrandAction, stopBrandAction } from "@/app/(app)/marketing/newsletters/actions";
+import { StopSwitch } from "@/components/stop-switch";
 import { useToast } from "@/components/toast";
-import { Button } from "@/components/ui/button";
 import { useErrorText } from "@/lib/error-text";
 
-/** One button for everything the brand sends. No question first: when it is needed, it is needed now, and it can be undone. */
-export function StopBrand({ id, stopped }: { id: string; stopped: boolean }) {
+/** One button for everything the brand sends. No question before a stop: when it is needed, it is needed now. */
+export function StopBrand({ id, name, stopped }: { id: string; name: string; stopped: boolean }) {
   const t = useTranslations("marketing.brands");
   const errorText = useErrorText("marketing");
   const toast = useToast();
-  const [pending, start] = useTransition();
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      pending={pending}
-      onClick={() =>
-        start(async () => {
-          const result = await stopBrandAction(id, !stopped);
-          toast({ title: result.ok ? t(stopped ? "resumedAll" : "stoppedAll") : errorText(result.error) });
-        })
-      }
-    >
-      {t(stopped ? "resumeAll" : "stopAll")}
-    </Button>
+    <StopSwitch
+      end
+      stopped={stopped}
+      stopLabel={t("stopAll")}
+      onStop={async () => {
+        const result = await stopBrandAction(id);
+        toast(result.ok ? { title: t("stoppedAll") } : { title: errorText(result.error), variant: "error" });
+      }}
+      label={t("resumeAll")}
+      title={t("resumeAllTitle", { name })}
+      what={{ kind: "brand", id }}
+      errorText={errorText}
+      onResume={async ([seen]) => {
+        const result = await resumeBrandAction(id, seen.at as Date);
+        if (result.ok) toast({ title: t("resumedAll") });
+        return result;
+      }}
+    />
   );
 }

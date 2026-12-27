@@ -34,7 +34,7 @@ import { allow } from "@/lib/rate-limit";
 import { apifyConfigured } from "@/lib/apify";
 import { estimate, listLines, requestLines, saveSettings, setLine } from "@/lib/personalization";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
-import { launchCampaign, pauseCampaign, sendTest } from "@/lib/sending";
+import { launchCampaign, pauseCampaign, resumeCampaign, sendTest } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
 import { toTemplateText } from "@/lib/template";
 
@@ -297,6 +297,15 @@ export async function launchCampaignAction(campaignId: string) {
   await requireMember();
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   const result = await launchCampaign(campaignId, (await getLocale()) === "en" ? "en" : "pl");
+  refresh();
+  return result;
+}
+
+export async function resumeCampaignAction(campaignId: string, seen: Date | null) {
+  await requireMember();
+  const parsed = z.tuple([id, z.date().nullable()]).safeParse([campaignId, seen]);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  const result = await resumeCampaign(...parsed.data);
   refresh();
   return result;
 }

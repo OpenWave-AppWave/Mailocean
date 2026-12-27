@@ -198,6 +198,8 @@ export const mailbox = pgTable(
     minIntervalMinutes: integer("min_interval_minutes").notNull().default(5),
     signature: text("signature"),
     paused: boolean("paused").notNull().default(false),
+    /** The newest pause, also a repeated one: resuming names the one the member saw. */
+    pausedAt: timestamp("paused_at"),
     status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
     statusDetail: text("status_detail"),
     checkedAt: timestamp("checked_at"),
@@ -812,6 +814,8 @@ export const newsletter = pgTable(
     html: text("html"),
     text: text("text"),
     status: text("status", { enum: NEWSLETTER_STATUSES }).notNull().default("draft"),
+    /** As on a mailbox. */
+    pausedAt: timestamp("paused_at"),
     /** When the first message may leave; in the future: it is scheduled. */
     startsAt: timestamp("starts_at"),
     startedById: text("started_by_id").references(() => user.id, { onDelete: "set null" }),
@@ -894,6 +898,8 @@ export const campaign = pgTable(
     productId: uuid("product_id").references(() => product.id, { onDelete: "set null" }),
     audience: text("audience"),
     status: text("status", { enum: CAMPAIGN_STATUSES }).notNull().default("draft"),
+    /** As on a mailbox. */
+    pausedAt: timestamp("paused_at"),
     launchedAt: timestamp("launched_at"),
     // Text before the unsubscribe link in every message; null means the default for the language.
     unsubscribeText: text("unsubscribe_text"),

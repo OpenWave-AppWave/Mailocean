@@ -407,6 +407,13 @@
       "when": 1798072222762,
       "tag": "0057_series",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798326706318,
+      "tag": "0058_pauses",
+      "breakpoints": true
     }
   ]
 }

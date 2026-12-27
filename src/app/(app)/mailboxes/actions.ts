@@ -16,11 +16,11 @@ import { type FoundServers,
   type MailboxSettings,
   setDmarcReportEmail,
   checkMailbox,
-  setMailboxPaused,
-  setMailboxesPaused,
+  pauseMailboxes,
+  resumeMailboxes,
   updateMailbox,
 } from "@/lib/mailboxes";
-import { withoutQueryValues } from "@/lib/db";
+import { type Seen, withoutQueryValues } from "@/lib/db";
 import { HOSTNAME } from "@/lib/net-guard";
 import { toStorable } from "@/lib/contact-import";
 import { withOwnPassword } from "@/lib/own-password";
@@ -47,6 +47,7 @@ const settingsInput = z.object({
 export type SettingsInput = z.input<typeof settingsInput>;
 
 const id = z.uuid();
+const bulkIds = z.array(id).min(1).max(1000);
 // Each connection test or DNS check counts; 10 per member per minute keeps the app from being used as a scanner.
 const underLimit = (memberId: string) => allow(`mail-test:${memberId}`, 10, 60_000);
 // Logins tried with a password in an hour, by the form and the import together: about one full file, so that the app cannot
@@ -180,11 +181,20 @@ export async function updateMailboxAction(mailboxId: string, input: SettingsInpu
   return result;
 }
 
-export async function setMailboxPausedAction(mailboxId: string, paused: boolean) {
+/** No limit on how often: stopping always works. */
+export async function pauseMailboxesAction(mailboxIds: string[]) {
   await requireMember();
-  const parsedId = id.safeParse(mailboxId);
-  if (!parsedId.success) return { ok: false, error: "not_found" } as const;
-  const result = await setMailboxPaused(parsedId.data, paused === true);
+  const parsed = bulkIds.safeParse(mailboxIds);
+  const changed = parsed.success ? await withoutQueryValues(pauseMailboxes(parsed.data)) : 0;
+  revalidatePath("/", "layout");
+  return changed ? ({ ok: true, changed } as const) : ({ ok: false, error: "not_found" } as const);
+}
+
+export async function resumeMailboxesAction(seen: Seen[]) {
+  await requireMember();
+  const parsed = z.array(z.object({ id, at: z.date().nullable() })).min(1).max(1000).safeParse(seen);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  const result = await withoutQueryValues(resumeMailboxes(parsed.data));
   revalidatePath("/", "layout");
   return result;
 }
@@ -238,18 +248,16 @@ export async function setWarmupAction(mailboxId: string, input: z.input<typeof w
   return result;
 }
 
-const bulkInput = z.object({ ids: z.array(id).min(1).max(1000), action: z.enum(["warmup_on", "warmup_off", "pause", "resume"]) });
+const bulkInput = z.object({ ids: bulkIds, action: z.enum(["warmup_on", "warmup_off"]) });
 
 /** One action for many mailboxes from the list; warm-up starts are queued for the worker. */
 export async function bulkMailboxAction(input: z.input<typeof bulkInput>) {
   const { user } = await requireMember();
   const parsed = bulkInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_settings" } as const;
-  if (!allow(`mailbox-bulk:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
   const { ids, action } = parsed.data;
-  const changed = await withoutQueryValues(
-    action === "warmup_on" ? requestWarmup(ids) : action === "warmup_off" ? stopWarmup(ids) : setMailboxesPaused(ids, action === "pause"),
-  );
+  if (action === "warmup_on" && !allow(`mailbox-bulk:${user.id}`, 20, 60_000)) return { ok: false, error: "rate_limited" } as const;
+  const changed = await withoutQueryValues(action === "warmup_on" ? requestWarmup(ids) : stopWarmup(ids));
   revalidatePath("/", "layout");
   return { ok: true, changed } as const;
 }

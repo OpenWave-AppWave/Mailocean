@@ -172,6 +172,8 @@ export const pauseSeries = (memberId: string, id: string, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const row = await hold(tx, id);
+    // Stopped by somebody else a moment ago: that is what was wanted.
+    if (row?.status === "paused") return { ok: true };
     if (row?.status !== "active") return { ok: false, error: "series_is_off" };
     await tx.update(series).set({ status: "paused" }).where(eq(series.id, id));
     await tx.update(newsletter).set({ status: "paused" }).where(eq(newsletter.seriesId, id));

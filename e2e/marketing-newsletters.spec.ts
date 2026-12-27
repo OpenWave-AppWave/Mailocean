@@ -114,5 +114,6 @@ test("a newsletter goes to a list, a click counts, and the mail program's own bu
   await page.getByRole("button", { name: "Stop all sending" }).click();
   await expect(page.getByText("All sending of this brand is stopped.")).toBeVisible();
   await page.getByRole("button", { name: "Resume sending" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Resume sending" }).click();
   await expect(page.getByText("All sending of this brand is stopped.")).toBeHidden();
 });

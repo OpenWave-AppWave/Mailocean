@@ -49,7 +49,15 @@
     "skipToContent": "Przejdź do treści",
     "loading": "Ładowanie…",
     "close": "Zamknij",
-    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie."
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
+    "resume": {
+      "counting": "Sprawdzam, kto czeka…",
+      "nobody": "Teraz nikt nie czeka na wiadomość. Kolejne osoby dostaną ją zgodnie z harmonogramem.",
+      "people": "{count, plural, one {Na wiadomość czeka # osoba.} few {Na wiadomość czekają # osoby.} other {Na wiadomość czeka # osób.}}",
+      "upTo": "{count, plural, one {Na wiadomość czeka najwyżej # osoba.} few {Na wiadomość czekają najwyżej # osoby.} other {Na wiadomość czeka najwyżej # osób.}}",
+      "now": "Pierwsze wiadomości wyjdą od razu.",
+      "from": "Pierwsza może wyjść: {at}."
+    }
   },
   "toast": {
     "label": "Powiadomienia",
@@ -155,7 +163,8 @@
     "invalid_key_options": "Wybierz, co klucz może robić.",
     "text_too_long": "Ten tekst jest za długi. Wklej najwyżej 20 000 znaków.",
     "smtp_changed": "Ktoś w międzyczasie zmienił serwer. Sprawdź, co jest teraz zapisane, i potwierdź jeszcze raz.",
-    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe."
+    "temporary_expired": "To hasło tymczasowe wygasło. Poproś kogoś z zespołu o nowe.",
+    "changed_meanwhile": "Ktoś zmienił to w międzyczasie, np. wstrzymał ponownie. Zamknij okno, sprawdź aktualny stan i zdecyduj jeszcze raz."
   },
   "signIn": {
     "title": "Zaloguj się",
@@ -398,7 +407,8 @@
       "resumedToast": "Wznowiono {email}.",
       "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
       "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
-      "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym."
+      "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym.",
+      "resumeTitle": "Wznowić skrzynkę {email}?"
     },
     "connection": {
       "wrong_password": "nieprawidłowy login lub hasło (dla Google użyj hasła aplikacji)",
@@ -670,7 +680,10 @@
       "turnOn": "Włącz",
       "turnOff": "Wyłącz",
       "rowOn": "Włącz rozgrzewkę dla {email}",
-      "rowOff": "Wyłącz rozgrzewkę dla {email}"
+      "rowOff": "Wyłącz rozgrzewkę dla {email}",
+      "resumeTitle": "{count, plural, one {Wznowić # skrzynkę?} few {Wznowić # skrzynki?} other {Wznowić # skrzynek?}}",
+      "rowOnTitle": "Włączyć rozgrzewkę skrzynki {email}?",
+      "rowOnBody": "Skrzynka zacznie sama wysyłać wiadomości do Waszych pozostałych skrzynek i na nie odpowiadać. Do klientów nic nie pójdzie."
     },
     "teach": {
       "new": "Wpisz adres, a my znajdziemy serwery. Microsoft 365 łączysz jednym logowaniem.",
@@ -1366,7 +1379,8 @@
           "crm": "W rozmowie sprzedażowej"
         }
       },
-      "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów."
+      "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów.",
+      "resumeTitle": "Wznowić kampanię „{name}”?"
     },
     "abResults": {
       "seeStats": "Wyniki, testy A/B i godziny odpowiedzi: zakładka Statystyki →"
@@ -2785,7 +2799,8 @@
       "resumeAll": "Wznów wysyłkę",
       "stoppedAll": "Zatrzymano wszystko, co wysyła ta marka.",
       "resumedAll": "Marka znów wysyła.",
-      "stoppedNote": "Cała wysyłka tej marki stoi. Newslettery czekają. Wiadomości transakcyjne czekają najwyżej dobę, potem przepadają."
+      "stoppedNote": "Cała wysyłka tej marki stoi. Newslettery czekają. Wiadomości transakcyjne czekają najwyżej dobę, potem przepadają.",
+      "resumeAllTitle": "Wznowić całą wysyłkę marki „{name}”?"
     },
     "senders": {
       "title": "Nadawcy",
@@ -2862,7 +2877,8 @@
         "savedToast": "Zalogowano do skrzynki i zapisano.",
         "readAt": "Ostatni pełny odczyt: {at}.",
         "notReadYet": "Jeszcze nie odczytana. Pierwszy odczyt nastąpi w ciągu kilku minut."
-      }
+      },
+      "resumeTitle": "Wznowić wysyłkę tego nadawcy?"
     },
     "templates": {
       "title": "Szablony",
@@ -3341,7 +3357,8 @@
         "waiting": "Reszta czeka: lepszy temat wybierzemy {hours, plural, one {# godzinę} few {# godziny} other {# godzin}} po ostatniej wiadomości testu.",
         "sure": "Tak duża różnica rzadko jest przypadkiem.",
         "chance": "Ta różnica może być przypadkiem."
-      }
+      },
+      "resumeTitle": "Wznowić newsletter „{name}”?"
     },
     "segments": {
       "title": "Segmenty",

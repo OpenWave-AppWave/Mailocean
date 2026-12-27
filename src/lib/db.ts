@@ -1,3 +1,4 @@
+import { type Column, eq, isNull } from "drizzle-orm";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { drizzle } from "drizzle-orm/node-postgres";
 
@@ -13,6 +14,11 @@ db.$client.on("error", (error: Error & { code?: string }) => console.error(`data
 db.$client.on("connect", (client) => void client.on("error", () => {}));
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** A time column still holds what somebody saw; null: it was empty. */
+export const atMoment = (column: Column, seen: Date | null) => (seen ? eq(column, seen) : isNull(column));
+/** Something paused, as its page showed it: resuming anything else is refused. */
+export type Seen = { id: string; at: Date | null };
+
 /** The pool or an open transaction: a function that takes one can join its caller's transaction. */
 export type Executor = Pick<typeof db, "select" | "insert" | "update" | "delete" | "execute" | "transaction">;
 

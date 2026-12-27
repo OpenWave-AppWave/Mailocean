@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, like, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { accountEvent, type AccountEventType, brand, brandSender, campaignContact, goneMessage, mailbox, mailboxSkipped, memberMessage, reply, sendingDomain, sentMessage, user } from "@/db/schema";
 import { secret } from "@/lib/app-secrets";
-import { db, type Tx } from "@/lib/db";
+import { atMoment, db, type Seen, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
 import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
@@ -345,27 +345,31 @@ export async function checkAllMailboxes(tester: Tester = testConnection) {
   );
 }
 
-/** Resuming clears an automatic pause and restarts the sending guard's count (feature 025). */
-const pauseChange = (paused: boolean) => ({
-  paused,
-  updatedAt: new Date(),
-  ...(!paused && { autoPause: null, guardSince: sql`case when ${mailbox.autoPause} is null then ${mailbox.guardSince} else now() end` }),
-});
+/** Returns how many. Also those paused already: the newest "stop" counts, so nobody resumes them from what they saw before. */
+export const pauseMailboxes = (ids: string[]) =>
+  db.transaction(async (tx) => {
+    // In the order a resume takes them, so that the two never wait for each other.
+    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(inArray(mailbox.id, ids)).orderBy(mailbox.id).for("update");
+    const now = new Date();
+    if (found.length) await tx.update(mailbox).set({ paused: true, pausedAt: now, updatedAt: now }).where(inArray(mailbox.id, found.map((row) => row.id)));
+    return found.length;
+  });
 
-export async function setMailboxPaused(id: string, paused: boolean): Promise<Result> {
-  const [updated] = await db.update(mailbox).set(pauseChange(paused)).where(eq(mailbox.id, id)).returning({ id: mailbox.id });
-  return updated ? { ok: true } : { ok: false, error: "not_found" };
-}
-
-/** Bulk pause or resume from the list; returns how many changed. */
-export async function setMailboxesPaused(ids: string[], paused: boolean) {
-  const changed = await db
-    .update(mailbox)
-    .set(pauseChange(paused))
-    .where(and(inArray(mailbox.id, ids), ne(mailbox.paused, paused)))
-    .returning({ id: mailbox.id });
-  return changed.length;
-}
+/**
+ * Resumes all of them or none: each only from the pause the member saw. Clears an automatic pause and restarts the sending
+ * guard's count (feature 025).
+ */
+export const resumeMailboxes = (seen: Seen[]) =>
+  db.transaction(async (tx): Promise<Result> => {
+    const same = and(eq(mailbox.paused, true), or(...seen.map(({ id, at }) => and(eq(mailbox.id, id), atMoment(mailbox.pausedAt, at)))));
+    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(same).orderBy(mailbox.id).for("update");
+    if (!found.length || found.length !== seen.length) return { ok: false, error: "changed_meanwhile" };
+    await tx
+      .update(mailbox)
+      .set({ paused: false, pausedAt: null, autoPause: null, guardSince: sql`case when ${mailbox.autoPause} is null then ${mailbox.guardSince} else now() end`, updatedAt: new Date() })
+      .where(inArray(mailbox.id, found.map((row) => row.id)));
+    return { ok: true };
+  });
 
 export async function deleteMailbox(actorId: string, id: string): Promise<Result> {
   const deleted = await db.transaction(async (tx) => {

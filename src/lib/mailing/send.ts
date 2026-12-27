@@ -77,6 +77,9 @@ const take = (senderId: string) =>
     return { box, row };
   });
 
+/** Asked again in the write before the handover: a stop counts from that moment, also for what was taken before it. */
+const notStopped = sql`not exists (select 1 from ${brandSender} s join ${brand} b on b.id = s.brand_id where s.id = "outgoing_mail"."sender_id" and (s.auto_pause is not null or b.stopped_at is not null))`;
+
 /** Sends one taken message and writes down how it went. False: the server has a problem, so the rest waits. */
 async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
   const mine = and(eq(outgoingMail.id, row.id), eq(outgoingMail.status, "sending"), eq(outgoingMail.attempts, row.attempts));
@@ -106,10 +109,10 @@ async function deliver(box: Box, row: Row, sender: Sender): Promise<boolean> {
     const dkim = await dkimFor({ domainId: box.domainId, provider: "generic" });
     const messageId = `<${randomUUID()}@${box.fromEmail.split("@")[1]}>`;
     // From here on a crash means that it may have gone out.
-    const [still] = await db.update(outgoingMail).set({ messageId, ...(row.kind === "newsletter" && { toEmail: to }) }).where(and(mine, row.kind === "newsletter" ? stillWanted : undefined)).returning({ id: outgoingMail.id });
+    const [still] = await db.update(outgoingMail).set({ messageId, ...(row.kind === "newsletter" && { toEmail: to }) }).where(and(mine, notStopped, row.kind === "newsletter" ? stillWanted : undefined)).returning({ id: outgoingMail.id });
     if (!still) {
       // Not wanted any more, or held back since a moment ago: the next look at it decides.
-      if (row.kind === "newsletter") await settle({ status: "queued", attemptedAt: null });
+      await settle({ status: "queued", attemptedAt: null });
       return true;
     }
     outcome = await sender({
