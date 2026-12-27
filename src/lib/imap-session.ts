@@ -22,7 +22,7 @@ const LATER = new Set(["UNAVAILABLE", "INUSE", "OVERQUOTA", "THROTTLED"]);
 /** Messages with trouble looked at in one run: each costs new connections. The next run goes on after them. */
 const MAX_TROUBLES = 5;
 
-export type Head = { uid: number; receivedAt: Date | null; from: string; subject: string; /** Lower case, its beginning. */ contentType: string; messageId: string; mentions: string[]; bytes: number };
+export type Head = { uid: number; receivedAt: Date | null; from: string; /** Addresses in a From nobody can read for sure. */ among: string[]; subject: string; /** Lower case, its beginning. */ contentType: string; messageId: string; mentions: string[]; bytes: number };
 type Reader<T> = (uid: number) => Promise<T | null>;
 
 const FIELDS = new Set(["from", "subject", "content-type", "message-id", "in-reply-to", "references"]);
@@ -45,8 +45,10 @@ export async function readHead(raw: Buffer): Promise<Omit<Head, "uid" | "receive
   }
   const lines = (...names: string[]) => names.flatMap((name) => found.get(name) ?? []);
   const parsed = await parseMail(Buffer.from([lines("from"), lines("subject")].filter((field) => field.length).map((field) => field.join("\r\n").slice(0, LINE_BYTES)).join("\r\n") + "\r\n\r\n", "latin1"));
+  const { address, among } = senderOf(parsed);
   return {
-    from: senderOf(parsed).address.toLowerCase(),
+    from: address.toLowerCase(),
+    among,
     subject: parsed.subject ?? "",
     contentType: lines("content-type").join(" ").slice(13, 300).trim().toLowerCase(),
     messageId: lines("message-id").join(" ").match(IDS)?.[0] ?? "",

@@ -66,11 +66,11 @@ export function contactSubjects(p: Person): Subject[] {
   ];
 }
 
-/** Whoever wrote a reply; it may be someone else in the contact's company. */
-export const writerSubjects = (r: { contactId: string; fromName: string | null; fromEmail: string }): Subject[] => [
-  { id: r.contactId, name: r.fromName ?? nameInAddress(r.fromEmail), email: r.fromEmail },
-  ...ownDomain(r.fromEmail).map((address) => ({ id: r.contactId, address })),
-];
+/** Whoever wrote a reply; it may be someone else in the contact's company. Where the From names several, each of them. */
+export const writerSubjects = (r: { contactId: string; fromName: string | null; fromEmail: string }): Subject[] => {
+  const each = r.fromEmail.split(/[\s<>,;:"()[\]]+/).map((part) => part.replace(/^'|'$/g, "")).filter((part) => part.includes("@"));
+  return (each.length ? each : [r.fromEmail]).flatMap((email) => [{ id: r.contactId, name: r.fromName ?? nameInAddress(email), email }, ...ownDomain(email).map((address) => ({ id: r.contactId, address }))]);
+};
 
 /** The names of everyone in the team, former members too, and on every mailbox. Their addresses any text is searched for. */
 export async function teamSubjects(): Promise<Subject[]> {

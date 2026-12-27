@@ -1,6 +1,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { type OutgoingMail, smtpSender } from "./sending";
+import { isValidEmail, normaliseEmail } from "./contact-import";
+import { isOneRecipient, type OutgoingMail, smtpSender } from "./sending";
 
 // A real client against a server that answers, refuses or goes away at a chosen moment. Without TLS, which needs a certificate.
 const target = vi.hoisted(() => ({ port: 0, auth: undefined as object | undefined }));
@@ -85,4 +86,39 @@ it("a send we gave up on never arrives later", async () => {
   expect(await smtpSender(mail, 400)).toMatchObject({ ok: false, kind: "transient", code: "timeout" });
   await new Promise((resolve) => setTimeout(resolve, 1500));
   expect(delivered).toBe(0);
+});
+
+it("sends to exactly the address that was checked, or to nobody", async () => {
+  plan = { at: "", answer: null };
+  // Read once more by the mail library, these are two addresses, none, or another one than they look like.
+  for (const address of ["a@b.pl,c@d.pl", "a@b.pl;c@d.pl", "a@b.pl c@d.pl", "x <c@d.pl>", "a@b.pl>", "a@b@c.pl", 'a@b.pl"".evil.com', "a@b.pl<>.evil.com", "g:a@b.pl;", "@", ""]) {
+    const before = delivered;
+    expect(isOneRecipient(address), address).toBe(false);
+    expect(await smtpSender({ ...mail, to: { name: "", address } }), address).toEqual({ ok: false, kind: "contact", code: "recipient_unclear" });
+    expect(delivered).toBe(before);
+  }
+  // As somebody typed them: a mailbox, a test's address.
+  for (const address of ["Jan.Kowalski@Firma.pl", "JAN@SKLEP.PL", "jan@Żółw.pl", "Jan@xn--w-uga1v8h.PL", "jan@sklep.pl."]) {
+    const before = delivered;
+    expect(isOneRecipient(address), address).toBe(true);
+    expect(await smtpSender({ ...mail, to: { name: "", address } }), address).toEqual({ ok: true });
+    expect(delivered).toBe(before + 1);
+  }
+  // Rare, but only ever themselves.
+  for (const address of ["jan@example.net", "o'brien&co@x.pl", "x/y=z@x.pl", '"a b"@x.pl', '"victim@example.com"@attacker.net', "jan@xn--w-uga1v8h.pl", "żaneta@xn--w-uga1v8h.pl"]) expect(isOneRecipient(address), address).toBe(true);
+});
+
+it("every address we accept for a contact reaches that address", () => {
+  const odd = [...'"<>()[],;:\\ @.\t\u00ad\uff20\u3002=&!%', "()", '""', "<>", "(x)", "\r\n "];
+  let accepted = 0;
+  for (const base of ["jan@sklep.pl", "jan.nowak@mail.sklep.pl"])
+    for (const first of odd)
+      for (let i = 0; i <= base.length; i++)
+        for (const second of ["", ...odd]) {
+          const email = normaliseEmail(`${base.slice(0, i)}${first}${base.slice(i)}${second}`);
+          if (!isValidEmail(email)) continue;
+          accepted++;
+          expect(isOneRecipient(email), email).toBe(true);
+        }
+  expect(accepted).toBeGreaterThan(20);
 });

@@ -1658,7 +1658,8 @@
         "ai_failed": "The AI could not write a draft. Try again or write it yourself.",
         "daily_cap": "This mailbox has already sent twice its daily limit today. Try again tomorrow.",
         "send_uncertain": "The send could not be confirmed. The message may have arrived, though it will not appear in Sent or in the conversation. Send again only if you are sure it did not arrive.",
-        "value_dismissed": "Someone on the team has already dismissed this message."
+        "value_dismissed": "Someone on the team has already dismissed this message.",
+        "recipient_unclear": "The sender wrote their address in a way that could send your answer to somebody else. Answer from your own mail program."
       },
       "otherRecipient": "The answer goes to {to}, not to the contact's address ({contact}). Make sure this is the right person.",
       "confirmRecipient": "Yes, send to {to}",

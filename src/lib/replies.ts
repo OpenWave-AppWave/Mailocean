@@ -112,7 +112,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
       ? 0
       : reports && isReportSubject(h.subject)
         ? REPORT_LIMIT
-        : recipients.has(h.from)
+        : [h.from, ...(h.among ?? [])].some((address) => recipients.has(address))
           ? CONTACT_LIMIT
           : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds))
             ? OTHER_LIMIT
@@ -193,7 +193,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   const contentType = parsed.headers.get("content-type") as { value?: string } | string | undefined;
   const isReport = /multipart\/report/i.test(typeof contentType === "string" ? contentType : (contentType?.value ?? ""));
 
-  if (isBounceSender(fromEmail) || isReport) {
+  if ((!from.among.length && isBounceSender(fromEmail)) || isReport) {
     const sent = await sentFor(messageIds(raw), box.id);
     if (!sent) {
       onStrayBounce();
@@ -242,7 +242,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   // Not in a thread we started: accept it from a contact this mailbox wrote to (newest enrolment).
   const enrolment = sent
     ? { contactId: sent.contactId, campaignId: sent.campaignId, campaignContactId: sent.campaignContactId, sentMessageId: sent.id as string | null }
-    : (answered ?? (await enrolmentFor(fromEmail, box.id, receivedAt)));
+    : (answered ?? (await enrolmentFor([fromEmail, ...from.among], box.id, receivedAt)));
   const text = toStorable(parsed.text ?? "");
   // A thread we started proves itself (our Message-IDs are random); a From address alone can be forged.
   const verified = Boolean(sent || answered);
@@ -375,14 +375,13 @@ async function memberThreadFor(ids: string[], mailboxId: string) {
   return row ?? null;
 }
 
-async function enrolmentFor(email: string, mailboxId: string, receivedAt: Date) {
-  if (!email) return null;
+async function enrolmentFor(emails: string[], mailboxId: string, receivedAt: Date) {
   const [row] = await db
     .select({ contactId: campaignContact.contactId, campaignId: campaignContact.campaignId, campaignContactId: campaignContact.id })
     .from(campaignContact)
     .innerJoin(contact, eq(contact.id, campaignContact.contactId))
     // Not a mail from before: of somebody deleted since and added again, or read again from the start.
-    .where(and(eq(contact.email, email), eq(campaignContact.mailboxId, mailboxId), lte(campaignContact.enrolledAt, receivedAt)))
+    .where(and(inArray(contact.email, emails), eq(campaignContact.mailboxId, mailboxId), lte(campaignContact.enrolledAt, receivedAt)))
     .orderBy(desc(campaignContact.enrolledAt))
     .limit(1);
   return row ? { ...row, sentMessageId: null } : null;
