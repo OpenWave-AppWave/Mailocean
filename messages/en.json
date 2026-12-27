@@ -2153,7 +2153,7 @@
       "maps_failed": "The Maps search could not start (Apify credit or limits?).",
       "maps_unclear": "It is not known whether the search started: Apify did not answer. It keeps its place for 45 minutes. Before starting again, look at the runs in Apify.",
       "maps_apify_busy": "Apify has no memory left for another run while the others are going: wait for one to finish or raise the Apify plan.",
-      "already_ordered": "This order was taken already. The contacts appear on the list in a moment."
+      "already_ordered": "This order was taken already. The contacts appear on the list in a moment. If they are not there after a few minutes, reload the page and order again."
     },
     "apollo": {
       "setupTitle": "Connect Apollo",

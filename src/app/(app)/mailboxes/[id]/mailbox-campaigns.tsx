@@ -75,7 +75,7 @@ export function MailboxCampaigns({ mailboxId, campaigns }: { mailboxId: string; 
           <div className="grid min-w-56 flex-1 gap-1.5">
             <Label htmlFor="mailbox-campaign">{t("addLabel")}</Label>
             <NativeSelect id="mailbox-campaign" value={pick} onChange={(e) => setChosen(e.target.value)} required>
-                <option value="">{t("choose")}</option>
+              <option value="">{t("choose")}</option>
               {others.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({tc(c.status)})
