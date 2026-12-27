@@ -197,7 +197,7 @@ describe("personalization", { timeout: 60_000 }, () => {
     expect(await lineOf(s.id, s.ids.b)).toMatchObject({ status: "failed", error: "ai_failed" });
     expect((await getReadiness(s.id))?.items.find((i) => i.key === "personalizationFailed")).toMatchObject({ params: { count: 2 } });
 
-    // "All" leaves the member's line alone; one contact's regenerate replaces it.
+    // "All" leaves the member's line alone; one contact's regenerate replaces it when asked to.
     await requestLines(s.id, "all");
     expect((await lineOf(s.id, s.ids.a)).setBy).toBe("member");
     await settle({ fetch: fakeFetch({ [s.hosts.b]: LONG }).fetcher, apify: null, write: writer }, s.id);
@@ -218,7 +218,10 @@ describe("personalization", { timeout: 60_000 }, () => {
     expect(ours.map((m) => m.to.address).sort()).toEqual(s.emails.slice(0, 2).sort());
     expect(ours.find((m) => m.to.address === s.emails[0])?.message.text).toContain("Dzień dobry Anna, Widziałam Wasz nowy magazyn.");
 
-    await requestLines(s.id, { contactId: s.ids.a });
+    // Written by hand, it goes only when the member was asked about this very line.
+    for (const replaces of [undefined, "", "Another line."]) expect(await requestLines(s.id, { contactId: s.ids.a, replaces })).toEqual({ ok: false, error: "own_line" });
+    expect(await lineOf(s.id, s.ids.a)).toMatchObject({ status: "ready", setBy: "member", line: "Widziałam Wasz nowy magazyn." });
+    expect(await requestLines(s.id, { contactId: s.ids.a, replaces: "Widziałam Wasz nowy magazyn." })).toEqual({ ok: true, queued: 1 });
     expect(await lineOf(s.id, s.ids.a)).toMatchObject({ status: "pending", setBy: null });
     // Asked for twice, it is one order: the tries it has used stay used.
     await db.update(personalization).set({ attempts: 2 }).where(and(eq(personalization.campaignId, s.id), eq(personalization.contactId, s.ids.a)));
