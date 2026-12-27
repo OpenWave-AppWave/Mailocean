@@ -44,7 +44,12 @@ test("a segment counts while its conditions change, and a newsletter tests two s
   });
   expect(pressed[1]).toBe(pressed[0]);
   await expect(removes).toHaveCount(2);
-  // From the keyboard: a click in the same spot has to wait.
+  // Two presses of Enter are one as well: the next condition does not get the button that is in focus.
+  await page.getByRole("button", { name: "Add condition" }).click();
+  await expect(removes).toHaveCount(3);
+  await removes.nth(1).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(removes).toHaveCount(2);
   await removes.nth(1).press("Enter");
   await expect(removes).toHaveCount(1);
   await expect(count).toContainText("1 person");
