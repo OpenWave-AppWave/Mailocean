@@ -6,7 +6,8 @@ allowBuilds:
   "@swc/core": false
 # Install only package versions published at least 24 hours ago (supply-chain protection).
 minimumReleaseAge: 1440
-# mailparser pins an older nodemailer of its own (10.6.6): the address of an answer must be read by the same code that sends
-# to it. Remove this when mailparser itself takes 10.6.8 or newer; `mail-parse.test.ts` fails when there are two again.
+# mailparser asks for a nodemailer of its own, newer than ours by a major version: the address of an answer must be read by
+# the same code that sends to it. Remove this when the app itself uses the version mailparser asks for; `mail-parse.test.ts`
+# fails when there are two.
 overrides:
   mailparser>nodemailer: "10.6.8"
