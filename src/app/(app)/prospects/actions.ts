@@ -7,7 +7,7 @@ import { apifyConfigured } from "@/lib/apify";
 import { MAX_AREAS, MAX_LAT, MAX_RADIUS_KM, MIN_RADIUS_KM } from "@/lib/maps-areas";
 import { MAX_MAPS_PLACES, mapsPlaces } from "@/lib/maps-cost";
 import { withoutQueryValues } from "@/lib/db";
-import { addApolloPeople, addMapsPlaces, apolloErrorCode, MAX_SELECTION, refreshMapsSearch, searchApollo, startMapsSearch } from "@/lib/prospects";
+import { addApolloPeople, addMapsPlaces, apolloErrorCode, MAX_SELECTION, refreshMapsSearch, searchApollo, startMapsSearch, takeOrder } from "@/lib/prospects";
 import { allow } from "@/lib/rate-limit";
 import { requireMember } from "@/lib/session";
 import { toStorable } from "@/lib/contact-import";
@@ -55,10 +55,12 @@ export async function searchApolloAction(input: FilterInput, page: number) {
   }
 }
 
-export async function addApolloAction(ids: string[], listId: string) {
+/** `order`: made by the page, one for each "yes"; the same one again after a lost answer. */
+export async function addApolloAction(ids: string[], listId: string, order: string) {
   const { user } = await requireMember();
   if (!(await apolloConfigured())) return { ok: false, error: "apollo_not_configured" } as const;
-  if (!z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(MAX_SELECTION).safeParse(ids).success || !(await listExists(listId))) return { ok: false, error: "invalid_selection" } as const;
+  if (!z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(MAX_SELECTION).safeParse(ids).success || !z.uuid().safeParse(order).success || !(await listExists(listId))) return { ok: false, error: "invalid_selection" } as const;
+  if (!(await withoutQueryValues(takeOrder(order)))) return { ok: false, error: "already_ordered" } as const;
   // Each reveal spends Apollo credits.
   if (!allow(`apollo-reveal:${user.id}`, 10, 60 * 60_000)) return { ok: false, error: "rate_limited" } as const;
   try {

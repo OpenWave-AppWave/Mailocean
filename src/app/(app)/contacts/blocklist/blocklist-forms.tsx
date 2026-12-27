@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-message";
+import { SteadyList } from "@/components/steady-list";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -93,47 +94,49 @@ export function BlocklistTable({ entries }: { entries: Entry[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("value")}</TableHead>
-          <TableHead className="hidden @lg:table-cell">{t("kind")}</TableHead>
-          <TableHead className="hidden @2xl:table-cell">{t("addedBy")}</TableHead>
-          <TableHead>
-            <span className="sr-only">{t("remove")}</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {entries.map((e) => (
-          <TableRow key={e.id}>
-            <TableCell className="font-mono text-sm">
-              <div className="max-w-[min(16.5rem,100cqw_-_7.5rem)] truncate">{e.value}</div>
-            </TableCell>
-            <TableCell className="hidden text-sm @lg:table-cell">{t(`kinds.${e.kind}`)}</TableCell>
-            <TableCell className="hidden text-sm text-text-secondary @2xl:table-cell">
-              <div>{e.createdBy || t("system")}</div>
-              <div className="text-xs text-muted-foreground tabular-nums">{e.created}</div>
-            </TableCell>
-            <TableCell className="text-right">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={pending}
-                aria-label={t("removeEntry", { value: e.value })}
-                onClick={() =>
-                  startTransition(async () => {
-                    await removeSuppressionAction(e.id);
-                    router.refresh();
-                  })
-                }
-              >
-                {t("remove")}
-              </Button>
-            </TableCell>
+    <SteadyList>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("value")}</TableHead>
+            <TableHead className="hidden @lg:table-cell">{t("kind")}</TableHead>
+            <TableHead className="hidden @2xl:table-cell">{t("addedBy")}</TableHead>
+            <TableHead>
+              <span className="sr-only">{t("remove")}</span>
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {entries.map((e) => (
+            <TableRow key={e.id}>
+              <TableCell className="font-mono text-sm">
+                <div className="max-w-[min(16.5rem,100cqw_-_7.5rem)] truncate">{e.value}</div>
+              </TableCell>
+              <TableCell className="hidden text-sm @lg:table-cell">{t(`kinds.${e.kind}`)}</TableCell>
+              <TableCell className="hidden text-sm text-text-secondary @2xl:table-cell">
+                <div>{e.createdBy || t("system")}</div>
+                <div className="text-xs text-muted-foreground tabular-nums">{e.created}</div>
+              </TableCell>
+              <TableCell className="text-right">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending}
+                  aria-label={t("removeEntry", { value: e.value })}
+                  onClick={() =>
+                    startTransition(async () => {
+                      await removeSuppressionAction(e.id);
+                      router.refresh();
+                    })
+                  }
+                >
+                  {t("remove")}
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </SteadyList>
   );
 }

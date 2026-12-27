@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SteadyList } from "@/components/steady-list";
 import { addressQuery, toStorable } from "@/lib/contact-import";
 import { withoutQueryValues } from "@/lib/db";
 import { getMailingList, SUBSCRIBER_FILTERS, type SubscriberFilter, subscribers } from "@/lib/mailing/subscribers";
@@ -82,50 +83,52 @@ export default async function ListPage({ params, searchParams }: PageProps<"/mar
             {total === 0 ? t(filtered ? "emptyFiltered" : "empty") : t("count", { count: total })}
           </p>
           {rows.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("person")}</TableHead>
-                  <TableHead>{t("status")}</TableHead>
-                  <TableHead className="hidden @xl:table-cell">{t("consent")}</TableHead>
-                  <TableHead>
-                    <span className="sr-only">{t("actions")}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => {
-                  const status = row.status === "unsubscribed" ? "unsubscribed" : row.gets ? "active" : "stopped";
-                  const name = [row.firstName, row.lastName].filter(Boolean).join(" ");
-                  return (
-                    <TableRow key={row.contactId} className="align-top">
-                      <TableCell className="text-sm">
-                        <Link href={`/contacts/${row.contactId}`} className="block max-w-60 truncate underline-offset-2 hover:underline">
-                          {row.email}
-                        </Link>
-                        {name && <div className="max-w-60 truncate text-xs text-text-secondary">{name}</div>}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span aria-hidden className={`size-1.5 shrink-0 ${DOT[status]}`} />
-                          {t(`statuses.${status}`)}
-                        </span>
-                        {row.unsubscribedAt && <div className="text-xs text-text-secondary">{day(row.unsubscribedAt)}</div>}
-                      </TableCell>
-                      <TableCell className="hidden text-sm @xl:table-cell">
-                        <div>
-                          {t(`sources.${row.source}`, { name: row.originName ?? row.addedBy ?? "—" })}, {day(row.consentAt)}
-                        </div>
-                        <div className="line-clamp-2 max-w-80 text-xs text-text-secondary [overflow-wrap:anywhere]" title={row.consentText}>
-                          {row.consentText}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">{row.status === "active" && <RemoveSubscriber listId={id} contactId={row.contactId} email={row.email} />}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <SteadyList>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("person")}</TableHead>
+                    <TableHead>{t("status")}</TableHead>
+                    <TableHead className="hidden @xl:table-cell">{t("consent")}</TableHead>
+                    <TableHead>
+                      <span className="sr-only">{t("actions")}</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => {
+                    const status = row.status === "unsubscribed" ? "unsubscribed" : row.gets ? "active" : "stopped";
+                    const name = [row.firstName, row.lastName].filter(Boolean).join(" ");
+                    return (
+                      <TableRow key={row.contactId} className="align-top">
+                        <TableCell className="text-sm">
+                          <Link href={`/contacts/${row.contactId}`} className="block max-w-60 truncate underline-offset-2 hover:underline">
+                            {row.email}
+                          </Link>
+                          {name && <div className="max-w-60 truncate text-xs text-text-secondary">{name}</div>}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span aria-hidden className={`size-1.5 shrink-0 ${DOT[status]}`} />
+                            {t(`statuses.${status}`)}
+                          </span>
+                          {row.unsubscribedAt && <div className="text-xs text-text-secondary">{day(row.unsubscribedAt)}</div>}
+                        </TableCell>
+                        <TableCell className="hidden text-sm @xl:table-cell">
+                          <div>
+                            {t(`sources.${row.source}`, { name: row.originName ?? row.addedBy ?? "—" })}, {day(row.consentAt)}
+                          </div>
+                          <div className="line-clamp-2 max-w-80 text-xs text-text-secondary [overflow-wrap:anywhere]" title={row.consentText}>
+                            {row.consentText}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">{row.status === "active" && <RemoveSubscriber listId={id} contactId={row.contactId} email={row.email} />}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </SteadyList>
           )}
           {pages > 1 && (
             <nav aria-label={t("pages")} className="flex items-center justify-between gap-3 text-sm">

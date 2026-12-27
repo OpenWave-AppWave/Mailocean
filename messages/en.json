@@ -624,7 +624,8 @@
       "remove": "Remove",
       "takenOver": "Once it is removed, another mailbox of this campaign takes over the conversations already begun ({count}): they go on from another address, with another signature. To end them, pause the campaign.",
       "removeFrom": "Remove from {name}",
-      "failed": "Could not save. Refresh the page and try again."
+      "failed": "Could not save. Refresh the page and try again.",
+      "choose": "Choose a campaign"
     },
     "filters": {
       "label": "Filter mailboxes",
@@ -2151,7 +2152,8 @@
       "maps_running": "You already have 5 Maps searches running: wait until one of them finishes.",
       "maps_failed": "The Maps search could not start (Apify credit or limits?).",
       "maps_unclear": "It is not known whether the search started: Apify did not answer. It keeps its place for 45 minutes. Before starting again, look at the runs in Apify.",
-      "maps_apify_busy": "Apify has no memory left for another run while the others are going: wait for one to finish or raise the Apify plan."
+      "maps_apify_busy": "Apify has no memory left for another run while the others are going: wait for one to finish or raise the Apify plan.",
+      "already_ordered": "This order was taken already. The contacts appear on the list in a moment."
     },
     "apollo": {
       "setupTitle": "Connect Apollo",

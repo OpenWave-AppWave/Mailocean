@@ -349,7 +349,7 @@ export async function checkAllMailboxes(tester: Tester = testConnection) {
 export const pauseMailboxes = (ids: string[]) =>
   db.transaction(async (tx) => {
     // In the order a resume takes them, so that the two never wait for each other.
-    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(inArray(mailbox.id, ids)).orderBy(mailbox.id).for("update");
+    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(inArray(mailbox.id, ids)).orderBy(mailbox.id).for("no key update");
     const now = new Date();
     if (found.length) await tx.update(mailbox).set({ paused: true, pausedAt: now, updatedAt: now }).where(inArray(mailbox.id, found.map((row) => row.id)));
     return found.length;
@@ -362,7 +362,7 @@ export const pauseMailboxes = (ids: string[]) =>
 export const resumeMailboxes = (seen: Seen[]) =>
   db.transaction(async (tx): Promise<Result> => {
     const same = and(eq(mailbox.paused, true), or(...seen.map(({ id, at }) => and(eq(mailbox.id, id), atMoment(mailbox.pausedAt, at)))));
-    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(same).orderBy(mailbox.id).for("update");
+    const found = await tx.select({ id: mailbox.id }).from(mailbox).where(same).orderBy(mailbox.id).for("no key update");
     if (!found.length || found.length !== seen.length) return { ok: false, error: "changed_meanwhile" };
     await tx
       .update(mailbox)

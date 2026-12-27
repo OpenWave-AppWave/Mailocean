@@ -1,5 +1,5 @@
-import { and, count, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
-import { contact, type MapsPlace, mapsSearch } from "@/db/schema";
+import { and, count, desc, eq, gt, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { contact, type MapsPlace, mapsSearch, paidOrder } from "@/db/schema";
 import { type Apollo, apolloClient, ApolloError, type ApolloMatch, type PeopleFilters } from "@/lib/apollo";
 import { type ApifyClient, apifyClient, apifyConfigured, ApifyError, TERMINAL_STATUSES } from "@/lib/apify";
 import { isValidEmail, MAX_VALUE_LENGTH, normaliseEmail, toStorable } from "@/lib/contact-import";
@@ -97,22 +97,36 @@ function apolloFields(m: ApolloMatch) {
   };
 }
 
+const savedPeople = (ids: string[]) =>
+  db
+    .select({ contactId: contact.id, id: sql<string>`${contact.customFields} ->> 'apollo_id'` })
+    .from(contact)
+    .where(inArray(sql`${contact.customFields} ->> 'apollo_id'`, ids));
+
+/** False when this order was taken already: its first request is at work, or done. */
+export async function takeOrder(id: string) {
+  await db.delete(paidOrder).where(lt(paidOrder.createdAt, sql`now() - interval '1 day'`));
+  return (await db.insert(paidOrder).values({ id }).onConflictDoNothing().returning({ id: paidOrder.id })).length > 0;
+}
+
 /** Reveals emails (credits) for the chosen people, 10 per request, and saves those with a work email. */
 export async function addApolloPeople(actorId: string, ids: string[], listId: string, client: Apollo = apolloClient()): Promise<AddSummary & { error?: string }> {
   const summary: AddSummary & { error?: string } = { added: 0, existing: 0, noEmail: 0, blocked: 0, failed: 0, credits: 0 };
   const requested = [...new Set(ids)].slice(0, MAX_SELECTION);
   // People already saved are never revealed (and paid for) again.
-  const known = await db
-    .select({ contactId: contact.id, id: sql<string>`${contact.customFields} ->> 'apollo_id'` })
-    .from(contact)
-    .where(inArray(sql`${contact.customFields} ->> 'apollo_id'`, requested));
+  const known = await savedPeople(requested);
   const saved = new Set(known.map((r) => r.id));
   // Already saved people still join the chosen list.
   await addToList(listId, known.map((r) => r.contactId));
   summary.existing = saved.size;
   const unique = requested.filter((id) => !saved.has(id));
   for (let i = 0; i < unique.length; i += REVEAL_BATCH) {
-    const chunk = unique.slice(i, i + REVEAL_BATCH);
+    // Asked again for each part: another order, from another tab, may have bought them meanwhile.
+    const now = await savedPeople(unique.slice(i, i + REVEAL_BATCH));
+    await addToList(listId, now.map((r) => r.contactId));
+    summary.existing += now.length;
+    const chunk = unique.slice(i, i + REVEAL_BATCH).filter((id) => !now.some((r) => r.id === id));
+    if (!chunk.length) continue;
     let revealed: Awaited<ReturnType<Apollo["revealPeople"]>>;
     try {
       revealed = await client.revealPeople(chunk);
@@ -160,11 +174,21 @@ export async function startMapsSearch(actorId: string, input: MapsInput, apify: 
   const row = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`maps-search:${actorId}`}))`);
     const [{ running }] = await tx.select({ running: count() }).from(mapsSearch).where(and(eq(mapsSearch.createdById, actorId), eq(mapsSearch.status, "running")));
-    if (running >= MAX_RUNNING_MAPS) return null;
+    // The same search again, after a second press or a lost answer, is the one that runs: it is not paid for twice. One
+    // that never heard from Apify holds a repeat back for two minutes, long enough for its start to be over.
+    const [same] = await tx
+      .select({ id: mapsSearch.id, runId: mapsSearch.apifyRunId })
+      .from(mapsSearch)
+      .where(and(eq(mapsSearch.createdById, actorId), eq(mapsSearch.status, "running"), eq(mapsSearch.input, input), or(isNotNull(mapsSearch.apifyRunId), gt(mapsSearch.createdAt, sql`now() - interval '2 minutes'`))))
+      .orderBy(sql`${mapsSearch.apifyRunId} is null`)
+      .limit(1);
+    if (same) return same.runId ? { id: same.id, runs: true } : "maps_unclear";
+    if (running >= MAX_RUNNING_MAPS) return "maps_running";
     const [inserted] = await tx.insert(mapsSearch).values({ createdById: actorId, input, maxUsd }).returning({ id: mapsSearch.id });
-    return inserted;
+    return { ...inserted, runs: false };
   });
-  if (!row) return { ok: false as const, error: "maps_running" };
+  if (typeof row === "string") return { ok: false as const, error: row };
+  if (row.runs) return { ok: true as const, id: row.id };
   try {
     const run = await apify.startRun(
       MAPS_ACTOR,

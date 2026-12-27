@@ -98,13 +98,17 @@ export function ImportWizard({ lists }: { lists: { id: string; name: string }[] 
   async function runImport() {
     if (!parsed) return;
     setError(null);
+    // Takes the button away at once, so a second press starts no second import.
+    setProgress({ done: 0, total: parsed.rows.length });
     const started = await startImportAction({
       fileName: parsed.fileName,
       ...(target === "new" ? { newListName: newListName.trim() } : { listId }),
-    });
-    if (!started.ok) return setError(errorText(started.error));
+    }).catch(() => ({ ok: false, error: "network" }) as const);
+    if (!started.ok) {
+      setProgress(null);
+      return setError(errorText(started.error));
+    }
     const total: Summary = { created: 0, updated: 0, invalid: 0, skipped: [] };
-    setProgress({ done: 0, total: parsed.rows.length });
     let chunk: ReturnType<typeof toRow>[] = [];
     let size = 0;
     const send = async () => {

@@ -163,7 +163,7 @@ export function LeadPanel(props: {
               ))}
             </NativeSelect>
           </div>
-          <Button type="submit" variant="secondary">
+          <Button type="submit" variant="secondary" pending={pending}>
             {t("addTask")}
           </Button>
         </form>
@@ -176,7 +176,7 @@ export function LeadPanel(props: {
         </h3>
         <form onSubmit={saveNote} className="grid gap-3">
           <Textarea id="note-body" label={t("newNote")} rows={3} maxLength={5000} required value={note} onChange={(e) => setNote(e.target.value)} />
-          <Button type="submit" variant="secondary" className="justify-self-start">
+          <Button type="submit" variant="secondary" pending={pending} className="justify-self-start">
             {t("addNote")}
           </Button>
         </form>

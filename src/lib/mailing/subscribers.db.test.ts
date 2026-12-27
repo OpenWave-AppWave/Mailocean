@@ -93,7 +93,14 @@ it("a sign-up leaves nothing behind until its button is pressed, and then exactl
 
 it("forgets who did not confirm within two days, and asks one address three times an hour at most", async () => {
   const email = address();
-  for (let i = 0; i < 2; i++) expect(await ask(email)).toEqual({ ok: true });
+  const minuteLater = () => db.update(signupRequest).set({ createdAt: new Date(Date.now() - 120_000) }).where(eq(signupRequest.email, email));
+  // Pressed twice at the same moment, and once more: one mail.
+  expect(await Promise.all([ask(email), ask(email)])).toEqual([{ ok: true }, { ok: true }]);
+  expect(await ask(email)).toEqual({ ok: true });
+  expect(await db.$count(outgoingMail, eq(outgoingMail.toEmail, email))).toBe(1);
+  await minuteLater();
+  expect(await ask(email)).toEqual({ ok: true });
+  await minuteLater();
   const earlier = await tokenFor(email);
   expect(await ask(email)).toEqual({ ok: true });
   // Somebody who asks again does not make the first link useless.

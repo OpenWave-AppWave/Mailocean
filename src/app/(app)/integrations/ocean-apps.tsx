@@ -300,8 +300,9 @@ function Connect({ app, name }: { app: PeerApp; name: string }) {
                 setCodeError(undefined);
                 const result = await createConnectionCodeAction(app, address, own);
                 setOwn("");
-                setMade(result.ok ? result : null);
-                if (!result.ok) setCodeError(errorText(result.error));
+                // A failed second press leaves the code that still works in sight.
+                if (result.ok) setMade(result);
+                else setCodeError(errorText(result.error));
               })
             }
           >

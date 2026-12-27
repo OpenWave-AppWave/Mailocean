@@ -65,6 +65,8 @@ export function AddToList({
             <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
+                // The window takes a moment to go, and a second press would pay for the same people again.
+                if (!open || pending) return;
                 setOpen(false);
                 onAdd(listId);
               }}

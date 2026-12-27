@@ -1,0 +1,26 @@
+import { randomBytes } from "node:crypto";
+import { createMember, expect, signIn, test } from "./fixtures";
+
+test("a second click where a row was does not decide about the next one", async ({ page }) => {
+  await signIn(page, createMember("clicker"));
+  const r = randomBytes(4).toString("hex");
+  await page.goto("/contacts/blocklist");
+  await page.getByLabel("Addresses and domains").fill(["a", "b", "c"].map((name) => `${name}.${r}@gmail.com`).join("\n"));
+  await page.getByRole("button", { name: "Block", exact: true }).click();
+  await expect(page.getByText("Added: 3")).toBeVisible();
+  await page.goto(`/contacts/blocklist?q=${r}`);
+  const buttons = page.getByRole("button", { name: /^Remove .* from the blocklist$/ });
+  await expect(buttons).toHaveCount(3);
+  await buttons.first().scrollIntoViewIfNeeded();
+  const box = (await buttons.first().boundingBox()) as { x: number; y: number; width: number; height: number };
+  const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await page.mouse.dblclick(...spot);
+  await expect(buttons).toHaveCount(2);
+  // The next row is under the pointer now.
+  await page.mouse.click(...spot);
+  await page.reload();
+  await expect(buttons).toHaveCount(2);
+  // A moment later the same place works again.
+  await buttons.first().click();
+  await expect(buttons).toHaveCount(1);
+});

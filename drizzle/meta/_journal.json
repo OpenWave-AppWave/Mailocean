@@ -414,6 +414,13 @@
       "when": 1798326706318,
       "tag": "0058_pauses",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798332467228,
+      "tag": "0059_paid_orders",
+      "breakpoints": true
     }
   ]
 }

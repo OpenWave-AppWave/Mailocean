@@ -13,6 +13,7 @@ import { MemberActions } from "./member-actions";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
+import { SteadyList } from "@/components/steady-list";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("team"))("title") };
@@ -114,37 +115,39 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         {team.invites.length === 0 ? (
           <p className="text-sm text-text-secondary">{t("team.invites.empty")}</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("team.invites.email")}</TableHead>
-                <TableHead className="hidden @3xl:table-cell">{t("team.invites.createdBy")}</TableHead>
-                <TableHead className="hidden @md:table-cell">{t("team.invites.expires")}</TableHead>
-                <TableHead className="w-12">
-                  <span className="sr-only">{t("team.invites.revoke")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {team.invites.map((invite) => (
-                <TableRow key={invite.id}>
-                  <TableCell className="font-medium">
-                    <div className="max-w-[min(18.5rem,100cqw_-_13.5rem)] truncate">{invite.email}</div>
-                  </TableCell>
-                  <TableCell className="hidden text-text-secondary @3xl:table-cell">{invite.createdBy}</TableCell>
-                  <TableCell className="hidden text-text-secondary tabular-nums @md:table-cell">{when(invite.expiresAt)}</TableCell>
-                  <TableCell>
-                    <form action={revokeInviteAction}>
-                      <input type="hidden" name="inviteId" value={invite.id} />
-                      <Button type="submit" variant="ghost" size="sm" aria-label={t("team.invites.revokeFor", { email: invite.email })}>
-                        {t("team.invites.revoke")}
-                      </Button>
-                    </form>
-                  </TableCell>
+          <SteadyList>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("team.invites.email")}</TableHead>
+                  <TableHead className="hidden @3xl:table-cell">{t("team.invites.createdBy")}</TableHead>
+                  <TableHead className="hidden @md:table-cell">{t("team.invites.expires")}</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">{t("team.invites.revoke")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {team.invites.map((invite) => (
+                  <TableRow key={invite.id}>
+                    <TableCell className="font-medium">
+                      <div className="max-w-[min(18.5rem,100cqw_-_13.5rem)] truncate">{invite.email}</div>
+                    </TableCell>
+                    <TableCell className="hidden text-text-secondary @3xl:table-cell">{invite.createdBy}</TableCell>
+                    <TableCell className="hidden text-text-secondary tabular-nums @md:table-cell">{when(invite.expiresAt)}</TableCell>
+                    <TableCell>
+                      <form action={revokeInviteAction}>
+                        <input type="hidden" name="inviteId" value={invite.id} />
+                        <Button type="submit" variant="ghost" size="sm" aria-label={t("team.invites.revokeFor", { email: invite.email })}>
+                          {t("team.invites.revoke")}
+                        </Button>
+                      </form>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </SteadyList>
         )}
       </Panel>
 

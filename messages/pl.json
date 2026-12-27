@@ -624,7 +624,8 @@
       "remove": "Usuń",
       "takenOver": "Po usunięciu rozpoczęte rozmowy ({count}) przejmie inna skrzynka tej kampanii: dalszy ciąg pójdzie z innego adresu i z innym podpisem. Jeśli mają się skończyć, wstrzymaj kampanię.",
       "removeFrom": "Usuń z kampanii {name}",
-      "failed": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie."
+      "failed": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie.",
+      "choose": "Wybierz kampanię"
     },
     "filters": {
       "label": "Filtruj skrzynki",
@@ -2151,7 +2152,8 @@
       "maps_running": "Masz już 5 trwających wyszukiwań w Maps: poczekaj, aż któreś się skończy.",
       "maps_failed": "Nie udało się uruchomić wyszukiwania w Maps (kredyt lub limity Apify?).",
       "maps_unclear": "Nie wiadomo, czy wyszukiwanie ruszyło: Apify nie odpowiedziało. Zajmuje miejsce przez 45 minut. Zanim zaczniesz od nowa, sprawdź uruchomienia w Apify.",
-      "maps_apify_busy": "Apify nie ma wolnej pamięci na kolejne uruchomienie, dopóki trwają inne: poczekaj, aż któreś się skończy, albo podnieś plan w Apify."
+      "maps_apify_busy": "Apify nie ma wolnej pamięci na kolejne uruchomienie, dopóki trwają inne: poczekaj, aż któreś się skończy, albo podnieś plan w Apify.",
+      "already_ordered": "To zlecenie zostało już przyjęte. Kontakty pojawią się na liście za chwilę."
     },
     "apollo": {
       "setupTitle": "Połącz Apollo",
