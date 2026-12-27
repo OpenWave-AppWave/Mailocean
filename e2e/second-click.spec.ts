@@ -18,8 +18,10 @@ test("a second click where a row was does not decide about the next one", async 
   const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await page.mouse.dblclick(...spot);
   await expect(buttons).toHaveCount(2);
-  // The next row is under the pointer now.
-  await page.mouse.click(...spot);
+  // The next row is under the pointer now. Two clicks at once, as from a worn mouse button: neither gets through.
+  await page.evaluate(([clientX, clientY]) => {
+    for (let i = 0; i < 2; i++) document.elementFromPoint(clientX, clientY)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+  }, spot);
   await page.reload();
   await expect(buttons).toHaveCount(2);
   // A moment later the same place works again.
