@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { createMember, expect, signIn, test } from "./fixtures";
 
 test("a second click where a row was does not decide about the next one", async ({ page }) => {
+  // Without scrolling: a page that gets shorter would move the rows away from the pointer.
+  await page.setViewportSize({ width: 1280, height: 1800 });
   await signIn(page, createMember("clicker"));
   const r = randomBytes(4).toString("hex");
   await page.goto("/contacts/blocklist");
