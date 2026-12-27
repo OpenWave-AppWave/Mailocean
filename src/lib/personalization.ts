@@ -104,17 +104,28 @@ export async function estimate(campaignId: string, scope: Scope) {
 export type Confirmed = { contacts: number; maxUsd: number };
 
 /** Queues lines: the missing ones, or all of them (lines written by a member stay), or one contact's line. */
-export async function requestLines(campaignId: string, scope: Scope | { contactId: string }, confirmed?: Confirmed): Promise<Result<{ queued: number }>> {
+export async function requestLines(campaignId: string, scope: Scope | { contactId: string; replaces?: string }, confirmed?: Confirmed): Promise<Result<{ queued: number }>> {
   const pending = { status: "pending" as const, line: null, setBy: null, error: null, attempts: 0, updatedAt: new Date() };
   if (typeof scope === "object") {
     const [inAudience] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, scope.contactId), audienceWhere(campaignId)));
     if (!inAudience) return { ok: false, error: "not_found" };
-    await db
+    const [current] = await db
       .insert(personalization)
       .values({ campaignId, contactId: scope.contactId, ...pending })
-      // One that waits already is this one: asked for again, it would get all its paid tries anew.
-      .onConflictDoUpdate({ target: [personalization.campaignId, personalization.contactId], set: pending, setWhere: ne(personalization.status, "pending") });
-    return { ok: true, queued: 1 };
+      // One that waits already is this one: asked for again, it would get all its paid tries anew. One written by hand goes
+      // only when it is the one the member was asked about: somebody may have written another since.
+      .onConflictDoUpdate({
+        target: [personalization.campaignId, personalization.contactId],
+        set: pending,
+        setWhere: sql`${personalization.status} <> 'pending' and (${personalization.setBy} is distinct from 'member' or ${personalization.line} = ${scope.replaces ?? null})`,
+      })
+      .returning({ id: personalization.contactId });
+    if (current) return { ok: true, queued: 1 };
+    const [kept] = await db
+      .select({ id: personalization.contactId })
+      .from(personalization)
+      .where(and(eq(personalization.campaignId, campaignId), eq(personalization.contactId, scope.contactId), eq(personalization.setBy, "member")));
+    return kept ? { ok: false, error: "own_line" } : { ok: true, queued: 1 };
   }
   const now = confirmed && (await estimate(campaignId, scope));
   if (confirmed && (!now || now.contacts > confirmed.contacts || now.maxUsd > confirmed.maxUsd)) return { ok: false, error: "estimate_changed" };

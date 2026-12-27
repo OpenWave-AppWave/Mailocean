@@ -9,6 +9,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition
 import { FormMessage } from "@/components/form-message";
 import { Gauge } from "@/components/gauge";
 import { Textarea } from "@/components/textarea";
+import { useToast } from "@/components/toast";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -260,6 +261,21 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
   const pending = saving || regenerating;
   const name = [row.firstName, row.lastName].filter(Boolean).join(" ") || row.email;
   const inputId = `line-${row.contactId}`;
+  const toast = useToast();
+  // The line as the question shows it: the list may be loaded again behind it.
+  const [replaced, setReplaced] = useState("");
+  const [asking, setAsking] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const regenerateButton = useRef<HTMLButtonElement>(null);
+  const regenerate = (replaces?: string) =>
+    startRegenerating(async () => {
+      setError(undefined);
+      const result = await runLong("regenerateLine", campaignId, row.contactId, replaces);
+      if (!result.ok && result.error !== "own_line") return setError(te(result.error));
+      // The row shows the other line then, or is gone from this view.
+      if (!result.ok) toast({ title: te(result.error), variant: "error" });
+      await onChange();
+    });
 
   return (
     <li className="grid gap-2 py-3 sm:grid-cols-[12rem_1fr]">
@@ -286,9 +302,9 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
               startTransition(async () => {
                 const result = await setLineAction(campaignId, row.contactId, value);
                 if (!result.ok) return setError(te(result.error));
-                setEditing(false);
                 setError(undefined);
                 await onChange();
+                setEditing(false);
               });
             }}
           >
@@ -315,7 +331,17 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
               <p className="text-sm text-warning">{lineError(row.error ?? "ai_failed")}</p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="ghost" aria-label={t("editFor", { name })} onClick={() => setEditing(true)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                ref={editButton}
+                aria-label={t("editFor", { name })}
+                onClick={() => {
+                  setValue(row.line ?? "");
+                  setEditing(true);
+                }}
+              >
                 {t("edit")}
               </Button>
               <Button
@@ -325,17 +351,35 @@ function LineRow({ campaignId, row, onChange }: { campaignId: string; row: Page[
                 pending={pending}
                 aria-label={t("regenerateFor", { name })}
                 disabled={row.status === "pending"}
-                onClick={() =>
-                  startRegenerating(async () => {
-                    const result = await runLong("regenerateLine", campaignId, row.contactId);
-                    if (!result.ok) return setError(te(result.error));
-                    await onChange();
-                  })
-                }
+                ref={regenerateButton}
+                onClick={() => {
+                  if (row.setBy !== "member") return regenerate();
+                  setReplaced(row.line ?? "");
+                  setAsking(true);
+                }}
               >
                 {t("regenerate")}
               </Button>
             </div>
+            <AlertDialog open={asking} onOpenChange={setAsking}>
+              <AlertDialogContent onCloseAutoFocus={() => (regenerating || row.status === "pending" ? editButton : regenerateButton).current?.focus()}>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t("replaceTitle")}</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="grid gap-3">
+                      <blockquote className="border-l-2 border-border pl-3 text-foreground [overflow-wrap:anywhere]">{replaced}</blockquote>
+                      <p>{t("replaceBody")}</p>
+                    </div>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" onClick={() => regenerate(replaced)}>
+                    {t("replace")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             {error && !editing && (
               <p role="alert" className="text-xs text-destructive">
                 {error}

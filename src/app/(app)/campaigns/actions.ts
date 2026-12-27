@@ -366,11 +366,12 @@ export async function requestLinesAction(campaignId: string, requested: "missing
   return result;
 }
 
-export async function regenerateLineAction(campaignId: string, contactId: string) {
+/** `replaces`: the line written by hand that the member was shown and agreed to lose. */
+export async function regenerateLineAction(campaignId: string, contactId: string, replaces?: string) {
   const { user } = await requireMember();
   if (!id.safeParse(campaignId).success || !id.safeParse(contactId).success) return { ok: false, error: "not_found" } as const;
   if (!allow(`personalize-one:${user.id}`, 120, 60 * 60 * 1000)) return { ok: false, error: "personalize_rate_limited" } as const;
-  return withoutQueryValues(requestLines(campaignId, { contactId }));
+  return withoutQueryValues(requestLines(campaignId, { contactId, replaces: z.string().max(300).safeParse(replaces).data }));
 }
 
 export async function setLineAction(campaignId: string, contactId: string, line: string) {

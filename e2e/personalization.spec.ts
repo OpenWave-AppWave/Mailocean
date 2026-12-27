@@ -77,6 +77,24 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   // The open textarea matches the text too: wait for the saved line itself, or the filter click races the save's reload.
   await expect(section.getByLabel("Line for Anna", { exact: true })).toHaveCount(0);
   await expect(section.getByText("Widziałam, że otwieracie nowy magazyn.")).toBeVisible();
+  // A line written by hand is replaced only after a question that shows it.
+  const regenerate = section.getByRole("button", { name: "Regenerate the line for Anna" });
+  const question = page.getByRole("alertdialog", { name: "Replace the line written by hand?" });
+  await regenerate.click();
+  await expect(question).toContainText("Widziałam, że otwieracie nowy magazyn.");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(question).toHaveCount(0);
+  await expect(regenerate).toBeFocused();
+  await regenerate.click();
+  await question.getByRole("button", { name: "Replace" }).click();
+  // Until the worker finds nothing about her again.
+  await expect(section.getByText(/^(Waiting for sources and the AI…|Nothing found about this contact: the fallback is used.)$/)).toHaveCount(2);
+  await section.getByRole("button", { name: "Edit the line for Anna" }).click();
+  await section.getByLabel("Line for Anna").fill("Widziałam, że otwieracie nowy magazyn.");
+  await section.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(section.getByLabel("Line for Anna", { exact: true })).toHaveCount(0);
+  await expect(section.getByText("Widziałam, że otwieracie nowy magazyn.")).toBeVisible();
   await section.getByRole("button", { name: "Edited" }).click();
   await expect(section.getByText("Bartek")).toHaveCount(0);
 
