@@ -1,6 +1,7 @@
 import { createServer, type Socket } from "node:net";
 import { ImapFlow } from "imapflow";
 import { expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { bounded, imapSession, readHead } from "./imap-session";
 import { fetchInbox, type InboxHandlers, inspectWarmup } from "./mail-connection";
 
@@ -221,10 +222,9 @@ it("reads a head with fields of any length and number", async () => {
     ["Ala", ""],
     ["g:;", ""],
   ]) expect((await readHead(Buffer.from(`From: ${written}\r\n\r\n`))).from, written).toBe(from);
-  // The work it takes, not the time: a busy machine is not a slow reader.
-  const before = process.cpuUsage();
+  const took = cpuTimer();
   await readHead(Buffer.from(`From: ${"a,".repeat(120_000)}\r\n`));
-  expect(process.cpuUsage(before).user / 1000).toBeLessThan(100);
+  expect(took()).toBeLessThan(100);
   // Cut in the middle, without an end, or not a header at all.
   for (const raw of ["", "Subject: a", "\u0000\u0001", `From: a@b.pl\r\nSubject: ${"x".repeat(70_000)}`]) await expect(readHead(Buffer.from(raw))).resolves.toBeTruthy();
 });

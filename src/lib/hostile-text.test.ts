@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { about } from "./connect/people";
 import { csvCell, normaliseKey } from "./contact-import";
 import { normalizeCompany } from "./enrichment";
@@ -22,8 +23,8 @@ const readers: Record<string, (text: string) => unknown> = {
 
 it.each(Object.entries(readers))("%s takes under a second whatever is sent", (_name, read) => {
   for (const unit of ["\u0301\u0316", "\uff9e\u0316", " ", "a", "/", "\t", "\n", ";", "=", "; =", '"', ',"=']) {
-    const before = process.cpuUsage();
+    const took = cpuTimer();
     read(`a${unit.repeat(N / unit.length)}a`);
-    expect(process.cpuUsage(before).user / 1000, JSON.stringify(unit)).toBeLessThan(1000);
+    expect(took(), JSON.stringify(unit)).toBeLessThan(1000);
   }
 });

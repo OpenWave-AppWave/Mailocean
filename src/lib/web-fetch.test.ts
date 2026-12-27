@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { cpuTimer } from "@/test/cpu-timer";
 import { GuardError } from "./net-guard";
 import { fetchPage, htmlToText } from "./web-fetch";
 
@@ -25,9 +26,9 @@ describe("htmlToText", () => {
   });
 
   it("stays fast on hostile markup", () => {
-    const before = process.cpuUsage();
+    const took = cpuTimer();
     htmlToText("<title".repeat(100_000) + "<!--".repeat(100_000) + "<a<".repeat(100_000));
-    expect(process.cpuUsage(before).user / 1000).toBeLessThan(1000);
+    expect(took()).toBeLessThan(1000);
   });
 });
 

@@ -8,6 +8,7 @@ import { resumePlan } from "@/lib/resume-plan";
 import type { SendOutcome } from "@/lib/sending";
 import { encryptSecret } from "@/lib/secrets";
 import { createMember } from "@/lib/team";
+import { cpuTimer } from "@/test/cpu-timer";
 import { DEFAULT_LOOK } from "./brand-look";
 import { deleteReturns, getBrand, saveBrand, saveReturns, saveSender } from "./brands";
 import { guardSender, resumeSender } from "./guard";
@@ -106,9 +107,9 @@ it("reads a report about internationalised mail, whose parts have names of their
 it("reads the worst report of full size at once", () => {
   for (const line of ["X-MailOcean-Ref: ", "Message-ID: <a@", "<", "from:", "from:\u2028", "from:\r", "a@\u2029", "\r\n ", "\r\n\t", "\r\n", "Status: 5.", "5.1.", "550 5.", "Content-Type: message/rfc822\r\n", "Content-Type: multipart/report\r\n ", "Feedback-Type: "]) {
     const full = line.repeat(Math.ceil(REPORT_BYTES / line.length));
-    const before = process.cpuUsage();
+    const took = cpuTimer();
     for (const raw of [dsn(full), arf(full), `From: ${full}`, full, `From: postmaster@mx.example\r\n\r\n${full}`]) readReport(raw);
-    expect(process.cpuUsage(before).user / 1000, JSON.stringify(line)).toBeLessThan(500);
+    expect(took(), JSON.stringify(line)).toBeLessThan(500);
   }
 });
 
