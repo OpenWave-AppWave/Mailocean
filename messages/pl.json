@@ -3490,7 +3490,8 @@
       "message": "Wiadomość serii",
       "messageOf": "Wiadomość serii {series}",
       "back": "Wróć do serii",
-      "dueNow": "{count, plural, one {# osoba czeka na następną wiadomość} few {# osoby czekają na następną wiadomość} other {# osób czeka na następną wiadomość}}, najdłużej od {since}. {count, plural, one {Dostanie} other {Dostaną}} ją zaraz po włączeniu. Sprawdź, czy treść jest jeszcze aktualna."
+      "dueNow": "{count, plural, one {# osoba czeka na następną wiadomość} few {# osoby czekają na następną wiadomość} other {# osób czeka na następną wiadomość}}, najdłużej od {since}. {count, plural, one {Dostanie} other {Dostaną}} ją zaraz po włączeniu. Sprawdź, czy treść jest jeszcze aktualna.",
+      "chooseTemplate": "Wybierz szablon"
     },
     "copy": {
       "open": "Napisz z AI",

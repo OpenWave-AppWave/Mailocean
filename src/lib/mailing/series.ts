@@ -86,8 +86,8 @@ export const deleteSeries = (id: string, allowed: Allowed) =>
     return row ? { ok: true } : { ok: false, error: "series_was_on" };
   });
 
-/** Adds a message at the end, from one of the brand's templates. */
-export const addMessage = (memberId: string, id: string, templateId: string, delayMinutes: number, allowed: Allowed) =>
+/** Adds a message at the end, from one of the brand's templates. `after`: how many the member saw, so that a second press adds nothing. */
+export const addMessage = (memberId: string, id: string, templateId: string, delayMinutes: number, after: number, allowed: Allowed) =>
   db.transaction(async (tx): Promise<Result<{ id: string }>> => {
     if (!(await allowed(tx))) return { ok: false, error: "unauthorized" };
     const row = await hold(tx, id);
@@ -95,6 +95,7 @@ export const addMessage = (memberId: string, id: string, templateId: string, del
     const [template] = await tx.select({ name: mailTemplate.name, subject: mailTemplate.subject, preheader: mailTemplate.preheader, doc: mailTemplate.doc }).from(mailTemplate).where(and(eq(mailTemplate.id, templateId), eq(mailTemplate.brandId, row.brandId), eq(mailTemplate.kind, "marketing")));
     if (!template) return { ok: false, error: "not_found" };
     const position = await tx.$count(newsletter, eq(newsletter.seriesId, id));
+    if (position !== after) return { ok: false, error: "changed_meanwhile" };
     if (position >= MAX_MESSAGES) return { ok: false, error: "too_many_messages" };
     if (position && delayMinutes < MIN_DELAY) return { ok: false, error: "series_delay_short" };
     const [made] = await tx.insert(newsletter).values({ ...template, brandId: row.brandId, seriesId: id, position, delayMinutes, createdById: memberId }).returning({ id: newsletter.id });

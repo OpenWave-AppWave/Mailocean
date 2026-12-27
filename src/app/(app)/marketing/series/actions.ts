@@ -36,8 +36,8 @@ export async function saveSeriesAction(seriesId: string, given: string, on: Trig
 export async function deleteSeriesAction(seriesId: string) {
   return act(z.object({ id }), { id: seriesId }, (by, v) => deleteSeries(v.id, by.allowed));
 }
-export async function addMessageAction(seriesId: string, templateId: string, minutes: number) {
-  return act(z.object({ id, templateId: id, delay }), { id: seriesId, templateId, delay: minutes }, (by, v) => addMessage(by.id, v.id, v.templateId, v.delay, by.allowed));
+export async function addMessageAction(seriesId: string, templateId: string, minutes: number, after: number) {
+  return act(z.object({ id, templateId: id, delay, after: z.int().min(0) }), { id: seriesId, templateId, delay: minutes, after }, (by, v) => addMessage(by.id, v.id, v.templateId, v.delay, v.after, by.allowed));
 }
 export async function setDelayAction(seriesId: string, messageId: string, minutes: number) {
   return act(z.object({ id, messageId: id, delay }), { id: seriesId, messageId, delay: minutes }, (by, v) => setDelay(v.id, v.messageId, v.delay, by.allowed));

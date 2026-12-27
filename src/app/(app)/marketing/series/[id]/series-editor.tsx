@@ -33,7 +33,7 @@ export function SeriesEditor({ id, brandId, status, wasOn, savedAt, missing, sen
   const toast = useToast();
   const [name, setName] = useState(initial.name);
   const [on, setOn] = useState(initial.on);
-  const [template, setTemplate] = useState(templates[0]?.value ?? "");
+  const [template, setTemplate] = useState(messages.length ? "" : (templates[0]?.value ?? ""));
   const [own, setOwn] = useState("");
   const [error, setError] = useState<{ at: "settings" | "messages" | "start"; text: string }>();
   const [pending, start] = useTransition();
@@ -92,10 +92,11 @@ export function SeriesEditor({ id, brandId, status, wasOn, savedAt, missing, sen
             <div className="flex flex-wrap items-end gap-2">
               <div className="grid w-64 max-w-full gap-1.5">
                 <Label htmlFor="message-template">{t("template")}</Label>
-                <Select id="message-template" value={template} onValueChange={setTemplate} options={templates} />
+                <Select id="message-template" value={template} onValueChange={setTemplate} options={templates} placeholder={t("chooseTemplate")} />
               </div>
-              {/* A day after the one before is what most series want; the first one goes at once. */}
-              <Button type="button" variant="secondary" disabled={pending} onClick={() => run("messages", () => addMessageAction(id, template, messages.length ? UNITS.days : 0), t("added"))}>
+              {/* A day after the one before is what most series want; the first one goes at once. The template is chosen each
+                  time: a second press must not add the same message, which people would get twice. */}
+              <Button type="button" variant="secondary" disabled={pending || !template} onClick={() => run("messages", () => addMessageAction(id, template, messages.length ? UNITS.days : 0, messages.length), t("added"), () => setTemplate(""))}>
                 {t("addMessage")}
               </Button>
             </div>

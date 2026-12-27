@@ -49,7 +49,12 @@ test("a welcome series is built, turned on, and its first message follows a sign
   await expect(page.getByText("Add at least one message.")).toBeVisible();
   await page.getByRole("button", { name: "Add message" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "1." })).toBeVisible();
-  await page.getByRole("button", { name: "Add message" }).click();
+  // A second press adds nothing: the next message starts with a choice.
+  await expect(page.getByRole("button", { name: "Add message" })).toBeDisabled();
+  await page.getByLabel("Template", { exact: true }).click();
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "Add message" }).dblclick();
+  // Fails when there are two of them.
   await expect(page.getByLabel("After the one before")).toHaveValue("1");
   await page.getByLabel("After the one before").fill("3");
   await page.getByRole("button", { name: "Save time" }).click();
