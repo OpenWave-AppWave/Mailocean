@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import { textForAi } from "@/lib/reply-parse";
 import { cpuTimer } from "@/test/cpu-timer";
-import { asksToStop } from "./opt-out";
+import { asksToStop, refusesInside } from "./opt-out";
 
 // The first list blocks somebody without a person or the AI looking; the second must go to them.
 const STOPS = [
@@ -69,6 +70,20 @@ const STOPS = [
   "Remove from list",
 ];
 const OTHERS = [
+  // Only until they are back, said below the signature.
+  "Please do not email me.\nThank you\nI am away and return January 7",
+  "Please do not email me.\nThank you\nBack January 7",
+  "Please do not email me.\nThank you\nOn annual leave, returning 7 January",
+  "Please do not email me.\nThank you\nOn maternity leave",
+  "Please do not email me.\nThank you\nOOO 1-7 January",
+  "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nBędę dostępny od 7 stycznia",
+  "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nPowrót: 7.01",
+  "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nJestem na zwolnieniu lekarskim",
+  "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nOd 1 do 7 stycznia przebywam poza biurem",
+  "Please do not email me.\nThank you\nI am back on January 7",
+  "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nWracam 7 stycznia",
+  "Dzień dobry,\nproszę do mnie nie pisać.\nJan Kowalski\nUrlop do 7.01",
+  "Hello,\nplease do not contact me.\nBest regards,\nJohn Smith\nOut of office until January 7",
   "Proszę wypisać mi ofertę",
   "Proszę o wypisanie faktury na firmę",
   "Proszę o usunięcie błędu z umowy",
@@ -164,8 +179,117 @@ const OTHERS = [
 it.each(STOPS)("asks to stop: %j", (text) => expect(asksToStop(text)).toBe(true));
 it.each(OTHERS)("is left to the AI and to people: %j", (text) => expect(asksToStop(text)).toBe(false));
 
+// Automatic answers: the first list is an answer like any other, the second leaves the sequence running.
+const REFUSALS = [
+  // Against mail like ours.
+  "Dziękujemy za wiadomość. Nie przyjmujemy ofert handlowych.",
+  "Nie przyjmujemy ofert. Odpowiedź automatyczna.",
+  "Dzień dobry, nie przyjmujemy ofert reklamowych drogą mailową.",
+  "Dziękujemy za kontakt, prosimy nie przesyłać ofert.",
+  "Otrzymaliśmy wiadomość. Prosimy o nieprzesyłanie nam ofert marketingowych.",
+  "Zgłoszenie 12\nNie wyrażamy zgody na otrzymywanie informacji handlowych.",
+  "Zgłoszenie 12\nNie wyrażam zgody na otrzymywanie ofert.",
+  "Zgłoszenie 12\nNie wyrażamy zgody na przesyłanie nam niezamówionych informacji handlowych w rozumieniu ustawy o świadczeniu usług drogą elektroniczną.",
+  "Thank you for your message. We do not accept unsolicited offers.",
+  "We received your email. We don't respond to cold sales emails.",
+  "Ticket 12\nPlease do not send us marketing emails.",
+  "Ticket 12\nUnsolicited commercial emails will be deleted.",
+  "We are not interested, do not contact us when you have new offers.",
+  "Proszę mnie wypisać.",
+  "Ticket #1234 received.\n\nProszę mnie wypisać.",
+  "Dziękujemy za zgłoszenie nr 4821!\nDzień dobry, prosimy o usunięcie nas z bazy.\n\nZespół obsługi klienta\nFirma Sp. z o.o.",
+  "Nie przyjmujemy ofert handlowych. Proszę nas wypisać.",
+  "##- Prosimy pisać powyżej tej linii -##\n\nAnna (Biuro)\n\nNie, dziękuję.",
+  "Nie jesteśmy zainteresowani, dziękujemy.\nWiadomość wysłana z systemu zgłoszeń",
+  "Nie wyrażam zgody na przetwarzanie moich danych osobowych. Ta wiadomość została wysłana automatycznie.",
+  "Nie życzymy sobie ofert handlowych. Wiadomość automatyczna.",
+  "Thank you for your message. Please remove us from your mailing list.",
+  "Your request (4821) has been updated.\n\nNot interested, thanks.",
+  "Auto-response: I no longer work here! Please take me off your list.",
+  "Ticket 77\nWe no longer wish to receive emails from you.",
+  "We are not interested. This is an automated message, please do not reply.",
+  "Nie jesteśmy zainteresowani ofertą. Wiadomość z systemu zgłoszeń.",
+  "Zgłoszenie 12\nDziękujemy, ale nie jesteśmy zainteresowani.",
+  "Ticket 12\nThanks, but we're not interested.",
+  "Ticket 12\nWe are not interested at this time.",
+  "Ticket 12\nPlease remove this address from your list.",
+  "Ticket 12\nPlease remove us from your list and do not contact us again.",
+  "Zgłoszenie numer 4821 zostało zaktualizowane przez zespół.\nProsimy o usunięcie naszego adresu e-mail z Państwa listy\nmailingowej.",
+  // They ask it on holiday: a few reminders less cost nothing.
+  "Jestem na urlopie. Proszę do mnie nie pisać.",
+  "Ta skrzynka nie jest czytana. Proszę nie pisać do nas więcej.",
+  "I am on leave. Please do not contact me.",
+  "This mailbox belongs to a former employee. Stop emailing us.",
+];
+const AWAY = [
+  // Like a no to offers, but it is not.
+  "Nie przyjmujemy zgłoszeń telefonicznych.",
+  "Nie przyjmujemy ofert pracy pod tym adresem.",
+  "Nie przyjmujemy ofert złożonych po terminie.",
+  "Przyjmujemy oferty do 7 stycznia.",
+  "Nie wyrażamy zgody na przetwarzanie załączników przez osoby trzecie.",
+  "Nie wyrażamy zgody na przesyłanie faktur pocztą.",
+  "Prosimy nie przesyłać faktur na ten adres.",
+  "We do not accept phone requests.",
+  "We do not respond to emails at weekends.",
+  "We do not accept returns without a receipt.",
+  "Please do not send us invoices by email.",
+  "Do końca stycznia, proszę do mnie nie pisać.",
+  "Do poniedziałku, proszę do mnie nie pisać.",
+  "W dniach 1-7 stycznia, proszę do mnie nie pisać.",
+  "W czasie urlopu, proszę do mnie nie pisać.",
+  "Gdy jestem na urlopie, proszę do mnie nie pisać.",
+  "Before January 7, please do not email me.",
+  "From 1 to 7 January, please do not email me.",
+  "During my leave, please do not email me.",
+  "This week, please do not email me.",
+  "Proszę do mnie nie pisać, wracam 7 stycznia.",
+  "Remove me from this list: [link]",
+  "Kliknij tutaj, usuń mnie z listy: [link]",
+  "Gdyby nie, wystarczy napisać: nie, dziękuję.",
+  "A short reply is enough: not interested.",
+  // The date or the condition stands apart from the request.
+  "Do 7 stycznia, proszę nie pisać do mnie.",
+  "Do 7.01. proszę nie pisać do mnie.",
+  "Until January 7, please do not contact me.",
+  "I am travelling and have no access to my mailbox. Please do not email me\nuntil January 7.",
+  "Jestem za granicą i nie mam dostępu do skrzynki. Proszę do mnie nie pisać\ndo 7 stycznia.",
+  "While I am away, please do not email me.",
+  "Podczas mojej nieobecności, proszę do mnie nie pisać.",
+  "Jeśli w ciągu 14 dni nie odpowiemy, nie jesteśmy zainteresowani.",
+  "If you do not hear from us within 14 days, we are not interested.",
+  // Footers, and our own text quoted without a mark.
+  "Otrzymaliśmy zgłoszenie. Jeśli nie chcesz otrzymywać takich wiadomości, wypisz się.",
+  "Otrzymaliśmy zgłoszenie.\nWypisz się z newslettera: [link]",
+  "Otrzymaliśmy zgłoszenie.\nWypisz się",
+  "We got it. If you no longer wish to receive these emails, please unsubscribe.",
+  "We got it.\nUnsubscribe from this list: [link]",
+  "Zgłoszenie 12.\nDzień dobry, czy mogę podesłać ofertę? Jeśli nie, proszę odpisać: nie jestem zainteresowany.",
+  "Ticket 12.\nIf it is not for you, just reply: not interested.",
+  "Jestem na urlopie. Proszę nie pisać do mnie do 7 stycznia.",
+  "I am on leave. Please don't email me until January 7.",
+  "Jestem na urlopie, nie odpisuję do 7.01.",
+  "Jestem na urlopie do 7.01. Proszę nie pisać do mnie do tego czasu.",
+  "Dziękuję za wiadomość. Wrócę 7 stycznia.",
+  "Dzień dobry, przebywam na zwolnieniu lekarskim. W pilnych sprawach proszę o kontakt z Anną Nowak: [email]",
+  "Dziękujemy za kontakt. Odpowiemy w ciągu 24 godzin. Jeśli nie są Państwo adresatem, prosimy o usunięcie wiadomości.",
+  "Ta wiadomość została wygenerowana automatycznie, prosimy na nią nie odpowiadać.",
+  "Administratorem danych jest Firma Sp. z o.o. Mają Państwo prawo do usunięcia danych i wniesienia sprzeciwu.",
+  "Otrzymaliśmy Państwa zgłoszenie. Aby wypisać się z powiadomień, kliknij: [link]",
+  "I am out of office until January 7. I will not read emails.",
+  "Thank you for your message. Please do not email me while I am away.",
+  "We received your request and will reply within one day. Please do not reply to this email.",
+  "Out of office. If this is urgent, call [phone]. If you received this by mistake, please delete it.",
+  "Thanks for reaching out! Our team is not in the office. Unsubscribe: [link]",
+  "Are you not interested? Unsubscribe me?",
+  "",
+];
+it.each(REFUSALS)("a no inside an automatic answer: %j", (text) => expect(refusesInside(textForAi(text))).toBe(true));
+it.each(AWAY)("only away: %j", (text) => expect([refusesInside(textForAi(text)), asksToStop(textForAi(text))]).toEqual([false, false]));
+
 it("takes no time whatever is written", () => {
   const took = cpuTimer();
-  for (const unit of ["hej ", "Hej ", "panie ", "Panie ", "nie dziękuję ", "nie, ", "dziękuję ", "Pozdrawiam Jan ", "więcej od państwa ", "Jan.", "prosze ", "nie ", "juz ", "wiecej do mnie ", "dzien dobry ", "a", "\u0301", " ", "please ", "Jan ", "stop ", "prosze o nie pisac do mnie i "]) for (const end of ["", "x"]) asksToStop(unit.repeat(400).slice(0, 299) + end);
+  for (const unit of ["hej ", "Hej ", "panie ", "Panie ", "nie dziękuję ", "nie, ", "dziękuję ", "Pozdrawiam Jan ", "więcej od państwa ", "Jan.", "prosze ", "nie ", "juz ", "wiecej do mnie ", "dzien dobry ", "a", "\u0301", " ", "please ", "Jan ", "stop ", "prosze o nie pisac do mnie i "]) for (const end of ["", "x"]) for (const reads of [asksToStop, refusesInside]) reads(unit.repeat(400).slice(0, 299) + end);
+  for (const unit of ["nie, ", "Proszę mnie wypisać z, ", "a,", "a.", "prosze mnie usunac ", "nie przyjmujemy ofert droga mailowa ", "unsolicited sales ", "nie wyrazamy zgody na przesylanie nam "]) refusesInside(unit.repeat(4000).slice(0, 4000));
   expect(took()).toBeLessThan(500);
 });
