@@ -1,10 +1,11 @@
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Figure, FigureRow } from "@/components/figure";
 import { StatusLine } from "@/components/status-line";
 import { Badge } from "@/components/ui/badge";
 import { requireMember } from "@/lib/session";
+import { waitingReminders } from "@/lib/reminders";
 import { campaignStats } from "@/lib/sending";
 import { ReadinessList } from "./campaign-nav";
 import { loadCampaign, loadReadiness } from "./data";
@@ -16,7 +17,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
   const data = await loadCampaign(id);
   if (!data) notFound();
   if (data.status === "draft") redirect(`/campaigns/${id}/audience`);
-  const [readiness, stats, t] = await Promise.all([loadReadiness(id), campaignStats(id), getTranslations("campaigns")]);
+  const [readiness, stats, waiting, t, format] = await Promise.all([loadReadiness(id), campaignStats(id), waitingReminders(id), getTranslations("campaigns"), getFormatter()]);
 
   return (
     <div className="grid gap-10">
@@ -29,6 +30,25 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
         </div>
         {data.status === "paused" && data.autoPause && (
           <StatusLine tone="error" items={[t("launch.autoPaused", { sent: data.autoPause.sent, bounced: data.autoPause.bounced })]} />
+        )}
+        {waiting && (
+          <StatusLine
+            tone="error"
+            items={[
+              t("launch.waiting", { count: waiting.total }),
+              ...waiting.mailboxes.map(({ id: box, email, since }) => {
+                const name = box ? (
+                  <Link href={`/mailboxes/${box}`} className="font-medium text-foreground underline decoration-1 underline-offset-2">
+                    {email}
+                  </Link>
+                ) : (
+                  <b>{email}</b>
+                );
+                if (!box) return t.rich("launch.unreadRemoved", { mailbox: () => name });
+                return since ? t.rich("launch.unreadSince", { mailbox: () => name, date: format.dateTime(since, { dateStyle: "medium", timeStyle: "short" }) }) : t.rich("launch.unread", { mailbox: () => name });
+              }),
+            ]}
+          />
         )}
         <FigureRow>
           {(

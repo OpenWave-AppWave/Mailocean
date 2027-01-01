@@ -406,6 +406,8 @@
       "pausedToast": "Wstrzymano {email}.",
       "resumedToast": "Wznowiono {email}.",
       "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
+      "downSince": "Nie działa od {date}.",
+      "wasDown": "Nie działała od {from} do {to}.",
       "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
       "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym.",
       "resumeTitle": "Wznowić skrzynkę {email}?"
@@ -1381,6 +1383,10 @@
           "crm": "W rozmowie sprzedażowej"
         }
       },
+      "waiting": "{count, plural, one {# przypomnienie czeka} few {# przypomnienia czekają} other {# przypomnień czeka}}, aż odczytamy odpowiedzi: ktoś mógł już odmówić.",
+      "unreadSince": "Od {date} nie czytamy odpowiedzi w skrzynce <mailbox></mailbox>.",
+      "unread": "Nie odczytaliśmy jeszcze odpowiedzi w skrzynce <mailbox></mailbox>.",
+      "unreadRemoved": "Skrzynka <mailbox></mailbox> została usunięta, więc nie wiemy, kto odpisał. Podłącz ją ponownie.",
       "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów.",
       "resumeTitle": "Wznowić kampanię „{name}”?"
     },

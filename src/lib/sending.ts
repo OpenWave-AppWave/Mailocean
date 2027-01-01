@@ -12,6 +12,7 @@ import { erasedAmong, keepAway } from "@/lib/erased-address";
 import { eachAlone } from "@/lib/each-alone";
 import { credentialsOf } from "@/lib/mailbox-credentials";
 import type { DnsCheck } from "@/lib/domain-auth";
+import { mailboxState, SENDER_REFUSED } from "@/lib/mailbox-state";
 import { loadImage } from "@/lib/media";
 import { appendToSent, createSmtpTransport, type Credentials, type Dkim, mapConnectionError, withDeadline } from "@/lib/mail-connection";
 import type { MailServer } from "@/lib/mail-discovery";
@@ -19,6 +20,7 @@ import { decline, erasureAsked } from "@/lib/mailing/subscriptions";
 import { decryptSecret } from "@/lib/secrets";
 import type { Result } from "@/lib/team";
 import { aiLineUsage, pickIndex, renderTemplate } from "@/lib/template";
+import { reminderWaits } from "@/lib/reminders";
 import { guardAfterBounce, guardAfterSilence, rampedLimit } from "@/lib/send-guard";
 import { startOfDay } from "@/lib/time";
 import { contactTimeZone, nextWindowOpen } from "@/lib/time-zones";
@@ -394,7 +396,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
     credentials: await credentialsOf(box).catch(async (error: unknown) => {
       // A Microsoft sign-in that expired: stop using the mailbox until a member reconnects it (the step is undone).
       if (mapConnectionError(error) === "oauth_expired") {
-        await db.update(mailbox).set({ status: "auth_failed", statusDetail: "smtp_oauth_expired", checkedAt: new Date(), nextSendAt: null }).where(eq(mailbox.id, box.id));
+        await db.update(mailbox).set({ ...mailboxState("auth_failed", "smtp_oauth_expired"), nextSendAt: null }).where(eq(mailbox.id, box.id));
       }
       throw error;
     }),
@@ -481,7 +483,7 @@ async function sendFromMailbox(boxId: string, open: CampaignRow[], budget: Map<s
   // Login failed or the server refuses this mailbox as sender: it needs a person's attention.
   await db
     .update(mailbox)
-    .set({ status: outcome.kind === "auth" ? "auth_failed" : "connection_failed", statusDetail: outcome.kind === "auth" ? "smtp_wrong_password" : "smtp_sender_refused", checkedAt: done, nextSendAt: null })
+    .set({ ...(outcome.kind === "auth" ? mailboxState("auth_failed", "smtp_wrong_password") : mailboxState("connection_failed", SENDER_REFUSED)), nextSendAt: null })
     .where(eq(mailbox.id, box.id));
   return "failed" as const;
   }
@@ -529,6 +531,7 @@ async function claimNext(box: MailboxRow, open: CampaignRow[], withBudget: strin
             lineGate(gates),
             sql`not ${erasureAsked}`,
             coldSql,
+            sql`not ${reminderWaits(at)}`,
           ),
         )
         .orderBy(sql`${campaignContact.nextStep} = 0`, asc(campaignContact.nextSendAt))

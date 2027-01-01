@@ -421,6 +421,13 @@
       "when": 1798332467228,
       "tag": "0059_paid_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798771420715,
+      "tag": "0060_reminders_wait",
+      "breakpoints": true
     }
   ]
 }

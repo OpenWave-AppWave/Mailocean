@@ -203,6 +203,9 @@ export const mailbox = pgTable(
     status: text("status", { enum: MAILBOX_STATUSES }).notNull().default("ok"),
     statusDetail: text("status_detail"),
     checkedAt: timestamp("checked_at"),
+    // The last time it did not work: still down while the status is not ok, over at `upSince` otherwise.
+    downSince: timestamp("down_since"),
+    upSince: timestamp("up_since"),
     // Earliest next send: the minimum gap plus a random 0-50 %.
     nextSendAt: timestamp("next_send_at"),
     // Reply polling cursor (INBOX): UIDVALIDITY and the last UID seen.
@@ -212,6 +215,8 @@ export const mailbox = pgTable(
     repliesCheckedAt: timestamp("replies_checked_at"),
     // Polls in a row that ended with an error; 0 as soon as one gets further.
     repliesFailures: integer("replies_failures").notNull().default(0),
+    // When the newest poll that read everything began; null after one that did not. Reminders wait for it (`reminders.ts`).
+    repliesReadAt: timestamp("replies_read_at"),
     // Warm-up (feature 009): the ramp restarts at warmupStartedAt; warmupNextAt spaces and reserves sends.
     warmupEnabled: boolean("warmup_enabled").notNull().default(false),
     warmupStartedAt: timestamp("warmup_started_at"),

@@ -7,6 +7,7 @@ import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailb
 import { connectionLost, databaseUnavailable, db, type Executor, type Tx, errorCode } from "@/lib/db";
 import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
+import { mailboxState } from "@/lib/mailbox-state";
 import { confirmedSince, decline } from "@/lib/mailing/subscriptions";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
@@ -125,8 +126,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
   };
   let stored = 0;
+  const began = new Date();
   try {
-    await fetcher(
+    const all = await fetcher(
       box,
       { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since },
       filter,
@@ -161,13 +163,15 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
         },
       },
     );
+    // Half of it says nothing about the rest: a "no" may be in there.
+    await db.update(mailbox).set({ repliesReadAt: all === false ? null : began }).where(sameServer);
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
     if (/^(08(?!P01)|53|57|40P01|40001)/.test(errorCode(error)) || connectionLost(error)) throw error;
-    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1` }).where(sameServer);
+    await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1`, repliesReadAt: null }).where(sameServer);
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
-      await db.update(mailbox).set({ status: "auth_failed", statusDetail: `imap_${code}`, checkedAt: new Date() }).where(sameServer);
+      await db.update(mailbox).set(mailboxState("auth_failed", `imap_${code}`)).where(sameServer);
     }
     throw error;
   }

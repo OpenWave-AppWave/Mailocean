@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { samplePng } from "../src/test/media-samples";
 import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, sendTick, sql } from "./mail";
+import { addGreenMailMailbox, deliver, header, inbox, repliesFrom, replyPoll, sendTick, sql } from "./mail";
 
 test("a meme goes out inline in the follow-up, and a no gets the value message with the meme and PDF after approval", async ({ page }) => {
   test.setTimeout(300_000);
@@ -69,6 +69,7 @@ test("a meme goes out inline in the follow-up, and a no gets the value message w
   const [first] = await inbox(recipient);
   expect(first.source).not.toMatch(/Content-ID:/i);
   sql(`update mailbox set next_send_at = null where email = '${sender}'`);
+  replyPoll();
   sendTick();
   await expect.poll(async () => (await inbox(recipient)).length).toBe(2);
   const followUp = (await inbox(recipient))[1].source;

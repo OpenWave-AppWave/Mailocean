@@ -406,6 +406,8 @@
       "pausedToast": "{email} paused.",
       "resumedToast": "{email} resumed.",
       "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program.",
+      "downSince": "Has not worked since {date}.",
+      "wasDown": "Did not work from {from} to {to}.",
       "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program.",
       "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program.",
       "resumeTitle": "Resume {email}?"
@@ -1381,6 +1383,10 @@
           "crm": "In talks with sales"
         }
       },
+      "waiting": "{count, plural, one {# reminder waits} other {# reminders wait}} until the answers are read: somebody may have said no already.",
+      "unreadSince": "Answers in <mailbox></mailbox> have not been read since {date}.",
+      "unread": "Answers in <mailbox></mailbox> have not been read yet.",
+      "unreadRemoved": "<mailbox></mailbox> was removed, so nobody knows who answered. Connect it again.",
       "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume.",
       "resumeTitle": "Resume the campaign “{name}”?"
     },

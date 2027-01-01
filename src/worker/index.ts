@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { apifyConfigured } from "@/lib/apify";
 import { importFromEnv } from "@/lib/app-secrets";
-import { checkAllDomains, checkAllMailboxes } from "@/lib/mailboxes";
+import { checkAllDomains, checkAllMailboxes, recheckMailboxes } from "@/lib/mailboxes";
 import { db, withoutQueryValues } from "@/lib/db";
 import { purgeEnrichment } from "@/lib/enrichment";
 import { personalizeTick } from "@/lib/personalization";
@@ -39,9 +39,10 @@ if (imported.length) console.log(`moved from server settings into the panel: ${i
 
 /** Each run returns a log line, or null when there is nothing worth logging. */
 const schedules: { name: string; cron: string; expireInSeconds: number; run: (signal: AbortSignal) => Promise<string | null> }[] = [
-  // Mailbox logins every 6 hours, domain DNS and blocklists once a day (Europe/Warsaw). Each mailbox test is
+  // Mailbox logins every 6 hours (those that fail sooner, in between), domain DNS and blocklists once a day (Europe/Warsaw). Each mailbox test is
   // capped at 20 s per protocol and runs 5 at a time, so an hour covers hundreds of mailboxes.
-  { name: "mailbox-health", cron: "0 */6 * * *", expireInSeconds: 3600, run: async () => `checked ${await withoutQueryValues(checkAllMailboxes())}` },
+  { name: "mailbox-health", cron: "0 */6 * * *", expireInSeconds: 3600, run: () => withoutQueryValues(checkAllMailboxes()) },
+  { name: "mailbox-recheck", cron: "3-58/5 * * * *", expireInSeconds: 900, run: () => withoutQueryValues(recheckMailboxes()) },
   { name: "domain-dns", cron: "30 4 * * *", expireInSeconds: 3600, run: async () => `checked ${await withoutQueryValues(checkAllDomains())}` },
   // Every minute each mailbox may send one message; a tick is bounded by one 60 s send per mailbox.
   {

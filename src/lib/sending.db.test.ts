@@ -10,7 +10,7 @@ import { purgeProposals } from "@/lib/decisions";
 import { addressHash, keepAway } from "@/lib/erased-address";
 import { connectMailbox, pauseMailboxes, readsReplies, resumeMailboxes } from "@/lib/mailboxes";
 import { resumePlan } from "@/lib/resume-plan";
-import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, resumeCampaign, runSendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
+import { campaignStats, describeUnsubscribe, launchCampaign, type OutgoingMail, pauseCampaign, resumeCampaign, runSendTick as sendTick, type Sender, sendTest, sentTodayByMailbox, unsubscribe, usedToday } from "@/lib/sending";
 import { firstSends } from "@/lib/send-guard";
 import { createMember } from "@/lib/team";
 import { unsubscribeToken } from "@/lib/unsubscribe-token";
@@ -24,6 +24,11 @@ const tag = () => randomBytes(4).toString("hex");
 const valid = async (domains: Iterable<string>) => new Map([...domains].map((d) => [d, true]));
 const works = async () => ({ smtp: null, imap: null });
 const MIN = 60_000;
+/** A tick at a time of our own, with all answers read just before it (`reminders.db.test.ts` has the other cases). */
+async function runSendTick(sender: Sender, at: Date) {
+  await db.update(mailbox).set({ repliesReadAt: at });
+  return sendTick(sender, at);
+}
 const DAY = 24 * 60 * MIN;
 let actor: string;
 

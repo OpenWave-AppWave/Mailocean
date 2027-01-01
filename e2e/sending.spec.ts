@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, decodedBody, header, inbox, sendTick, sql } from "./mail";
+import { addGreenMailMailbox, decodedBody, header, inbox, replyPoll, sendTick, sql } from "./mail";
 
 test("a launched campaign sends in a thread with unsubscribe links that stop further mail", async ({ page }) => {
   test.setTimeout(120_000);
@@ -50,7 +50,15 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   // The second step is due at once, but the mailbox waits for its minimum gap: release it for the test.
   sendTick();
   expect(await inbox(recipient)).toHaveLength(1);
-  sql(`update mailbox set next_send_at = null where email = '${sender}'`);
+  // Nor does a reminder go out while nobody knows whether the person answered, and the campaign says so.
+  sql(`update mailbox set next_send_at = null, status = 'auth_failed', status_detail = 'imap_wrong_password', checked_at = now(), down_since = now() where email = '${sender}'`);
+  sendTick();
+  expect(await inbox(recipient)).toHaveLength(1);
+  await page.goto(page.url().replace(/(\/campaigns\/[0-9a-f-]+).*/, "$1"));
+  await expect(page.getByRole("region", { name: "Sending" })).toContainText("1 reminder waits until the answers are read");
+  await expect(page.getByRole("link", { name: sender })).toBeVisible();
+  sql(`update mailbox set status = 'ok', status_detail = null, up_since = now() where email = '${sender}'`);
+  replyPoll();
   sendTick();
   await expect.poll(async () => (await inbox(recipient)).length).toBe(2);
 
@@ -78,6 +86,7 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
 
   // The third step is due, but the address is unsubscribed: nothing more goes out.
   sql(`update mailbox set next_send_at = null where email = '${sender}'`);
+  replyPoll();
   sendTick();
   expect(await inbox(recipient)).toHaveLength(2);
 
