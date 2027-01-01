@@ -15,7 +15,7 @@ import { bounceKind, referredMail } from "./queue";
 // recipient know. Nothing of a report is stored: it may quote the whole message.
 
 type Box = typeof brandSender.$inferSelect;
-export type ReturnsFetcher = (box: Box, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) => Promise<boolean | void>;
+export type ReturnsFetcher = (box: Box, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers) => Promise<boolean | null | void>;
 /** The report and the headers of the message it is about stand near the beginning, after words in plain text and HTML. */
 export const REPORT_BYTES = 256 * 1024;
 /** Outlook's report is a plain mail with the message attached. */
@@ -110,7 +110,7 @@ async function pollReturns(box: Box, fetcher: ReturnsFetcher) {
   const same = and(eq(brandSender.id, box.id), eq(brandSender.updatedAt, box.updatedAt));
   let applied = 0;
   const begun = new Date();
-  let all: boolean | void;
+  let all: boolean | null | void;
   try {
     all = await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since: box.returnsSince as Date }, (h) => (isBounceSender(h.from) || h.from === OUTLOOK_REPORTS || h.contentType.startsWith("multipart/report") ? REPORT_BYTES : 0), {
       message: async (m) => {

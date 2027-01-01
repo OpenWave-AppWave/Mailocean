@@ -21,7 +21,7 @@ export type MailboxMessage = {
   id: string;
   at: Date;
   direction: "sent" | "received";
-  type: "campaign" | "answer" | "reply" | "auto_reply" | "bounce" | "warmup";
+  type: "campaign" | "answer" | "reply" | "auto_reply" | "bounce" | "junk" | "warmup";
   subject: string;
   // Warm-up rows carry their placement; "waiting" = not checked yet.
   status: "sending" | "sent" | "failed" | "received" | "inbox" | "spam" | "missing" | "waiting";
@@ -98,7 +98,7 @@ function branches(mailboxId: string, filter: MessageFilter, since: Date) {
     out.push({
       columns: columns("t.id", "t.received_at", "'received'", "t.kind", "t.subject", "'received'", "null", "t.category", "false", "t.contact_id", "null", "t.campaign_id", "t.id"),
       source: sql`${reply} t`,
-      where: sql`t.mailbox_id = ${mailboxId} and t.received_at >= ${from}${type === "replies" ? sql` and t.kind in ('reply', 'auto_reply')` : type === "bounces" ? sql` and t.kind = 'bounce'` : sql``}`,
+      where: sql`t.mailbox_id = ${mailboxId} and t.received_at >= ${from}${type === "replies" ? sql` and t.kind in ('reply', 'auto_reply', 'junk')` : type === "bounces" ? sql` and t.kind = 'bounce'` : sql``}`,
       at: sql`t.received_at`,
     });
   if (warm && sent)

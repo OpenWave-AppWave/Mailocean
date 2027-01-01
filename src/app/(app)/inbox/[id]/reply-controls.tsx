@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LEAD_STATUSES, REPLY_CATEGORIES } from "@/db/schema";
 import { setStageAction } from "../../crm/actions";
-import { setCategoryAction, setHandledAction } from "../actions";
+import { confirmFromJunkAction, setCategoryAction, setHandledAction } from "../actions";
 
 export function ReplyControls(props: {
   replyId: string;
@@ -93,6 +93,21 @@ export function ReplyControls(props: {
           {handled ? t("markUnhandled") : t("markHandled")}
         </Button>
       </div>
+      {props.kind === "junk" && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-text-secondary">{t("junkNote")}</span>
+          <Button variant="outline" size="sm" disabled={pending} onClick={() =>
+              run(async () => {
+                const result = await confirmFromJunkAction(props.replyId);
+                // The button goes away with the mark.
+                if (result.ok) document.getElementById("main")?.focus({ preventScroll: true });
+                return result;
+              })
+            }>
+            {t("notJunk")}
+          </Button>
+        </div>
+      )}
       {props.blockable && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-text-secondary">{t("notBlocked")}</span>

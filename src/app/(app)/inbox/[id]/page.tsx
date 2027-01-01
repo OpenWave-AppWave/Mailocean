@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CategoryBadge } from "@/components/category-badge";
+import { Badge } from "@/components/ui/badge";
 import { FormMessage } from "@/components/form-message";
 import { handoverStates } from "@/lib/connect/handover";
 import { withoutQueryValues } from "@/lib/db";
@@ -43,7 +44,8 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           <h2 id="reply-title" className="min-w-0 truncate text-base font-medium">
             {data.reply.subject || t("noSubject")}
           </h2>
-          {data.reply.kind === "reply" ? <CategoryBadge category={data.reply.category} /> : <span className="text-sm text-text-secondary">{t(`kinds.${data.reply.kind}`)}</span>}
+          {data.reply.kind === "junk" && <Badge variant="warning">{t("fromJunk")}</Badge>}
+          {data.reply.kind === "reply" || (data.reply.kind === "junk" && data.reply.category) ? <CategoryBadge category={data.reply.category} /> : data.reply.kind !== "junk" && <span className="text-sm text-text-secondary">{t(`kinds.${data.reply.kind}`)}</span>}
         </div>
         <p className="text-sm text-text-secondary">
           <Link href={`/contacts/${data.contact.id}`} className="underline underline-offset-2">
@@ -77,7 +79,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           contactId={data.contact.id}
           leadStatus={data.contact.leadStatus ?? ""}
           managed={handover?.managed ?? false}
-          blockable={data.reply.category === "unsubscribe" && data.reply.categorySetBy !== "member" && !data.reply.verified}
+          blockable={data.reply.kind === "reply" && data.reply.category === "unsubscribe" && data.reply.categorySetBy !== "member" && !data.reply.verified}
         />
         {handover && <Handover contactId={data.contact.id} replyId={data.reply.id} name={name || data.contact.email} handover={handover} />}
       </section>
@@ -96,6 +98,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
               <p className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                 <span className="font-medium text-text-secondary">
                   {m.from === "us" ? (m.sentBy ? t("fromMember", { name: m.sentBy }) : t("fromUs")) : m.fromEmail}
+                  {m.from === "them" && m.kind === "junk" && <span className="text-warning">, {t("fromJunk")}</span>}
                   {m.from === "them" && !m.verified && <span className="text-warning">, {t("unverified")}</span>}
                 </span>
                 <span className="tabular-nums">{format.dateTime(m.at, { dateStyle: "medium", timeStyle: "short" })}</span>

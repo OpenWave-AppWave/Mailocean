@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: PageProps<"/contacts/[id]">):
 }
 
 // The mark per event kind on the timeline rail; a stage change takes its stage's colour instead.
-const TIMELINE_MARKS = { sent: "system", answer: "contact", reply: "contact", auto_reply: "system", bounce: "danger", note: "note", task: "neutral", task_done: "neutral", stage: "system", value: "system", owner: "system" } as const;
+const TIMELINE_MARKS = { sent: "system", answer: "contact", reply: "contact", auto_reply: "system", bounce: "danger", junk: "danger", note: "note", task: "neutral", task_done: "neutral", stage: "system", value: "system", owner: "system" } as const;
 
 export default async function ContactPage({ params }: PageProps<"/contacts/[id]">) {
   const { user } = await requireMember();
@@ -40,7 +40,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
-    withoutQueryValues(leadDetails(id)),
+    withoutQueryValues(leadDetails(id, { withJunk: true })),
     handoverStates([id]),
     enrolmentBasis(id),
     activeMembers(),
@@ -169,7 +169,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
               title: (
                 <>
                   {kind}
-                  {note ? null : ["reply", "auto_reply", "bounce"].includes(entry.kind) ? (
+                  {note ? null : ["reply", "auto_reply", "bounce", "junk"].includes(entry.kind) ? (
                     <Link href={`/inbox/${entry.id}`} className="underline-offset-2 hover:underline">
                       {line}
                     </Link>

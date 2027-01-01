@@ -2,14 +2,16 @@ import { randomBytes } from "node:crypto";
 import { and, eq, ne, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { campaignContact, contact, mailbox, sentMessage } from "@/db/schema";
+import { campaignContact, contact, mailbox, sentMessage, suppression } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addToList, createContact, createList } from "@/lib/contacts";
+import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { checkMailbox, connectMailbox, deleteMailbox, getMailbox, recheckMailboxes, updateMailbox } from "@/lib/mailboxes";
-import { type Fetcher, pollMailbox } from "@/lib/replies";
+import { classifyPending, confirmFromJunk, type Fetcher, listReplies, pollMailbox } from "@/lib/replies";
 import { endRemovedMailboxConversations, removedMailboxConversations, waitingReminders } from "@/lib/reminders";
 import { campaignStats, launchCampaign, runSendTick, type Sender } from "@/lib/sending";
+import { statsRange, statsReport } from "@/lib/stats";
 import { createMember } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
 
@@ -307,6 +309,113 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     await due(id);
     await tick();
     expect(sentTo(email)).toEqual(BOTH);
+  });
+
+  it("an answer in spam stops the reminders to that person, waits marked for a member, and is an answer once it is confirmed or moved", async () => {
+    const box = await newMailbox();
+    const [no, moved, forged, asks, silent, away] = ["nie", "przeniesiony", "podrobiony", "wypis", "cisza", "urlop"].map((who) => `${who}@${tag()}.example`);
+    const { id } = await campaignFor([no, moved, forged, asks, silent, away], box);
+    for (let i = 0; i < 6; i++) await tick();
+    const ours = new Map((await db.select({ email: contact.email, id: sentMessage.messageId }).from(sentMessage).innerJoin(contact, eq(contact.id, sentMessage.contactId)).where(eq(sentMessage.campaignId, id))).map((r) => [r.email, r.id]));
+    type Mail = { from: string; text: string; id: string; thread?: string; headers?: Record<string, string> };
+    const folder = (mails: Mail[]): Fetcher => async (_box, cursor, filter, handlers) => {
+      for (const [i, m] of mails.entries()) {
+        if (i + 1 <= (cursor.lastUid ?? 0)) continue;
+        const source = await new MailComposer({ from: m.from, to: "ola@firma.example", subject: "Re: Pytanie", text: m.text, messageId: m.id, inReplyTo: m.thread, headers: m.headers }).compile().build();
+        if (filter({ from: m.from, subject: "Re: Pytanie", contentType: "", messageIds: m.thread ? [m.thread] : [] })) await handlers.message({ uid: i + 1, uidValidity: "1", source, receivedAt: new Date(), truncated: false });
+        await handlers.progress("1", i + 1);
+      }
+      return true;
+    };
+    const letter = (from: string, text: string, thread = true, headers?: Record<string, string>): Mail => ({ from, text, id: `<${tag()}@klient.example>`, ...(thread && { thread: ours.get(from) }), headers });
+    const wentBack = letter(moved, "Nie, szukamy czegoś innego.");
+    const spam = [
+      letter(no, "Nie jestem zainteresowany."),
+      wentBack,
+      letter(forged, "Proszę mnie wypisać.", false),
+      letter(asks, "Proszę mnie wypisać."),
+      letter(away, "Jestem na urlopie.", true, { "Auto-Submitted": "auto-replied" }),
+      letter("kasyno@example.org", "Wygrałeś!", false),
+      { ...letter("mailer-daemon@example.org", "Status: 5.1.1", false), thread: ours.get(silent) },
+    ];
+    expect(await pollMailbox(box, folder([]), undefined, folder(spam))).toBe(4);
+    expect(await pollMailbox(box, folder([]), undefined, folder(spam))).toBe(0);
+    await due(id);
+    for (let i = 0; i < 6; i++) await tick();
+    expect([no, moved, forged, asks, silent, away].map((email) => sentTo(email).length)).toEqual([1, 1, 1, 1, 2, 2]);
+
+    const listed = async () => new Map((await listReplies({ campaignId: id })).map((r) => [r.fromEmail, r]));
+    const before = await listed();
+    expect([...before.values()].map((r) => r.kind)).toEqual(["junk", "junk", "junk", "junk"]);
+    // Only the one in our thread blocks the address: a From alone may be forged.
+    const blocked = async (email: string) => (await db.select().from(suppression).where(eq(suppression.value, email))).length > 0;
+    expect([await blocked(asks), await blocked(forged)]).toEqual([true, false]);
+    // The AI does not read it, and it is in no statistics.
+    const asked: string[] = [];
+    await classifyPending(async ({ replyText }) => (asked.push(replyText), { ok: false, error: "ai_failed" }));
+    expect(asked.filter((text) => /zainteresowany|szukamy/.test(text))).toEqual([]);
+    const replied = async () => (await statsReport({ campaignId: id }, statsRange({ days: "7" }))).totals.replied;
+    expect(await replied()).toBe(0);
+
+    expect(await confirmFromJunk(before.get(no)?.id as string)).toEqual({ ok: true });
+    expect(await confirmFromJunk(before.get(no)?.id as string)).toEqual({ ok: false, error: "not_found" });
+    // Members see it with the contact, the apps do not.
+    const [{ contactId }] = [...before.values()].filter((r) => r.fromEmail === moved);
+    const kinds = async (withJunk: boolean) => (await leadDetails(contactId, { withJunk }))?.timeline.map((e) => e.kind).sort();
+    expect([await kinds(true), await kinds(false)]).toEqual([["junk", "sent"], ["sent"]]);
+    // The same message, moved to the inbox by somebody: it does not come twice.
+    await pollMailbox(box, folder([wentBack]), undefined, folder(spam));
+    const after = await listed();
+    expect([after.size, after.get(no)?.kind, after.get(moved)?.kind, after.get(moved)?.id]).toEqual([4, "reply", "reply", before.get(moved)?.id]);
+    expect(await replied()).toBe(2);
+  });
+
+  it("a spam folder that was read before and cannot be read now holds the reminders up; one that never could does not", async () => {
+    const box = await newMailbox();
+    const email = `ktos@${tag()}.example`;
+    const { id } = await campaignFor([email], box);
+    await tick();
+    await due(id);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const state = async () => (await db.select({ at: mailbox.repliesReadAt, junk: mailbox.junkUidValidity, failed: mailbox.junkFailedSince, failures: mailbox.repliesFailures }).from(mailbox).where(eq(mailbox.id, box)))[0];
+    await pollMailbox(box, nothingNew, undefined, down);
+    expect(await state()).toEqual({ at: expect.any(Date), junk: null, failed: expect.any(Date), failures: 0 });
+    const since = (await state()).failed;
+    await pollMailbox(box, nothingNew, undefined, down);
+    expect((await state()).failed).toEqual(since);
+    expect(vi.mocked(console.error).mock.calls.flat()).toEqual([`reply-poll: spam folder of mailbox ${box} failed (timeout)`]);
+    expect(await waitingReminders(id)).toBeNull();
+    // No such folder.
+    await pollMailbox(box, nothingNew, undefined, async () => null);
+    expect(await state()).toMatchObject({ at: expect.any(Date), junk: null, failed: null });
+
+    await pollMailbox(box, nothingNew, undefined, nothingNew);
+    expect(await state()).toMatchObject({ at: expect.any(Date), junk: "1", failed: null });
+    await pollMailbox(box, nothingNew, undefined, down);
+    expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: box, junk: true, partly: false }] });
+    await tick();
+    expect(sentTo(email)).toEqual(["Pytanie"]);
+    await pollMailbox(box, nothingNew, undefined, inboxOf([], false));
+    expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: box, junk: false, partly: true }] });
+    vi.mocked(console.error).mockRestore();
+    await pollMailbox(box, nothingNew, undefined, nothingNew);
+    await tick();
+    expect(sentTo(email)).toEqual(BOTH);
+  });
+
+  it("a spam folder that broke off in the middle of its first reading is no folder that never let us in", async () => {
+    const box = await newMailbox();
+    const email = `ktos@${tag()}.example`;
+    const { id } = await campaignFor([email], box);
+    await tick();
+    await due(id);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await pollMailbox(box, nothingNew, undefined, async (_box, _cursor, _filter, handlers) => {
+      await handlers.progress("1", 50);
+      throw Object.assign(new Error("x"), { code: "ETIMEDOUT" });
+    });
+    vi.mocked(console.error).mockRestore();
+    expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: box, junk: true }] });
   });
 
   it("what waited goes out one by one, as always", async () => {

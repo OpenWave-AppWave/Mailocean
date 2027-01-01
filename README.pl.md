@@ -44,6 +44,7 @@ Wysyła też newslettery i maile transakcyjne Twoich marek, przez serwery SMTP o
   - Wiadomość z wartością i plikiem, proponowana po odpowiedzi „nie”.
 - **Odpowiedzi**
   - Wspólna skrzynka pobierana przez IMAP.
+  - Odpowiedzi, które trafiły do spamu, też zatrzymują sekwencję i czekają oznaczone, aż ktoś je potwierdzi.
   - AI sortuje odpowiedzi na kategorie: zainteresowany, spotkanie, pytanie, nie teraz, niezainteresowany, wypis, zła osoba, inne.
   - Data powrotu z autorespondera przesuwa kolejny krok.
   - Skróty klawiszowe i odpisywanie z aplikacji.

@@ -77,10 +77,12 @@ export function bounded(client: ImapFlow) {
 /** `bytes`: how much the next command asks for, when it is more than a few rows. */
 export const allow = (client: ImapFlow, bytes = 0) => allowances.get(client)?.(bytes);
 
-export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: number, reason: string) => Promise<void>) {
+/** `elsewhere`: a folder whose messages prove that the server works, when the one being read has nothing else. */
+export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: number, reason: string) => Promise<void>, elsewhere?: string) {
   let client: ImapFlow | undefined;
   let lock: { release: () => void } | undefined;
   let folder = "";
+  let readOnly = false;
   let validity = "";
   let closed = false;
   let troubles = 0;
@@ -92,12 +94,17 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     return client;
   };
   async function enter() {
-    lock = await live().getMailboxLock(folder);
+    lock = await live().getMailboxLock(folder, { readOnly });
     const box = live().mailbox;
     if (!box) throw new Error("no mailbox");
     if (validity && validity !== String(box.uidValidity)) throw new Error("the folder was rebuilt");
     validity = String(box.uidValidity);
     return box;
+  }
+  async function open(path: string, lookOnly = false) {
+    lock?.release();
+    [folder, readOnly, validity] = [path, lookOnly, ""];
+    return enter();
   }
   async function renew() {
     client?.close();
@@ -165,6 +172,17 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
         await renew();
       }
     }
+    // Only when it is the one message here: others that do not read either say that the folder is in trouble.
+    if (elsewhere && elsewhere !== folder && exists <= 1) {
+      const [here, was] = [folder, validity];
+      const { exists: others } = await open(elsewhere, true);
+      // The oldest, as above.
+      const other = others > 0 && (await live().fetchOne("1", { uid: true }));
+      const reads = other && (await read(other.uid)) !== null;
+      await open(here, true);
+      if (validity !== was) throw new Error("the folder was rebuilt");
+      if (reads) return;
+    }
     throw new Error("nothing else in the folder reads");
   }
 
@@ -199,11 +217,8 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     client: live,
     connect: renew,
     find,
-    async open(path: string) {
-      lock?.release();
-      [folder, validity] = [path, ""];
-      return enter();
-    },
+    /** `lookOnly`: nothing in the folder can change, not even what counts as read. */
+    open,
     /** The heads of these messages (ascending UIDs), in this order; ones that are gone or left out are missing. */
     async *heads(uids: number[]): AsyncGenerator<Head> {
       for (let i = 0; i < uids.length; i += CHUNK) {

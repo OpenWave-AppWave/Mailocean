@@ -33,7 +33,7 @@ export const reminderWaits = (at: Date): SQL => sql`("campaign_contact"."next_st
 
 /** For the campaign's page: how many due reminders wait, and for which mailboxes. `id` is null for a removed one. */
 export async function waitingReminders(campaignId: string, at = new Date()) {
-  const { rows } = await db.execute<{ total: number; id: string | null; email: string | null; since: string | null; partly: boolean | null }>(sql`
+  const { rows } = await db.execute<{ total: number; id: string | null; email: string | null; since: string | null; partly: boolean | null; junk: boolean | null }>(sql`
     with due as materialized (
       select "campaign_contact"."id", "campaign_contact"."contact_id", "campaign_contact"."campaign_id", case when ${stopsCompany} then ${domain} end as domain
       from ${campaignContact} join ${campaign} on "campaign"."id" = "campaign_contact"."campaign_id" join ${contact} on "contact"."id" = "campaign_contact"."contact_id"
@@ -44,9 +44,9 @@ export async function waitingReminders(campaignId: string, at = new Date()) {
       union select due.id, c.id, coalesce(c.email, c.mailbox_email) from due join (${colleagues(at)}) c on c.campaign_id = due.campaign_id and c.domain = due.domain
     )
     select distinct (select count(distinct waiting)::int from held) as total, held.id, held.email, to_char(b.replies_checked_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as since,
-      b.status = 'ok' and b.replies_read_at is null and b.replies_failures = 0 as partly
+      b.status = 'ok' and b.replies_read_at is null and b.replies_failures = 0 as partly, b.status = 'ok' and b.replies_failures = 0 and b.junk_failed_since is not null and b.junk_uid_validity is not null as junk
     from held left join ${mailbox} b on b.id = held.id order by held.email`);
-  return rows.length ? { total: rows[0].total, mailboxes: rows.map(({ id, email, since, partly }) => ({ id, email, since: since ? new Date(since) : null, partly: Boolean(partly) })) } : null;
+  return rows.length ? { total: rows[0].total, mailboxes: rows.map(({ id, email, since, partly, junk }) => ({ id, email, since: since ? new Date(since) : null, partly: Boolean(partly) && !junk, junk: Boolean(junk) })) } : null;
 }
 
 /** Conversations begun from a mailbox that was removed: nobody will know who answered, unless it is connected again. */

@@ -261,7 +261,7 @@ export async function updateMailbox(
         // A probe already running proved the old login: drop a queued start too.
         ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
         // Another IMAP account or server: its UIDs mean nothing for the old cursor.
-        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0, repliesReadAt: null }),
+        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0, repliesReadAt: null, junkUidValidity: null, junkLastUid: null, junkFailedSince: null }),
       })
       .where(eq(mailbox.id, id));
     if (otherInbox) await tx.delete(mailboxSkipped).where(eq(mailboxSkipped.mailboxId, id));
@@ -446,6 +446,8 @@ const publicColumns = {
   checkedAt: mailbox.checkedAt,
   downSince: mailbox.downSince,
   upSince: mailbox.upSince,
+  junkOpened: sql<boolean>`${mailbox.junkUidValidity} is not null`,
+  junkFailedSince: mailbox.junkFailedSince,
   domainId: mailbox.domainId,
   domain: sendingDomain.name,
   dnsCheck: sendingDomain.dnsCheck,

@@ -6,7 +6,7 @@ import { REPLY_CATEGORIES } from "@/db/schema";
 import { withoutQueryValues } from "@/lib/db";
 import { draftMemberReply, MAX_REPLY_BODY, sendMemberReply } from "@/lib/member-reply";
 import { allow } from "@/lib/rate-limit";
-import { setReplyCategory, setReplyHandled } from "@/lib/replies";
+import { confirmFromJunk, setReplyCategory, setReplyHandled } from "@/lib/replies";
 import { writeValueOpening } from "@/lib/reply-ai";
 import { requireMember } from "@/lib/session";
 import { dismissValue, type ValueOpener } from "@/lib/value-message";
@@ -34,6 +34,13 @@ export async function setHandledAction(replyId: string, handled: boolean) {
   return result;
 }
 
+export async function confirmFromJunkAction(replyId: string) {
+  await requireMember();
+  if (!id.safeParse(replyId).success) return { ok: false, error: "not_found" } as const;
+  const result = await confirmFromJunk(replyId);
+  refresh();
+  return result;
+}
 
 const valueInput = z.object({ keepImage: z.boolean(), keepAttachment: z.boolean() }).optional();
 

@@ -405,10 +405,12 @@
       "domainLink": "Authentication of {domain}",
       "pausedToast": "{email} paused.",
       "resumedToast": "{email} resumed.",
-      "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program, but leave the answers in the inbox: other folders are not read.",
-      "downSince": "Has not worked since {date}. You can read it in your mail program, but leave the answers in the inbox: other folders are not read.",
+      "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",
+      "downSince": "Has not worked since {date}. You can read it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",
+      "junkSince": "The spam folder could not be read since {date}. Reminders wait, as somebody may have said no there. Look there in your mail program.",
+      "junkNever": "The spam folder is not read: the server has never let us in. Look there yourself: an answer that lands there does not stop the reminders.",
       "wasDown": "Did not work from {from} to {to}.",
-      "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program, but leave the answers in the inbox: other folders are not read.",
+      "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",
       "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program.",
       "resumeTitle": "Resume {email}?"
     },
@@ -496,6 +498,7 @@
         "answer": "Answer",
         "reply": "Reply",
         "auto_reply": "Auto-reply",
+        "junk": "Answer from spam",
         "bounce": "Bounce",
         "warmup": "Warm-up",
         "warmupAnswer": "Warm-up answer"
@@ -1387,6 +1390,7 @@
       "waiting": "{count, plural, one {# reminder waits} other {# reminders wait}} until the answers are read: somebody may have said no already.",
       "unreadSince": "Answers in <mailbox></mailbox> have not been read since {date}.",
       "unread": "Not all answers in <mailbox></mailbox> have been read yet.",
+      "unreadJunk": "The spam folder of <mailbox></mailbox> cannot be read, and somebody may have said no there.",
       "unreadRemoved": "<mailbox></mailbox> was removed, so nobody knows who answered. Connect it again.",
       "unreadRemovedUnknown": "The mailbox we wrote from was removed, so nobody knows who answered.",
       "endConversations": "End conversations from the removed mailbox ({count})",
@@ -1603,6 +1607,7 @@
     "kinds": {
       "reply": "Replies",
       "auto_reply": "Auto-replies",
+      "junk": "From spam",
       "bounce": "Bounces"
     },
     "categories": {
@@ -1628,6 +1633,9 @@
     "markUnhandled": "Move back to unhandled",
     "error": "Could not save the change.",
     "otherSender": "Sent from {from}, not the contact's address ({contact}).",
+    "fromJunk": "From spam",
+    "junkNote": "This message was found in the spam folder. It stopped the reminders to this person, but it does not count as a reply on the Statistics tab and the AI does not read it. To answer it, confirm that it is not spam.",
+    "notJunk": "Not spam",
     "unverified": "sender not verified (possible spoofing)",
     "notBlocked": "The address was not blocked automatically because the sender could not be verified.",
     "block": "Block the address",
@@ -1775,6 +1783,7 @@
         "answer": "Answered from MailOcean",
         "reply": "Contact replied",
         "auto_reply": "Auto-reply",
+        "junk": "Answer from spam",
         "bounce": "Bounce",
         "note": "Note",
         "task": "Task",

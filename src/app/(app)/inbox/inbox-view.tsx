@@ -18,7 +18,7 @@ import { type InboxFilter, listReplies } from "@/lib/replies";
 import { InboxKeys } from "./inbox-keys";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KINDS = ["reply", "auto_reply", "bounce"] as const;
+const KINDS = ["reply", "auto_reply", "bounce", "junk"] as const;
 const FILTER_KEYS = ["kind", "category", "campaign", "handled", "value"];
 
 /**
@@ -141,10 +141,11 @@ export async function InboxView({ query, selectedId, children }: { query: Record
                       </span>
                     </span>
                     <span className="truncate text-sm text-text-secondary">{r.summary ?? r.subject}</span>
-                    {(r.valuePending || filter.kind === "reply" || !r.verified) && (
+                    {(r.valuePending || filter.kind === "reply" || filter.kind === "junk" || !r.verified) && (
                       <span className="flex flex-wrap items-center gap-2">
                         {r.valuePending && <Badge variant="info">{t("valuePending")}</Badge>}
-                        {filter.kind === "reply" && <CategoryBadge category={r.category} />}
+                        {r.kind === "junk" && <Badge variant="warning">{t("fromJunk")}</Badge>}
+                        {(r.kind === "reply" || (r.kind === "junk" && r.category)) && <CategoryBadge category={r.category} />}
                         {!r.verified && <span className="text-xs text-warning">{t("unverified")}</span>}
                       </span>
                     )}

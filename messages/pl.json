@@ -405,10 +405,12 @@
       "domainLink": "Uwierzytelnianie domeny {domain}",
       "pausedToast": "Wstrzymano {email}.",
       "resumedToast": "Wznowiono {email}.",
-      "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z innych folderów ich nie czytamy.",
-      "downSince": "Nie działa od {date}. Możesz ją czytać w programie pocztowym, ale zostaw odpowiedzi w odebranych: z innych folderów ich nie czytamy.",
+      "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",
+      "downSince": "Nie działa od {date}. Możesz ją czytać w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",
+      "junkSince": "Od {date} nie udaje się odczytać folderu spam. Przypomnienia czekają, bo ktoś mógł tam odmówić. Zajrzyj tam w programie pocztowym.",
+      "junkNever": "Folderu spam nie czytamy, serwer nigdy nas do niego nie wpuścił. Zaglądaj tam samodzielnie: odpowiedź, która tam trafi, nie zatrzyma przypomnień.",
       "wasDown": "Nie działała od {from} do {to}.",
-      "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z innych folderów ich nie czytamy.",
+      "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",
       "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym.",
       "resumeTitle": "Wznowić skrzynkę {email}?"
     },
@@ -496,6 +498,7 @@
         "answer": "Odpowiedź zespołu",
         "reply": "Odpowiedź",
         "auto_reply": "Autoodpowiedź",
+        "junk": "Odpowiedź ze spamu",
         "bounce": "Zwrot",
         "warmup": "Rozgrzewka",
         "warmupAnswer": "Odpowiedź w rozgrzewce"
@@ -1387,6 +1390,7 @@
       "waiting": "{count, plural, one {# przypomnienie czeka} few {# przypomnienia czekają} other {# przypomnień czeka}}, aż odczytamy odpowiedzi: ktoś mógł już odmówić.",
       "unreadSince": "Od {date} nie czytamy odpowiedzi w skrzynce <mailbox></mailbox>.",
       "unread": "Nie odczytaliśmy jeszcze wszystkich odpowiedzi w skrzynce <mailbox></mailbox>.",
+      "unreadJunk": "W skrzynce <mailbox></mailbox> nie udaje się odczytać folderu spam, a ktoś mógł tam odmówić.",
       "unreadRemoved": "Skrzynka <mailbox></mailbox> została usunięta, więc nie wiemy, kto odpisał. Podłącz ją ponownie.",
       "unreadRemovedUnknown": "Skrzynka, z której pisaliśmy, została usunięta, więc nie wiemy, kto odpisał.",
       "endConversations": "Zakończ rozmowy z usuniętej skrzynki ({count})",
@@ -1603,6 +1607,7 @@
     "kinds": {
       "reply": "Odpowiedzi",
       "auto_reply": "Autoodpowiedzi",
+      "junk": "Ze spamu",
       "bounce": "Zwroty (bounce)"
     },
     "categories": {
@@ -1628,6 +1633,9 @@
     "markUnhandled": "Przywróć do nieobsłużonych",
     "error": "Nie udało się zapisać zmiany.",
     "otherSender": "Nadawca ({from}) to inny adres niż kontakt ({contact}).",
+    "fromJunk": "Ze spamu",
+    "junkNote": "Znaleźliśmy tę wiadomość w folderze spam. Zatrzymała przypomnienia do tej osoby, ale nie liczy się jako odpowiedź w zakładce Statystyki i nie czyta jej AI. Żeby na nią odpowiedzieć, potwierdź, że to nie spam.",
+    "notJunk": "To nie spam",
     "unverified": "nadawca niezweryfikowany (możliwe podszycie)",
     "notBlocked": "Adres nie został zablokowany automatycznie, bo nadawcy nie dało się zweryfikować.",
     "block": "Zablokuj adres",
@@ -1775,6 +1783,7 @@
         "answer": "Odpowiedź z MailOcean",
         "reply": "Odpowiedź kontaktu",
         "auto_reply": "Autoodpowiedź",
+        "junk": "Odpowiedź ze spamu",
         "bounce": "Zwrot",
         "note": "Notatka",
         "task": "Zadanie",
