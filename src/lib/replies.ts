@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
@@ -188,20 +188,21 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     const from = new Date(Math.max(since.getTime(), Date.now() - JUNK_DAYS * 86_400_000));
     try {
       const all = await read(box, { uidValidity: box.junkUidValidity, lastUid: box.junkLastUid, since: from }, junkFilter, handlers(true));
-      await db.update(mailbox).set({ junkFailedSince: null, ...(all !== null && all !== false && { junkReadAt: began }) }).where(sameServer);
+      await db.update(mailbox).set({ junkFailedSince: null }).where(sameServer);
       return all !== false;
     } catch (error) {
       if (lostDatabase(error)) throw error;
       // Only the first time: a server that never lets us in would fill the log.
       if (!box.junkFailedSince) console.error(`reply-poll: spam folder of mailbox ${boxId} failed (${mapConnectionError(error)})`);
       await db.update(mailbox).set({ junkFailedSince: sql`coalesce(${mailbox.junkFailedSince}, ${sql.param(new Date(), mailbox.junkFailedSince)}::timestamp)` }).where(sameServer);
-      // One that could never be read must not hold up the reminders for good: the mailbox's page says to look there.
-      return !box.junkReadAt;
+      // One that never let us in must not hold up the reminders for good: the mailbox's page says to look there.
+      const [now] = await db.select({ opened: isNotNull(mailbox.junkUidValidity) }).from(mailbox).where(eq(mailbox.id, boxId));
+      return !now?.opened;
     }
   }
   try {
     // Half of it says nothing about the rest: a "no" may be in there.
-    const all = (await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since }, filter, handlers(false))) !== false && (!junk || !recipients.size || (await readJunk(junk)));
+    const all = (await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since }, filter, handlers(false))) !== false && (!junk || !first || (await readJunk(junk)));
     await db.update(mailbox).set({ repliesReadAt: all ? sql`greatest(${mailbox.repliesReadAt}, ${sql.param(began, mailbox.repliesReadAt)}::timestamp)` : null }).where(sameServer);
   } catch (error) {
     if (lostDatabase(error)) throw error;

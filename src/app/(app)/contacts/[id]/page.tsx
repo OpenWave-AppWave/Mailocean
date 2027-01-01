@@ -40,7 +40,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
     getContact(id),
     listLists(),
     withoutQueryValues(contactHistory(id)),
-    withoutQueryValues(leadDetails(id)),
+    withoutQueryValues(leadDetails(id, { withJunk: true })),
     handoverStates([id]),
     enrolmentBasis(id),
     activeMembers(),

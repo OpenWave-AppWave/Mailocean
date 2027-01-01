@@ -111,7 +111,43 @@ it("finds the spam folder by what the server says it is, then by its name, and o
     [{ name: "Junk Email", path: "Junk Email" }, []],
     [{ name: "spam", path: "INBOX.spam" }, []],
   ] as [Folder, Folder[]][]) expect(await opened([inbox, ...others, folder])).toEqual({ done: true, locks: [[folder.path, look]], read: [3] });
+  await expect(opened([])).rejects.toThrow("empty");
   expect(await opened([inbox, { name: "Spam reports", path: "Spam reports" }])).toEqual({ done: null, locks: [], read: [] });
+});
+
+it("passes over the only message in spam that cannot be read, when the inbox can", async () => {
+  const poll = async (inbox: Record<number, Mail>, unread = [5]) => {
+    const [spam, other] = [server(Object.fromEntries(unread.map((uid) => [uid, {}])), { deadly: unread }), server(inbox)];
+    const client = async () => {
+      const [a, b] = [await spam.connect(), await other.connect()];
+      let on = a;
+      // One connection with two folders: it ends for both.
+      const close = () => (a.close(), b.close());
+      const of = (name: string) => async (...args: unknown[]) => {
+        try {
+          return await (on as unknown as Record<string, (...args: unknown[]) => unknown>)[name](...args);
+        } catch (error) {
+          close();
+          throw error;
+        }
+      };
+      return {
+        get mailbox() { return on.mailbox; },
+        list: async () => [{ name: "INBOX", path: "INBOX" }, { name: "Spam", path: "Spam" }],
+        getMailboxLock: async (path: string) => (on = path === "Spam" ? a : b).getMailboxLock(path),
+        search: of("search"), fetchOne: of("fetchOne"), stats: () => a.stats(), close,
+        fetch: (...args: Parameters<ImapFlow["fetch"]>) => on.fetch(...args),
+      } as unknown as ImapFlow;
+    };
+    const skipped: [string, number][] = [];
+    const done = await fetchInbox({ host: "x", port: 993 }, { username: "u", password: "p" }, { uidValidity: null, lastUid: null, since: new Date(0) }, () => 1000, { message: async () => {}, skipped: async (validity, uid) => void skipped.push([validity, uid]), progress: async () => {} }, client, "junk").catch((error) => String(error.message));
+    return { done, skipped };
+  };
+  expect(await poll({ 1: {} })).toEqual({ done: true, skipped: [["7:Spam", 5]] });
+  // Nothing proves that the server works.
+  expect(await poll({})).toMatchObject({ done: "nothing else in the folder reads", skipped: [] });
+  // Several that do not read: the folder is in trouble, and an answer may be among them.
+  expect(await poll({ 1: {} }, [5, 6])).toMatchObject({ done: "nothing else in the folder reads", skipped: [] });
 });
 
 it("passes over the one message that ends every connection, and reads those around it", async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "ea262076-0c7a-4c08-ae38-2b665d90aa73",
+  "id": "647ec11e-f071-4444-a3f4-f940bbd593cb",
   "prevId": "9b2d4925-1d17-4614-a8d8-397dbfa645d3",
   "version": "7",
   "dialect": "postgresql",
@@ -4362,12 +4362,6 @@
         "junk_last_uid": {
           "name": "junk_last_uid",
           "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "junk_read_at": {
-          "name": "junk_read_at",
-          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         },

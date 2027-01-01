@@ -217,10 +217,9 @@ export const mailbox = pgTable(
     repliesFailures: integer("replies_failures").notNull().default(0),
     // When the newest poll that read everything began; null after one that did not. Reminders wait for it (`reminders.ts`).
     repliesReadAt: timestamp("replies_read_at"),
-    // The spam folder has its own cursor. When it was last read to the end (null: never), and since when it cannot be read.
+    // The spam folder has its own cursor (none: it never let us in), and the time since when it cannot be read.
     junkUidValidity: text("junk_uid_validity"),
     junkLastUid: bigint("junk_last_uid", { mode: "number" }),
-    junkReadAt: timestamp("junk_read_at"),
     junkFailedSince: timestamp("junk_failed_since"),
     // Warm-up (feature 009): the ramp restarts at warmupStartedAt; warmupNextAt spaces and reserves sends.
     warmupEnabled: boolean("warmup_enabled").notNull().default(false),

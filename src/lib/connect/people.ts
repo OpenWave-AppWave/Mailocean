@@ -1,4 +1,4 @@
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray, ne } from "drizzle-orm";
 import { mailbox, reply, user } from "@/db/schema";
 import { db } from "@/lib/db";
 import { normalized } from "@/lib/ocean/normalized";
@@ -86,7 +86,8 @@ export async function writersOf(contactIds: string[]): Promise<Map<string, Subje
     ? await db
         .selectDistinct({ contactId: reply.contactId, fromName: reply.fromName, fromEmail: reply.fromEmail })
         .from(reply)
-        .where(inArray(reply.contactId, contactIds))
+        // Spam is shown to no app, and forged names there must not hide the answers.
+        .where(and(inArray(reply.contactId, contactIds), ne(reply.kind, "junk")))
         .orderBy(asc(reply.contactId), asc(reply.fromEmail), asc(reply.fromName))
     : [];
   const byContact = Map.groupBy(rows, (r) => r.contactId);

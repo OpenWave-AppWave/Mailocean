@@ -65,7 +65,7 @@ const schedules: { name: string; cron: string; expireInSeconds: number; run: (si
       return handled ? `handled ${handled}` : null;
     },
   },
-  // Replies, auto-replies and bounces every 5 minutes; each mailbox poll is capped at 120 s, three at a time.
+  // Replies, auto-replies and bounces every 5 minutes; each folder (inbox, spam) is capped at 120 s, three mailboxes at a time.
   {
     name: "reply-poll",
     cron: "*/5 * * * *",

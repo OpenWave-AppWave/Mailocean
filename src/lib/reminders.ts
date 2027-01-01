@@ -44,7 +44,7 @@ export async function waitingReminders(campaignId: string, at = new Date()) {
       union select due.id, c.id, coalesce(c.email, c.mailbox_email) from due join (${colleagues(at)}) c on c.campaign_id = due.campaign_id and c.domain = due.domain
     )
     select distinct (select count(distinct waiting)::int from held) as total, held.id, held.email, to_char(b.replies_checked_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as since,
-      b.status = 'ok' and b.replies_read_at is null and b.replies_failures = 0 as partly, b.status = 'ok' and b.replies_failures = 0 and b.junk_failed_since is not null and b.junk_read_at is not null as junk
+      b.status = 'ok' and b.replies_read_at is null and b.replies_failures = 0 as partly, b.status = 'ok' and b.replies_failures = 0 and b.junk_failed_since is not null and b.junk_uid_validity is not null as junk
     from held left join ${mailbox} b on b.id = held.id order by held.email`);
   return rows.length ? { total: rows[0].total, mailboxes: rows.map(({ id, email, since, partly, junk }) => ({ id, email, since: since ? new Date(since) : null, partly: Boolean(partly) && !junk, junk: Boolean(junk) })) } : null;
 }

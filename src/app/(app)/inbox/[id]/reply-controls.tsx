@@ -96,7 +96,14 @@ export function ReplyControls(props: {
       {props.kind === "junk" && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-text-secondary">{t("junkNote")}</span>
-          <Button variant="outline" size="sm" disabled={pending} onClick={() => run(() => confirmFromJunkAction(props.replyId))}>
+          <Button variant="outline" size="sm" disabled={pending} onClick={() =>
+              run(async () => {
+                const result = await confirmFromJunkAction(props.replyId);
+                // The button goes away with the mark.
+                if (result.ok) document.getElementById("main")?.focus({ preventScroll: true });
+                return result;
+              })
+            }>
             {t("notJunk")}
           </Button>
         </div>

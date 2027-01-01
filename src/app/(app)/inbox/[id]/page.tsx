@@ -79,7 +79,7 @@ export default async function ReplyPage({ params, searchParams }: PageProps<"/in
           contactId={data.contact.id}
           leadStatus={data.contact.leadStatus ?? ""}
           managed={handover?.managed ?? false}
-          blockable={data.reply.category === "unsubscribe" && data.reply.categorySetBy !== "member" && !data.reply.verified}
+          blockable={data.reply.kind === "reply" && data.reply.category === "unsubscribe" && data.reply.categorySetBy !== "member" && !data.reply.verified}
         />
         {handover && <Handover contactId={data.contact.id} replyId={data.reply.id} name={name || data.contact.email} handover={handover} />}
       </section>

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { campaignContact, contact, mailbox, sentMessage, suppression } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addToList, createContact, createList } from "@/lib/contacts";
+import { leadDetails } from "@/lib/crm";
 import { db } from "@/lib/db";
 import { checkMailbox, connectMailbox, deleteMailbox, getMailbox, recheckMailboxes, updateMailbox } from "@/lib/mailboxes";
 import { classifyPending, confirmFromJunk, type Fetcher, listReplies, pollMailbox } from "@/lib/replies";
@@ -358,6 +359,10 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
 
     expect(await confirmFromJunk(before.get(no)?.id as string)).toEqual({ ok: true });
     expect(await confirmFromJunk(before.get(no)?.id as string)).toEqual({ ok: false, error: "not_found" });
+    // Members see it with the contact, the apps do not.
+    const [{ contactId }] = [...before.values()].filter((r) => r.fromEmail === moved);
+    const kinds = async (withJunk: boolean) => (await leadDetails(contactId, { withJunk }))?.timeline.map((e) => e.kind).sort();
+    expect([await kinds(true), await kinds(false)]).toEqual([["junk", "sent"], ["sent"]]);
     // The same message, moved to the inbox by somebody: it does not come twice.
     await pollMailbox(box, folder([wentBack]), undefined, folder(spam));
     const after = await listed();
@@ -372,7 +377,7 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     await tick();
     await due(id);
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const state = async () => (await db.select({ at: mailbox.repliesReadAt, junk: mailbox.junkReadAt, failed: mailbox.junkFailedSince, failures: mailbox.repliesFailures }).from(mailbox).where(eq(mailbox.id, box)))[0];
+    const state = async () => (await db.select({ at: mailbox.repliesReadAt, junk: mailbox.junkUidValidity, failed: mailbox.junkFailedSince, failures: mailbox.repliesFailures }).from(mailbox).where(eq(mailbox.id, box)))[0];
     await pollMailbox(box, nothingNew, undefined, down);
     expect(await state()).toEqual({ at: expect.any(Date), junk: null, failed: expect.any(Date), failures: 0 });
     const since = (await state()).failed;
@@ -385,7 +390,7 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     expect(await state()).toMatchObject({ at: expect.any(Date), junk: null, failed: null });
 
     await pollMailbox(box, nothingNew, undefined, nothingNew);
-    expect(await state()).toMatchObject({ at: expect.any(Date), junk: expect.any(Date), failed: null });
+    expect(await state()).toMatchObject({ at: expect.any(Date), junk: "1", failed: null });
     await pollMailbox(box, nothingNew, undefined, down);
     expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: box, junk: true, partly: false }] });
     await tick();
@@ -396,6 +401,21 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     await pollMailbox(box, nothingNew, undefined, nothingNew);
     await tick();
     expect(sentTo(email)).toEqual(BOTH);
+  });
+
+  it("a spam folder that broke off in the middle of its first reading is no folder that never let us in", async () => {
+    const box = await newMailbox();
+    const email = `ktos@${tag()}.example`;
+    const { id } = await campaignFor([email], box);
+    await tick();
+    await due(id);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await pollMailbox(box, nothingNew, undefined, async (_box, _cursor, _filter, handlers) => {
+      await handlers.progress("1", 50);
+      throw Object.assign(new Error("x"), { code: "ETIMEDOUT" });
+    });
+    vi.mocked(console.error).mockRestore();
+    expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: box, junk: true }] });
   });
 
   it("what waited goes out one by one, as always", async () => {

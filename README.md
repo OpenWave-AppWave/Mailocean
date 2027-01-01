@@ -44,6 +44,7 @@ It also sends newsletters and transactional mail of your own brands, through SMT
   - A value message with a file, offered after a "no".
 - **Replies**
   - A shared inbox fetched over IMAP.
+  - Answers that landed in the spam folder stop the sequence too, and wait marked until somebody confirms them.
   - AI sorts replies into categories: interested, meeting, question, not now, not interested, unsubscribe, wrong person, other.
   - An out-of-office return date postpones the next step.
   - Keyboard shortcuts and answering from the app.

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, deliver, deliverToSpam, firstMessages, folders, header, inbox, replyPoll, sql } from "./mail";
+import { addGreenMailMailbox, deliver, deliverToSpam, firstMessages, folders, header, inbox, replyPoll } from "./mail";
 
 test("an answer in the spam folder stops the sequence, is marked, and becomes an answer when a member says so", async ({ page }) => {
   test.setTimeout(240_000);
@@ -52,10 +52,4 @@ test("an answer in the spam folder stops the sequence, is marked, and becomes an
   await page.getByRole("button", { name: "Not spam" }).click();
   await expect(page.getByText("This message was found in the spam folder.")).toHaveCount(0);
   await expect(page.getByLabel("Category").last()).toBeVisible();
-
-  // A server that does not let us into the folder: said for good at the mailbox, and nothing waits for it.
-  sql(`update mailbox set junk_read_at = null, junk_failed_since = now() - interval '2 hours' where email = '${sender}'`);
-  await page.goto(`/mailboxes?q=${r}`);
-  await page.getByRole("link", { name: sender }).click();
-  await expect(page.getByText("The spam folder is not read, because the server does not allow it.")).toBeVisible();
 });

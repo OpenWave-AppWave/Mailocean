@@ -240,13 +240,17 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
     if (reason === "header_too_long") bytes += LONG_HEAD_BYTES;
     await handlers.skipped(uidValidity, uid, reason);
     await handlers.progress(uidValidity, uid);
-  });
+    // Spam is often the only message there, and one that cannot be read must not hold up everything.
+  }, folder === "junk" ? "INBOX" : undefined);
   const read = async () => {
     await session.connect();
-    const path = folder === "inbox" ? "INBOX" : junkFolder(await session.client().list())?.path;
+    const folders = folder === "junk" ? await session.client().list() : [];
+    if (folder === "junk" && !folders.length) throw new Error("the list of folders was empty");
+    const path = folder === "inbox" ? "INBOX" : junkFolder(folders)?.path;
     if (!path) return null;
     const box = await session.open(path, folder === "junk");
-    uidValidity = String(box.uidValidity);
+    // With the name: another folder may be the one for spam tomorrow, and its numbers mean something else.
+    uidValidity = folder === "junk" ? `${box.uidValidity}:${path}` : String(box.uidValidity);
     const known = cursor.uidValidity === uidValidity ? cursor.lastUid : null;
     const found = await (known === null ? session.find(1, cursor.since) : session.find(known + 1));
     const uids = found.slice(0, MAX_SCANNED);
