@@ -51,7 +51,7 @@ test("a launched campaign sends in a thread with unsubscribe links that stop fur
   sendTick();
   expect(await inbox(recipient)).toHaveLength(1);
   // Nor does a reminder go out while nobody knows whether the person answered, and the campaign says so.
-  sql(`update mailbox set next_send_at = null, status = 'auth_failed', status_detail = 'imap_wrong_password', checked_at = now(), down_since = now() where email = '${sender}'`);
+  sql(`update mailbox set next_send_at = null, status = 'auth_failed', status_detail = 'imap_wrong_password', checked_at = date_trunc('milliseconds', now()), down_since = now() where email = '${sender}'`);
   sendTick();
   expect(await inbox(recipient)).toHaveLength(1);
   await page.goto(page.url().replace(/(\/campaigns\/[0-9a-f-]+).*/, "$1"));

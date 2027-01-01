@@ -108,8 +108,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   const ownIds = `@${box.email.split("@")[1]}>`;
   // Mail between our own mailboxes is warm-up (feature 009), never a reply.
   const ours = new Set((await db.select({ email: mailbox.email }).from(mailbox)).map((m) => m.email));
-  // Whom we wrote to among the senders of the message being read now.
+  // Of the message being read now: whom we wrote to among its senders, and the messages it answers.
   let wrote: string[] = [];
+  let answers: string[] = [];
   const filter: MailFilter = (h) =>
     ours.has(h.from)
       ? 0
@@ -117,7 +118,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
         ? REPORT_LIMIT
         : (wrote = [h.from, ...(h.among ?? [])].filter((address) => recipients.has(address))).length
           ? CONTACT_LIMIT
-          : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds))
+          : isBounceSender(h.from) || (answers = h.messageIds.filter((id) => id.endsWith(ownIds))).length
             ? OTHER_LIMIT
             : 0;
 
@@ -127,7 +128,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
     await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
     // What they wrote nobody knows, so it may be a "no": as after any answer, nothing more is sent to them.
-    const theirs = wrote.length ? await enrolmentFor(wrote, boxId, new Date()) : null;
+    const theirs = wrote.length ? await enrolmentFor(wrote, boxId, new Date()) : await sentFor(answers, boxId);
     if (theirs) await db.transaction((tx) => stopForReply(tx, null, theirs.contactId, false));
   };
   let stored = 0;
@@ -163,7 +164,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
         },
         skipped: leftOut,
         progress: async (uidValidity, lastUid) => {
-          wrote = [];
+          wrote = answers = [];
           const [same] = await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(sameServer).returning({ id: mailbox.id });
           if (!same) throw new Error("the mailbox was connected to another server");
         },

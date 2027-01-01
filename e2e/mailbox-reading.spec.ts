@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, compose, deliver, header, inbox, replyPoll, sendTick, sql } from "./mail";
+import { addGreenMailMailbox, compose, deliver, firstMessages, header, inbox, replyPoll, sql } from "./mail";
 
 const rows = (query: string) => compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-Atc", query).trim();
 
@@ -32,12 +32,7 @@ test("messages with very long headers do not keep a mailbox from being read", as
   await page.getByLabel("Body — step 1, variant A").fill("Dzień dobry?");
   await saveChanges(page);
   await launchCampaign(page);
-  // One message a tick; both joined at the same moment, so either may be the first.
-  for (let i = 0; i < 2; i++) {
-    sql(`update mailbox set next_send_at = null where email = '${sender}'`);
-    sendTick();
-  }
-  for (const address of [first, second]) await expect.poll(async () => (await inbox(address).catch(() => [])).length).toBe(1);
+  await firstMessages(sender, [first, second]);
   const idOf = async (address: string) => header((await inbox(address))[0].source, "Message-ID") ?? "";
   replyPoll();
 

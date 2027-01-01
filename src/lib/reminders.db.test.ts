@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { campaignContact, contact, mailbox } from "@/db/schema";
+import { campaignContact, contact, mailbox, sentMessage } from "@/db/schema";
 import { createCampaign, getCampaign, saveAudience, saveSchedule, saveSequence } from "@/lib/campaigns";
 import { addToList, createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
@@ -267,24 +267,27 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
 
   it("what a contact wrote and nobody could read may be a no: they get nothing more, and nobody else is held up", async () => {
     const box = await newMailbox();
-    const [unread, silent] = [`krzaki@${tag()}.example`, `cisza@${tag()}.example`];
-    const { id } = await campaignFor([unread, silent], box);
-    await tick();
-    await tick();
+    const [unread, elsewhere, silent] = [`krzaki@${tag()}.example`, `inny.adres@${tag()}.example`, `cisza@${tag()}.example`];
+    const { id } = await campaignFor([unread, elsewhere, silent], box);
+    for (let i = 0; i < 3; i++) await tick();
+    const [asked] = await db.select({ id: sentMessage.messageId }).from(sentMessage).innerJoin(contact, eq(contact.id, sentMessage.contactId)).where(eq(contact.email, elsewhere));
     await due(id);
     vi.spyOn(console, "error").mockImplementation(() => {});
     await pollMailbox(box, async (_box, _cursor, filter, handlers) => {
       filter({ from: unread, subject: "Re: Pytanie", contentType: "", messageIds: [] });
       await handlers.skipped("1", 1, "unreadable");
       await handlers.progress("1", 1);
+      // From another address of theirs, in the thread.
+      filter({ from: "prywatny@example.org", subject: "Re: Pytanie", contentType: "", messageIds: [asked.id] });
+      await handlers.skipped("1", 3, "unreadable");
+      await handlers.progress("1", 3);
       // Not even its sender could be read.
-      await handlers.skipped("1", 2, "header_too_long");
-      await handlers.progress("1", 2);
+      await handlers.skipped("1", 4, "header_too_long");
+      await handlers.progress("1", 4);
     });
     vi.mocked(console.error).mockRestore();
-    await tick();
-    await tick();
-    expect([sentTo(unread), sentTo(silent)]).toEqual([["Pytanie"], BOTH]);
+    for (let i = 0; i < 3; i++) await tick();
+    expect([unread, elsewhere, silent].map(sentTo)).toEqual([["Pytanie"], ["Pytanie"], BOTH]);
   });
 
   it("an answer without a thread is known in the mailbox that wrote first, also after another one went on", async () => {
@@ -328,6 +331,7 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
 describe("a mailbox that does not work", () => {
   it("is tried after 15 minutes, then more and more rarely down to once an hour, and leaves a trace", async () => {
     const box = await newMailbox();
+    const others = await db.select({ id: mailbox.id, status: mailbox.status }).from(mailbox).where(and(ne(mailbox.id, box), ne(mailbox.status, "ok")));
     await db.update(mailbox).set({ status: "ok" }).where(ne(mailbox.id, box));
     // A paused one as well: what it wrote may hold reminders up.
     await db.update(mailbox).set({ paused: true }).where(eq(mailbox.id, box));
@@ -356,6 +360,7 @@ describe("a mailbox that does not work", () => {
       expect((await getMailbox(box))?.upSince).toEqual(back?.upSince);
     } finally {
       log.mockRestore();
+      for (const { id, status } of others) await db.update(mailbox).set({ status }).where(eq(mailbox.id, id));
     }
   });
 

@@ -315,7 +315,9 @@ export async function checkMailbox(id: string, tester: Tester = testConnection):
   // Not when something newer is known, such as another password a member saved meanwhile.
   const [saved] = await db.update(mailbox).set(mailboxState(status, detail)).where(and(eq(mailbox.id, id), atMoment(mailbox.checkedAt, current.checkedAt))).returning({ id: mailbox.id });
   if (saved && status === "ok" && current.status !== "ok") console.log(`mailbox-health: ${id} works again, did not since ${current.downSince?.toISOString() ?? "unknown"}`);
-  return { ok: true, status, detail };
+  if (saved) return { ok: true, status, detail };
+  const [now] = await db.select({ status: mailbox.status, detail: mailbox.statusDetail }).from(mailbox).where(eq(mailbox.id, id));
+  return now ? { ok: true, ...now } : { ok: false, error: "not_found" };
 }
 
 /** Runs `task` over `ids` with a few in parallel; one failing item is logged and does not stop the rest. */
