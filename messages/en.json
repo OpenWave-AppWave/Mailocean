@@ -408,6 +408,7 @@
       "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",
       "downSince": "Has not worked since {date}. You can read it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",
       "junkSince": "The spam folder could not be read since {date}. Reminders wait, as somebody may have said no there. Look there in your mail program.",
+      "junkGone": "The spam folder is not there any more. Look for it yourself: an answer that lands there does not stop the reminders.",
       "junkNever": "The spam folder is not read: the server has never let us in. Look there yourself: an answer that lands there does not stop the reminders.",
       "wasDown": "Did not work from {from} to {to}.",
       "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program, but leave the answers in the inbox: the archive and folders of your own are not read.",

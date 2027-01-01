@@ -6,7 +6,7 @@ import { atMoment, db, type Seen, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
 import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
-import { mailboxState, SENDER_REFUSED } from "@/lib/mailbox-state";
+import { JUNK_GONE, mailboxState, SENDER_REFUSED } from "@/lib/mailbox-state";
 import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
 import { DAILY_CAP, type Discovery, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -447,6 +447,7 @@ const publicColumns = {
   downSince: mailbox.downSince,
   upSince: mailbox.upSince,
   junkOpened: sql<boolean>`${mailbox.junkUidValidity} is not null`,
+  junkGone: sql<boolean>`${mailbox.junkUidValidity} is not distinct from ${JUNK_GONE}`,
   junkFailedSince: mailbox.junkFailedSince,
   domainId: mailbox.domainId,
   domain: sendingDomain.name,

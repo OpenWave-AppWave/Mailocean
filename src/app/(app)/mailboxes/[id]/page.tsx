@@ -78,6 +78,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         )}
         {mailbox.status !== "ok" && mailbox.downSince && <StatusLine tone="error" items={[t("mailboxes.detail.downSince", { date: format.dateTime(mailbox.downSince, { dateStyle: "medium", timeStyle: "short" }) })]} />}
         {wasDown && <StatusLine tone="stale" items={[t("mailboxes.detail.wasDown", { from: format.dateTime(wasDown.from, { dateStyle: "medium", timeStyle: "short" }), to: format.dateTime(wasDown.to, { dateStyle: "medium", timeStyle: "short" }) })]} />}
+        {mailbox.status === "ok" && mailbox.junkGone && !mailbox.junkFailedSince && <StatusLine tone="stale" items={[t("mailboxes.detail.junkGone")]} />}
         {mailbox.status === "ok" && mailbox.junkFailedSince && (mailbox.junkOpened || now.getTime() - mailbox.junkFailedSince.getTime() > 3_600_000) && (
           <StatusLine tone={mailbox.junkOpened ? "error" : "stale"} items={[mailbox.junkOpened ? t("mailboxes.detail.junkSince", { date: format.dateTime(mailbox.junkFailedSince, { dateStyle: "medium", timeStyle: "short" }) }) : t("mailboxes.detail.junkNever")]} />
         )}
