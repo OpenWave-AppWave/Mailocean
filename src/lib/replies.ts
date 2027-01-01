@@ -7,7 +7,7 @@ import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailb
 import { connectionLost, databaseUnavailable, db, type Executor, type Tx, errorCode } from "@/lib/db";
 import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
-import { mailboxState } from "@/lib/mailbox-state";
+import { JUNK_GONE, mailboxState } from "@/lib/mailbox-state";
 import { confirmedSince, decline } from "@/lib/mailing/subscriptions";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
@@ -188,7 +188,7 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     const from = new Date(Math.max(since.getTime(), Date.now() - JUNK_DAYS * 86_400_000));
     try {
       const all = await read(box, { uidValidity: box.junkUidValidity, lastUid: box.junkLastUid, since: from }, junkFilter, handlers(true));
-      await db.update(mailbox).set({ junkFailedSince: null }).where(sameServer);
+      await db.update(mailbox).set({ junkFailedSince: null, ...(all === null && box.junkUidValidity && { junkUidValidity: JUNK_GONE, junkLastUid: null }) }).where(sameServer);
       return all !== false;
     } catch (error) {
       if (lostDatabase(error)) throw error;

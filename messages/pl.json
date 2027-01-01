@@ -408,6 +408,7 @@
       "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",
       "downSince": "Nie działa od {date}. Możesz ją czytać w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",
       "junkSince": "Od {date} nie udaje się odczytać folderu spam. Przypomnienia czekają, bo ktoś mógł tam odmówić. Zajrzyj tam w programie pocztowym.",
+      "junkGone": "Nie znajdujemy już folderu spam. Zajrzyj tam samodzielnie: odpowiedź, która tam trafi, nie zatrzyma przypomnień.",
       "junkNever": "Folderu spam nie czytamy, serwer nigdy nas do niego nie wpuścił. Zaglądaj tam samodzielnie: odpowiedź, która tam trafi, nie zatrzyma przypomnień.",
       "wasDown": "Nie działała od {from} do {to}.",
       "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z archiwum i własnych folderów ich nie czytamy.",

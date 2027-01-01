@@ -403,6 +403,26 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     expect(sentTo(email)).toEqual(BOTH);
   });
 
+  it("a spam folder that is not there any more holds nothing up, is said at the mailbox, and is read anew when it comes back", async () => {
+    const box = await newMailbox();
+    const email = `ktos@${tag()}.example`;
+    const { id } = await campaignFor([email], box);
+    await tick();
+    const gone: Fetcher = async () => null;
+    await pollMailbox(box, nothingNew, undefined, gone);
+    expect(await getMailbox(box)).toMatchObject({ junkOpened: false, junkGone: false });
+    await pollMailbox(box, nothingNew, undefined, async (_box, _cursor, _filter, handlers) => void (await handlers.progress("7:Spam", 40)));
+    await pollMailbox(box, nothingNew, undefined, gone);
+    await pollMailbox(box, nothingNew, undefined, gone);
+    expect(await getMailbox(box)).toMatchObject({ junkOpened: true, junkGone: true, junkFailedSince: null });
+    await due(id);
+    expect(await waitingReminders(id)).toBeNull();
+    const cursors: unknown[] = [];
+    await pollMailbox(box, nothingNew, undefined, async (_box, cursor, _filter, handlers) => (cursors.push(cursor.lastUid), void (await handlers.progress("7:Spam", 41))));
+    expect(cursors).toEqual([null]);
+    expect(await getMailbox(box)).toMatchObject({ junkOpened: true, junkGone: false });
+  });
+
   it("a spam folder that broke off in the middle of its first reading is no folder that never let us in", async () => {
     const box = await newMailbox();
     const email = `ktos@${tag()}.example`;
