@@ -405,10 +405,10 @@
       "domainLink": "Uwierzytelnianie domeny {domain}",
       "pausedToast": "Wstrzymano {email}.",
       "resumedToast": "Wznowiono {email}.",
-      "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
+      "unread": "Nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z innych folderów ich nie czytamy.",
       "downSince": "Nie działa od {date}.",
       "wasDown": "Nie działała od {from} do {to}.",
-      "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym.",
+      "unreadSince": "Od {date} nie udaje się odczytać odpowiedzi z tej skrzynki. Do czasu naprawy sprawdzaj ją w programie pocztowym, ale zostaw odpowiedzi w odebranych: z innych folderów ich nie czytamy.",
       "skipped": "W ostatnich 30 dniach nie udało się odczytać wiadomości: {count, number}. Sprawdź skrzynkę w programie pocztowym.",
       "resumeTitle": "Wznowić skrzynkę {email}?"
     },
@@ -1380,13 +1380,19 @@
           "invalid": "Nieprawidłowe adresy",
           "failed": "Błędy wysyłki",
           "replied": "Odpowiedzieli",
-          "crm": "W rozmowie sprzedażowej"
+          "crm": "W rozmowie sprzedażowej",
+          "mailbox_removed": "Zakończone po usunięciu skrzynki"
         }
       },
       "waiting": "{count, plural, one {# przypomnienie czeka} few {# przypomnienia czekają} other {# przypomnień czeka}}, aż odczytamy odpowiedzi: ktoś mógł już odmówić.",
       "unreadSince": "Od {date} nie czytamy odpowiedzi w skrzynce <mailbox></mailbox>.",
-      "unread": "Nie odczytaliśmy jeszcze odpowiedzi w skrzynce <mailbox></mailbox>.",
+      "unread": "Nie odczytaliśmy jeszcze wszystkich odpowiedzi w skrzynce <mailbox></mailbox>.",
       "unreadRemoved": "Skrzynka <mailbox></mailbox> została usunięta, więc nie wiemy, kto odpisał. Podłącz ją ponownie.",
+      "unreadRemovedUnknown": "Skrzynka, z której pisaliśmy, została usunięta, więc nie wiemy, kto odpisał.",
+      "endConversations": "Zakończ te rozmowy bez przypomnień ({count})",
+      "endTitle": "{count, plural, one {Zakończyć # rozmowę} few {Zakończyć # rozmowy} other {Zakończyć # rozmów}} bez przypomnień?",
+      "endBody": "Pisaliśmy do tych osób ze skrzynki, która została usunięta, i nie wiemy, czy odpisały. Nie dostaną kolejnych wiadomości z tej kampanii. Tego nie da się cofnąć.",
+      "endConfirm": "Zakończ",
       "autoPaused": "Wstrzymana automatycznie: odbiło się {bounced} z ostatnich {sent} wiadomości (limit 5%). Wyczyść listę (pomoże weryfikacja adresów) i wznów.",
       "resumeTitle": "Wznowić kampanię „{name}”?"
     },

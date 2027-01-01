@@ -95,25 +95,27 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   const reports = await isReportMailbox(box.email);
   // A report mailbox that never sent starts with the last week's reports.
   const since = first ?? new Date(Date.now() - (reports ? 7 * 86_400_000 : 0));
-  // Addresses this mailbox wrote to and its own Message-ID domain decide what is worth downloading.
+  // Addresses this mailbox wrote to (also when the campaign went on from another one) and its own Message-ID domain decide what is worth downloading.
   const recipients = new Set(
     (
       await db
-        .select({ email: contact.email })
-        .from(campaignContact)
-        .innerJoin(contact, eq(contact.id, campaignContact.contactId))
-        .where(eq(campaignContact.mailboxId, boxId))
-    ).map((r) => r.email),
+        .selectDistinct({ email: contact.email, wroteTo: sentMessage.toEmail })
+        .from(sentMessage)
+        .innerJoin(contact, eq(contact.id, sentMessage.contactId))
+        .where(eq(sentMessage.mailboxId, boxId))
+    ).flatMap((r) => [r.email, r.wroteTo ?? r.email]),
   );
   const ownIds = `@${box.email.split("@")[1]}>`;
   // Mail between our own mailboxes is warm-up (feature 009), never a reply.
   const ours = new Set((await db.select({ email: mailbox.email }).from(mailbox)).map((m) => m.email));
+  // Whom we wrote to among the senders of the message being read now.
+  let wrote: string[] = [];
   const filter: MailFilter = (h) =>
     ours.has(h.from)
       ? 0
       : reports && isReportSubject(h.subject)
         ? REPORT_LIMIT
-        : [h.from, ...(h.among ?? [])].some((address) => recipients.has(address))
+        : (wrote = [h.from, ...(h.among ?? [])].filter((address) => recipients.has(address))).length
           ? CONTACT_LIMIT
           : isBounceSender(h.from) || h.messageIds.some((id) => id.endsWith(ownIds))
             ? OTHER_LIMIT
@@ -124,6 +126,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
     counted("leftOut");
     console.error(`reply-poll: message ${uid} of mailbox ${boxId} left out (${reason})`);
     await db.insert(mailboxSkipped).values({ mailboxId: boxId, uidValidity, uid, reason }).onConflictDoNothing();
+    // What they wrote nobody knows, so it may be a "no": as after any answer, nothing more is sent to them.
+    const theirs = wrote.length ? await enrolmentFor(wrote, boxId, new Date()) : null;
+    if (theirs) await db.transaction((tx) => stopForReply(tx, null, theirs.contactId, false));
   };
   let stored = 0;
   const began = new Date();
@@ -158,13 +163,14 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
         },
         skipped: leftOut,
         progress: async (uidValidity, lastUid) => {
+          wrote = [];
           const [same] = await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(sameServer).returning({ id: mailbox.id });
           if (!same) throw new Error("the mailbox was connected to another server");
         },
       },
     );
     // Half of it says nothing about the rest: a "no" may be in there.
-    await db.update(mailbox).set({ repliesReadAt: all === false ? null : began }).where(sameServer);
+    await db.update(mailbox).set({ repliesReadAt: all === false ? null : sql`greatest(${mailbox.repliesReadAt}, ${sql.param(began, mailbox.repliesReadAt)}::timestamp)` }).where(sameServer);
   } catch (error) {
     // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
     if (/^(08(?!P01)|53|57|40P01|40001)/.test(errorCode(error)) || connectionLost(error)) throw error;
@@ -384,8 +390,9 @@ async function enrolmentFor(emails: string[], mailboxId: string, receivedAt: Dat
     .select({ contactId: campaignContact.contactId, campaignId: campaignContact.campaignId, campaignContactId: campaignContact.id })
     .from(campaignContact)
     .innerJoin(contact, eq(contact.id, campaignContact.contactId))
+    .innerJoin(sentMessage, and(eq(sentMessage.campaignContactId, campaignContact.id), eq(sentMessage.mailboxId, mailboxId)))
     // Not a mail from before: of somebody deleted since and added again, or read again from the start.
-    .where(and(inArray(contact.email, emails), eq(campaignContact.mailboxId, mailboxId), lte(campaignContact.enrolledAt, receivedAt)))
+    .where(and(or(inArray(contact.email, emails), inArray(sentMessage.toEmail, emails)), lte(campaignContact.enrolledAt, receivedAt)))
     .orderBy(desc(campaignContact.enrolledAt))
     .limit(1);
   return row ? { ...row, sentMessageId: null } : null;

@@ -8,8 +8,8 @@ import { addToList, createContact, createList } from "@/lib/contacts";
 import { db } from "@/lib/db";
 import { checkMailbox, connectMailbox, deleteMailbox, getMailbox, recheckMailboxes, updateMailbox } from "@/lib/mailboxes";
 import { type Fetcher, pollMailbox } from "@/lib/replies";
-import { waitingReminders } from "@/lib/reminders";
-import { launchCampaign, runSendTick, type Sender } from "@/lib/sending";
+import { endRemovedMailboxConversations, removedMailboxConversations, waitingReminders } from "@/lib/reminders";
+import { campaignStats, launchCampaign, runSendTick, type Sender } from "@/lib/sending";
 import { createMember } from "@/lib/team";
 import { signedIn } from "@/test/signed-in";
 
@@ -223,6 +223,89 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     expect(sentTo(email)).toEqual(BOTH);
   });
 
+  it("for a mailbox removed for good a member ends the conversations it began, and only those", async () => {
+    const [box, spare] = [await newMailbox(), await newMailbox()];
+    const [begun, next] = [`zaczety@${tag()}.example`, `nowy@${tag()}.example`];
+    const { id, listId, add } = await campaignFor([begun], box);
+    await tick();
+    expect(await removedMailboxConversations(id)).toBe(0);
+    await deleteMailbox(actor, box);
+    await saveAudience(id, [listId], [spare], async () => true);
+    await add(next);
+    await tick();
+    expect(await removedMailboxConversations(id)).toBe(1);
+    expect(await endRemovedMailboxConversations(id, 2)).toEqual({ ok: false, error: "changed_meanwhile" });
+    expect(await removedMailboxConversations(id)).toBe(1);
+    expect(await endRemovedMailboxConversations(id, 1)).toEqual({ ok: true });
+    await due(id);
+    expect(await waitingReminders(id)).toMatchObject({ total: 1, mailboxes: [{ id: spare }] });
+    await pollMailbox(spare, nothingNew);
+    await tick();
+    await tick();
+    expect([sentTo(begun), sentTo(next)]).toEqual([["Pytanie"], BOTH]);
+    expect((await campaignStats(id)).stopped).toEqual({ mailbox_removed: 1 });
+  });
+
+  it("a mailbox that does not work holds up nobody it never wrote to", async () => {
+    const [broken, fine] = [await newMailbox(), await newMailbox()];
+    const company = `${tag()}.example`;
+    const [theirs, ours, alone] = [`a@${tag()}.example`, `b@${company}`, `c@${tag()}.example`];
+    await campaignFor([theirs, `kolega@${company}`], broken);
+    const option = await campaignFor([ours], fine, true);
+    const plain = await campaignFor([alone], fine);
+    for (let i = 0; i < 3; i++) await tick();
+    await checkMailbox(broken, wrongPassword);
+    await pollMailbox(fine, nothingNew);
+    for (const { id } of [option, plain]) {
+      await due(id);
+      expect(await waitingReminders(id)).toBeNull();
+    }
+    await tick();
+    await tick();
+    expect([sentTo(ours), sentTo(alone)]).toEqual([BOTH, BOTH]);
+  });
+
+  it("what a contact wrote and nobody could read may be a no: they get nothing more, and nobody else is held up", async () => {
+    const box = await newMailbox();
+    const [unread, silent] = [`krzaki@${tag()}.example`, `cisza@${tag()}.example`];
+    const { id } = await campaignFor([unread, silent], box);
+    await tick();
+    await tick();
+    await due(id);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await pollMailbox(box, async (_box, _cursor, filter, handlers) => {
+      filter({ from: unread, subject: "Re: Pytanie", contentType: "", messageIds: [] });
+      await handlers.skipped("1", 1, "unreadable");
+      await handlers.progress("1", 1);
+      // Not even its sender could be read.
+      await handlers.skipped("1", 2, "header_too_long");
+      await handlers.progress("1", 2);
+    });
+    vi.mocked(console.error).mockRestore();
+    await tick();
+    await tick();
+    expect([sentTo(unread), sentTo(silent)]).toEqual([["Pytanie"], BOTH]);
+  });
+
+  it("an answer without a thread is known in the mailbox that wrote first, also after another one went on", async () => {
+    const [first, second] = [await newMailbox(), await newMailbox()];
+    const email = `swiezy@${tag()}.example`;
+    const { id, listId } = await campaignFor([email], first);
+    const steps = (await getCampaign(id))?.steps ?? [];
+    await saveSequence(id, [...steps.map((s) => ({ id: s.id, delayDays: s.delayDays, variants: s.variants.map((v) => ({ id: v.id, subject: v.subject, body: v.body })) })), { delayDays: 1, variants: [{ subject: "", body: "Ostatni raz" }] }]);
+    await tick();
+    await saveAudience(id, [listId], [second], async () => true);
+    await pollMailbox(first, nothingNew);
+    await due(id);
+    await tick();
+    expect(sentTo(email)).toEqual(BOTH);
+    await pollMailbox(first, inboxOf([{ from: email, text: "Nie, dziękuję." }]));
+    await pollMailbox(second, nothingNew);
+    await due(id);
+    await tick();
+    expect(sentTo(email)).toEqual(BOTH);
+  });
+
   it("what waited goes out one by one, as always", async () => {
     const box = await newMailbox();
     const emails = [1, 2, 3].map((i) => `fala${i}@${tag()}.example`);
@@ -231,8 +314,10 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
     await due(id);
     await checkMailbox(box, wrongPassword);
     await checkMailbox(box, works);
-    await pollMailbox(box, nothingNew);
     const reminded = () => emails.filter((email) => sentTo(email).length === 2).length;
+    await tick();
+    expect(reminded()).toBe(0);
+    await pollMailbox(box, nothingNew);
     await tick();
     expect(reminded()).toBe(1);
     await runSendTick(sender);
@@ -243,7 +328,9 @@ describe("reminders wait for the answers", { timeout: 60_000 }, () => {
 describe("a mailbox that does not work", () => {
   it("is tried after 15 minutes, then more and more rarely down to once an hour, and leaves a trace", async () => {
     const box = await newMailbox();
-    await db.update(mailbox).set({ paused: true }).where(ne(mailbox.id, box));
+    await db.update(mailbox).set({ status: "ok" }).where(ne(mailbox.id, box));
+    // A paused one as well: what it wrote may hold reminders up.
+    await db.update(mailbox).set({ paused: true }).where(eq(mailbox.id, box));
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       expect(await recheckMailboxes(wrongPassword)).toBeNull();
@@ -269,7 +356,6 @@ describe("a mailbox that does not work", () => {
       expect((await getMailbox(box))?.upSince).toEqual(back?.upSince);
     } finally {
       log.mockRestore();
-      await db.update(mailbox).set({ paused: false });
     }
   });
 

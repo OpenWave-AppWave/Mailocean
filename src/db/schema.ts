@@ -999,7 +999,7 @@ export const campaignVariant = pgTable(
 );
 
 export const ENROLMENT_STATUSES = ["active", "finished", "stopped"] as const;
-export const STOP_REASONS = ["replied", "unsubscribed", "bounced", "blocked", "invalid", "failed", "crm"] as const;
+export const STOP_REASONS = ["replied", "unsubscribed", "bounced", "blocked", "invalid", "failed", "crm", "mailbox_removed"] as const;
 
 /** A contact's progress through one campaign. */
 export const campaignContact = pgTable(

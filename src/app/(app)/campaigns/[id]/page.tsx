@@ -5,10 +5,11 @@ import { Figure, FigureRow } from "@/components/figure";
 import { StatusLine } from "@/components/status-line";
 import { Badge } from "@/components/ui/badge";
 import { requireMember } from "@/lib/session";
-import { waitingReminders } from "@/lib/reminders";
+import { removedMailboxConversations, waitingReminders } from "@/lib/reminders";
 import { campaignStats } from "@/lib/sending";
 import { ReadinessList } from "./campaign-nav";
 import { loadCampaign, loadReadiness } from "./data";
+import { EndConversations } from "./end-conversations";
 
 /** A launched campaign's overview: sending status, key numbers, readiness. A draft opens its first step. */
 export default async function CampaignOverviewPage({ params }: PageProps<"/campaigns/[id]">) {
@@ -17,7 +18,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
   const data = await loadCampaign(id);
   if (!data) notFound();
   if (data.status === "draft") redirect(`/campaigns/${id}/audience`);
-  const [readiness, stats, waiting, t, format] = await Promise.all([loadReadiness(id), campaignStats(id), waitingReminders(id), getTranslations("campaigns"), getFormatter()]);
+  const [readiness, stats, waiting, orphaned, t, format] = await Promise.all([loadReadiness(id), campaignStats(id), waitingReminders(id), removedMailboxConversations(id), getTranslations("campaigns"), getFormatter()]);
 
   return (
     <div className="grid gap-10">
@@ -36,7 +37,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
             tone="error"
             items={[
               t("launch.waiting", { count: waiting.total }),
-              ...waiting.mailboxes.map(({ id: box, email, since }) => {
+              ...waiting.mailboxes.map(({ id: box, email, since, partly }) => {
                 const name = box ? (
                   <Link href={`/mailboxes/${box}`} className="font-medium text-foreground underline decoration-1 underline-offset-2">
                     {email}
@@ -44,12 +45,13 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
                 ) : (
                   <b>{email}</b>
                 );
-                if (!box) return t.rich("launch.unreadRemoved", { mailbox: () => name });
-                return since ? t.rich("launch.unreadSince", { mailbox: () => name, date: format.dateTime(since, { dateStyle: "medium", timeStyle: "short" }) }) : t.rich("launch.unread", { mailbox: () => name });
+                if (!box) return email ? t.rich("launch.unreadRemoved", { mailbox: () => name }) : t("launch.unreadRemovedUnknown");
+                return since && !partly ? t.rich("launch.unreadSince", { mailbox: () => name, date: format.dateTime(since, { dateStyle: "medium", timeStyle: "short" }) }) : t.rich("launch.unread", { mailbox: () => name });
               }),
             ]}
           />
         )}
+        {orphaned > 0 && <EndConversations campaignId={id} count={orphaned} />}
         <FigureRow>
           {(
             [

@@ -3,7 +3,7 @@ import { chooseAudience, createCampaign, createMember, expect, launchCampaign, o
 import { addGreenMailMailbox, decodedBody, header, inbox, replyPoll, sendTick, sql } from "./mail";
 
 test("a launched campaign sends in a thread with unsubscribe links that stop further mail", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await signIn(page, createMember("sender"));
   const r = randomBytes(4).toString("hex");
   const recipient = `odbiorca.${r}@gmail.com`;

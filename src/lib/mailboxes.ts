@@ -312,9 +312,9 @@ export async function checkMailbox(id: string, tester: Tester = testConnection):
   }
   const detail = firstError(result);
   const status = detail ? statusFor(result) : "ok";
-  // Not when a member saved another password meanwhile: that one was tested, this was the old one.
-  await db.update(mailbox).set(mailboxState(status, detail)).where(and(eq(mailbox.id, id), sql`${mailbox.password} is not distinct from ${current.password}`));
-  if (status === "ok" && current.status !== "ok") console.log(`mailbox-health: ${id} works again, did not since ${current.downSince?.toISOString() ?? "unknown"}`);
+  // Not when something newer is known, such as another password a member saved meanwhile.
+  const [saved] = await db.update(mailbox).set(mailboxState(status, detail)).where(and(eq(mailbox.id, id), atMoment(mailbox.checkedAt, current.checkedAt))).returning({ id: mailbox.id });
+  if (saved && status === "ok" && current.status !== "ok") console.log(`mailbox-health: ${id} works again, did not since ${current.downSince?.toISOString() ?? "unknown"}`);
   return { ok: true, status, detail };
 }
 
@@ -343,12 +343,12 @@ export async function checkAllMailboxes(tester: Tester = testConnection) {
 }
 
 const RECHECK_MS = { first: 15 * 60_000, most: 60 * 60_000 };
-/** Worker job between those: what does not work is tried after 15 minutes, then ever more rarely up to an hour, so that no server locks a wrong password out. */
+/** Worker job between those: what does not work is tried after 15 minutes, then ever more rarely up to an hour, so that no server locks a wrong password out. Also a paused one: reminders may wait for its answers. */
 export async function recheckMailboxes(tester: Tester = testConnection, now = new Date()) {
   const down = await db
     .select({ id: mailbox.id, checkedAt: mailbox.checkedAt, downSince: mailbox.downSince })
     .from(mailbox)
-    .where(and(eq(mailbox.paused, false), ne(mailbox.status, "ok"), sql`${mailbox.statusDetail} is distinct from ${SENDER_REFUSED}`));
+    .where(and(ne(mailbox.status, "ok"), sql`${mailbox.statusDetail} is distinct from ${SENDER_REFUSED}`));
   const due = down.filter(({ checkedAt, downSince }) => {
     if (!checkedAt || !downSince) return true;
     const wait = Math.min(RECHECK_MS.most, Math.max(RECHECK_MS.first, checkedAt.getTime() - downSince.getTime()));
