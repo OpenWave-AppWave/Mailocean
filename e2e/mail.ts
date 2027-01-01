@@ -10,11 +10,30 @@ export const compose = (...args: string[]) => execFileSync("docker", ["compose",
 export const sendTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "send-tick").trim().split("\n").at(-1) ?? "{}");
 export const sql = (statement: string) => compose("exec", "-T", "db", "psql", "-U", "mailocean", "-d", "mailocean", "-c", statement);
 
+/** One message a tick and mailbox, and a tick of another test may hold the mailbox: ticks until each of them has got one. */
+export const firstMessages = (sender: string, recipients: string[]) =>
+  expect
+    .poll(
+      async () => {
+        sql(`update mailbox set next_send_at = null where email = '${sender}'`);
+        sendTick();
+        return Promise.all(recipients.map(async (address) => (await inbox(address)).length));
+      },
+      { timeout: 45_000 },
+    )
+    .toEqual(recipients.map(() => 1));
+
 /** Messages GreenMail delivered to an address (GreenMail creates the account with password = address). */
 export async function inbox(address: string) {
   // GreenMail's self-signed test certificate on the loopback; never used outside e2e.
   const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (error) {
+    // The account begins with its first message, which a tick of another test may be sending right now.
+    if ((error as { authenticationFailed?: boolean }).authenticationFailed) return [];
+    throw error;
+  }
   try {
     await client.mailboxOpen("INBOX");
     const messages: { subject: string; source: string }[] = [];

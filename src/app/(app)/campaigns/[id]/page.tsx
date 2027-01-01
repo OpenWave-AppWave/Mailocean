@@ -1,13 +1,15 @@
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Figure, FigureRow } from "@/components/figure";
 import { StatusLine } from "@/components/status-line";
 import { Badge } from "@/components/ui/badge";
 import { requireMember } from "@/lib/session";
+import { removedMailboxConversations, waitingReminders } from "@/lib/reminders";
 import { campaignStats } from "@/lib/sending";
 import { ReadinessList } from "./campaign-nav";
 import { loadCampaign, loadReadiness } from "./data";
+import { EndConversations } from "./end-conversations";
 
 /** A launched campaign's overview: sending status, key numbers, readiness. A draft opens its first step. */
 export default async function CampaignOverviewPage({ params }: PageProps<"/campaigns/[id]">) {
@@ -16,7 +18,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
   const data = await loadCampaign(id);
   if (!data) notFound();
   if (data.status === "draft") redirect(`/campaigns/${id}/audience`);
-  const [readiness, stats, t] = await Promise.all([loadReadiness(id), campaignStats(id), getTranslations("campaigns")]);
+  const [readiness, stats, waiting, orphaned, t, format] = await Promise.all([loadReadiness(id), campaignStats(id), waitingReminders(id), removedMailboxConversations(id), getTranslations("campaigns"), getFormatter()]);
 
   return (
     <div className="grid gap-10">
@@ -30,6 +32,26 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
         {data.status === "paused" && data.autoPause && (
           <StatusLine tone="error" items={[t("launch.autoPaused", { sent: data.autoPause.sent, bounced: data.autoPause.bounced })]} />
         )}
+        {waiting && (
+          <StatusLine
+            tone="error"
+            items={[
+              t("launch.waiting", { count: waiting.total }),
+              ...waiting.mailboxes.map(({ id: box, email, since, partly }) => {
+                const name = box ? (
+                  <Link href={`/mailboxes/${box}`} className="font-medium text-foreground underline decoration-1 underline-offset-2">
+                    {email}
+                  </Link>
+                ) : (
+                  <b>{email}</b>
+                );
+                if (!box) return email ? t.rich("launch.unreadRemoved", { mailbox: () => name }) : t("launch.unreadRemovedUnknown");
+                return since && !partly ? t.rich("launch.unreadSince", { mailbox: () => name, date: format.dateTime(since, { dateStyle: "medium", timeStyle: "short" }) }) : t.rich("launch.unread", { mailbox: () => name });
+              }),
+            ]}
+          />
+        )}
+        {orphaned > 0 && <EndConversations campaignId={id} count={orphaned} />}
         <FigureRow>
           {(
             [

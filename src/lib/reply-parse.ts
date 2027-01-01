@@ -136,12 +136,12 @@ export function stripQuoted(text: string): string {
 }
 
 // Free mail providers: one address there says nothing about a company.
-const FREE_MAIL = new Set([
+export const FREE_MAIL_DOMAINS = new Set([
   "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "aol.com",
   "proton.me", "protonmail.com", "gmx.com", "gmx.net", "gmx.de", "web.de", "mail.com", "yandex.com", "zoho.com",
   "wp.pl", "o2.pl", "onet.pl", "onet.eu", "op.pl", "interia.pl", "interia.eu", "poczta.fm", "tlen.pl", "gazeta.pl", "vp.pl", "int.pl", "spoko.pl", "buziaczek.pl",
 ]);
-export const isFreeMailDomain = (domain: string) => FREE_MAIL.has(domain.toLowerCase());
+export const isFreeMailDomain = (domain: string) => FREE_MAIL_DOMAINS.has(domain.toLowerCase());
 
 
 /**

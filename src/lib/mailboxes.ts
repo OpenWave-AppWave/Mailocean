@@ -6,6 +6,7 @@ import { atMoment, db, type Seen, type Tx } from "@/lib/db";
 import { checkDomainDns, DKIM_SELECTOR, generateDkimKeyPair } from "@/lib/domain-auth";
 import { type ConnectionResult, type Credentials, mapConnectionError, testConnection } from "@/lib/mail-connection";
 import { credentialsOf, passwordAad } from "@/lib/mailbox-credentials";
+import { mailboxState, SENDER_REFUSED } from "@/lib/mailbox-state";
 import { forgetAccessToken, oauthAad } from "@/lib/microsoft";
 import { DAILY_CAP, type Discovery, discoverMailSettings, MICROSOFT_SERVERS, type MailServer, type Provider } from "@/lib/mail-discovery";
 import { decryptSecret, encryptSecret } from "@/lib/secrets";
@@ -255,12 +256,12 @@ export async function updateMailbox(
         minIntervalMinutes: input.minIntervalMinutes,
         signature: input.signature,
         updatedAt: new Date(),
-        ...(password && { password: encryptSecret(password, passwordAad(id)), status: "ok" as const, statusDetail: null, checkedAt: new Date() }),
+        ...(password && { password: encryptSecret(password, passwordAad(id)), ...mailboxState("ok", null) }),
         // Another login may not receive this address: warm-up must prove it again (feature 009).
         // A probe already running proved the old login: drop a queued start too.
         ...(connectionChanged && { warmupEnabled: false, warmupRequestedAt: null, warmupCheckingAt: null }),
         // Another IMAP account or server: its UIDs mean nothing for the old cursor.
-        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0 }),
+        ...(otherInbox && { imapUidValidity: null, imapLastUid: null, repliesFailures: 0, repliesReadAt: null }),
       })
       .where(eq(mailbox.id, id));
     if (otherInbox) await tx.delete(mailboxSkipped).where(eq(mailboxSkipped.mailboxId, id));
@@ -287,7 +288,7 @@ export async function reconnectMicrosoftMailbox(
     if (!(await stillSignedIn(tx, by.id, by.sessionId))) return false;
     await tx
       .update(mailbox)
-      .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), status: "ok", statusDetail: null, checkedAt: new Date(), updatedAt: new Date() })
+      .set({ oauthRefreshToken: encryptSecret(signedIn.refreshToken, oauthAad(id)), ...mailboxState("ok", null), updatedAt: new Date() })
       .where(eq(mailbox.id, id));
     await audit(tx, "mailbox_credentials_changed", by.id, current.email);
     return true;
@@ -311,8 +312,12 @@ export async function checkMailbox(id: string, tester: Tester = testConnection):
   }
   const detail = firstError(result);
   const status = detail ? statusFor(result) : "ok";
-  await db.update(mailbox).set({ status, statusDetail: detail, checkedAt: new Date() }).where(eq(mailbox.id, id));
-  return { ok: true, status, detail };
+  // Not when something newer is known, such as another password a member saved meanwhile.
+  const [saved] = await db.update(mailbox).set(mailboxState(status, detail)).where(and(eq(mailbox.id, id), atMoment(mailbox.checkedAt, current.checkedAt))).returning({ id: mailbox.id });
+  if (saved && status === "ok" && current.status !== "ok") console.log(`mailbox-health: ${id} works again, did not since ${current.downSince?.toISOString() ?? "unknown"}`);
+  if (saved) return { ok: true, status, detail };
+  const [now] = await db.select({ status: mailbox.status, detail: mailbox.statusDetail }).from(mailbox).where(eq(mailbox.id, id));
+  return now ? { ok: true, ...now } : { ok: false, error: "not_found" };
 }
 
 /** Runs `task` over `ids` with a few in parallel; one failing item is logged and does not stop the rest. */
@@ -336,13 +341,42 @@ async function forEachLimited(job: string, ids: string[], task: (id: string) => 
 
 /** Worker job: every mailbox that is not paused. */
 export async function checkAllMailboxes(tester: Tester = testConnection) {
-  const rows = await db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.paused, false));
-  return forEachLimited(
+  return checkMailboxes((await db.select({ id: mailbox.id }).from(mailbox).where(eq(mailbox.paused, false))).map((r) => r.id), tester);
+}
+
+const RECHECK_MS = { first: 15 * 60_000, most: 60 * 60_000 };
+/** Worker job between those: what does not work is tried after 15 minutes, then ever more rarely up to an hour, so that no server locks a wrong password out. Also a paused one: reminders may wait for its answers. */
+export async function recheckMailboxes(tester: Tester = testConnection, now = new Date()) {
+  const down = await db
+    .select({ id: mailbox.id, checkedAt: mailbox.checkedAt, downSince: mailbox.downSince })
+    .from(mailbox)
+    .where(and(ne(mailbox.status, "ok"), sql`${mailbox.statusDetail} is distinct from ${SENDER_REFUSED}`));
+  const due = down.filter(({ checkedAt, downSince }) => {
+    if (!checkedAt || !downSince) return true;
+    const wait = Math.min(RECHECK_MS.most, Math.max(RECHECK_MS.first, checkedAt.getTime() - downSince.getTime()));
+    // The job comes every five minutes, a few seconds early or late.
+    return now.getTime() - checkedAt.getTime() >= wait - 60_000;
+  });
+  return checkMailboxes(due.map((r) => r.id), tester);
+}
+
+/** One line for the log, null without mailboxes: how many, and the codes of those that failed. No addresses. */
+async function checkMailboxes(ids: string[], tester: Tester) {
+  const codes: Record<string, number> = {};
+  const failed = (code: string) => void (codes[code] = (codes[code] ?? 0) + 1);
+  await forEachLimited(
     "mailbox-health",
-    rows.map((r) => r.id),
-    (id) => checkMailbox(id, tester),
-    (id) => db.update(mailbox).set({ status: "connection_failed", statusDetail: null, checkedAt: new Date() }).where(eq(mailbox.id, id)),
+    ids,
+    async (id) => {
+      const result = await checkMailbox(id, tester);
+      if (result.ok && result.detail) failed(result.detail);
+    },
+    async (id) => {
+      failed("not_checked");
+      await db.update(mailbox).set(mailboxState("connection_failed", null)).where(eq(mailbox.id, id));
+    },
   );
+  return ids.length ? [`checked ${ids.length}`, ...Object.entries(codes).map(([code, n]) => `${code} ${n}`)].join(", ") : null;
 }
 
 /** Returns how many. Also those paused already: the newest "stop" counts, so nobody resumes them from what they saw before. */
@@ -410,6 +444,8 @@ const publicColumns = {
   unread: repliesUnread,
   repliesCheckedAt: mailbox.repliesCheckedAt,
   checkedAt: mailbox.checkedAt,
+  downSince: mailbox.downSince,
+  upSince: mailbox.upSince,
   domainId: mailbox.domainId,
   domain: sendingDomain.name,
   dnsCheck: sendingDomain.dnsCheck,

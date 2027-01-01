@@ -59,6 +59,8 @@ test("a pause stays a pause: neither a second click, a second Enter nor another 
   await page.keyboard.press("Enter");
   await expect(question).toHaveCount(0);
   await expect(header.getByText("Paused", { exact: true })).toBeVisible();
+  // While it is resumed for a moment, a tick of another test must not send from here.
+  sql(`update mailbox set next_send_at = now() + interval '1 hour' where email = '${sender}'`);
   await resumed();
 
   // Enter twice on "Pause", then a third one on what is there after the answer.
@@ -84,6 +86,7 @@ test("a pause stays a pause: neither a second click, a second Enter nor another 
   await expect(confirm).toBeDisabled();
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(header.getByText("Paused", { exact: true })).toBeVisible();
+  sql(`update mailbox set next_send_at = null where email = '${sender}'`);
   sendTick();
   expect(sentToThem()).toContain("(0 rows)");
 

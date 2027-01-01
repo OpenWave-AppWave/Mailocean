@@ -822,7 +822,9 @@ describe("memes and value messages (feature 020)", () => {
 
     // Only this contact's follow-up is made due: a clock days ahead would advance every active campaign.
     await db.update(campaignContact).set({ nextSendAt: new Date() }).where(eq(campaignContact.campaignId, campaignId));
-    await runSendTick(capture, new Date(Date.now() + 10 * 60_000));
+    const at = new Date(Date.now() + 10 * 60_000);
+    await db.update(mailbox).set({ repliesReadAt: at });
+    await runSendTick(capture, at);
     const followUp = outbox.findLast((m) => m.to.address === email);
     expect(followUp?.message.text).toContain("Follow-up\n\n[Kot patrzący w kalendarz]");
     expect(followUp?.message.attachments?.[0]).toMatchObject({ contentType: "image/png", cid: expect.any(String) });

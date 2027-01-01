@@ -41,6 +41,7 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
   const [ramp, used] = await Promise.all([rampedLimit(mailbox, now), usedToday(mailbox.id, now)]);
   const placed = warmup.inbox + warmup.spam + warmup.missing;
   const detail = mailbox.statusDetail;
+  const wasDown = mailbox.status === "ok" && mailbox.downSince && mailbox.upSince && now.getTime() - mailbox.upSince.getTime() < 30 * 86_400_000 ? { from: mailbox.downSince, to: mailbox.upSince } : null;
   return (
     <div className="grid max-w-work gap-6">
       {/* PageHeader's title cannot truncate: a long address would widen the page on a phone. Same look, title truncated. */}
@@ -75,7 +76,9 @@ export default async function MailboxPage({ params, searchParams }: PageProps<"/
         {mailbox.paused && mailbox.autoPause && (
           <StatusLine tone="error" items={[t(`guard.mailbox.${mailbox.autoPause.reason}`, { sent: mailbox.autoPause.sent, bounced: mailbox.autoPause.bounced })]} />
         )}
-        {mailbox.unread && (
+        {mailbox.status !== "ok" && mailbox.downSince && <StatusLine tone="error" items={[t("mailboxes.detail.downSince", { date: format.dateTime(mailbox.downSince, { dateStyle: "medium", timeStyle: "short" }) })]} />}
+        {wasDown && <StatusLine tone="stale" items={[t("mailboxes.detail.wasDown", { from: format.dateTime(wasDown.from, { dateStyle: "medium", timeStyle: "short" }), to: format.dateTime(wasDown.to, { dateStyle: "medium", timeStyle: "short" }) })]} />}
+        {mailbox.unread && (mailbox.status === "ok" || !mailbox.downSince) && (
           <StatusLine
             tone="error"
             items={[mailbox.repliesCheckedAt ? t("mailboxes.detail.unreadSince", { date: format.dateTime(mailbox.repliesCheckedAt, { dateStyle: "medium", timeStyle: "short" }) }) : t("mailboxes.detail.unread")]}

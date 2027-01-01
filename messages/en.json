@@ -405,8 +405,10 @@
       "domainLink": "Authentication of {domain}",
       "pausedToast": "{email} paused.",
       "resumedToast": "{email} resumed.",
-      "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program.",
-      "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program.",
+      "unread": "Answers in this mailbox cannot be read. Until it works again, check it in your mail program, but leave the answers in the inbox: other folders are not read.",
+      "downSince": "Has not worked since {date}. You can read it in your mail program, but leave the answers in the inbox: other folders are not read.",
+      "wasDown": "Did not work from {from} to {to}.",
+      "unreadSince": "Answers in this mailbox could not be read since {date}. Until it works again, check it in your mail program, but leave the answers in the inbox: other folders are not read.",
       "skipped": "{count, plural, one {# message} other {# messages}} could not be read in the last 30 days. Check the mailbox in your mail program.",
       "resumeTitle": "Resume {email}?"
     },
@@ -1378,9 +1380,19 @@
           "invalid": "Invalid addresses",
           "failed": "Send errors",
           "replied": "Replied",
-          "crm": "In talks with sales"
+          "crm": "In talks with sales",
+          "mailbox_removed": "Ended after the mailbox was removed"
         }
       },
+      "waiting": "{count, plural, one {# reminder waits} other {# reminders wait}} until the answers are read: somebody may have said no already.",
+      "unreadSince": "Answers in <mailbox></mailbox> have not been read since {date}.",
+      "unread": "Not all answers in <mailbox></mailbox> have been read yet.",
+      "unreadRemoved": "<mailbox></mailbox> was removed, so nobody knows who answered. Connect it again.",
+      "unreadRemovedUnknown": "The mailbox we wrote from was removed, so nobody knows who answered.",
+      "endConversations": "End conversations from the removed mailbox ({count})",
+      "endTitle": "End {count, plural, one {# conversation} other {# conversations}} without reminders?",
+      "endBody": "We wrote to these people from a mailbox that was removed, and do not know whether they answered. They get no more messages from this campaign. This cannot be undone.",
+      "endConfirm": "End",
       "autoPaused": "Paused automatically: {bounced} of the last {sent} messages bounced (limit 5%). Clean the list (address verification helps), then resume.",
       "resumeTitle": "Resume the campaign “{name}”?"
     },

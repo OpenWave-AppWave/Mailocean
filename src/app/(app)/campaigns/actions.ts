@@ -34,6 +34,7 @@ import { allow } from "@/lib/rate-limit";
 import { apifyConfigured } from "@/lib/apify";
 import { estimate, listLines, requestLines, saveSettings, setLine } from "@/lib/personalization";
 import { PERSONALIZATION_SOURCES } from "@/db/schema";
+import { endRemovedMailboxConversations } from "@/lib/reminders";
 import { launchCampaign, pauseCampaign, resumeCampaign, sendTest } from "@/lib/sending";
 import { requireMember } from "@/lib/session";
 import { toTemplateText } from "@/lib/template";
@@ -314,6 +315,16 @@ export async function pauseCampaignAction(campaignId: string) {
   await requireMember();
   if (!id.safeParse(campaignId).success) return { ok: false, error: "not_found" } as const;
   const result = await pauseCampaign(campaignId);
+  refresh();
+  return result;
+}
+
+/** For people whose mailbox was removed (`reminders.ts`): `seen` is how many the question was about. */
+export async function endRemovedMailboxConversationsAction(campaignId: string, seen: number) {
+  await requireMember();
+  const parsed = z.tuple([id, z.number().int().min(1)]).safeParse([campaignId, seen]);
+  if (!parsed.success) return { ok: false, error: "not_found" } as const;
+  const result = await endRemovedMailboxConversations(...parsed.data);
   refresh();
   return result;
 }

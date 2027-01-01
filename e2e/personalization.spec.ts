@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { chooseAudience, createCampaign, createMember, expect, launchCampaign, openCampaignPage, saveChanges, sendAnyTime, signIn, test } from "./fixtures";
-import { addGreenMailMailbox, compose, decodedBody, inbox, sendTick, sql } from "./mail";
+import { addGreenMailMailbox, compose, decodedBody, firstMessages, inbox } from "./mail";
 
 const personalizeTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "personalize-tick").trim().split("\n").at(-1) ?? "{}");
 
@@ -99,10 +99,7 @@ test("AI lines are generated, reviewed, edited and sent; conditions and fallback
   await expect(section.getByText("Bartek")).toHaveCount(0);
 
   await launchCampaign(page);
-  sendTick();
-  sql(`update mailbox set next_send_at = null where email = '${sender}'`);
-  sendTick();
-  await expect.poll(async () => (await inbox(anna)).length + (await inbox(bartek)).length).toBe(2);
+  await firstMessages(sender, [anna, bartek]);
 
   const toAnna = decodedBody((await inbox(anna))[0].source);
   expect(toAnna).toContain("Cześć Anna. Widziałam, że otwieracie nowy magazyn.");
