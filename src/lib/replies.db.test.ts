@@ -380,14 +380,14 @@ describe("a wish to be left alone", () => {
     expect(await blocked(email)).toBe(false);
   });
 
-  it("only from the person we wrote to, not from a machine or a stranger; an unclear one waits, and the sequence stands", async () => {
+  it("only from the person we wrote to, not from a stranger or somebody on holiday; an unclear one waits, and the sequence stands", async () => {
     const [boss, away, forged, unclear] = ["szef", "urlop", "podrobiony", "niejasny"].map((who) => `${who}.${tag()}@example.com`);
     const { campaignId, boxId, sent } = await sentCampaign([boss, away, forged, unclear]);
     const to = async (email: string) => sent.find((s) => s.toEmail === email)?.messageId as string;
     const colleague = `kolega.${tag()}@example.com`;
     const messages = [
       { from: colleague, source: await answer(colleague, "Proszę mnie wypisać", await to(boss)) },
-      { from: away, source: await answer(away, "Proszę mnie wypisać", await to(away), { headers: { "Auto-Submitted": "auto-replied" } }) },
+      { from: away, source: await answer(away, "Jestem na urlopie, nie odpisuję do 7.01.", await to(away), { headers: { "Auto-Submitted": "auto-replied" } }) },
       // Not in our thread: the address may be forged.
       { from: forged, source: await answer(forged, "Proszę mnie wypisać") },
       { from: unclear, source: await answer(unclear, "Nie teraz, może w marcu", await to(unclear)) },
@@ -403,6 +403,23 @@ describe("a wish to be left alone", () => {
     expect(await enrolmentOf(campaignId, away)).toMatchObject({ status: "active" });
     // And what nobody understood waits in the inbox for a person.
     expect((await listReplies({ campaignId, category: "unclassified" })).map((r) => r.fromEmail).sort()).toEqual([colleague, unclear].sort());
+  });
+
+  it("counts in an automatic answer too; with a help desk's text around it, it waits for a person like any answer", async () => {
+    const [alone, wrapped, ticket, holiday] = ["sam", "zgloszenie", "potwierdzenie", "urlop"].map((who) => `${who}.${tag()}@example.com`);
+    const { campaignId, boxId, sent } = await sentCampaign([alone, wrapped, ticket, holiday]);
+    const texts = { [alone]: "Proszę mnie wypisać.", [wrapped]: "Zgłoszenie 4821 zaktualizowane.\n\nProszę nas usunąć z listy.\n\nBiuro obsługi", [ticket]: "Przyjęliśmy zgłoszenie 4822. Prosimy nie odpowiadać na tę wiadomość.", [holiday]: "Proszę do mnie nie pisać.\nPozdrawiam\nJan Kowalski\nWracam 7 stycznia" };
+    const of = (email: string) => sent.find((s) => s.toEmail === email)?.messageId as string;
+    // Five ticket mails first: they do not use up what a person may write in a day.
+    const messages = [];
+    for (let i = 0; i < 5; i++) messages.push({ from: wrapped, ids: [of(wrapped)], source: await answer(wrapped, `Zgłoszenie 4821, zmiana ${i}.`, of(wrapped), { headers: { "Auto-Submitted": "auto-generated" } }) });
+    for (const { toEmail, messageId } of sent) messages.push({ from: toEmail as string, ids: [messageId], source: await answer(toEmail as string, texts[toEmail as string], messageId, { headers: { "Auto-Submitted": "auto-generated" } }) });
+    expect(await pollMailbox(boxId, fakeInbox(messages).fetcher)).toBe(9);
+    await classifyPending(noAi);
+    expect([await blocked(alone), await blocked(wrapped), await blocked(ticket), await blocked(holiday)]).toEqual([true, false, false, false]);
+    for (const email of [alone, wrapped, holiday]) expect(await enrolmentOf(campaignId, email), email).toEqual({ status: "stopped", reason: "replied" });
+    expect(await enrolmentOf(campaignId, ticket)).toMatchObject({ status: "active" });
+    expect((await listReplies({ campaignId, category: "unclassified" })).map((r) => r.fromEmail).sort()).toEqual([holiday, wrapped].sort());
   });
 
   it("is kept after the contact was deleted, and the deletion gives the mailbox no new sends", async () => {

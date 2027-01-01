@@ -11,7 +11,7 @@ import { mailboxState } from "@/lib/mailbox-state";
 import { confirmedSince, decline } from "@/lib/mailing/subscriptions";
 import { fetchInbox, type InboxCursor, type InboxHandlers, type InboxFilter as MailFilter, mapConnectionError } from "@/lib/mail-connection";
 import { readsReplies } from "@/lib/mailboxes";
-import { asksToStop } from "@/lib/opt-out";
+import { asksToStop, refusesInside } from "@/lib/opt-out";
 import { classifyReply, type ReplyCategory } from "@/lib/reply-ai";
 import { parseMail, senderOf } from "@/lib/mail-parse";
 import { bounceStatus, isAutoReply, isBounceSender, isFreeMailDomain, messageIds, returnDate, textForAi } from "@/lib/reply-parse";
@@ -257,7 +257,10 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   const text = toStorable(parsed.text ?? "");
   // A thread we started proves itself (our Message-IDs are random); a From address alone can be forged.
   const verified = Boolean(sent || answered);
-  const auto = isAutoReply(
+  const words = textForAi(text.slice(0, MAX_BODY));
+  const optOut = asksToStop(words);
+  // A "no" stays one when a help desk or an autoresponder sends it.
+  const auto = !optOut && !refusesInside(words) && isAutoReply(
     {
       autoSubmitted: String(parsed.headers.get("auto-submitted") ?? "") || undefined,
       autoReply: parsed.headers.has("x-autoreply") || parsed.headers.has("x-autorespond"),
@@ -265,7 +268,6 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     },
     subject,
   );
-  const optOut = !auto && asksToStop(textForAi(text.slice(0, MAX_BODY)));
   // It may answer a message to a contact deleted since: nothing of it is kept, but a wish to be left alone is.
   if (optOut && !verified) await keepAwayFrom(ids, fromEmail, receivedAt);
   if (!enrolment) return false;
@@ -275,7 +277,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     .where(
       and(
         eq(reply.contactId, enrolment.contactId),
-        ne(reply.kind, "bounce"),
+        // Not the ticket mails of a help desk, which would bury the "no" after them.
+        eq(reply.kind, auto ? "auto_reply" : "reply"),
         // Counted per kind: spoofed unverified mail cannot bury the contact's real in-thread reply.
         eq(reply.verified, verified),
         gt(reply.receivedAt, new Date(receivedAt.getTime() - 86_400_000)),

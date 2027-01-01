@@ -81,6 +81,16 @@ const NOT_INTERESTED = one("nie jestem zainteresowan[ya]", "nie jestesmy zainter
 const THANKS = one("dziekuje", "dziekujemy", "dzieki", "z gory dziekuje", "thanks", "thank you", "thx");
 const COURTESY = new RegExp(`^${one(GREETING, NOT_INTERESTED, "nie", "nie dziekuje", "dziekuje za (?:wiadomosc|maila|kontakt|oferte)", "no", "no thanks", "no thank you", "please", "prosze", at_once)}$`);
 const REQUEST = new RegExp(`^(?:${GREETING} )?${REQUESTS}(?: ${one("i", "oraz", "and")} ${REQUESTS})?(?: ${one("please", "prosze", at_once)})?(?: ${THANKS})?$`);
+/** More words for the same than a block by rule may rest on. */
+const A_NO = one(
+  `${REQUESTS}(?: ${one("i", "oraz", "and")} ${REQUESTS})?`,
+  `${PLS}remove this address(?: ${YOUR_LIST})?`,
+  `(?:${one("ale", "but", "niestety", "unfortunately")} )?${one(NOT_INTERESTED, "we're not interested", "i'm not interested")}(?: ${one("(?:panstwa |ta |wasza |tym )?(?:oferta|wspolpraca|tematem|propozycja)", "at this time", "at the moment", "in your offer", "in this offer")})?`,
+  "nie dziekuje", "nie dziekujemy", "no thanks", "no thank you",
+);
+const REFUSAL = new RegExp(`^(?:${GREETING} )?${A_NO}(?: ${one("please", "prosze", at_once)})?(?: ${THANKS})?$`);
+/** It tells the reader how to leave, or holds only for a time or on a condition. */
+const NOT_NOW = /^(?:if (?!possible)|(?:jesli|jezeli) (?!to mozliwe|mozna|mozliwe)|aby |zeby |to (?:stop|unsubscribe|opt) |w (?:razie|przypadku|dniach|czasie|okresie|trakcie|tym (?:czasie|tygodniu|miesiacu)) |in case (?!you missed)|while |when |before |during |from \d|od \d|this (?:week|month) |out of (?:the )?office |podczas |gdy |gdyby |kiedy |do (?:konca|czasu|momentu|poniedzialku|wtorku|srody|czwartku|piatku) )|(?:^| )(?:until|till|do \d|wracam|wroce|back on|wystarczy|just reply|is enough|wypisz(?:cie)? sie|unsubscribe from (?:this|the) list)(?: |$|\d)/;
 const LONE = new RegExp(`^(?:${GREETING} )?${ALONE}(?: please)?(?: ${THANKS})?$`);
 
 const CAPITALISED = "\\p{Lu}[\\p{L}.'-]*";
@@ -97,10 +107,12 @@ function thenName(part: string, pattern: RegExp) {
 /** Two or more capitalised words on a line of their own: who wrote it. */
 const NAME = new RegExp(`^${CAPITALISED}(?: ${CAPITALISED}){1,3}$`, "u");
 const SENT_FROM = /^(?:wyslan[eoy] |sent from |get outlook|pobierz |--)/;
-/** Below the signature: something is still asked for. */
+/** Below the signature: something is still asked for, or it is only until they are back. */
 const STILL_ASKS = new RegExp(
-  `(?<![a-z])${one("ps", "p\\.s\\.", "prosze", "czekam", "wole", "jednak", `${one("pisz", "pisac", "napisz", "dzwon", "zadzwon", "oddzwon", "umow", "spotka", "zobacz", "zainteresowan", "telefoniczn", "przejel", "zapraszam")}\\w*`, "call", "write", "meet", "meeting", "talk", "interested", "actually", "but", "phone is", "right person")}(?![a-z])`,
+  `(?<![a-z])${one("ps", "p\\.s\\.", "prosze", "czekam", "wole", "jednak", `${one("pisz", "pisac", "napisz", "dzwon", "zadzwon", "oddzwon", "umow", "spotka", "zobacz", "zainteresowan", "telefoniczn", "przejel", "zapraszam")}\\w*`, "call", "write", "meet", "meeting", "talk", "interested", "actually", "but", "phone is", "right person", "urlop\\w*", "nieobecn\\w*", "wracam", "wroce", "vacation", "holiday", "on leave", "out of (?:the )?office", "until", "back", "away", "leave", "ooo", "return\\w*", "bede", "powrot\\w*", "zwolnieni\\w*", "przebywam", "poza biurem")}(?![a-z])`,
 );
+
+const wordsOf = (part: string) => fold(part).replace(/[^a-z0-9' ]+/g, " ").replace(/ +/g, " ").trim();
 
 /**
  * Whether somebody asks, and nothing else, not to be written to. `text`: only what they wrote, without quotes and with
@@ -125,7 +137,7 @@ export function asksToStop(text: string): boolean {
     if (length > MAX_TEXT || /[?"„”]|\[(?:email|phone|link)\]/.test(line)) return false;
     let signed = false;
     for (const part of line.split(/[.,!;:]+/).map((p) => p.trim()).filter(Boolean)) {
-      const words = fold(part).replace(/[^a-z0-9' ]+/g, " ").replace(/ +/g, " ").trim();
+      const words = wordsOf(part);
       if (REQUEST.test(words)) requests++;
       else if (LONE.test(words)) lone++;
       else if (thenName(part, SIGN_OFF)) signed = requests + lone > 0;
@@ -141,3 +153,23 @@ export function asksToStop(text: string): boolean {
   if (!(requests > 0 || lone === 1)) return false;
   return !STILL_ASKS.test(fold(lines.slice(signature).join("\n")).slice(0, 4000));
 }
+
+/**
+ * Whether one sentence of an automatic answer is a request not to be written to or a plain no. Help desks mark what a
+ * person wrote there as automatic and put their own text around it, and nobody reads those, neither the AI nor a member.
+ * So this only makes it an answer like any other. Somebody on holiday who asks the same is stopped too; "until the 7th",
+ * "if" and a footer that says how to unsubscribe are no such request. `text` as for `asksToStop`.
+ */
+export const refusesInside = (text: string): boolean =>
+  text
+    .normalize("NFC")
+    // A line broken by the mail program.
+    .replace(/(?<=[^\n]{50})\n(?=\p{Ll})/gu, " ")
+    // The dots of a date end no sentence.
+    .replace(/\b\d{1,2}\.\d{1,2}\b(?:\.(?:\d{2,4})?)?/g, "1")
+    .split(/[\n.!;]+|(?<=\?)/)
+    .filter((sentence) => !sentence.includes("[link]") && !NOT_NOW.test(wordsOf(sentence)))
+    .flatMap((sentence) => sentence.split(":"))
+    // The same without the commas, for "Nie, dziękuję".
+    .flatMap((sentence) => (sentence.length > MAX_TEXT || /[?"„”]|\[(?:email|phone|link)\]/.test(sentence) ? [] : [sentence, ...sentence.split(",")]))
+    .some((part) => REFUSAL.test(wordsOf(part)));
