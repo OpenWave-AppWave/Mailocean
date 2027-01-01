@@ -81,12 +81,23 @@ const NOT_INTERESTED = one("nie jestem zainteresowan[ya]", "nie jestesmy zainter
 const THANKS = one("dziekuje", "dziekujemy", "dzieki", "z gory dziekuje", "thanks", "thank you", "thx");
 const COURTESY = new RegExp(`^${one(GREETING, NOT_INTERESTED, "nie", "nie dziekuje", "dziekuje za (?:wiadomosc|maila|kontakt|oferte)", "no", "no thanks", "no thank you", "please", "prosze", at_once)}$`);
 const REQUEST = new RegExp(`^(?:${GREETING} )?${REQUESTS}(?: ${one("i", "oraz", "and")} ${REQUESTS})?(?: ${one("please", "prosze", at_once)})?(?: ${THANKS})?$`);
+// What companies write in their automatic answers against mail like ours.
+const ADS = `(?:${one("zadnych", "niezamowionych", "niechcianych")} )?${one("ofert(?: (?:handlowych|reklamowych|marketingowych|wspolpracy))?", "(?:informacji|wiadomosci|tresci) (?:handlowych|reklamowych|marketingowych)", "materialow (?:reklamowych|marketingowych)", "reklam", "mailingow", "newsletterow", "spamu")}`;
+const BY_MAIL = `${some("droga mailowa", "droga elektroniczna", "ta droga", "mailem", "e ?mailem", "poczta elektroniczna", "na ten adres(?: e ?mail)?", "za pomoca srodkow komunikacji elektronicznej", "od firm zewnetrznych")}(?: ${one("w rozumieniu", "w mysl", "zgodnie z")} .*)?`;
+const COLD = `(?:any )?${one("(?:(?:unsolicited|cold|commercial|marketing|sales|promotional) )+(?:e ?mails?|mails?|messages?|offers?|pitches|proposals?|solicitations?)", "offers", "solicitations?")}`;
 /** More words for the same than a block by rule may rest on. */
 const A_NO = one(
   `${REQUESTS}(?: ${one("i", "oraz", "and")} ${REQUESTS})?`,
   `${PLS}remove this address(?: ${YOUR_LIST})?`,
   `(?:${one("ale", "but", "niestety", "unfortunately")} )?${one(NOT_INTERESTED, "we're not interested", "i'm not interested")}(?: ${one("(?:panstwa |ta |wasza |tym )?(?:oferta|wspolpraca|tematem|propozycja)", "at this time", "at the moment", "in your offer", "in this offer")})?`,
   "nie dziekuje", "nie dziekujemy", "no thanks", "no thank you",
+  `nie ${one("przyjmujemy", "przyjmuje", "akceptujemy", "akceptuje", "rozpatrujemy", "czytamy")} ${ADS}${BY_MAIL}`,
+  `(?:${PLEASE} )?(?:o )?nie ?${one(SEND, "kierowac", "kierowanie")}${some("nam", "mi", "do nas", "do mnie")} ${ADS}${BY_MAIL}`,
+  `nie ${one("wyrazam", "wyrazamy")} zgody na ${one("otrzymywanie", "przesylanie", "wysylanie", "przysylanie", "dostarczanie", "kierowanie")}${some("nam", "mi", "do nas", "do mnie")} ${ADS}${BY_MAIL}`,
+  `${one("we", "i")} ${one("do not", "don't", "dont")} ${one("accept", "respond to", "reply to", "consider", "read", "welcome", "want", "consent to receiving", "consent to receive", "wish to receive")} ${COLD}`,
+  `no ${COLD}`,
+  `${PLS}${one("do not", "don't", "dont")} send(?: us)? ${COLD}`,
+  `${COLD} ${one("is", "are", "will")} ${one("not accepted", "not welcome", "not be read", "not be answered", "deleted", "be deleted")}`,
 );
 const REFUSAL = new RegExp(`^(?:${GREETING} )?${A_NO}(?: ${one("please", "prosze", at_once)})?(?: ${THANKS})?$`);
 /** It tells the reader how to leave, or holds only for a time or on a condition. */

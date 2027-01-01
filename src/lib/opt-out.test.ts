@@ -181,6 +181,19 @@ it.each(OTHERS)("is left to the AI and to people: %j", (text) => expect(asksToSt
 
 // Automatic answers: the first list is an answer like any other, the second leaves the sequence running.
 const REFUSALS = [
+  // Against mail like ours.
+  "Dziękujemy za wiadomość. Nie przyjmujemy ofert handlowych.",
+  "Nie przyjmujemy ofert. Odpowiedź automatyczna.",
+  "Dzień dobry, nie przyjmujemy ofert reklamowych drogą mailową.",
+  "Dziękujemy za kontakt, prosimy nie przesyłać ofert.",
+  "Otrzymaliśmy wiadomość. Prosimy o nieprzesyłanie nam ofert marketingowych.",
+  "Zgłoszenie 12\nNie wyrażamy zgody na otrzymywanie informacji handlowych.",
+  "Zgłoszenie 12\nNie wyrażam zgody na otrzymywanie ofert.",
+  "Zgłoszenie 12\nNie wyrażamy zgody na przesyłanie nam niezamówionych informacji handlowych w rozumieniu ustawy o świadczeniu usług drogą elektroniczną.",
+  "Thank you for your message. We do not accept unsolicited offers.",
+  "We received your email. We don't respond to cold sales emails.",
+  "Ticket 12\nPlease do not send us marketing emails.",
+  "Ticket 12\nUnsolicited commercial emails will be deleted.",
   "We are not interested, do not contact us when you have new offers.",
   "Proszę mnie wypisać.",
   "Ticket #1234 received.\n\nProszę mnie wypisać.",
@@ -209,6 +222,18 @@ const REFUSALS = [
   "This mailbox belongs to a former employee. Stop emailing us.",
 ];
 const AWAY = [
+  // Like a no to offers, but it is not.
+  "Nie przyjmujemy zgłoszeń telefonicznych.",
+  "Nie przyjmujemy ofert pracy pod tym adresem.",
+  "Nie przyjmujemy ofert złożonych po terminie.",
+  "Przyjmujemy oferty do 7 stycznia.",
+  "Nie wyrażamy zgody na przetwarzanie załączników przez osoby trzecie.",
+  "Nie wyrażamy zgody na przesyłanie faktur pocztą.",
+  "Prosimy nie przesyłać faktur na ten adres.",
+  "We do not accept phone requests.",
+  "We do not respond to emails at weekends.",
+  "We do not accept returns without a receipt.",
+  "Please do not send us invoices by email.",
   "Do końca stycznia, proszę do mnie nie pisać.",
   "Do poniedziałku, proszę do mnie nie pisać.",
   "W dniach 1-7 stycznia, proszę do mnie nie pisać.",
@@ -265,6 +290,6 @@ it.each(AWAY)("only away: %j", (text) => expect([refusesInside(textForAi(text)),
 it("takes no time whatever is written", () => {
   const took = cpuTimer();
   for (const unit of ["hej ", "Hej ", "panie ", "Panie ", "nie dziękuję ", "nie, ", "dziękuję ", "Pozdrawiam Jan ", "więcej od państwa ", "Jan.", "prosze ", "nie ", "juz ", "wiecej do mnie ", "dzien dobry ", "a", "\u0301", " ", "please ", "Jan ", "stop ", "prosze o nie pisac do mnie i "]) for (const end of ["", "x"]) for (const reads of [asksToStop, refusesInside]) reads(unit.repeat(400).slice(0, 299) + end);
-  for (const unit of ["nie, ", "Proszę mnie wypisać z, ", "a,", "a.", "prosze mnie usunac "]) refusesInside(unit.repeat(4000).slice(0, 4000));
+  for (const unit of ["nie, ", "Proszę mnie wypisać z, ", "a,", "a.", "prosze mnie usunac ", "nie przyjmujemy ofert droga mailowa ", "unsolicited sales ", "nie wyrazamy zgody na przesylanie nam "]) refusesInside(unit.repeat(4000).slice(0, 4000));
   expect(took()).toBeLessThan(500);
 });
