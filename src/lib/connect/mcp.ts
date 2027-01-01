@@ -140,7 +140,7 @@ export const readTools: Tool[] = [
           fields: subjects ? fieldFacts(person, subjects, team) : [],
           lists: lists.map((l) => ({ id: safe(l.id), name: said(l.name) })),
           tasks: details.tasks.map((t) => ({ id: safe(t.id), title: said(t.title), dueOn: safe(t.dueOn), done: t.doneAt !== null, assignee: memberName(t.assignee) })),
-          timeline: details.timeline.map((e) => {
+          timeline: details.timeline.filter((e) => e.kind !== "junk").map((e) => {
             const entry = { kind: e.kind, id: safe(e.id), at: safe(e.at.toISOString()), by: memberName(e.actor), source: e.origin && { kind: e.origin.kind, name: said(e.origin.name) } };
             if (e.kind === "stage") return { ...entry, from: e.detail || null, to: e.title || null };
             if (e.kind === "value") return { ...entry, valueMinor: e.title ? toMinor(e.title, "PLN") : null };

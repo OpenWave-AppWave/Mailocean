@@ -81,6 +81,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
   let client: ImapFlow | undefined;
   let lock: { release: () => void } | undefined;
   let folder = "";
+  let readOnly = false;
   let validity = "";
   let closed = false;
   let troubles = 0;
@@ -92,7 +93,7 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     return client;
   };
   async function enter() {
-    lock = await live().getMailboxLock(folder);
+    lock = await live().getMailboxLock(folder, { readOnly });
     const box = live().mailbox;
     if (!box) throw new Error("no mailbox");
     if (validity && validity !== String(box.uidValidity)) throw new Error("the folder was rebuilt");
@@ -199,9 +200,10 @@ export function imapSession(connect: () => Promise<ImapFlow>, skipped: (uid: num
     client: live,
     connect: renew,
     find,
-    async open(path: string) {
+    /** `lookOnly`: nothing in the folder can change, not even what counts as read. */
+    async open(path: string, lookOnly = false) {
       lock?.release();
-      [folder, validity] = [path, ""];
+      [folder, readOnly, validity] = [path, lookOnly, ""];
       return enter();
     },
     /** The heads of these messages (ascending UIDs), in this order; ones that are gone or left out are missing. */

@@ -206,7 +206,7 @@ export async function dueTaskCount(memberId: string, now = new Date()) {
 export type TimelineEntry = {
   id: string;
   at: Date;
-  kind: "sent" | "answer" | "reply" | "auto_reply" | "bounce" | "note" | "task" | "task_done" | "stage" | "value" | "owner";
+  kind: "sent" | "answer" | "reply" | "auto_reply" | "bounce" | "junk" | "note" | "task" | "task_done" | "stage" | "value" | "owner";
   /** For a stage, value or owner: the new one, empty when it was cleared. */
   title: string;
   detail: string | null;

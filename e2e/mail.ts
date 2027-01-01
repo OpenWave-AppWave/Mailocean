@@ -70,15 +70,15 @@ export async function addGreenMailMailbox(page: Page, email: string, account: { 
 export const warmupTick = () => JSON.parse(compose("exec", "-T", "web", "node", "cli.mjs", "warmup-tick", "--any-time").trim().split("\n").at(-1) ?? "{}");
 
 /** Message counts per folder of a GreenMail account (password = address). */
-export async function folders(address: string) {
+export async function folders(address: string, { unseen = false } = {}) {
   // GreenMail's self-signed test certificate on the loopback; never used outside e2e.
   const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
   await client.connect();
   try {
     const counts: Record<string, number> = {};
     for (const folder of await client.list()) {
-      const status = await client.status(folder.path, { messages: true });
-      counts[folder.path] = status ? (status.messages ?? 0) : 0;
+      const status = await client.status(folder.path, { messages: true, unseen: true });
+      counts[folder.path] = status ? ((unseen ? status.unseen : status.messages) ?? 0) : 0;
     }
     return counts;
   } finally {
@@ -101,6 +101,18 @@ export async function deliver(message: SendMailOptions) {
   const transport = nodemailer.createTransport({ host: "127.0.0.1", port: 3025, secure: false, ignoreTLS: true });
   await transport.sendMail(message);
   transport.close();
+}
+
+/** Puts a message into the spam folder of a GreenMail account (password = address), as its server would. */
+export async function deliverToSpam(address: string, raw: string) {
+  const client = new ImapFlow({ host: "127.0.0.1", port: 3993, secure: true, tls: { rejectUnauthorized: false }, auth: { user: address, pass: address }, logger: false });
+  await client.connect();
+  try {
+    await client.mailboxCreate("Spam");
+    await client.append("Spam", raw);
+  } finally {
+    await client.logout();
+  }
 }
 
 export { expect };

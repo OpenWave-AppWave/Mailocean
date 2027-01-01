@@ -217,6 +217,11 @@ export const mailbox = pgTable(
     repliesFailures: integer("replies_failures").notNull().default(0),
     // When the newest poll that read everything began; null after one that did not. Reminders wait for it (`reminders.ts`).
     repliesReadAt: timestamp("replies_read_at"),
+    // The spam folder has its own cursor. When it was last read to the end (null: never), and since when it cannot be read.
+    junkUidValidity: text("junk_uid_validity"),
+    junkLastUid: bigint("junk_last_uid", { mode: "number" }),
+    junkReadAt: timestamp("junk_read_at"),
+    junkFailedSince: timestamp("junk_failed_since"),
     // Warm-up (feature 009): the ramp restarts at warmupStartedAt; warmupNextAt spaces and reserves sends.
     warmupEnabled: boolean("warmup_enabled").notNull().default(false),
     warmupStartedAt: timestamp("warmup_started_at"),
@@ -1123,7 +1128,8 @@ export const unsubscribeLink = pgTable(
   ],
 );
 
-export const REPLY_KINDS = ["reply", "auto_reply", "bounce"] as const;
+/** "junk": an answer found in the spam folder. It stops what follows, and is no answer anywhere else until a member says so. */
+export const REPLY_KINDS = ["reply", "auto_reply", "bounce", "junk"] as const;
 export const REPLY_CATEGORIES = ["interested", "meeting", "question", "not_now", "not_interested", "unsubscribe", "wrong_person", "other"] as const;
 
 /** Incoming mail matched to a contact: replies, auto-replies and bounce reports. */
@@ -1165,7 +1171,7 @@ export const reply = pgTable(
     uniqueIndex("reply_mailbox_message_idx").on(table.mailboxId, table.messageId),
     index("reply_inbox_idx").on(table.kind, table.handled, table.receivedAt),
     index("reply_contact_idx").on(table.contactId),
-    check("reply_kind_check", sql`${table.kind} in ('reply', 'auto_reply', 'bounce')`),
+    check("reply_kind_check", sql`${table.kind} in ('reply', 'auto_reply', 'bounce', 'junk')`),
   ],
 );
 

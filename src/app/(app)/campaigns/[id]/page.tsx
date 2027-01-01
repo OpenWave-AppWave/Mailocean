@@ -37,7 +37,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
             tone="error"
             items={[
               t("launch.waiting", { count: waiting.total }),
-              ...waiting.mailboxes.map(({ id: box, email, since, partly }) => {
+              ...waiting.mailboxes.map(({ id: box, email, since, partly, junk }) => {
                 const name = box ? (
                   <Link href={`/mailboxes/${box}`} className="font-medium text-foreground underline decoration-1 underline-offset-2">
                     {email}
@@ -46,6 +46,7 @@ export default async function CampaignOverviewPage({ params }: PageProps<"/campa
                   <b>{email}</b>
                 );
                 if (!box) return email ? t.rich("launch.unreadRemoved", { mailbox: () => name }) : t("launch.unreadRemovedUnknown");
+                if (junk) return t.rich("launch.unreadJunk", { mailbox: () => name });
                 return since && !partly ? t.rich("launch.unreadSince", { mailbox: () => name, date: format.dateTime(since, { dateStyle: "medium", timeStyle: "short" }) }) : t.rich("launch.unread", { mailbox: () => name });
               }),
             ]}

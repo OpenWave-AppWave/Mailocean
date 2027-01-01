@@ -93,6 +93,27 @@ it("reads what the filter wants, in order, and moves past the rest", async () =>
   expect(await read(server({ 3: {} }).connect, 3)).toEqual({ read: [], skipped: [], cursor: 3, error: null });
 });
 
+it("finds the spam folder by what the server says it is, then by its name, and only looks", async () => {
+  type Folder = { name: string; path: string; specialUse?: string };
+  const opened = async (folders: Folder[]) => {
+    const locks: [string, unknown][] = [];
+    const { connect } = server({ 3: {} });
+    const client = async () => Object.assign(await connect(), { list: async () => folders, getMailboxLock: async (path: string, options: unknown) => (locks.push([path, options]), { release() {} }) }) as unknown as ImapFlow;
+    const read: number[] = [];
+    const done = await fetchInbox({ host: "x", port: 993 }, { username: "u", password: "p" }, { uidValidity: null, lastUid: null, since: new Date(0) }, () => 1000, { message: async (m) => void read.push(m.uid), skipped: async () => {}, progress: async () => {} }, client, "junk");
+    return { done, locks, read };
+  };
+  const inbox = { name: "INBOX", path: "INBOX" };
+  const look = { readOnly: true };
+  for (const [folder, others] of [
+    [{ name: "Spam", path: "[Gmail]/Spam", specialUse: "\\Junk" }, [{ name: "Trash", path: "[Gmail]/Trash", specialUse: "\\Trash" }]],
+    [{ name: "Wiadomości-śmieci", path: "Wiadomości-śmieci", specialUse: "\\Junk" }, [{ name: "Spam", path: "Moje/Spam" }]],
+    [{ name: "Junk Email", path: "Junk Email" }, []],
+    [{ name: "spam", path: "INBOX.spam" }, []],
+  ] as [Folder, Folder[]][]) expect(await opened([inbox, ...others, folder])).toEqual({ done: true, locks: [[folder.path, look]], read: [3] });
+  expect(await opened([inbox, { name: "Spam reports", path: "Spam reports" }])).toEqual({ done: null, locks: [], read: [] });
+});
+
 it("passes over the one message that ends every connection, and reads those around it", async () => {
   expect(await read(server({ 1: {}, 2: {}, 3: {}, 4: {} }, { deadly: [2] }).connect)).toEqual({ read: [1, 3, 4], skipped: [2], cursor: 4, error: null });
   // The first and the only new one: what was read before proves that the folder works.

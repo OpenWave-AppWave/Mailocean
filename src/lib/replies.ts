@@ -3,7 +3,7 @@ import type { ParsedMail } from "mailparser";
 import { toStorable } from "@/lib/contact-import";
 import { advanceLead } from "@/lib/crm";
 import { toDisplayName } from "@/lib/compose-message";
-import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailbox, mailboxSkipped, memberMessage, product, reply, sentMessage, suppression, user } from "@/db/schema";
+import { campaign, campaignContact, campaignVariant, contact, goneMessage, mailbox, mailboxSkipped, memberMessage, product, reply, type REPLY_KINDS, sentMessage, suppression, user } from "@/db/schema";
 import { connectionLost, databaseUnavailable, db, type Executor, type Tx, errorCode } from "@/lib/db";
 import { addressHashes, keepAway } from "@/lib/erased-address";
 import { credentialsOf } from "@/lib/mailbox-credentials";
@@ -23,7 +23,7 @@ import type { Result } from "@/lib/team";
 import { offerValue, VALUE_CATEGORIES, type ValueOpener, valuePendingSql, withdrawValue } from "@/lib/value-message";
 
 type MailboxRow = typeof mailbox.$inferSelect;
-export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter, handlers: InboxHandlers) => Promise<boolean | void>;
+export type Fetcher = (box: MailboxRow, cursor: InboxCursor, filter: MailFilter, handlers: InboxHandlers) => Promise<boolean | null | void>;
 export type Classifier = typeof classifyReply;
 
 const MAX_BODY = 20_000;
@@ -37,6 +37,11 @@ const BOUNCE_WINDOW_MS = 48 * 3_600_000;
 const FLOOD_LIMIT = 5;
 
 export const imapFetcher: Fetcher = async (box, cursor, filter, handlers) => fetchInbox({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), cursor, filter, handlers);
+
+/** The spam folder, over a connection of its own: trouble there says nothing about the inbox. */
+const junkFetcher: Fetcher = async (box, cursor, filter, handlers) => fetchInbox({ host: box.imapHost, port: box.imapPort }, await credentialsOf(box), cursor, filter, handlers, undefined, "junk");
+/** The servers empty it about as often. */
+const JUNK_DAYS = 30;
 
 // Real replies may carry attachments: the text is near the top, so a cut message still parses.
 const CONTACT_LIMIT = 2 * 1024 * 1024;
@@ -85,8 +90,11 @@ export function pollLine({ mailboxes, working, providers, stored, classified }: 
   return `${read.join("; ") || `nothing to read, ${reason}`}; stored ${stored}, classified ${classified}`;
 }
 
-/** Reads new INBOX mail of one mailbox and stores what belongs to a campaign contact. Returns how many were stored. */
-export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, counted: (what: "leftOut" | "strayBounces") => void = () => {}) {
+/**
+ * Reads new INBOX mail of one mailbox, then its spam folder, and stores what belongs to a campaign contact. Returns how many
+ * were stored. `junk`: who reads spam; nobody, when a test reads the inbox its own way.
+ */
+export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher, counted: (what: "leftOut" | "strayBounces") => void = () => {}, junk: Fetcher | null = fetcher === imapFetcher ? junkFetcher : null) {
   const [box] = await db.select().from(mailbox).where(eq(mailbox.id, boxId));
   if (!box) return 0;
   // A member may connect it to another server while this runs: then nothing learned from the old one counts.
@@ -111,6 +119,15 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   // Of the message being read now: whom we wrote to among its senders, and the messages it answers.
   let wrote: string[] = [];
   let answers: string[] = [];
+  /** In spam only answers to our messages, and mail from those we wrote to. Reports there are too easy to forge. */
+  const junkFilter: MailFilter = (h) =>
+    ours.has(h.from) || isBounceSender(h.from)
+      ? 0
+      : (wrote = [h.from, ...(h.among ?? [])].filter((address) => recipients.has(address))).length
+        ? CONTACT_LIMIT
+        : (answers = h.messageIds.filter((id) => id.endsWith(ownIds))).length
+          ? OTHER_LIMIT
+          : 0;
   const filter: MailFilter = (h) =>
     ours.has(h.from)
       ? 0
@@ -133,48 +150,61 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   };
   let stored = 0;
   const began = new Date();
+  const handlers = (inJunk: boolean): InboxHandlers => ({
+    message: async (m) => {
+      const skip = (reason: string) => leftOut(inJunk ? `junk:${m.uidValidity}` : m.uidValidity, m.uid, reason);
+      let parsed: ParsedMail;
+      try {
+        parsed = await parseMail(m.source);
+      } catch {
+        // An unparsable message is left out; database errors below stop the poll so the message is retried.
+        await skip("unparsable");
+        return;
+      }
+      try {
+        if (!inJunk && reports && isReportSubject(parsed.subject ?? "")) {
+          for (const file of parsed.attachments.slice(0, 5)) {
+            const report = parseAggregate(unpackReport(file.content) ?? "");
+            if (report && (await storeReport(report, box.email, m.receivedAt ?? new Date()))) stored++;
+          }
+        } else if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt, () => counted("strayBounces"), inJunk)) stored++;
+      } catch (error) {
+        // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
+        // comes from the message itself and would fail forever: skip it.
+        if (databaseUnavailable(error)) throw error;
+        await skip(`not_stored ${errorCode(error)}`.trim());
+      }
+    },
+    skipped: (uidValidity, uid, reason) => leftOut(inJunk ? `junk:${uidValidity}` : uidValidity, uid, reason),
+    progress: async (uidValidity, lastUid) => {
+      wrote = answers = [];
+      const cursor = inJunk ? { junkUidValidity: uidValidity, junkLastUid: lastUid } : { imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 };
+      const [same] = await db.update(mailbox).set(cursor).where(sameServer).returning({ id: mailbox.id });
+      if (!same) throw new Error("the mailbox was connected to another server");
+    },
+  });
+  /** False: an answer may be there that nobody has read. */
+  async function readJunk(read: Fetcher) {
+    const from = new Date(Math.max(since.getTime(), Date.now() - JUNK_DAYS * 86_400_000));
+    try {
+      const all = await read(box, { uidValidity: box.junkUidValidity, lastUid: box.junkLastUid, since: from }, junkFilter, handlers(true));
+      await db.update(mailbox).set({ junkFailedSince: null, ...(all !== null && all !== false && { junkReadAt: began }) }).where(sameServer);
+      return all !== false;
+    } catch (error) {
+      if (lostDatabase(error)) throw error;
+      // Only the first time: a server that never lets us in would fill the log.
+      if (!box.junkFailedSince) console.error(`reply-poll: spam folder of mailbox ${boxId} failed (${mapConnectionError(error)})`);
+      await db.update(mailbox).set({ junkFailedSince: sql`coalesce(${mailbox.junkFailedSince}, ${sql.param(new Date(), mailbox.junkFailedSince)}::timestamp)` }).where(sameServer);
+      // One that could never be read must not hold up the reminders for good: the mailbox's page says to look there.
+      return !box.junkReadAt;
+    }
+  }
   try {
-    const all = await fetcher(
-      box,
-      { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since },
-      filter,
-      {
-        message: async (m) => {
-          let parsed: ParsedMail;
-          try {
-            parsed = await parseMail(m.source);
-          } catch {
-            // An unparsable message is left out; database errors below stop the poll so the message is retried.
-            await leftOut(m.uidValidity, m.uid, "unparsable");
-            return;
-          }
-          try {
-            if (reports && isReportSubject(parsed.subject ?? "")) {
-              for (const file of parsed.attachments.slice(0, 5)) {
-                const report = parseAggregate(unpackReport(file.content) ?? "");
-                if (report && (await storeReport(report, box.email, m.receivedAt ?? new Date()))) stored++;
-              }
-            } else if (await storeMessage(box, m.uid, m.uidValidity, m.source, parsed, m.receivedAt, () => counted("strayBounces"))) stored++;
-          } catch (error) {
-            // A lost database stops the poll before the cursor moves, so the message is retried. Anything else
-            // comes from the message itself and would fail forever: skip it.
-            if (databaseUnavailable(error)) throw error;
-            await leftOut(m.uidValidity, m.uid, `not_stored ${errorCode(error)}`.trim());
-          }
-        },
-        skipped: leftOut,
-        progress: async (uidValidity, lastUid) => {
-          wrote = answers = [];
-          const [same] = await db.update(mailbox).set({ imapUidValidity: uidValidity, imapLastUid: lastUid, repliesCheckedAt: new Date(), repliesFailures: 0 }).where(sameServer).returning({ id: mailbox.id });
-          if (!same) throw new Error("the mailbox was connected to another server");
-        },
-      },
-    );
     // Half of it says nothing about the rest: a "no" may be in there.
-    await db.update(mailbox).set({ repliesReadAt: all === false ? null : sql`greatest(${mailbox.repliesReadAt}, ${sql.param(began, mailbox.repliesReadAt)}::timestamp)` }).where(sameServer);
+    const all = (await fetcher(box, { uidValidity: box.imapUidValidity, lastUid: box.imapLastUid, since }, filter, handlers(false))) !== false && (!junk || !recipients.size || (await readJunk(junk)));
+    await db.update(mailbox).set({ repliesReadAt: all ? sql`greatest(${mailbox.repliesReadAt}, ${sql.param(began, mailbox.repliesReadAt)}::timestamp)` : null }).where(sameServer);
   } catch (error) {
-    // Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database.
-    if (/^(08(?!P01)|53|57|40P01|40001)/.test(errorCode(error)) || connectionLost(error)) throw error;
+    if (lostDatabase(error)) throw error;
     await db.update(mailbox).set({ repliesFailures: sql`${mailbox.repliesFailures} + 1`, repliesReadAt: null }).where(sameServer);
     const code = mapConnectionError(error);
     if (code === "wrong_password" || code === "oauth_expired") {
@@ -185,6 +215,9 @@ export async function pollMailbox(boxId: string, fetcher: Fetcher = imapFetcher,
   return stored;
 }
 
+/** Only the codes of Postgres: a refused or lost connection to the mail server has the same names as one to the database. */
+const lostDatabase = (error: unknown) => /^(08(?!P01)|53|57|40P01|40001)/.test(errorCode(error)) || connectionLost(error);
+
 const SKIPPED_DAYS = 30;
 const skippedSince = () => new Date(Date.now() - SKIPPED_DAYS * 86_400_000);
 /** How many messages of a mailbox could not be read in the last 30 days. */
@@ -192,7 +225,7 @@ export const skippedMessages = (boxId: string) => db.$count(mailboxSkipped, and(
 export const purgeSkipped = () => db.delete(mailboxSkipped).where(lte(mailboxSkipped.createdAt, skippedSince()));
 
 /** Parses one message, matches it to a campaign send or contact, stores it and applies its effects. */
-async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null, onStrayBounce: () => void) {
+async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, source: Buffer, parsed: ParsedMail, internalDate: Date | null, onStrayBounce: () => void, inJunk: boolean) {
   const from = senderOf(parsed);
   const fromEmail = toStorable(from.address).toLowerCase().slice(0, 320);
   const fromName = toDisplayName(toStorable(from.name)) || null;
@@ -200,11 +233,12 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
   const raw = source.toString("utf8");
   // The server's arrival time; a sender's Date header could pin a message to the top.
   const receivedAt = internalDate ?? new Date();
-  const key = toStorable(parsed.messageId ?? "").slice(0, 500) || `<${uid}.${uidValidity}@imap.${box.id}>`;
+  const key = toStorable(parsed.messageId ?? "").slice(0, 500) || `<${uid}.${uidValidity}${inJunk ? ".junk" : ""}@imap.${box.id}>`;
   const contentType = parsed.headers.get("content-type") as { value?: string } | string | undefined;
   const isReport = /multipart\/report/i.test(typeof contentType === "string" ? contentType : (contentType?.value ?? ""));
 
   if ((!from.among.length && isBounceSender(fromEmail)) || isReport) {
+    if (inJunk) return false;
     const sent = await sentFor(messageIds(raw), box.id);
     if (!sent) {
       onStrayBounce();
@@ -268,6 +302,9 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
     },
     subject,
   );
+  const kind = inJunk ? "junk" : auto ? "auto_reply" : "reply";
+  // An out-of-office in spam tells nobody anything.
+  if (inJunk && auto) return false;
   // It may answer a message to a contact deleted since: nothing of it is kept, but a wish to be left alone is.
   if (optOut && !verified) await keepAwayFrom(ids, fromEmail, receivedAt);
   if (!enrolment) return false;
@@ -278,7 +315,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       and(
         eq(reply.contactId, enrolment.contactId),
         // Not the ticket mails of a help desk, which would bury the "no" after them.
-        eq(reply.kind, auto ? "auto_reply" : "reply"),
+        eq(reply.kind, kind),
         // Counted per kind: spoofed unverified mail cannot bury the contact's real in-thread reply.
         eq(reply.verified, verified),
         gt(reply.receivedAt, new Date(receivedAt.getTime() - 86_400_000)),
@@ -295,6 +332,8 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       if (optOut) await keepAwayFrom(ids, fromEmail, receivedAt, tx);
       return false;
     }
+    // Moved out of spam, by a member or the server: it is an answer like any other now. What it stops, it stopped then.
+    if (!inJunk && (await tx.update(reply).set({ kind }).where(and(eq(reply.mailboxId, box.id), eq(reply.messageId, key), eq(reply.kind, "junk"))).returning({ id: reply.id })).length) return true;
     // Only in their own words: a colleague who answers may mean something else.
     const wish = optOut && (fromEmail === person.email || fromEmail === sent?.toEmail);
     const insert = await tx
@@ -307,7 +346,7 @@ async function storeMessage(box: MailboxRow, uid: number, uidValidity: string, s
       fromName,
       subject,
       body: text.slice(0, MAX_BODY),
-      kind: auto ? "auto_reply" : "reply",
+      kind,
       handled: auto || flood,
       verified,
       receivedAt,
@@ -532,12 +571,19 @@ export async function setReplyHandled(id: string, handled: boolean): Promise<Res
   return row ? { ok: true } : { ok: false, error: "not_found" };
 }
 
+/** "This is no spam": from now on it is an answer like any other, for the AI, the statistics and the connected apps. */
+export async function confirmFromJunk(id: string): Promise<Result> {
+  const [row] = await db.update(reply).set({ kind: "reply" }).where(and(eq(reply.id, id), eq(reply.kind, "junk"))).returning({ id: reply.id });
+  return row ? { ok: true } : { ok: false, error: "not_found" };
+}
+
 // ---- Queries
 
-export type InboxFilter = { category?: ReplyCategory | "unclassified"; campaignId?: string; kind?: "reply" | "auto_reply" | "bounce"; showHandled?: boolean; valuePending?: boolean };
+export type InboxFilter = { category?: ReplyCategory | "unclassified"; campaignId?: string; kind?: (typeof REPLY_KINDS)[number]; showHandled?: boolean; valuePending?: boolean };
 
 export function listReplies(filter: InboxFilter) {
-  const conditions = [eq(reply.kind, filter.kind ?? "reply")];
+  // Answers from spam are listed with the others, marked.
+  const conditions = [!filter.kind || filter.kind === "reply" ? inArray(reply.kind, ["reply", "junk"]) : eq(reply.kind, filter.kind)];
   if (!filter.showHandled) conditions.push(eq(reply.handled, false));
   if (filter.category === "unclassified") conditions.push(isNull(reply.category));
   else if (filter.category) conditions.push(eq(reply.category, filter.category));
@@ -546,6 +592,7 @@ export function listReplies(filter: InboxFilter) {
   return db
     .select({
       id: reply.id,
+      kind: reply.kind,
       fromEmail: reply.fromEmail,
       fromName: reply.fromName,
       subject: reply.subject,
@@ -568,7 +615,7 @@ export function listReplies(filter: InboxFilter) {
 }
 
 export async function unhandledCount() {
-  const [{ total }] = await db.select({ total: count() }).from(reply).where(and(eq(reply.kind, "reply"), eq(reply.handled, false)));
+  const [{ total }] = await db.select({ total: count() }).from(reply).where(and(inArray(reply.kind, ["reply", "junk"]), eq(reply.handled, false)));
   return total;
 }
 

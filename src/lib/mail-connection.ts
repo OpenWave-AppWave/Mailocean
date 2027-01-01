@@ -230,9 +230,9 @@ const MAX_POLL_BYTES = 25 * 1024 * 1024;
  * Walks new INBOX messages since the cursor: the head of each, the source only for those the filter wants, one at a time,
  * saving progress after each so a failure never loses or repeats finished work. A message that cannot be read while others
  * can is reported and passed over (`imap-session.ts`). A changed UIDVALIDITY (rebuilt folder) rescans from `since`.
- * Bounded by count, bytes and a deadline. False: there is more for the next run.
+ * Bounded by count, bytes and a deadline. False: there is more for the next run. Null: there is no such folder.
  */
-export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers, connect = () => connectedClient(server, credentials)) {
+export async function fetchInbox(server: MailServer, credentials: Credentials, cursor: InboxCursor, filter: InboxFilter, handlers: InboxHandlers, connect = () => connectedClient(server, credentials), folder: "inbox" | "junk" = "inbox") {
   let uidValidity = "";
   let [done, bytes] = [0, 0];
   const session = imapSession(connect, async (uid, reason) => {
@@ -243,7 +243,9 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
   });
   const read = async () => {
     await session.connect();
-    const box = await session.open("INBOX");
+    const path = folder === "inbox" ? "INBOX" : junkFolder(await session.client().list())?.path;
+    if (!path) return null;
+    const box = await session.open(path, folder === "junk");
     uidValidity = String(box.uidValidity);
     const known = cursor.uidValidity === uidValidity ? cursor.lastUid : null;
     const found = await (known === null ? session.find(1, cursor.since) : session.find(known + 1));
@@ -285,6 +287,8 @@ export async function fetchInbox(server: MailServer, credentials: Credentials, c
 
 export type WarmupPlacement = "inbox" | "spam";
 export const WARMUP_FOLDER = "MailOcean Warmup";
+/** Servers name it in their own language, and most say which one it is. */
+const junkFolder = (folders: { name: string; path: string; specialUse?: string }[]) => folders.find((f) => f.specialUse === "\\Junk") ?? folders.find((f) => JUNK_NAMES.test(f.name));
 const JUNK_NAMES = /^(spam|junk|junk e-?mail|bulk mail|wiadomości-śmieci)$/i;
 // Warm-up arrivals are checked within hours (missing after 6 h): two days back and the newest 500 cover them.
 const RECENT_DAYS = 2;
@@ -308,7 +312,7 @@ export async function inspectWarmup(server: MailServer, credentials: Credentials
         await session.connect();
         const folders = await session.client().list();
         // Compare the folder's own name, not the path: servers may nest everything under "INBOX.".
-        const junk = folders.find((f) => f.specialUse === "\\Junk") ?? folders.find((f) => JUNK_NAMES.test(f.name));
+        const junk = junkFolder(folders);
         let filed: string | null = folders.find((f) => f.name === WARMUP_FOLDER)?.path ?? null;
         if (!filed) {
           try {

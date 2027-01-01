@@ -186,7 +186,9 @@ export const readRoutes = [
         value: {
           ...personView(person),
           tasks: lead.tasks.map((t) => ({ id: t.id, title: t.title, dueOn: t.dueOn, doneAt: isoOrNull(t.doneAt), assigneeName: t.assignee })),
-          timeline: lead.timeline.map((e) => {
+          // What was found in spam is shown to members only, until one of them says it is an answer.
+          timeline: lead.timeline.flatMap((e) => {
+            if (e.kind === "junk") return [];
             const stage = e.kind === "stage";
             return {
               id: e.id,
